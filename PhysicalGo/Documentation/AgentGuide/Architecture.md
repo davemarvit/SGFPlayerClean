@@ -169,3 +169,45 @@ previous fixed anchor (13–19ms). The exact failed standby image was not retain
 by that path, so this does not reproduce its rejection. Reuse must retain exact
 camera/setup identity, unmodified baseline, fresh hand/target evidence and
 movement/occlusion rejection; an old successful fit by itself grants no light.
+
+
+## Offline-first lifecycle consolidation assessment (November 29)
+
+Three independent read-only reviews support replacing the remaining native
+guidance lifecycle flags with one explicit coordinator before further iterative
+physical debugging. This is an assessed proposal, not an implemented full
+replacement. Source rollback points are pushed: installed native `ccc18c6b`,
+latest bounded repair `38fe268`, unchanged host `127d013c`. Git does not back up
+ignored recordings or the installed bundle; preserve their manifests and exact
+rollback artifacts separately before structural implementation.
+
+Scope is the full guidance lifecycle: intent, phase, operation identity, request
+revision and effects. Commit transitions before dispatching callbacks. Keep game
+rules, recognition, optical algorithms, host command ownership and firmware
+protection at their existing boundaries. Initially preserve thresholds/protocol;
+do not combine this migration with geometry reuse or new motion policies.
+
+Use one implementation/integration owner, plus independent owners for event
+contract review, native event-order tests, recorded image regressions, host and
+cross-language acceptance, and adversarial integration review. Agents may design
+and implement tests concurrently; bound heavy builds/image replay on this Mac.
+Run final combined acceptance against a single immutable candidate, not just
+separate agent branches.
+
+Recorded frames exercise perception. Existing full recording replay is chiefly
+vision-to-recorder replay; it does not substitute for a whole guidance-controller
+harness. Normalize recorded controller events and supplement them with fake-clock
+reordering, delayed/duplicate/lost completions, stalled I/O and cancellation.
+Check invariants after every event and test eventual progress as well as valid
+stops. Compare intended behavior with baseline; do not preserve known bugs merely
+for trace equality. Missing evidence remains uncovered, not a passing case.
+
+After offline acceptance, batch physical acceptance: alignment, pending O15
+acquisition and click, sustained hold through multiple geometry renewals,
+placement/hand withdrawal and next move, applicable edge interaction, pause/resume
+and final actual full-OFF receipt. A controller-only refactor does not inherently
+require recalibration. Longer representative operation remains necessary to assess
+intermittent real camera/USB/OS behavior; recordings cannot show the new physical
+trajectory produced by a different sequence of commands. Do not follow the stale
+November24 NextPhysicalTestPlan as a current run card. Current state remains in
+IntegrationChecklist: thirteen stones, O15 unplaced, paused and controller OFF.
