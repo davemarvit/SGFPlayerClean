@@ -467,7 +467,7 @@ final class PhysicalGuidanceCoordinator {
         if !enabled,manualDarkBarrier != nil,let frame=currentFrame {
             return manualDarkEvidence(capturedAt:frame.capturedAtUptime,now:now,session:session)
         }
-        guard !gameFaultNeedsRecheck,!controllerResetRequired,!holdingInterrupted,
+        guard !gameFaultNeedsRecheck,!controllerResetRequired,!holdingInterrupted,!transientRecovery.isPending,
               let clearAt,(0..<1.5).contains(now-clearAt),let driver,
               driver.mode=="hardware",fullOff(driver,wall:wall),driver.requiresNewRevision != true,
               driver.reasonCode != "controller_fault" else {return false}
@@ -600,7 +600,11 @@ final class PhysicalGuidanceCoordinator {
               standbyFault==nil || standbyFault=="driver_link_lost",
               !suppressed || (["hand_entered_board","capture_evidence_changed","driver_link_lost"]+Self.transientReasons).contains(reason) else {return}
         if wireSchema==2 {guard currentHardFaultScope(d,wall:wall) != nil else {return}}
-        guard playSession != nil || target != nil else {return}
+        // Retry deliberately leaves a fault-paused game targetless until the
+        // user resumes. Its OFF heartbeat can still expire in that interval.
+        // Retain that explicit retry intent so a rejected OFF revision can earn
+        // a new receipt/witness streak, without creating a play session/target.
+        guard playSession != nil || target != nil || awaitingFaultResume else {return}
         enterTransientRecovery(cause:Recovery.Cause(rawValue:code)!,setup:d.setupId,now:now)
     }
     /// The camera gate can expire before the host's matching timeout reaches

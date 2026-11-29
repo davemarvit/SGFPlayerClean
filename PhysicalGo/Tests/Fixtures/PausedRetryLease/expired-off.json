@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "producer": "5D1E1208-A4FF-4CB4-BC2D-0756CC921FDF",
+  "sequence": 5,
+  "updatedAtUnix": 1795986576.234088,
+  "mode": "hardware",
+  "state": "off",
+  "laserOn": false,
+  "offSinceUnix": 1795986576.1885765,
+  "detail": "App heartbeat interrupted; waiting for fresh clear frames to restore the pending move",
+  "requiresNewRevision": true,
+  "illuminationConfirmed": false,
+  "capabilities": [
+    "capturedStoneIndication",
+    "darkMotorStandbyV1"
+  ],
+  "reasonCode": "request_lease_expired",
+  "opticalReference": {
+    "state": "waiting_for_confirmed_move"
+  }
+}

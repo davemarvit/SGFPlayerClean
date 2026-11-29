@@ -105,14 +105,14 @@ import Foundation
             try send(.camera(hand:hand,valid:valid,capturedAt:now-age,now:now,context:"generated-board"),
                      hand==true ? "hand":age>0 ? "stale-camera":valid ? "clear-camera":"invalid-camera")
         }
-        func receipt(state:String?=nil,old:Bool=false,age:Double=0,reason:String?=nil)throws {
+        func receipt(state:String?=nil,old:Bool=false,age:Double=0,reason:String?=nil,requiresRevision:Bool?=nil,offSince:Double?=nil)throws {
             guard let r=last else {try send(.tick,"tick-no-request");return}
             let state=state ?? (r.action=="point" ? "adequate":r.action=="standby" ? "holding":"off")
             let off=state=="off",holding=state=="holding",lit=state=="adequate"
             let mark=C.EvidenceAfter(streamEpoch:c.streamEpoch,frameID:0,timestampSource:"cameraPresentation")
             var d=C.DriverStatus(schemaVersion:r.schemaVersion,producer:r.producer,sequence:old ? max(0,r.sequence-1):r.sequence,
-                updatedAtUnix:wall-age,mode:"hardware",state:state,laserOn:lit,offSinceUnix:off ? wall-1:nil,detail:state,
-                evidenceAfter:off ? mark:nil,setupId:"generated-setup",reasonCode:reason,requiresNewRevision:state=="fault",
+                updatedAtUnix:wall-age,mode:"hardware",state:state,laserOn:lit,offSinceUnix:off ? (offSince ?? wall-1):nil,detail:state,
+                evidenceAfter:off ? mark:nil,setupId:"generated-setup",reasonCode:reason,requiresNewRevision:requiresRevision ?? (state=="fault"),
                 illuminationConfirmed:lit,capabilities:["darkMotorStandbyV1"],playSession:r.playSession,
                 cameraContext:r.cameraContext,streamEpoch:r.streamEpoch,motorsHeld:holding,motorBusPowered:holding || lit,
                 beamOffSinceUnix:holding ? wall-1:nil,darkEvidenceAfter:holding ? mark:nil,
@@ -149,6 +149,45 @@ import Foundation
             pointFinales+=1
             try receipt(state:"adequate")
             try check(c.phase == .indicating(desired),"Current optical confirmation failed to reach indicating phase")
+        }
+        /// Product-level progress while Retry has cleared a saved fault but
+        /// Resume has not restored any target/play session. OFF+requiresRevision
+        /// is a real host receipt, not only the generator's old fault state.
+        func pausedRetrySchedule()throws {
+            try send(.restoreFault("laser_optical_fault"),"restore-paused-fault")
+            try send(.enabled(true),"paused-enable")
+            try frame();try receipt(state:"off")
+            try send(.showAgain,"paused-explicit-retry");try receipt(state:"off")
+            try check(!c.gameFaultNeedsRecheck && c.playSession==nil && c.target==nil,
+                      "Retry must preserve targetless paused lifecycle")
+            let rejected=c.sequence
+            advance(1.0932419300079346)
+            let causes=["request_lease_expired","camera_frame_stale","hand_obstructed","camera_evidence_unavailable"]
+            try receipt(state:"off",reason:causes[Int(seed%4)],requiresRevision:true)
+            try check(c.recoveringCamera && c.sequence>rejected && last?.action=="off",
+                      "Rejected OFF after paused Retry must make progress into recovery")
+            let barrier=wall,revision=c.sequence
+            try send(.tick,"duplicate-paused-expiry")
+            try check(c.sequence==revision,"Duplicate expired receipt must not advance revision again")
+            for i in 0..<6 {
+                advance(0.25)
+                if seed%2==0 {try receipt(state:"off",offSince:barrier);try frame()}
+                else {try frame();try receipt(state:"off",offSince:barrier)}
+                let ready=c.readyToResumeFaultPausedGame(session:session.session,now:now,wall:wall)
+                if i<3 {try check(!ready,"Resume requires all fresh post-OFF witnesses")}
+                try check(last?.action=="off" && c.playSession==nil && c.target==nil,
+                          "Paused recovery cannot create motor or target authority")
+            }
+            try check(!c.recoveringCamera && c.readyToResumeFaultPausedGame(session:session.session,now:now,wall:wall),
+                      "Healthy complete paused recovery must make Resume eligible")
+            try send(.playSession(session),"explicit-resume-session")
+            let desired=C.Target(source:"ai",session:session.session,moveNumber:14,size:19,row:5,col:4,
+                                 black:false,decisionReceivedAtUnix:wall-30)
+            try send(.target(desired),"resume-preserved-O15")
+            advance(0.1);try frame();try receipt(state:"off")
+            try send(.verify(.move,capturedAt:now,now:now),"verify-resumed-O15")
+            try check(last?.action=="point" && last?.target==desired,"Explicit Resume and new evidence must restore O15")
+            pointFinales+=1
         }
         func randomSchedule()throws {
             var random=Random(state:seed)
@@ -194,12 +233,15 @@ import Foundation
         var checks=0,steps=0,finales=0,actions=[String:Int](),events=[String:Int]()
         for seed in seeds {
             let run=Run(seed:seed);try run.randomSchedule()
-            checks+=run.checks;steps+=run.steps;finales+=run.pointFinales
-            for (key,value) in run.actions {actions[key,default:0]+=value}
-            for (key,value) in run.eventCounts {events[key,default:0]+=value}
+            let paused=Run(seed:seed);try paused.pausedRetrySchedule()
+            for result in [run,paused] {
+                checks+=result.checks;steps+=result.steps;finales+=result.pointFinales
+                for (key,value) in result.actions {actions[key,default:0]+=value}
+                for (key,value) in result.eventCounts {events[key,default:0]+=value}
+            }
         }
         let report:[String:Any] = ["status":"pass","seedFirst":seeds.first!,"seedLast":seeds.last!,"scheduleCount":seeds.count,
-            "steps":steps,"checks":checks,"validPointFinales":finales,"publishedActions":actions,"events":events,
+            "pausedRetrySchedules":seeds.count,"steps":steps,"checks":checks,"validPointFinales":finales,"publishedActions":actions,"events":events,
             "scope":"actual production coordinator with synthetic deterministic events; no hardware or pixels"]
         if let path=ProcessInfo.processInfo.environment["PHYSICAL_GO_COORDINATOR_GENERATED_REPORT"] {
             try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys]).write(to:URL(fileURLWithPath:path),options:.atomic)

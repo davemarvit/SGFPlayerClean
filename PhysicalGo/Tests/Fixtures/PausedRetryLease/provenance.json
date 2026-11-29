@@ -1,0 +1,8 @@
+{
+  "source": "/Users/Dave/Documents/SGF PLayer/work/coordinator-redesign-20261129/attended/1795986105710424000/monitor/first-driver-request_lease_expired/state.json",
+  "source_sha256": "9d4a6b7a073c33ac12821b0cde7e6bb983beef91189213f2aa76a4d91a7c569e",
+  "observedAtUnix": 1795986576.237799,
+  "release": "0.275/build276",
+  "facts": "Paused at move14, no target/playSession; Retry advanced OFF4 to OFF5; lease expiry rejected OFF5. O15 unplaced.",
+  "replay": "Recorded expiry status rebinds only producer/revision and clock origin, preserving the absent evidenceAfter. Subsequent healthy OFF/witness inputs are explicit synthetic test evidence, never a physical receipt."
+}

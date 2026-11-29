@@ -399,6 +399,111 @@ import Foundation
    l.onRequestPublished=nil
   }
 
+  // Recorded 0.275 O15 failure: explicit Retry has completed, but Resume
+  // has not. No target/session exists while paused. Expiry must renew only OFF
+  // and re-earn dark camera proof, never resume the game or restart its clocks.
+  do {
+   let ai=try fixture("paused-retry-lease",pending:true),l=ai.laser
+   l.setEnabled(true);camera(l);try status(l,reason:"laser_optical_fault")
+   let saved=ai.snapshot!,frozen=ai.timing
+   camera(l);try status(l,reason:nil,state:"off");l.showAgain()
+   check(ai.phase == .paused && l.target==nil && l.playSession==nil && !l.gameFaultNeedsRecheck,
+    "Recorded Retry clears recheck while leaving the game paused and targetless")
+   let rejected=l.sequence
+   var recoveryActions=[String](),recoveryClicks=0
+   l.onRequestPublished={recoveryActions.append($0.action)}
+   l.onTargetIndicated={_ in recoveryClicks+=1}
+   let file=URL(fileURLWithPath:#filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/PausedRetryLease/expired-off.json")
+   var raw=try JSONSerialization.jsonObject(with:Data(contentsOf:file)) as! [String:Any]
+   let shift=wall-(raw["updatedAtUnix"] as! Double)
+   raw["offSinceUnix"]=(raw["offSinceUnix"] as! Double)+shift
+   raw["producer"]=l.producer.uuidString;raw["sequence"]=rejected;raw["updatedAtUnix"]=wall
+   // The actual first fault receipt had no evidenceAfter; keep that absence.
+   for invalid in ["producer","revision","stale","schema","unclassified"] {
+    var other=raw
+    switch invalid {
+    case "producer":other["producer"]=UUID().uuidString
+    case "revision":other["sequence"]=rejected-1
+    case "stale":other["updatedAtUnix"]=wall-1
+    case "schema":other["schemaVersion"]=2
+    default:other["reasonCode"]="laser_optical_fault"
+    }
+    try JSONSerialization.data(withJSONObject:other).write(to:l.directory.appendingPathComponent("status.json"),options:.atomic);l.tick()
+    check(l.sequence==rejected && !l.recoveringCamera,"Unowned/stale/nontransient paused receipt cannot start recovery: \(invalid)")
+    ai.resume();check(ai.phase == .paused && ai.timing==frozen,"Invalid receipt cannot resume or charge paused clocks: \(invalid)")
+   }
+   let bytes=try JSONSerialization.data(withJSONObject:raw)
+   try bytes.write(to:l.directory.appendingPathComponent("status.json"),options:.atomic);l.tick()
+   check(try l.sequence>rejected && l.recoveringCamera && request(l).action=="off",
+    "Lease expiry after Retry advances the rejected targetless OFF revision into recovery")
+   let recoverySequence=l.sequence
+   l.tick();l.tick()
+   check(l.sequence==recoverySequence,"Repeated old rejected receipt cannot churn recovery revisions")
+   ai.resume();check(ai.phase == .paused && ai.timing==frozen,"Rejected OFF cannot resume or charge clocks")
+   // A single actual OFF receipt has a stable physical timestamp/watermark;
+   // only its publication timestamp changes with subsequent heartbeats.
+   func healthyOFF()throws {
+    var healthy=raw;healthy["sequence"]=l.sequence;healthy["updatedAtUnix"]=wall
+    healthy.removeValue(forKey:"reasonCode");healthy["requiresNewRevision"]=false
+    try JSONSerialization.data(withJSONObject:healthy).write(to:l.directory.appendingPathComponent("status.json"),options:.atomic);l.tick()
+   }
+   // Even repeated fresh camera frames cannot substitute for a matching
+   // new-revision OFF receipt and its optical watermark.
+   for _ in 0..<4 {camera(l)}
+   check(l.recoveringCamera && !l.readyToResumeFaultPausedGame(session:saved.id),"Old-revision receipt cannot complete paused recovery")
+   var missingWatermark=raw
+   missingWatermark["sequence"]=l.sequence;missingWatermark["requiresNewRevision"]=false
+   missingWatermark.removeValue(forKey:"reasonCode");missingWatermark.removeValue(forKey:"evidenceAfter")
+   for _ in 0..<4 {
+    missingWatermark["updatedAtUnix"]=wall
+    try JSONSerialization.data(withJSONObject:missingWatermark).write(to:l.directory.appendingPathComponent("status.json"),options:.atomic)
+    camera(l)
+   }
+   check(l.recoveringCamera && !l.readyToResumeFaultPausedGame(session:saved.id),"Full OFF without a watermark cannot complete paused recovery")
+   // Rebase a genuine new OFF barrier after the invalid evidence tests.
+   raw["offSinceUnix"]=wall;raw["evidenceAfter"]=["streamEpoch":l.frames.streamEpoch.uuidString,"frameID":frameID,"timestampSource":"cameraPresentation"]
+   try healthyOFF()
+   ai.resume();check(ai.phase == .paused,"Healthy OFF alone cannot bypass recovery camera witnesses")
+   // First frame is still inside the unchanged 300ms post-OFF flush.
+   for i in 0..<4 {
+    camera(l);try healthyOFF()
+    if i<3 {ai.resume();check(ai.phase == .paused,"Partial clear-frame streak cannot resume")}
+   }
+   check(!l.recoveringCamera && l.readyToResumeFaultPausedGame(session:saved.id),"Three fresh dark witnesses restore explicit Resume eligibility")
+   check(ai.phase == .paused && ai.timing==frozen && ai.snapshot!.moves.map(\.point)==saved.moves.map(\.point),
+    "Recovery itself preserves the paused game and clocks")
+   // A second expiry before Resume must recover too; the first successful
+   // witness streak is not reusable across a new physical OFF barrier.
+   raw["sequence"]=l.sequence;raw["updatedAtUnix"]=wall;raw["offSinceUnix"]=wall
+   raw["evidenceAfter"]=["streamEpoch":l.frames.streamEpoch.uuidString,"frameID":frameID,"timestampSource":"cameraPresentation"]
+   try JSONSerialization.data(withJSONObject:raw).write(to:l.directory.appendingPathComponent("status.json"),options:.atomic);l.tick()
+   check(l.recoveringCamera && !l.readyToResumeFaultPausedGame(session:saved.id),"Repeated expiry revokes prior Resume readiness")
+   for _ in 0..<4 {camera(l);try healthyOFF()}
+   check(!l.recoveringCamera && ai.phase == .paused && ai.timing==frozen,"Repeated recovery is OFF-only and keeps clocks paused")
+   check(!recoveryActions.isEmpty && recoveryActions.allSatisfy{$0=="off"} && recoveryClicks==0,
+    "Paused retry recovery cannot request point/standby or announce a placement click")
+   ai.resume()
+   check(ai.phase == .placing && ai.snapshot!.pendingPlacement && ai.snapshot!.id==saved.id,
+    "Explicit Resume restores the same pending placement")
+   camera(l);try healthyOFF();l.verifyMoveTarget(capturedAt:now,now:now)
+   check(try request(l).action=="point" && l.target?.session==saved.id && l.target?.moveNumber==saved.moves.count,
+    "Fresh target verification after explicit Resume can aim the preserved pending move")
+   l.onRequestPublished=nil;l.onTargetIndicated=nil
+  }
+
+  // Ordinary pause and an unrechecked saved hard fault do not grant the
+  // special targetless retry recovery authority.
+  for retryRequired in [false,true] {
+   let ai=try fixture("no-retry-authority-\(retryRequired)",pending:true),l=ai.laser
+   l.setEnabled(true);camera(l)
+   if retryRequired {try status(l,reason:"laser_optical_fault")} else {ai.pause()}
+   let revision=l.sequence,frozen=ai.timing
+   try status(l,reason:"request_lease_expired")
+   check(l.sequence==revision && !l.recoveringCamera && ai.phase == .paused && ai.timing==frozen,
+    "Targetless recovery requires an earlier explicit Retry, savedFault=\(retryRequired)")
+   if retryRequired {check(l.gameFaultNeedsRecheck,"Transient receipt cannot clear an unrechecked hard fault")}
+  }
+
   // A queued engine result cannot commit after the fault callback returns.
   var continuation:CheckedContinuation<String,Never>?
   let thinkingFolder=root.appendingPathComponent("thinking")
