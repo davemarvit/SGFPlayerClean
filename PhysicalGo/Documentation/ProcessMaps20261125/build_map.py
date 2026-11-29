@@ -62,6 +62,9 @@ sources = {
  'S52': (NATIVE.parent/'Experiments/RecordingProgressSidecar/README.md', 'Small periodic progress, lifecycle manifests and journal/replay authority'),
  'S53': (NATIVE/'PhysicalBoardTransitionEvidence.swift', 'Pure accepted-versus-expected reconciliation and current geometric contradictions'),
  'S54': (NATIVE/'PhysicalOnlineBoard.swift', 'PhysicalMoveInference exact single-addition legal placement/capture transition'),
+ 'S55': (HOST/'Experiments/SafetyCacheAdmission/README.md', 'Installed independent admission camera/configuration witnesses; historical experiment narrative'),
+ 'S57': (NATIVE/'LatestCameraDelivery.swift', 'Installed one pending camera payload and one callback per generation'),
+ 'S56': (HOST/'bridge_preparation.py', 'Installed bounded private preparation and complete cold bootstrap; no command/publication authority'),
 }
 
 diagrams=[]
@@ -98,8 +101,8 @@ diagram('calibration','2 · Two calibrations, then permission to play','A grid f
  n('moved',50,730,'If board/camera/pointer moves','Requalify affected relationships\nA matching file hash is insufficient','fault'),
 ],[e('select','grid'),e('grid','ref'),e('grid','measure'),e('measure','fit'),e('fit','check'),e('check','bind'),e('bind','ready'),e('verify','ready'),e('ready','launch'),e('ref','bind','identity + geometry',[(375,428),(375,778)]),e('moved','grid','fresh qualification',[(25,778),(25,253)])],['S3','S12','S19','S30','S32','S1'])
 
-diagram('data','3 · Camera, processing and file boundaries','Native status acquisition runs independently every100ms; request heartbeat remains main-owned. Recording periodic progress is small and advisory; lifecycle and journal authority remain separate.',1410,[
- n('capture',50,30,'Camera serial queue','AVFoundation presentation time\nCapture + arrival + epoch/frame ID'),
+diagram('data','3 · Camera, processing and file boundaries','Installed0.274 bounds camera delivery and separates admission camera/configuration acquisition. Main request heartbeat and original600ms limits remain.',1630,[
+ n('capture',50,30,'Latest camera delivery slot','One pending payload + one callback\nOriginal capture / arrival / epoch'),
  n('main',50,215,'Main: capture + permission','Frame + immutable authority ticket\nCapture / latest-slot / heartbeat owner'),
  n('vision',400,215,'Serial vision worker','Physical wood / grid / hand support\nThen stone/shape/assignment evidence'),
  n('latest',400,30,'Latest-only pending input','Main-owned replaceable waiting frame\nNo accumulated analysis backlog','store'),
@@ -118,7 +121,10 @@ diagram('data','3 · Camera, processing and file boundaries','Native status acqu
  n('recorder',50,1250,'Recording writer / journal','Accepted frames + exact gap events\nImage bound; metadata queue unbounded','store'),
  n('progress',400,1250,'Every25 frames: progress.json','Small atomic advisory count snapshot\nNo full checkpoint rewrite','store'),
  n('lifecycle',750,1250,'Initial / final / abort lifecycle','Full session.json context + counters\nTerminal progress after manifest + sync','store'),
-],[e('capture','main'),e('main','latest'),e('latest','vision'),e('main','vision'),e('vision','safety'),e('vision','observe'),e('main','png'),e('png','manifest'),e('safety','safejson'),e('safety','manifest','paired admission',[(1080,263),(1080,590),(200,590)]),e('safejson','supervisor'),e('observe','io'),e('manifest','reader'),e('reader','publisher'),e('io','status','request'),e('supervisor','status','revoke / monitor',[(900,790),(650,790)]),e('status','publisher',route=[(375,888),(375,1010),(200,1010)]),e('publisher','io','status',[(30,1098),(30,790),(550,790)]),e('reader','reread',route=[(375,888),(375,1010),(550,1010)]),e('observe','recorder','recording',[(720,478),(720,1190),(200,1190)]),e('recorder','progress'),e('recorder','lifecycle','lifecycle',[(200,1210),(900,1210)])],['S4','S5','S6','S7','S8','S9','S13','S14','S34','S37','S38','S42','S43','S46','S47','S48','S49','S51','S52'])
+ n('camwitness',50,1460,'Camera witness slot','Own current-admission refresh slot\nNo command-gate / config-I/O wait','store'),
+ n('configwitness',400,1460,'Configuration witness slot','Separate hash worker; original time\nCamera refresh cannot renew it','store'),
+ n('witnessguard',750,1460,'Guard still owns permission','Current admission + both600ms ages\nOld admission results stay retired','gate'),
+],[e('capture','main'),e('main','latest'),e('latest','vision'),e('main','vision'),e('vision','safety'),e('vision','observe'),e('main','png'),e('png','manifest'),e('safety','safejson'),e('safety','manifest','paired admission',[(1080,263),(1080,590),(200,590)]),e('safejson','supervisor'),e('observe','io'),e('manifest','reader'),e('reader','publisher'),e('io','status','request'),e('supervisor','status','revoke / monitor',[(900,790),(650,790)]),e('status','publisher',route=[(375,888),(375,1010),(200,1010)]),e('publisher','io','status',[(30,1098),(30,790),(550,790)]),e('reader','reread',route=[(375,888),(375,1010),(550,1010)]),e('observe','recorder','recording',[(720,478),(720,1190),(200,1190)]),e('recorder','progress'),e('recorder','lifecycle','lifecycle',[(200,1210),(900,1210)]),e('camwitness','witnessguard','camera',[(200,1420),(900,1420)]),e('configwitness','witnessguard')],['S4','S5','S6','S7','S8','S9','S13','S14','S34','S37','S38','S42','S43','S46','S47','S48','S49','S51','S52','S55','S57'])
 
 diagram('gameplay','4 · AI game and physical placement','Reconcile current evidence against existing verified physical cells, separately from expected legal cells. Exact legal transitions and temporal witnesses still own acceptance.',1170,[
  n('resume',50,30,'Start / explicit Resume','Restore accepted save + clocks\nVerify physical board matches'),
@@ -155,7 +161,7 @@ diagram('laser','5 · Aim, publish and hold one target','Measured optical anchor
  n('budget',50,1190,'One work ledger','150s active / 25 local plans\nStable adequate waiting excluded','gate'),
 ],[e('admit','arm'),e('arm','prepare'),e('prepare','initial'),e('initial','coarse','outside band',[(200,443)]),e('initial','accept','accepted beam',[(900,443)]),e('coarse','observe'),e('observe','fine','outside band'),e('fine','observe','remeasure',[(550,940),(200,940)]),e('observe','accept','measured pass',[(375,838),(375,720),(735,720),(735,633)]),e('accept','hold'),e('hold','monitor'),e('monitor','placement'),e('monitor','renew','renewal due',[(725,1048),(725,1238)]),e('renew','prepare','DARK when needed',[(720,1238),(720,175),(550,175)]),e('observe','anchor','published sample')],['S15','S16','S20','S28','S29','S30','S33','S34','S35'])
 
-diagram('recovery','6 · One recovery owner; full OFF remains the fallback','One scope/deadline governs recovery. Flag-only signals and stopped-background fences protect shutdown; success still requires an actual OFF receipt.',1730,[
+diagram('recovery','6 · One recovery owner; full OFF remains the fallback','Private cold-bootstrap hashes and metadata precede guarded installation. Cancelled pure preparation releases command ownership; verified shutdown still requires actual causal OFF proof.',1730,[
  n('input',400,25,'Held crossing / typed failure','Withdraw adequate immediately\nEnter existing shared work ledger'),
  n('cross',50,220,'Measured error >0.20 cell','Newer full-board confirmation\nNo wider adequate band','gate'),
  n('expiry',400,220,'Finite optical-result expiry','Discard old result; check live safety\nReacquire pose + newer full-board data'),
@@ -174,7 +180,8 @@ diagram('recovery','6 · One recovery owner; full OFF remains the fallback','One
  n('nooff',50,1220,'Missing receipt: state unknown','Raw OFF ≠ gate-accepted receipt\nDiagnostics grant no OFF authority','fault'),
  n('signal',50,1575,'Signal: assign plain stop flag','Handler takes no Event/runtime locks\nNormal control flow performs cleanup'),
  n('startupstop',750,1575,'Startup and late-I/O cancellation','Stop predicate checked before launch\nStopped readers cannot admit or poll'),
-],[e('input','cross',route=[(200,155)]),e('input','expiry'),e('input','geometry',route=[(900,155)]),e('cross','confirm'),e('confirm','adequate','independent recheck',[(375,468),(375,780),(550,780)]),e('expiry','fresh'),e('fresh','adequate'),e('geometry','fit'),e('fit','hint'),e('hint','adequate','new optical proof',[(900,780),(550,780)]),e('failure','cancel'),e('cancel','off'),e('cancel','nooff','no receipt',[(350,1068),(350,1160),(200,1160)]),e('off','dark'),e('dark','resume','fresh evidence',[(900,1448)])],['S11','S13','S15','S16','S25','S26','S28','S29','S34','S35','S36','S37','S38','S44','S45'])
+ n('pureprep',400,1575,'Private preparation: one slot','Hash + metadata before gate install\nCancel result, not underlying I/O'),
+],[e('input','cross',route=[(200,155)]),e('input','expiry'),e('input','geometry',route=[(900,155)]),e('cross','confirm'),e('confirm','adequate','independent recheck',[(375,468),(375,780),(550,780)]),e('expiry','fresh'),e('fresh','adequate'),e('geometry','fit'),e('fit','hint'),e('hint','adequate','new optical proof',[(900,780),(550,780)]),e('failure','cancel'),e('cancel','off'),e('cancel','nooff','no receipt',[(350,1068),(350,1160),(200,1160)]),e('off','dark'),e('dark','resume','fresh evidence',[(900,1448)]),e('pureprep','cancel','owner can stop',[(375,1623),(375,1068)])],['S11','S13','S15','S16','S25','S26','S28','S29','S34','S35','S36','S37','S38','S44','S45','S56'])
 
 diagram('modes','7 · Local recording, online play and review','The camera pipeline is shared. Move acceptance, clocks and persistence have different owners in each mode.',910,[
  n('observation',400,25,'Admitted board observations','Same camera / wood / hand pipeline\nMode owns evidence + move acceptance'),

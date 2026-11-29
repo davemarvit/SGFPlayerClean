@@ -2,12 +2,12 @@
   "S1": {
     "path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/IntegrationChecklist.md",
     "description": "Current authoritative issue register; live status outranks map snapshot",
-    "sha256": "686830881dbcba68f3f2631818691e3b5a2b3052fc19e66bc170c7da17165f80"
+    "sha256": "94eb58bb7ca640e9b0b4dfc47d19e6b877183df2fc4c1d67e08c3aced714e58e"
   },
   "S2": {
     "path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/AgentGuide/Architecture.md",
     "description": "State ownership and architecture",
-    "sha256": "8762f76ab4294b8e1656fe4b6800bcb6a0845a8a86e1ceb2d0b10199feadf3d3"
+    "sha256": "f668560f6ed3279041ebf257ca1fc936d144061e5143bcb1213320ef1300def2"
   },
   "S3": {
     "path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/CalibrationAndTiming.md",
@@ -17,7 +17,7 @@
   "S4": {
     "path": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/CameraCapture.swift",
     "description": "Camera serial queue and delivery",
-    "sha256": "d80e685c3c4e35785523b83d18ed2b140f124f7ecbe5538dc6edad5dab42ecc4"
+    "sha256": "4f0fc0f2f53d9e06de7b2ef237c522c98b1c0a0ac0aaa329aaaa3ec05ed78859"
   },
   "S5": {
     "path": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/CameraFrameTimestamp.swift",
@@ -62,7 +62,7 @@
   "S13": {
     "path": "/Users/Dave/DYNAMIXEL-Go-Pointer-worktrees/requirements-integration-20261126/Firmware/bridge_runtime.py",
     "description": "Input/coordinator/supervision/worker threads and cancellation",
-    "sha256": "1ba97eb0f851f00d842424e96362bf27f93f35c53316d10ebaa28f400ef7fe8f"
+    "sha256": "1952e8725a3e8fd1bf2057fdf94af45cf9372c1ff919767abea22e82b53ee1f0"
   },
   "S14": {
     "path": "/Users/Dave/DYNAMIXEL-Go-Pointer-worktrees/requirements-integration-20261126/Firmware/bridge_frames.py",
@@ -72,7 +72,7 @@
   "S15": {
     "path": "/Users/Dave/DYNAMIXEL-Go-Pointer-worktrees/requirements-integration-20261126/Firmware/bridge_feedback.py",
     "description": "One active-work ledger, sole recovery owner, optical publication and held correction",
-    "sha256": "fb354504776959564685cbb55e204da8146766e6838424545adc0f3d3bcdef45"
+    "sha256": "faf1260f500133c7dc4b496ccaa62e54068db09e5f12f6d30a49461b862ca06e"
   },
   "S16": {
     "path": "/Users/Dave/DYNAMIXEL-Go-Pointer-worktrees/requirements-integration-20261126/Firmware/bridge_optical_geometry.py",
@@ -190,9 +190,9 @@
     "sha256": "3f60f03d0a2da3e58e678ea0ecfda2989b7017397af24b3b4080cb63bd459135"
   },
   "S39": {
-    "path": "/Users/Dave/Documents/SGF PLayer/work/recognition-transition-20261129/install-receipt.json",
+    "path": "/Users/Dave/Documents/SGF PLayer/work/overnight-faults-20261129/install-receipt.json",
     "description": "Root installation receipt; physical validation remains separate",
-    "sha256": "d1f53de55a51184b8a6fc4785f1ed66ef016ae0376f45a1bb12e5c0f75ebd8c4"
+    "sha256": "617770b418c2ec79aabb71ff9c52f403bfff585ad7963df8dc9055b27519531e"
   },
   "S40": {
     "path": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/BoardVision.swift",
@@ -268,5 +268,20 @@
     "path": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/PhysicalOnlineBoard.swift",
     "description": "PhysicalMoveInference exact single-addition legal placement/capture transition",
     "sha256": "49d314b922b45f25de5bf2c52393f1810f4b03ca7d34e5f10e1484bca1ed2d6b"
+  },
+  "S55": {
+    "path": "/Users/Dave/DYNAMIXEL-Go-Pointer-worktrees/requirements-integration-20261126/Firmware/Experiments/SafetyCacheAdmission/README.md",
+    "description": "Installed independent admission camera/configuration witnesses; historical experiment narrative",
+    "sha256": "784b7707c1faf6ccac2cbcf6c73d12a52d54f3baf58aa1e275ef843ee6f38faf"
+  },
+  "S57": {
+    "path": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/LatestCameraDelivery.swift",
+    "description": "Installed one pending camera payload and one callback per generation",
+    "sha256": "ae75fab688236adeb4fc2b819618f5c7bceeb1099035fb4c75e06d2b4c385f0b"
+  },
+  "S56": {
+    "path": "/Users/Dave/DYNAMIXEL-Go-Pointer-worktrees/requirements-integration-20261126/Firmware/bridge_preparation.py",
+    "description": "Installed bounded private preparation and complete cold bootstrap; no command/publication authority",
+    "sha256": "6cc40f3b32a2497a8a31aadf5008d577c7d7fee8da3935fac3d70e84ad109d79"
   }
 }

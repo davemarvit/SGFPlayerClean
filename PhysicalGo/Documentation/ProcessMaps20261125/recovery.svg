@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 1730" width="1120" height="1730" role="img" aria-labelledby="recovery-title recovery-desc">
-<title id="recovery-title">6 · One recovery owner; full OFF remains the fallback</title><desc id="recovery-desc">One scope/deadline governs recovery. Flag-only signals and stopped-background fences protect shutdown; success still requires an actual OFF receipt.</desc>
+<title id="recovery-title">6 · One recovery owner; full OFF remains the fallback</title><desc id="recovery-desc">Private cold-bootstrap hashes and metadata precede guarded installation. Cancelled pure preparation releases command ownership; verified shutdown still requires actual causal OFF proof.</desc>
 <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto-start-reverse"><path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="#5e6c7d" stroke-width="1.5"/></marker></defs>
 <style>text{font-family:Arial,Helvetica,sans-serif;fill:#182b40}.edge-label{font-size:14px;paint-order:stroke;stroke:#fff;stroke-width:7px;stroke-linejoin:round}.node-title{font-size:18px;font-weight:600}.node-body{font-size:15px}</style>
 <rect width="100%" height="100%" fill="#fff"/>
@@ -22,6 +22,8 @@
 <polyline points="900.0,1116.0 900.0,1220.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
 <polyline points="900.0,1316.0 900,1448 700.0,1448.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
 <text class="edge-label" x="800.0" y="1440.0" text-anchor="middle">fresh evidence</text>
+<polyline points="400.0,1623.0 375,1623 375,1068 400.0,1068.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
+<text class="edge-label" x="375.0" y="1337.5" text-anchor="middle">owner can stop</text>
 <g data-node="input"><rect x="400" y="25" width="300" height="96" rx="8" fill="#eaf2ff" stroke="#23538a"/>
 <text class="node-title" x="414" y="52">Held crossing / typed failure</text>
 <text class="node-body" x="414" y="79">Withdraw adequate immediately</text>
@@ -112,5 +114,10 @@
 <text class="node-body" x="764" y="1629">Stop predicate checked before launch</text>
 <text class="node-body" x="764" y="1650">Stopped readers cannot admit or poll</text>
 </g>
-<text x="30" y="1720" style="font-size:12px;fill:#5e6c7d">INSTALLED0.273 · native4cbe814 / host936bf10 · Recognition simplified; physical confirmation pending</text>
+<g data-node="pureprep"><rect x="400" y="1575" width="300" height="96" rx="8" fill="#eaf2ff" stroke="#23538a"/>
+<text class="node-title" x="414" y="1602">Private preparation: one slot</text>
+<text class="node-body" x="414" y="1629">Hash + metadata before gate install</text>
+<text class="node-body" x="414" y="1650">Cancel result, not underlying I/O</text>
+</g>
+<text x="30" y="1720" style="font-size:12px;fill:#5e6c7d">INSTALLED0.274 · nativeccc18c6 / host127d013 · Offline checked; physical acceptance OPEN; blink dormant</text>
 </svg>

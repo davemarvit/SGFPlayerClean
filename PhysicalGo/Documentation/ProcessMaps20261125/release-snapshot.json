@@ -1,18 +1,22 @@
 {
   "date": "2026-11-29",
-  "state": "Installed0.273 accepted-board recognition; offline validated, physical confirmation pending",
+  "state": "Installed0.274/build275; offline checks passed, physical acceptance open",
   "native_source": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources",
-  "native_commit": "4cbe814f237d52d136e7fa6e052e37ba9b70310b",
+  "native_commit": "ccc18c6b29727c82b427634a48fc0325b5f1eb3b",
   "host_source": "/Users/Dave/DYNAMIXEL-Go-Pointer-worktrees/requirements-integration-20261126/Firmware",
-  "host_commit": "936bf10e3942a0a32a47e57eb1b58cfba5af07d8",
-  "installed_native": "0.273/build274 4cbe814f237d52d136e7fa6e052e37ba9b70310b",
-  "installed_host": "936bf10e3942a0a32a47e57eb1b58cfba5af07d8-app0273",
-  "physical_state": "0.273 installed offline with game/reference/anchor preserved; app/camera closed, driver OFF. Preserve12 physical stones/12 logical moves: WhiteO16 physically placed but final confirmation pending, paused Black32:26/White0:50. Verified full OFF1795937383.177939 unchanged. No new physical test; previous0.272 neighborP17 uncertainty remains the recorded failure, not a post-install verdict.",
-  "release_note": "Installed pure PhysicalBoardTransitionEvidence reuses existing verifiedCells separately from expected cells; weak unchanged accepted labels may remain, but pending/contradictory changes cannot fade into history. One geometry interpretation, exact legal placement/capture and existing temporal witnesses. Separate same-image mixed-white-window EMPTY producer retains thresholds/dependencies. Full-frame BoardVision remains; no pixel cache, temporaldiff accelerator or confidence/rawdelta ranking.18 combined suites,fresh paired acceptance,signed build PASS; review661b4e3. Deferredblink remains deferred.",
-  "svg_scope": "INSTALLED0.273 \u00b7 native4cbe814 / host936bf10 \u00b7 Recognition simplified; physical confirmation pending",
-  "installation_receipt": "/Users/Dave/Documents/SGF PLayer/work/recognition-transition-20261129/install-receipt.json",
-  "source_approval": "661b4e3e65cd7fbbd26fd7bdfee4a91eab182943",
+  "host_commit": "127d013ccaa31c26214dda8fbe094dc4a0c9be8e",
+  "installed_native": "0.274/build275 ccc18c6b29727c82b427634a48fc0325b5f1eb3b",
+  "installed_host": "127d013ccaa31c26214dda8fbe094dc4a0c9be8e-app0274",
+  "physical_state": "13 logical/13 physical stones; WhiteO16 verified and BlackF3 accepted; paused White to play before AI reply. User confirmed physical power OFF; app/camera and driver closed. Last shutdown has no verified controller OFF receipt. Prior verifiedOFF1795937383.177939 is historical only. No0.274 physical test.",
+  "release_note": "Installed: independent per-admission camera/configuration witness slots; bounded private cold-bootstrap hash and metadata before guarded installation; one command-free preparation slot; latest camera payload and one queued callback with original timestamps/epoch. Each original600ms bound remains. Main heartbeat remains main-owned; no general stall-proof claim. Click-label/practice UI fixes included. Blink eaa14b6 dormant model only; retained-dark-hold analysis remains proposal only.",
+  "svg_scope": "INSTALLED0.274 \u00b7 nativeccc18c6 / host127d013 \u00b7 Offline checked; physical acceptance OPEN; blink dormant",
+  "installation_receipt": "/Users/Dave/Documents/SGF PLayer/work/overnight-faults-20261129/install-receipt.json",
+  "source_approval": "d450c8d9c89048240dce5b0cb4312e7efc635468; final gates addendum87557228995ffee88001c167679113531ac15ac8",
   "physical_validation": false,
-  "manifest_sha256": "a60c595ce6c0d431bd7d5e74a41ffe871020fffab833152b1bca216348057ef5",
-  "source_note": "Installed production source4cbe814/host936bf10 is pinned to the root receipt. Earlier experiments and physical outcomes remain scoped to their original versions."
+  "manifest_sha256": "74e5ae75d8149062f93e9bf883106acac7c48c271464150e8972bf719b24930a",
+  "source_note": "Runtime source links use the installed nativeccc18c6/host127d013 integration trees. Experiment READMEs retain their historical candidate wording; this snapshot and installation receipt establish current release status.",
+  "proposal_sources": {
+    "blink": "eaa14b6 dormant model only; firmwarev44 lacks budget-preserving phase",
+    "retained_dark_hold": "proposal only; no runtime activation"
+  }
 }
