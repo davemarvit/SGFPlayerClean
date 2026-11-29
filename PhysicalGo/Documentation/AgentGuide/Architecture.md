@@ -1,5 +1,52 @@
 # Architecture and state ownership
 
+**November29 offline follow-up:** guidance transition ownership did not fully isolate input progress from UI completion or final filesystem rename. The pending-safety and host publication candidates explicitly cover those scheduling boundaries. Synthetic placement tests also exposed a separate recognition-history boundary: partial witnesses must retain their own camera/stream scope, including before any board is fully verified. See [the investigation](../O15SyntheticReliabilityInvestigation.md) for causal evidence, bounded fixes and what remains unproved. These candidates are not installed; physical acceptance remains pending.
+
+**November29 physical follow-up:** paused-Retry repair is now installed in0.276/build277. Healthy paused Retry→Resume succeeded; no paused lease expiry occurred, so that specific branch remains offline-validated only. Active O15 camera-fault recovery reacquired twice, but intermittent freshness failures still prevent reliable holding. Current fault trace shows native publication continuing and a545.7ms status read; exact host delay remains unproved. See [current issue register](../IntegrationChecklist.md) for installed identity, preserved game and actual OFF receipt. Earlier candidate wording below describes its implementation checkpoint.
+
+## Paused-Retry OFF lease recovery (November 29, candidate not installed)
+
+This failure belongs to lifecycle recovery and should have been covered by the
+redesign's transition model. Centralizing ownership made the fix local, but did
+not make the eligibility predicate complete. `showAgain()` clears the fault
+recheck and retains `awaitingFaultResume`; the game deliberately has no target or
+play session until explicit Resume. `beginTransientRecovery` required one of
+those absent values, so a legitimate rejected OFF revision was renewed forever.
+Resume correctly refused the rejected receipt, leaving no progress path.
+
+The generated tests had two concrete blind spots: `validFinale` restored a play
+session before Retry, and `receipt` derived `requiresNewRevision` only from
+`state == fault`. The actual host response was `state == off` with
+`requiresNewRevision == true`. Existing active-session recovery and ordinary
+Retry/Resume checks therefore did not exercise their combination. Large event
+counts established only the modeled cases, not completeness of product states.
+This was a missing progress property as well as a receipt-generation limitation.
+
+The candidate adds the already-recorded explicit Retry intent to recovery
+eligibility and excludes pending recovery from Resume readiness. It uses the
+existing reducer, scoped receipt checks, new revision, full-OFF watermark,
+300ms flush and multi-frame recovery streak. It grants no new target/session or
+motor authority. Invalid/stale receipts, ordinary pause and unrechecked hard
+faults remain excluded. The game stays paused and clocks stay frozen; explicit
+Resume and new target evidence are still required to aim the preserved move.
+
+The regression uses the saved first expired-OFF receipt, including its missing
+watermark, with only identity/time rebinding for an isolated synthetic game.
+Generated coverage now includes 256 paused-Retry schedules across all four
+transient reasons and both receipt/frame arrival orders, plus the original256
+randomized schedules. Progress to eligible Resume is asserted alongside OFF-only
+safety, duplicate rejection stability, fresh witnesses and preserved O15 target.
+Both new regressions fail against installed source and pass on the candidate.
+This is offline validation, not physical acceptance or full state-space proof.
+
+The preceding1.093s heartbeat gap overlapped a1.014s main-thread delivery delay.
+Centralized synchronous lifecycle decisions do not isolate heartbeat scheduling
+from main-thread stalls. The architecture should recover correctly after such a
+transient stall, which this change addresses; preventing its trigger is a separate
+scheduling/performance question still open. Enabling recording/settings overlapped
+the delay, but its exact blocking cause is unproved. No timeout was relaxed and
+no unmeasured heartbeat/recording redesign is claimed. See the
+[validation](</Users/Dave/Documents/SGF PLayer/work/off-lease-repair-20261129/validation.json>).
 
 ## Guidance lifecycle redesign (November 29, installed 0.275; physical acceptance pending)
 
