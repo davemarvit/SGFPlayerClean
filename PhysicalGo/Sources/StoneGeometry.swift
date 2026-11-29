@@ -1,6 +1,6 @@
 import Foundation
 
-struct StoneFootprint: Codable {
+struct StoneFootprint: Codable, Equatable {
     let row:Int, col:Int
     let center:ImagePoint
     let radiusCol:Double, radiusRow:Double
