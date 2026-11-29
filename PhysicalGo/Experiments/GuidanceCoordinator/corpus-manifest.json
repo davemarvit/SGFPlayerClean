@@ -5,7 +5,9 @@
     "lifecycle": "Native guidance facade, controller event order and subordinate reducer",
     "recognition": "AI placement, accepted-board evidence and checking",
     "history": "Recorded move histories, captures, clock and resume",
-    "vision": "Selected pixel glare, alignment and board-edge hand regressions"
+    "vision": "Selected pixel glare, alignment and board-edge hand regressions",
+    "remaining-fixtures": "Optional broad pixel/recorder regression suites directly referencing other tracked fixtures",
+    "isolated-ui-fixtures": "Optional legacy UI/pipeline fixtures; blocked until private-state injection is reviewed"
   },
   "cases": [
     {
@@ -235,27 +237,24 @@
       ]
     },
     {
-      "id": "resume-and-capture-guidance",
+      "id": "capture-guidance",
       "group": "history",
       "issues": [
         "PG-05",
-        "PG-09",
         "PG-11",
         "PG-17"
       ],
       "layer": "real-ai-capture-guidance-and-game-state",
       "suites": [
-        "session-resume-test",
-        "capture-laser-test",
-        "workflow-ui-test"
+        "capture-laser-test"
       ],
       "inputs": [
         {
           "root": "repo",
-          "path": "PhysicalGo/Tests/Fixtures/ResumeVerification"
+          "path": "PhysicalGo/Tests/PhysicalCaptureLaserTests.swift"
         }
       ],
-      "expected": "Resume/capture transitions preserve accepted game and pending cleanup; no duplicate placement.",
+      "expected": "Capture transitions preserve accepted game and pending cleanup; no duplicate placement.",
       "limits": [
         "Uses fixture/private temporary game directories, not installed live saved game."
       ]
@@ -427,6 +426,1689 @@
       "limits": [
         "Private temporary games; installed GUI and physical stones are not exercised."
       ]
+    },
+    {
+      "id": "remaining-A18HandOutline",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "hand-stone-pipeline-test",
+        "reference-preparation-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/A18HandOutline"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-AIFaintTopRail",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "ai-faint-top-rail-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/AIFaintTopRail"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-AIWhiteD7Glare",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "ai-white-d7-glare-test",
+        "occupied-reference-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/AIWhiteD7Glare"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-AIWhiteF7Glare",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "ai-white-f7-glare-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/AIWhiteF7Glare"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-AIWhiteS4Placement",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "ai-white-s4-placement-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/AIWhiteS4Placement"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-AdjacentOffset",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "appearance-test",
+        "bump-test",
+        "test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/AdjacentOffset"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-C1HandOutline",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "hand-stone-pipeline-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/C1HandOutline"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-CameraBlur",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "camera-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/CameraBlur"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-CameraBump",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "appearance-test",
+        "bump-test",
+        "lighting-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/CameraBump"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-CaptureCorrections",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "correction-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/CaptureCorrections"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-CenterFlicker",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "appearance-test",
+        "bump-test",
+        "test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/CenterFlicker"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-ClockAwaitingTurn",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "clock-awaiting-turn-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/ClockAwaitingTurn"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-ClockResumeLoop",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "clock-review-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/ClockResumeLoop"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-CoveredBorder",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "covered-border-test",
+        "obstruction-feedback-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/CoveredBorder"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-CrowdedAdjustment",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "crowded-adjustment-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/CrowdedAdjustment"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-CrowdedAlignment",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "crowded-alignment-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/CrowdedAlignment"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-CrowdedEmptyTarget",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "crowded-empty-target-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/CrowdedEmptyTarget"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-CrowdedWhiteAdjustment",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "crowded-white-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/CrowdedWhiteAdjustment"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-DiagnosticRapidPlay",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "session-regression-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/DiagnosticRapidPlay"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-DisplacedMoveCorrection",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "historical-correction-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/DisplacedMoveCorrection"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-DisplacedRound2",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "geometry-test",
+        "grid-aspect-test",
+        "stone-aspect-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/DisplacedRound2"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-EdgeStones",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "appearance-test",
+        "bump-test",
+        "grid-test",
+        "lighting-test",
+        "test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/EdgeStones"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-FaintBoardO2",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "faint-board-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/FaintBoardO2"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-FaintCaptureQ3",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "faint-capture-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/FaintCaptureQ3"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-FalseB19",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "historical-correction-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/FalseB19"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-FalseBlack",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "shadow-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/FalseBlack"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-G18RapidPlay",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "g18-rapid-play-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/G18RapidPlay"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-GoClubVisibility",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "go-club-visibility-test",
+        "shadow-recognition-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/GoClubVisibility"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-GrainedWhite",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "grain-test",
+        "grid-aspect-test",
+        "stone-aspect-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/GrainedWhite"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-GridOutlineFailure",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "grid-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/GridOutlineFailure"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-HalfwayNudge",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "nudged-stone-guidance-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/HalfwayNudge"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-HandObstruction",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "obstruction-feedback-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/HandObstruction"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-IncompleteCapture",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "capture-hold-feedback-test",
+        "review-queue-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/IncompleteCapture"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-JadeWhiteA19",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "jade-white-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/JadeWhiteA19"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-KnownPositionGlare",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "lighting-interruption-test",
+        "occupied-reference-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/KnownPositionGlare"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-LargeCameraMove",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "grid-aspect-test",
+        "stone-aspect-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/LargeCameraMove"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-LocalEvidenceStall",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "recorder-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/LocalEvidenceStall"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-LongSideBump",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "grid-aspect-test",
+        "stone-aspect-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/LongSideBump"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-MissingProvisionalReview",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "missing-provisional-review-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/MissingProvisionalReview"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-MorningRapidPlay",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "morning-session-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/MorningRapidPlay"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-Move25Stall",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "stall-session-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/Move25Stall"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-Move55Correction",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "archive-review-test",
+        "historical-correction-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/Move55Correction"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-MoveRecovery",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "move-recovery-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/MoveRecovery"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-MultipleDisplaced",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "displaced-neighbors-test",
+        "grid-aspect-test",
+        "stone-aspect-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/MultipleDisplaced"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-OccupiedReference",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "occupied-reference-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/OccupiedReference"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-OccupiedTracking",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "appearance-test",
+        "bump-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/OccupiedTracking"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-PlacementAmbiguity",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "placement-confidence-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/PlacementAmbiguity"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-PlacementTimingLoss",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "placement-timing-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/PlacementTimingLoss"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-ProvisionalCornerFlash",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "adaptive-turn-timing-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/ProvisionalCornerFlash"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-RapidPlayStall",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "recorder-test",
+        "test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/RapidPlayStall"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-RapidReplyShadow",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "deferred-recorder-replay-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/RapidReplyShadow"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-RecordingSettling",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "recorder-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/RecordingSettling"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-RecordingStalled",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "grid-aspect-test",
+        "stone-aspect-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/RecordingStalled"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-RecordingWarnings",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "clock-feedback-test",
+        "recorder-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/RecordingWarnings"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-ReferenceOffset",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "grid-aspect-test",
+        "lighting-test",
+        "reference-offset-test",
+        "stone-aspect-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/ReferenceOffset"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-RepositionedPending",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "repositioning-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/RepositionedPending"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-ResidualGlare",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "nudged-stone-guidance-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/ResidualGlare"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-ShadedCross",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "shaded-cross-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/ShadedCross"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-ShadedWhiteO3",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "shaded-white-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/ShadedWhiteO3"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-ShadowRegression",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "covered-grid-stone-test",
+        "visible-grid-stone-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/ShadowRegression"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-SideCameraEmpty",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "grid-aspect-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/SideCameraEmpty"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-SplitCapture",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "review-queue-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/SplitCapture"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-TentativeFalseTail",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "recorder-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/TentativeFalseTail"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-TerritoryAudit",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "score-overlay-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/TerritoryAudit"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-TouchingEdge",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "touching-edge-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/TouchingEdge"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-TouchingShadow",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "touching-shadow-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/TouchingShadow"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-TransientClockPause",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "transient-clock-pause-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/TransientClockPause"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-TwoMoveCatchup",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "recorder-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/TwoMoveCatchup"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-UnfinishedScoring",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "score-overlay-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/UnfinishedScoring"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-UniqueOffCenter",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "stone-tracking-test",
+        "unique-placement-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/UniqueOffCenter"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-WebcamCornerRemoval",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "appearance-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/WebcamCornerRemoval"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "remaining-WhiteEdgeOffset",
+      "group": "remaining-fixtures",
+      "issues": [],
+      "layer": "registered-historical-fixture-suite",
+      "suites": [
+        "appearance-test",
+        "bump-test",
+        "test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/WhiteEdgeOffset"
+        }
+      ],
+      "expected": "Preserve existing suite assertions for this retained fixture; expectation is defined in registered test sources and fixture metadata, not invented from archive names.",
+      "limits": [
+        "Direct source reference associates this fixture with a suite; passing the suite does not prove every file in this directory was consumed.",
+        "No coordinator or physical acceptance claim beyond actual tested code paths."
+      ]
+    },
+    {
+      "id": "legacy-ui-isolation",
+      "group": "isolated-ui-fixtures",
+      "issues": [
+        "PG-09",
+        "PG-14b"
+      ],
+      "layer": "legacy-ui-and-analysis-pipeline-with-private-state-required",
+      "suites": [
+        "async-diagnostics-test",
+        "byoyomi-diagnostics-test",
+        "camera-preview-test",
+        "capture-continuation-test",
+        "centered-stone-test",
+        "diagnostic-test",
+        "grid-ui-test",
+        "recovery-guidance-test",
+        "recovery-lifecycle-test",
+        "recovery-ui-test",
+        "session-resume-test",
+        "stone-tracking-ui-test",
+        "undo-move-test",
+        "view-orientation-test",
+        "visibility-test",
+        "workflow-ui-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/AsyncDiagnosticsTests.swift"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/ByoyomiDiagnosticsTests.swift"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/CameraContinuityTests.swift"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/CameraPreviewTests.swift"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/CaptureContinuationTests.swift"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/CenteredStoneTests.swift"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/CoveredBorderTests.swift"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/DiagnosticTests.swift"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/AccidentalCleanup"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/ByoyomiLoss"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/CameraBump"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/CameraContinuity"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/CaptureContinuation"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/CenteredStall"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/ClockAwaitingTurn"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/CoveredBorder"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/CrowdedRestart"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/GridRefinement"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/HandicapVerification"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/IncompleteCapture"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/LocalEvidenceStall"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/RapidPlayStall"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/RecoveryGlare"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/ResumeAlignment"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/ResumeVerification"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/SideCameraEmpty"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/SixMoveVisibility"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/GridRefinementUITests.swift"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/HandicapTests.swift"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/HandicapVerificationTests.swift"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/LocalClockTests.swift"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/LocalMoveEvidenceTests.swift"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/ObservationHistoryTests.swift"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/ObstructionEvidenceTests.swift"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/RecoveryGuidanceTests.swift"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/RecoveryLifecycleTests.swift"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/RecoveryUITests.swift"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/SessionResumeTests.swift"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/SixMoveVisibilityTests.swift"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/StoneTrackingUITests.swift"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/UndoMoveTests.swift"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/ViewOrientationTests.swift"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/WorkflowUITests.swift"
+        }
+      ],
+      "expected": "Preserve existing UI/pipeline assertions using private AI, bridge, settings, diagnostics and evidence roots.",
+      "limits": [
+        "Synthetic NSView rendering is not desktop capture.",
+        "Default ExperimentModel AI paths are forbidden until harness isolation is reviewed."
+      ],
+      "executionBlockedReason": "Legacy ExperimentModel tests must receive private AI/bridge/settings/evidence dependencies; lifecycle_fixture_isolation agent owns repair and review."
     }
   ],
   "coverageGaps": [
@@ -437,5 +2119,9 @@
     "Native-to-host-to-native paired acceptance is a separately required gate; running native groups alone does not supply it.",
     "Calibration model, mechanical jitter, thermal endurance, real USB/serial scheduling and actual final power release require separate evidence.",
     "Performance must be assessed on optimized builds with controlled concurrent load; debug suite timing is not production timing."
+  ],
+  "optionalGroups": [
+    "remaining-fixtures",
+    "isolated-ui-fixtures"
   ]
 }

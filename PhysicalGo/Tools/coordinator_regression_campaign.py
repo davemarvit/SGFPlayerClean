@@ -78,15 +78,16 @@ def registered_suites(repo):
     return module.SUITES
 
 
-def corpus_index(repo, manifest, registry, diagnostics_roots, saved_root):
+def corpus_index(repo, manifest, cases, registry, diagnostics_roots, saved_root):
     """Enumerate fixture/archive metadata, never bulk-read archived PNGs."""
-    selected_suites = {suite for case in manifest['cases'] for suite in case['suites']}
+    selected_suites = {suite for case in cases for suite in case['suites']}
+    planned_suites = {suite for case in manifest['cases'] for suite in case['suites']}
     fixture_root = repo / 'PhysicalGo/Tests/Fixtures'
     test_text = {str(p.relative_to(repo / 'PhysicalGo')): p.read_text(errors='replace')
                  for p in (repo / 'PhysicalGo/Tests').rglob('*.swift')}
     fixtures = []
     case_provenance = {}
-    for case in manifest['cases']:
+    for case in cases:
         texts = []
         for item in case['inputs']:
             if item['root'] != 'repo':
@@ -105,7 +106,9 @@ def corpus_index(repo, manifest, registry, diagnostics_roots, saved_root):
         fixtures.append({'name': folder.name, 'path': str(folder), 'referencedBySuites': suites,
                          'referenceMethod': 'Direct fixture-name text in registered suite test files; indirect dependencies may be missed.',
                          'selectedSuites': sorted(set(suites) & selected_suites),
+                         'plannedButNotSelectedSuites': sorted((set(suites) & planned_suites) - selected_suites),
                          'disposition': 'selected-suite-reference' if set(suites) & selected_suites else
+                         'planned-optional-suite-reference' if set(suites) & planned_suites else
                          'available-not-selected' if suites else 'no-direct-registered-suite-reference',
                          'metadata': [{'path': str(p.relative_to(repo)), 'bytes': p.stat().st_size,
                                        'sha256': digest(p)} for p in metadata]})
@@ -255,7 +258,7 @@ def main():
     manifest = json.loads(args.manifest.read_text())
     registry = registered_suites(repo)
     validate_manifest(manifest, registry)
-    groups = args.group or list(manifest['groups'])
+    groups = args.group or [group for group in manifest['groups'] if group not in manifest.get('optionalGroups', [])]
     if len(set(groups)) != len(groups) or set(groups) - set(manifest['groups']):
         parser.error('Groups must be distinct registered campaign groups')
     roots = {'repo': repo, 'host': args.host_root, 'work': args.work_root}
@@ -288,7 +291,7 @@ def main():
         inventory['issueCoverage']['dispositions'] = {issue: dispositions.get(issue, {
             'disposition': 'untriaged', 'reason': 'No explicit migration disposition supplied.'}) for issue in open_issues}
         inventory['issueCoverage']['untriagedIssues'] = [issue for issue in open_issues if issue not in dispositions]
-    write_json(output / 'corpus-index.json', corpus_index(repo, manifest, registry,
+    write_json(output / 'corpus-index.json', corpus_index(repo, manifest, cases, registry,
                [p.expanduser().resolve() for p in args.diagnostics_root],
                args.saved_recordings_root.expanduser().resolve() if args.saved_recordings_root else None))
     write_json(output / 'inventory.json', inventory)
@@ -301,7 +304,10 @@ def main():
             command.append('--debug-tests')
         result = {'group': group, 'cases': [case['id'] for case in selected], 'command': command,
                   'status': 'not-run', 'suiteResults': {name: 'not-run' for name in suites}}
-        if any(unavailable[case['id']] for case in selected):
+        blockers = [case['executionBlockedReason'] for case in selected if case.get('executionBlockedReason')]
+        if blockers:
+            result.update(status='blocked-test-isolation', reasons=blockers)
+        elif any(unavailable[case['id']] for case in selected):
             result['status'] = 'blocked-missing-input'
         elif any(unregistered[case['id']] for case in selected):
             result['status'] = 'blocked-unregistered-suite'
