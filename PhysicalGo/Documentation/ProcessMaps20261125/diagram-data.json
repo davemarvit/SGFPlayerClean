@@ -906,7 +906,7 @@
   {
     "key": "gameplay",
     "title": "4 \u00b7 AI game and physical placement",
-    "desc": "The AI move enters legal history before its stone is physically placed. pendingPlacement preserves that difference.",
+    "desc": "Reconcile current evidence against existing verified physical cells, separately from expected legal cells. Exact legal transitions and temporal witnesses still own acceptance.",
     "height": 1170,
     "nodes": [
       {
@@ -918,6 +918,26 @@
         "title": "Start / explicit Resume",
         "body": "Restore accepted save + clocks\nVerify physical board matches",
         "kind": "process"
+      },
+      {
+        "id": "accepted",
+        "x": 400,
+        "y": 30,
+        "w": 300,
+        "h": 96,
+        "title": "Accepted physical board",
+        "body": "Existing verifiedCells + camera context\nSeparate from expected legal cells",
+        "kind": "store"
+      },
+      {
+        "id": "pixelproof",
+        "x": 400,
+        "y": 210,
+        "w": 300,
+        "h": 96,
+        "title": "Separate current-pixel proof",
+        "body": "Mixed white window: located occluder\nUnchanged wood / rail pixel thresholds",
+        "kind": "gate"
       },
       {
         "id": "observe",
@@ -935,8 +955,8 @@
         "y": 390,
         "w": 300,
         "h": 96,
-        "title": "Resolve assignment",
-        "body": "Unique new-stone assignment\nPG23: current qualified EMPTY only",
+        "title": "Reconcile accepted \u2192 expected",
+        "body": "Weak unchanged values may be retained\nPositive contradictions stay unresolved",
         "kind": "gate"
       },
       {
@@ -955,8 +975,8 @@
         "y": 750,
         "w": 300,
         "h": 96,
-        "title": "Accept legal human move",
-        "body": "Rules + captures \u2192 history/save\nClock ownership changes here",
+        "title": "Exact legal placement / capture",
+        "body": "One expected-color addition; legal fit\nAll other positive changes stay visible",
         "kind": "process"
       },
       {
@@ -1025,8 +1045,8 @@
         "y": 390,
         "w": 300,
         "h": 96,
-        "title": "Unclear / halfway / illegal",
-        "body": "Located stone / neighbor wait wording\nRecognition gates and history unchanged",
+        "title": "Unexpected / displaced / unclear",
+        "body": "Wait; no silent history rewrite\nChallenges survive weak next readings",
         "kind": "process"
       },
       {
@@ -1046,6 +1066,52 @@
         "b": "observe",
         "label": "",
         "route": null,
+        "kind": "normal"
+      },
+      {
+        "a": "resume",
+        "b": "accepted",
+        "label": "",
+        "route": null,
+        "kind": "normal"
+      },
+      {
+        "a": "accepted",
+        "b": "ambiguity",
+        "label": "",
+        "route": [
+          [
+            375,
+            78
+          ],
+          [
+            375,
+            438
+          ]
+        ],
+        "kind": "normal"
+      },
+      {
+        "a": "observe",
+        "b": "pixelproof",
+        "label": "",
+        "route": null,
+        "kind": "normal"
+      },
+      {
+        "a": "pixelproof",
+        "b": "ambiguity",
+        "label": "",
+        "route": [
+          [
+            550,
+            350
+          ],
+          [
+            200,
+            350
+          ]
+        ],
         "kind": "normal"
       },
       {
@@ -1197,7 +1263,9 @@
       "S23",
       "S25",
       "S40",
-      "S50"
+      "S50",
+      "S53",
+      "S54"
     ]
   },
   {

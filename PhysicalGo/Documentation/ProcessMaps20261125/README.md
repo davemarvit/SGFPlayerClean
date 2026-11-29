@@ -1,6 +1,6 @@
-# Physical Go process maps — installed0.272 timing repairs
+# Physical Go process maps — installed0.273 accepted-board recognition
 
-Open [index.html](index.html) for the self-contained seven-map review. [Audit20261126.md](Audit20261126.md) records the findings, repairs and remaining limits. [release-snapshot.json](release-snapshot.json) pins the installed production source and examined checkout. **Native0.272/build273 26164e4 + host936bf10 is installed offline. Status acquisition and recording-progress repairs passed review and combined gates; physical reliability remains open.**
+Open [index.html](index.html) for the self-contained seven-map review. [Audit20261126.md](Audit20261126.md) records the findings, repairs and remaining limits. [release-snapshot.json](release-snapshot.json) pins the installed production source and examined checkout. **Native0.273/build274 4cbe814 + host936bf10 is installed offline. Accepted-board reconciliation and narrow current-pixel EMPTY support passed review and combined gates; physical confirmation remains pending.**
 
 | Map | Scope |
 |---|---|
@@ -14,6 +14,22 @@ Open [index.html](index.html) for the self-contained seven-map review. [Audit202
 
 Open each SVG at full size or horizontally scroll the HTML. All diagrams are embedded; no network is required. The directory name is retained for link continuity. Git preserves the earlier November25/26 snapshots. No camera images, desktop screenshots, browser logs, temporary DOM output or PNG previews are included.
 
+## Installed0.273: one interpretation of the accepted board
+
+`PhysicalBoardTransitionEvidence` is a pure reconciliation helper, not a second board-state store. PhysicalAI owns its existing `verifiedCells` and context, separately from expected legal `cells`. The expected color comes from the pending AI placement or current human turn. One validated geometry interpretation is shared by acceptance and diagnostics, removing duplicate traversal and the former72-cell unknown-count cliff.
+
+Weak unchanged readings may retain an unchallenged accepted label. Fresh pending placement, strong unexpected additions, displaced/ambiguous accepted stones, coverage of another crossing or an unassigned visible object cannot disappear into accepted history when their next color reading becomes weak. Challenge state blocks weak fallback until positive restoration or an accepted transition; it never silently changes game history. All current positive changes remain visible to the controller. Actual move inference requires exactly one expected-color addition and an otherwise exact legal placement/capture pattern; it does not rank multiple additions by confidence or reference delta. Existing dark/hand/visibility/context gates and distinct-frame temporal witnesses remain.
+
+The narrow `BoardVision` mixed-white-window producer is separate: an independently located same-image white body can explain contamination of a neighboring sampled wood window while current crossing/wood/rail evidence still proves EMPTY. Original pixel thresholds remain; receipt dependencies invalidate when its reading/shape/context changes. This proof is not inferred from accepted labels or Go rules.
+
+This is simpler board-state reconciliation, **not temporal frame-difference acceleration**. BoardVision still performs full analysis. The reference is an empty-board reference, so raw reference delta is not new-motion ranking. No new persisted board store, history rewrite or relaxation of safety/deadline rules is claimed. PG26b's proposed blink-while-aiming then steady+click design remains deferred/not implemented (tracked55d3652).
+
+## Current paused physical state
+
+0.273 was installed offline with game/reference/anchor preserved. App/camera remain closed and driver OFF; no new physical test occurred.
+
+Prior Installed0.272 accepted Q10 and indicated WhiteO16; the user then placed O16. Preserve all12 physical stones/12 logical moves: **WhiteO16 confirmation remains pending**, blocked by P17 uncertainty in that run; paused Black32:26/White0:50. Root closed app/camera and verified full OFF1795937383.177939. The steady-dot/click report and86.161s confirmed period included two scheduled dark refresh gaps; they are not uninterrupted illumination or broad reliability closure. No physical validation of0.273 is claimed.
+
 ## Installed0.272: two separate timing repairs
 
 `LatestFileExchange` live guidance acquisition uses a100ms serial timer and one in-flight status reader, independent of UI/recognition consumer ticks. Timer firings coalesce; consumers cannot add catch-up reads. Read/write queues remain independent. Actual status bytes and their original timestamps are retained—background acquisition does not refresh stale evidence. Request heartbeat remains main-thread dependent.
@@ -24,7 +40,7 @@ Recording now writes small atomic `progress.json` every25 saved frames instead o
 
 The retained source policy implied61 periodic full writes (~2.44GB logical metadata payload) in161s. Removing that redundant work is concrete, but frame678's851.7ms encode/save interval was not itself a25-frame boundary, and neither the missing native snapshot nor filesystem causation is established. The two repairs introduce no new recovery path, grace period, timestamp renewal or deadline/thermal change. Final review45df447f,19 combined native suites,fresh mandatory paired acceptance and signed build passed; offline installation is complete. No physical validation of the timing repairs occurred.
 
-## Current paused physical state
+## Historical0.271 failure before0.272
 
 0.272 was installed with game, empty reference and startup anchor byte-preserved; app/camera remain closed and verified hardware OFF unchanged. No retry or physical validation of this release occurred.
 
@@ -66,7 +82,7 @@ This is not a complete writer-bound solution: image admission is bounded, but me
 
 ## Release evidence and physical boundary
 
-The [root installation receipt](/Users/Dave/Documents/SGF%20PLayer/work/timing-repair-20261128/install-receipt.json) pins native **26164e418345557da804603db1de803d70bc9ebd**, host **936bf10e3942a0a32a47e57eb1b58cfba5af07d8-app0272**, final approval **45df447f125fcf9c245ebd561d0111d448e77ed2**, and manifest **fb2bba877c0effcc4f7885c0e5d1975dfc489c8186364242d4596d238c2c1d92**. Root reports19 combined native suites,fresh mandatory paired acceptance and signed build PASS. Source tree checks match these installed pins. Unchanged host retains its earlier offline test history; no new full-host run is inferred. These checks do not establish physical latency or sustained-play reliability.
+The [root installation receipt](/Users/Dave/Documents/SGF%20PLayer/work/recognition-transition-20261129/install-receipt.json) pins native **4cbe814f237d52d136e7fa6e052e37ba9b70310b**, host **936bf10e3942a0a32a47e57eb1b58cfba5af07d8-app0273**, final approval **661b4e3e65cd7fbbd26fd7bdfee4a91eab182943**, and manifest **a60c595ce6c0d431bd7d5e74a41ffe871020fffab833152b1bca216348057ef5**. Root reports18 combined native suites,fresh mandatory paired acceptance and signed build PASS. Source tree checks match these installed pins. Unchanged host retains its earlier offline test history; no new full-host run is inferred. No new physical confirmation, temporal frame-diff acceleration or broad reliability closure follows from these results.
 
 | Change | Installed behavior |
 |---|---|
@@ -80,7 +96,7 @@ The [root installation receipt](/Users/Dave/Documents/SGF%20PLayer/work/timing-r
 
 **Historical0.269 failure (superseded physical state):** 0.269 run1795767435349051000 point12 passed pre/post-READY alignment but failed before adequate. Cached gameplay safety frame1864 reached604.260ms capture age (checked age414.192ms) against600ms, followed by a lease fault and serial write-completion deadline fault. Ctrl-C exited promptly; the prior signal hang did not recur in this attempt. However `controller_off:null` and `full_off_verified:false` mean **no verified final OFF receipt**. User disconnected controller USB; that establishes USB disconnection only, not full power OFF. Prompt process exit is not controller OFF, and fault-status `laserOn:true` with `illuminationConfirmed:false` does not establish actual illumination. No physical acceptance or retry is claimed. See [the current release record](/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/RequirementsRelease20261127.md).
 
-The installed0.272 receipt is separate from historical physical results. This map work performed no runtime action. The installed strict-newer raw-frame reread and the separate cached-gameplay-safety failure above are different evidence boundaries; this update does not infer a cause or propose relaxing600ms.
+The installed0.273 receipt is separate from historical physical results. This map work performed no runtime action. The installed strict-newer raw-frame reread and the separate cached-gameplay-safety failure above are different evidence boundaries; this update does not infer a cause or propose relaxing600ms.
 
 The prior **nativefb4697c/host8ce91a1 returned-O17 run1795765307207891000** retained14 observations and one lit renewal, then failed. Raw frame2071 was initially published fresh but later rejected at728.298ms capture age versus600ms. Thermal-unavailable OFF intent preceded the later lease fault. The7.556s adequate-to-fault monitor interval is not continuous optical proof or exact light duration. No correction plans were consumed;4.429s active work did not exhaust the150s budget. Failed pixels were not retained.
 

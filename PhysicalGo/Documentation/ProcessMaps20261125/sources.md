@@ -1,6 +1,6 @@
 # Source index
 
-Installed0.272 timing repairs; offline validated, physical reliability open. Source snapshot 2026-11-28: native `26164e418345557da804603db1de803d70bc9ebd`, host `936bf10e3942a0a32a47e57eb1b58cfba5af07d8`. Installed baseline is separately recorded in release-snapshot.json. The issue register and final root installation receipt own current status. Production and source-index snapshot native26164e4/host936bf10 match the installed receipt. Historical experiments and evidence remain scoped to their original versions.
+Installed0.273 accepted-board recognition; offline validated, physical confirmation pending. Source snapshot 2026-11-29: native `4cbe814f237d52d136e7fa6e052e37ba9b70310b`, host `936bf10e3942a0a32a47e57eb1b58cfba5af07d8`. Installed baseline is separately recorded in release-snapshot.json. The issue register and final root installation receipt own current status. Installed production source4cbe814/host936bf10 is pinned to the root receipt. Earlier experiments and physical outcomes remain scoped to their original versions.
 
 - **S1** — Current authoritative issue register; live status outranks map snapshot. [IntegrationChecklist.md](</Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/IntegrationChecklist.md>)
 - **S2** — State ownership and architecture. [Architecture.md](</Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/AgentGuide/Architecture.md>)
@@ -40,7 +40,7 @@ Installed0.272 timing repairs; offline validated, physical reliability open. Sou
 - **S36** — Flag-only signal, startup cancellation and shutdown receipt ownership. [laser_bridge.py](</Users/Dave/DYNAMIXEL-Go-Pointer-worktrees/requirements-integration-20261126/Firmware/laser_bridge.py>)
 - **S37** — Historical returned O17 evidence; installed repair does not validate that failed run. [ReturnedO17Failure20261127.md](</Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/ReturnedO17Failure20261127.md>)
 - **S38** — I/O isolation, newer-frame reread, shutdown fences and remaining filesystem limits. [README.md](</Users/Dave/DYNAMIXEL-Go-Pointer-worktrees/requirements-integration-20261126/Firmware/Experiments/IPCLatencyIsolation/README.md>)
-- **S39** — Root installation receipt; physical validation remains separate. [install-receipt.json](</Users/Dave/Documents/SGF PLayer/work/timing-repair-20261128/install-receipt.json>)
+- **S39** — Root installation receipt; physical validation remains separate. [install-receipt.json](</Users/Dave/Documents/SGF PLayer/work/recognition-transition-20261129/install-receipt.json>)
 - **S40** — Positive EMPTY receipt producer, original capture binding and invalidation. [BoardVision.swift](</Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/BoardVision.swift>)
 - **S41** — Current installed release and latest attended failure; acceptance remains open. [RequirementsRelease20261127.md](</Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/RequirementsRelease20261127.md>)
 - **S42** — Opt-in bounded wall/thread-CPU stage records; no timing authority. [PhysicalLatencyTrace.swift](</Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/PhysicalLatencyTrace.swift>)
@@ -54,3 +54,5 @@ Installed0.272 timing repairs; offline validated, physical reliability open. Sou
 - **S50** — Located-stone/neighbor waiting wording; recognition authority unchanged. [PhysicalAICheckingProgress.swift](</Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/PhysicalAICheckingProgress.swift>)
 - **S51** — Independent native status acquisition, first-fault evidence and causal limits. [NativeThermalFirstFault.md](</Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Documentation/NativeThermalFirstFault.md>)
 - **S52** — Small periodic progress, lifecycle manifests and journal/replay authority. [README.md](</Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Experiments/RecordingProgressSidecar/README.md>)
+- **S53** — Pure accepted-versus-expected reconciliation and current geometric contradictions. [PhysicalBoardTransitionEvidence.swift](</Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/PhysicalBoardTransitionEvidence.swift>)
+- **S54** — PhysicalMoveInference exact single-addition legal placement/capture transition. [PhysicalOnlineBoard.swift](</Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/PhysicalOnlineBoard.swift>)

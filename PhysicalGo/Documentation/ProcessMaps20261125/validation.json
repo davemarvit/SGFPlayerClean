@@ -1,18 +1,18 @@
 {
-  "date": "2026-11-28",
-  "map_state": "Installed0.272 timing repairs; offline validated, physical reliability open",
+  "date": "2026-11-29",
+  "map_state": "Installed0.273 accepted-board recognition; offline validated, physical confirmation pending",
   "diagrams": 7,
-  "nodes": 94,
+  "nodes": 96,
   "connector_labels": 35,
   "issues": [],
   "font_metrics_checked": true,
-  "source_count": 52,
+  "source_count": 54,
   "source_heads": {
-    "native": "26164e418345557da804603db1de803d70bc9ebd",
+    "native": "4cbe814f237d52d136e7fa6e052e37ba9b70310b",
     "host": "936bf10e3942a0a32a47e57eb1b58cfba5af07d8"
   },
   "declared_source_heads": {
-    "native": "26164e418345557da804603db1de803d70bc9ebd",
+    "native": "4cbe814f237d52d136e7fa6e052e37ba9b70310b",
     "host": "936bf10e3942a0a32a47e57eb1b58cfba5af07d8"
   },
   "source_heads_match": {

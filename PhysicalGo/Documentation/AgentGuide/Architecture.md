@@ -62,6 +62,14 @@ The protocol accepting `source: online` does not establish that end-to-end path.
 Clock ownership follows game events, not image publication or pointing progress.
 See [Game, AI and clocks](GameAIClocks.md) before changing acceptance or recovery.
 
+## Installed accepted-board recognition
+
+Installed native4cbe814 (0.273/build274;host936bf10) consolidates reconciliation in pure `PhysicalBoardTransitionEvidence`. PhysicalAI retains its existing verified physical cells and context separately from expected legal cells; there is no second persisted board-state store. One validated geometry interpretation feeds behavior and diagnostics. Weak unchanged readings may retain unchallenged accepted labels, without the previous72-cell cliff. Pending placement and current strong/unassigned/displaced/crossing-covering evidence cannot be hidden by weak subsequent readings; challenges block fallback until positive restoration or accepted transition.
+
+Expected color comes from pending AI placement or human turn. All positive changes remain visible. Exact legal inference requires one expected-color addition and the corresponding capture pattern; it does not discard another addition by confidence or raw delta. Existing dark/hand/context and temporal witnesses still own acceptance. The narrow BoardVision mixed-white-window EMPTY producer uses current pixels and located-neighbor geometry with unchanged thresholds/dependency invalidation, separately from accepted-state retention.
+
+BoardVision remains full-frame analysis. This is accepted-state simplification, not temporal frame-difference acceleration; the empty-board reference is not a last-accepted-pixel delta. Final review661b4e3,18 combined native suites,fresh paired acceptance and signed build passed; offline installation is complete. App/camera closed,driverOFF,no new physical test; O16 remains pending confirmation. Deferred aim-blink/steady+click cue work is not implemented. See the [installed source map](../ProcessMaps20261125/gameplay.svg) and [evidence audit](../ProcessMaps20261125/Audit20261126.md).
+
 ## Installed timing-repair scope
 
 Installed0.272/build273 uses native26164e4 / host936bf10, approved45df447f after19 combined native suites,fresh paired acceptance and signed build PASS. The status-reader and recorder sidecar below are installed; worker-to-broker safety publication from0.271 is retained. App/camera are closed and hardware remains verified OFF; physical reliability is open. The [process maps](../ProcessMaps20261125/index.html) separate source/install/physical evidence; the current register owns later installation status.

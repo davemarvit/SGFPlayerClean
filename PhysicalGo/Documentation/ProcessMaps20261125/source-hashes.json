@@ -2,12 +2,12 @@
   "S1": {
     "path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/IntegrationChecklist.md",
     "description": "Current authoritative issue register; live status outranks map snapshot",
-    "sha256": "100e0726207bed9157851bd48d062cef439f58a8a4c09fd75b3378180406abe0"
+    "sha256": "686830881dbcba68f3f2631818691e3b5a2b3052fc19e66bc170c7da17165f80"
   },
   "S2": {
     "path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/AgentGuide/Architecture.md",
     "description": "State ownership and architecture",
-    "sha256": "f9913e05cf0874080184e63e461b5acefceba9672152914e5479034d1b9dea88"
+    "sha256": "bdb1d262c2b8af6d0130093d2be174047758e3dae00679bb224fdce702279e49"
   },
   "S3": {
     "path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/CalibrationAndTiming.md",
@@ -47,7 +47,7 @@
   "S10": {
     "path": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/PhysicalAI.swift",
     "description": "Recognition, legal commit, pending physical placement and guidance",
-    "sha256": "4ed65b35a9dd7857aa7ca8284ef874b8fa93c0ad895f1800cf0dc2599085984d"
+    "sha256": "ca082f29b083e52d596bc319783b0aa09d69158291197722390637974c96f323"
   },
   "S11": {
     "path": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/PhysicalLaserGuidance.swift",
@@ -190,14 +190,14 @@
     "sha256": "3f60f03d0a2da3e58e678ea0ecfda2989b7017397af24b3b4080cb63bd459135"
   },
   "S39": {
-    "path": "/Users/Dave/Documents/SGF PLayer/work/timing-repair-20261128/install-receipt.json",
+    "path": "/Users/Dave/Documents/SGF PLayer/work/recognition-transition-20261129/install-receipt.json",
     "description": "Root installation receipt; physical validation remains separate",
-    "sha256": "e595f32fac7017afcd57ea06aacc7b6c7b11dcfce15f2d968b7662b342e06c43"
+    "sha256": "d1f53de55a51184b8a6fc4785f1ed66ef016ae0376f45a1bb12e5c0f75ebd8c4"
   },
   "S40": {
     "path": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/BoardVision.swift",
     "description": "Positive EMPTY receipt producer, original capture binding and invalidation",
-    "sha256": "83309afc76e3544c5276163a46b386a2714ef7ef39e320a5ba9fdc422f1e7585"
+    "sha256": "c116eabedea0451fa2f32367c53b9bbbe6a69048dff2bbcee7adaf45ea10fcf8"
   },
   "S41": {
     "path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/RequirementsRelease20261127.md",
@@ -258,5 +258,15 @@
     "path": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Experiments/RecordingProgressSidecar/README.md",
     "description": "Small periodic progress, lifecycle manifests and journal/replay authority",
     "sha256": "44f3b1322e2ef3dd06361cedd88cd1abac6ea0b2caf82e168a26b1075d91a3dd"
+  },
+  "S53": {
+    "path": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/PhysicalBoardTransitionEvidence.swift",
+    "description": "Pure accepted-versus-expected reconciliation and current geometric contradictions",
+    "sha256": "530b557f97422355a260ecefe2218b918a18a0a5621738aa507e9a40d14d8364"
+  },
+  "S54": {
+    "path": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/PhysicalOnlineBoard.swift",
+    "description": "PhysicalMoveInference exact single-addition legal placement/capture transition",
+    "sha256": "49d314b922b45f25de5bf2c52393f1810f4b03ca7d34e5f10e1484bca1ed2d6b"
   }
 }

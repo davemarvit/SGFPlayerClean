@@ -1,9 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 1170" width="1120" height="1170" role="img" aria-labelledby="gameplay-title gameplay-desc">
-<title id="gameplay-title">4 · AI game and physical placement</title><desc id="gameplay-desc">The AI move enters legal history before its stone is physically placed. pendingPlacement preserves that difference.</desc>
+<title id="gameplay-title">4 · AI game and physical placement</title><desc id="gameplay-desc">Reconcile current evidence against existing verified physical cells, separately from expected legal cells. Exact legal transitions and temporal witnesses still own acceptance.</desc>
 <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto-start-reverse"><path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="#5e6c7d" stroke-width="1.5"/></marker></defs>
 <style>text{font-family:Arial,Helvetica,sans-serif;fill:#182b40}.edge-label{font-size:14px;paint-order:stroke;stroke:#fff;stroke-width:7px;stroke-linejoin:round}.node-title{font-size:18px;font-weight:600}.node-body{font-size:15px}</style>
 <rect width="100%" height="100%" fill="#fff"/>
 <polyline points="200.0,126.0 200.0,210.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
+<polyline points="350.0,78.0 400.0,78.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
+<polyline points="400.0,78.0 375,78 375,438 350.0,438.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
+<polyline points="350.0,258.0 400.0,258.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
+<polyline points="550.0,306.0 550,350 200,350 200.0,390.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
 <polyline points="200.0,306.0 200.0,390.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
 <polyline points="200.0,486.0 200.0,570.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
 <text class="edge-label" x="200.0" y="520.0" text-anchor="middle">unique</text>
@@ -33,15 +37,25 @@
 <text class="node-body" x="64" y="84">Restore accepted save + clocks</text>
 <text class="node-body" x="64" y="105">Verify physical board matches</text>
 </g>
+<g data-node="accepted"><rect x="400" y="30" width="300" height="96" rx="8" fill="#edf5ef" stroke="#386347"/>
+<text class="node-title" x="414" y="57">Accepted physical board</text>
+<text class="node-body" x="414" y="84">Existing verifiedCells + camera context</text>
+<text class="node-body" x="414" y="105">Separate from expected legal cells</text>
+</g>
+<g data-node="pixelproof"><rect x="400" y="210" width="300" height="96" rx="8" fill="#fff4d9" stroke="#805d16"/>
+<text class="node-title" x="414" y="237">Separate current-pixel proof</text>
+<text class="node-body" x="414" y="264">Mixed white window: located occluder</text>
+<text class="node-body" x="414" y="285">Unchanged wood / rail pixel thresholds</text>
+</g>
 <g data-node="observe"><rect x="50" y="210" width="300" height="96" rx="8" fill="#fff4d9" stroke="#805d16"/>
 <text class="node-title" x="64" y="237">Admit observation</text>
 <text class="node-body" x="64" y="264">Current context; clear and aligned</text>
 <text class="node-body" x="64" y="285">Confirmed dark + post-dark frame</text>
 </g>
 <g data-node="ambiguity"><rect x="50" y="390" width="300" height="96" rx="8" fill="#fff4d9" stroke="#805d16"/>
-<text class="node-title" x="64" y="417">Resolve assignment</text>
-<text class="node-body" x="64" y="444">Unique new-stone assignment</text>
-<text class="node-body" x="64" y="465">PG23: current qualified EMPTY only</text>
+<text class="node-title" x="64" y="417">Reconcile accepted → expected</text>
+<text class="node-body" x="64" y="444">Weak unchanged values may be retained</text>
+<text class="node-body" x="64" y="465">Positive contradictions stay unresolved</text>
 </g>
 <g data-node="stable"><rect x="50" y="570" width="300" height="96" rx="8" fill="#fff4d9" stroke="#805d16"/>
 <text class="node-title" x="64" y="597">Collect stable witnesses</text>
@@ -49,9 +63,9 @@
 <text class="node-body" x="64" y="645">Gaps &gt;600 ms reset continuity</text>
 </g>
 <g data-node="legal"><rect x="50" y="750" width="300" height="96" rx="8" fill="#eaf2ff" stroke="#23538a"/>
-<text class="node-title" x="64" y="777">Accept legal human move</text>
-<text class="node-body" x="64" y="804">Rules + captures → history/save</text>
-<text class="node-body" x="64" y="825">Clock ownership changes here</text>
+<text class="node-title" x="64" y="777">Exact legal placement / capture</text>
+<text class="node-body" x="64" y="804">One expected-color addition; legal fit</text>
+<text class="node-body" x="64" y="825">All other positive changes stay visible</text>
 </g>
 <g data-node="ai"><rect x="400" y="750" width="300" height="96" rx="8" fill="#eaf2ff" stroke="#23538a"/>
 <text class="node-title" x="414" y="777">Ask KataGo</text>
@@ -84,14 +98,14 @@
 <text class="node-body" x="414" y="645">Only after admitted stable evidence</text>
 </g>
 <g data-node="wait"><rect x="400" y="390" width="300" height="96" rx="8" fill="#eaf2ff" stroke="#23538a"/>
-<text class="node-title" x="414" y="417">Unclear / halfway / illegal</text>
-<text class="node-body" x="414" y="444">Located stone / neighbor wait wording</text>
-<text class="node-body" x="414" y="465">Recognition gates and history unchanged</text>
+<text class="node-title" x="414" y="417">Unexpected / displaced / unclear</text>
+<text class="node-body" x="414" y="444">Wait; no silent history rewrite</text>
+<text class="node-body" x="414" y="465">Challenges survive weak next readings</text>
 </g>
 <g data-node="end"><rect x="400" y="965" width="300" height="96" rx="8" fill="#eaf2ff" stroke="#23538a"/>
 <text class="node-title" x="414" y="992">Pass / finish / pause / save</text>
 <text class="node-body" x="414" y="1019">Hard guidance fault pauses clocks</text>
 <text class="node-body" x="414" y="1040">Explicit Resume keeps pending work</text>
 </g>
-<text x="30" y="1160" style="font-size:12px;fill:#5e6c7d">INSTALLED0.272 · native26164e4 / host936bf10 · Offline timing repairs verified; physical reliability OPEN</text>
+<text x="30" y="1160" style="font-size:12px;fill:#5e6c7d">INSTALLED0.273 · native4cbe814 / host936bf10 · Recognition simplified; physical confirmation pending</text>
 </svg>
