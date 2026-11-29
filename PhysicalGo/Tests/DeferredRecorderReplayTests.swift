@@ -104,8 +104,13 @@ import Foundation
                 "scope":"Actual unchanged native recorder supplies accepted turns; new ledger is an offline shadow, not recognition feedback."])
             recorder.pause()
         }
+        // Registered suites run without arguments; an explicit path remains
+        // available for standalone replay/report collection.
+        let output:URL
+        if CommandLine.arguments.count>1 {output=URL(fileURLWithPath:CommandLine.arguments[1])}
+        else {output=try TestArtifacts.file("deferred-recorder-replay.json")}
         try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys])
-            .write(to:URL(fileURLWithPath:CommandLine.arguments[1]),options:.atomic)
+            .write(to:output,options:.atomic)
         print("PASS: native recorder produced three correctly timed turns with all shadow locations unresolved; missing-timing control retained review")
     }
 }
