@@ -110,6 +110,8 @@ struct PhysicalAIGuidanceTarget: Equatable {
     private var generation = UUID()
     private var witness: [String]?
     private var witnessStart = 0.0
+    private var witnessCameraContext:String?
+    private var witnessStreamEpoch:UUID?
     private var witnesses = 0
     private var lastFrame: Double?
     private var lastMatch: Double?
@@ -385,7 +387,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
         // retain the selected operation until hand/positive-removal OFF occurs.
         if reason != "waiting_for_dark_laser_evidence" {captureGuidance.invalidate(after:uptime())}
         if active {traceRecognition(reason,details:["witnessesBeforeReset":witnesses])}
-        witness=nil;witnesses=0;lastFrame=nil;lastMatch=nil;mismatch=nil
+        witness=nil;witnessCameraContext=nil;witnessStreamEpoch=nil;witnesses=0;lastFrame=nil;lastMatch=nil;mismatch=nil
         if !preserveGuidance {laser.resetHandRecoveryEvidence()}
     }
     func noteHandClearanceStall(_ evidence:HandOutlineTracker.StallEvidence,calibration:BoardCalibration) {
@@ -530,6 +532,12 @@ struct PhysicalAIGuidanceTarget: Equatable {
         let observationGeneration=generation
         if let context=illegalMoveContext,context != currentIllegalMoveContext {clearIllegalMoveWarning()}
         let stamp=observation.capturedAt ?? now
+        // Placement witnesses belong to one camera/grid context even before
+        // any board is fully verified. Repeated context changes must not pool
+        // partial evidence merely because all reported cell values match.
+        if witness != nil,(witnessCameraContext != laser.cameraContext || witnessStreamEpoch != laser.frames.streamEpoch) {
+            interruptObservation(reason:"witness_camera_authority_changed")
+        }
         // Retain only previously observed cells in the same camera/grid context.
         // Fresh positive contradictions still override this history below;
         // new stones and capture removals cannot borrow an unchanged-cell label.
@@ -676,7 +684,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
         }
         let values=transition.values.map {$0!}
         if values != cells {lastMatch=nil}
-        if witness != values {detail["changedWitnessPoints"]=witness.map {old in values.indices.filter{old[$0] != values[$0]}} ?? [];witness=values;witnessStart=stamp;witnesses=0}
+        if witness != values {detail["changedWitnessPoints"]=witness.map {old in values.indices.filter{old[$0] != values[$0]}} ?? [];witness=values;witnessCameraContext=laser.cameraContext;witnessStreamEpoch=laser.frames.streamEpoch;witnessStart=stamp;witnesses=0}
         witnesses+=1
         detail["stableSeconds"]=stamp-witnessStart
         guard witnesses>=3,stamp-witnessStart>=0.45 else {outcome="waiting_for_stable_position";return}

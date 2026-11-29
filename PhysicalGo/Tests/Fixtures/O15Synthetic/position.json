@@ -1,0 +1,25 @@
+{
+  "source": "/Users/Dave/Library/Application Support/Physical Go/AI Games/current.json",
+  "sourceSHA256": "2be743538599025be0d8110f3b54ffa13569976c14e260580ebfa6057ba5c137",
+  "recordedVersion": "0.276/build277",
+  "description": "History and saved clock values extracted read-only after attended O15 run; all observations generated offline, no actual pixels.",
+  "points": [
+    60,
+    300,
+    53,
+    288,
+    111,
+    40,
+    41,
+    59,
+    79,
+    97,
+    66,
+    98,
+    263,
+    99
+  ],
+  "pendingPoint": 99,
+  "blackSeconds": 2133.188979874132,
+  "whiteSeconds": 67.45629591704346
+}

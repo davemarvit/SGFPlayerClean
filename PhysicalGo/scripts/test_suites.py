@@ -32,6 +32,7 @@ SUITES = {
     'camera-image-test': Suite('CameraFrameImageTests','standalone',('Tests/CameraFrameImageTests.swift',),extra=('Sources/CameraFrameImage.swift',)),
     'camera-delivery-test': Suite('LatestCameraDeliveryTests','standalone',('Tests/LatestCameraDeliveryTests.swift',),extra=('Sources/LatestCameraDelivery.swift',),optimized=False),
     'diagnostic-progress-test': Suite('DiagnosticProgressTests','app',('Tests/DiagnosticProgressTests.swift',),optimized=False),
+    'o15-synthetic-observation-test': Suite('O15SyntheticObservationTests','app',('Tests/O15SyntheticObservationTests.swift',)),
     'worker-safety-test': Suite('WorkerSafetyPublicationTests','app',('Tests/WorkerSafetyPublicationTests.swift',)),
     'diagnostic-manifest-test': Suite('DiagnosticManifestTests','standalone',('Tests/DiagnosticManifestTests.swift',),extra=('Sources/DiagnosticManifest.swift',),optimized=False),
     'diagnostic-manifest-writer-test': Suite('DiagnosticManifestWriterTests','app',('Tests/DiagnosticManifestWriterTests.swift',),optimized=False),
