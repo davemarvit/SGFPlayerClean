@@ -77,3 +77,13 @@ perimeter/initialization/history cases retain the actual safety requirements.
 The immutable v2 snapshot still contained the old assertion and reported
 `FAIL57: Synthetic unknown-hand pixels invented clearance`. The final rerun
 used the corrected test and the same production runtime as v2.
+
+## Final integrated follow-up
+
+The final production runtime also includes the independently scoped placement
+witness fix (`0b24576`). Its optimized runtime prefix `16d819cf7bc8` passed the
+same61 worker checks. Export commit `4c8cebd` adds the actual pending model safety
+and matching PNG; consumer `71f686a` passes24 checks against host `d71d2a1`.
+That pending model tuple has `alignmentValid:false` and remains rejected as clear
+evidence. Existing fresh-clear export supplies the positive metadata control.
+See [combined validation](O15SyntheticReliabilityInvestigation.md).
