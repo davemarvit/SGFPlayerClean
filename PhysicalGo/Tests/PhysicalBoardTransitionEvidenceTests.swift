@@ -131,6 +131,39 @@ import Foundation
         covering.footprints=[.init(row:4,col:4,center:.init(x:4.4,y:4),radiusCol:0.65,radiusRow:0.65,quality:0.80)]
         let aliasConflict=Policy.reconcile(observation:covering,expected:accepted,accepted:accepted,pendingPoint:nil,expectedPlacementColor:.white)
         check(aliasConflict.values[41]==nil,"Tracker alias cannot hide independently covering geometry")
+        for weakLabel in [Occupancy.uncertain,.black,.white] {
+            var weakCovered=frame(accepted);reading(&weakCovered,41,weakLabel,0.6)
+            weakCovered.footprints=[.init(row:4,col:4,center:.init(x:4.4,y:4),radiusCol:0.65,radiusRow:0.65,quality:0.80)]
+            let blocked=Policy.reconcile(observation:weakCovered,expected:accepted,accepted:accepted,pendingPoint:nil,expectedPlacementColor:.white)
+            check(blocked.values[41]==nil,"Low-confidence nonempty labels cannot bypass independently covering geometry")
+            var weakMoved=frame(accepted);reading(&weakMoved,40,weakLabel,0.6)
+            weakMoved.footprints=[shape(40,dx:0.49)]
+            let displaced=Policy.reconcile(observation:weakMoved,expected:accepted,accepted:accepted,pendingPoint:nil,expectedPlacementColor:.white)
+            check(displaced.values[40]==nil && displaced.challengePoints.contains(40),"Weak color cannot hide strong displaced outline lacking own crossing")
+            weakMoved.footprints=[shape(40,dx:0.25)]
+            let slight=Policy.reconcile(observation:weakMoved,expected:accepted,accepted:accepted,pendingPoint:nil,expectedPlacementColor:.white)
+            check(slight.values[40]=="black" && slight.retainedPoints.contains(40),"Centered independent geometry with weak color retains established stone")
+            weakMoved.footprints=[.init(row:4,col:4,center:.init(x:4.55,y:4),radiusCol:0.65,radiusRow:0.65,quality:0.99)]
+            check(Policy.reconcile(observation:weakMoved,expected:accepted,accepted:accepted,pendingPoint:nil,expectedPlacementColor:.white).values[40]==nil,"Weak color cannot resolve strong outline spanning competing crossings")
+        }
+        var halfwayOnly=frame(Array(repeating:"empty",count:81))
+        reading(&halfwayOnly,40,.uncertain,0.6);reading(&halfwayOnly,41,.uncertain,0.6)
+        halfwayOnly.centeringEvidence=[.init(color:.white,shape:shape(40,dx:0.5))]
+        let emptyPrior=Array(repeating:"empty",count:81)
+        let unresolvedBody=Policy.reconcile(observation:halfwayOnly,expected:emptyPrior,accepted:emptyPrior,pendingPoint:nil,expectedPlacementColor:.white)
+        check(unresolvedBody.values[40]==nil && unresolvedBody.challengePoints.contains(40),"Unassigned centering-only halfway body covering neither crossing cannot disappear into empty prior")
+        check(unresolvedBody.candidatePoints.isEmpty && unresolvedBody.uniquelyLocatedPoints.isEmpty,"Centering evidence never promotes candidate or ownership")
+        var centeredWeak=frame(accepted);reading(&centeredWeak,40,.uncertain,0.6)
+        centeredWeak.centeringEvidence=[.init(color:.black,shape:shape(40,dx:0.25))]
+        let smallCenter=Policy.reconcile(observation:centeredWeak,expected:accepted,accepted:accepted,pendingPoint:nil,expectedPlacementColor:.white)
+        check(smallCenter.values[40]=="black" && smallCenter.retainedPoints.contains(40),"Centering-field geometry uniquely covering old crossing retains weak established color")
+        centeredWeak.centeringEvidence=[.init(color:.black,shape:shape(40,dx:0.49))]
+        let displacedCenter=Policy.reconcile(observation:centeredWeak,expected:accepted,accepted:accepted,pendingPoint:nil,expectedPlacementColor:.white)
+        check(displacedCenter.values[40]==nil,"Centering-only displaced established body cannot borrow old occupied label")
+        centeredWeak.centeringEvidence=[]
+        check(Policy.reconcile(observation:centeredWeak,expected:accepted,accepted:accepted,pendingPoint:nil,expectedPlacementColor:.white,quarantined:displacedCenter.challengePoints).values[40]==nil,"Faded centering-only displacement stays challenged")
+        reading(&centeredWeak,40,.black,1)
+        check(Policy.reconcile(observation:centeredWeak,expected:accepted,accepted:accepted,pendingPoint:nil,expectedPlacementColor:.white,quarantined:displacedCenter.challengePoints).values[40]=="black","Fresh original color restores prior after unresolved centering body")
         for unknownCount in [72,73,100] {
             let prior=Array(repeating:"empty",count:361)
             var o=frame(prior,size:19)

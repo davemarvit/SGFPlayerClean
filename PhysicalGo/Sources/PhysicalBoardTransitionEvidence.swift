@@ -50,6 +50,17 @@ enum PhysicalBoardTransitionEvidence {
             $0.quality.isFinite && $0.center.x.isFinite && $0.center.y.isFinite &&
             $0.radiusCol.isFinite && $0.radiusRow.isFinite && $0.radiusCol>0 && $0.radiusRow>0
         }
+        // Centering evidence is an explicitly unresolved current object. It
+        // can contradict accepted labels, but never supplies a unique candidate
+        // or fresh occupancy. A halfway disk may cover neither printed crossing.
+        var contradictionShapes=shapes
+        for evidence in observation.centeringEvidence {
+            let shape=evidence.shape
+            guard evidence.color.stone != nil,(0..<size).contains(shape.row),(0..<size).contains(shape.col),
+                  shape.quality.isFinite,shape.quality>=0.94,shape.center.x.isFinite,shape.center.y.isFinite,
+                  (0.30...0.65).contains(shape.radiusCol),(0.30...0.65).contains(shape.radiusRow) else {continue}
+            contradictionShapes.append(shape)
+        }
         let aliases=Set(observation.trackedAssignments.keys).union(observation.trackedAssignments.values)
         let manual=observation.manualPoints
         func positive(_ p:Int)->Bool {
@@ -73,17 +84,23 @@ enum PhysicalBoardTransitionEvidence {
         var geometricChallenges=Set<Int>()
         for p in expected.indices {
             let r=byPoint[p]!,crossing=ImagePoint(x:Double(p%size),y:Double(p/size))
-            if (r.occupancy == .empty || (r.occupancy == .uncertain && accepted?[p]=="empty")),
+            if (r.occupancy == .empty || (!positive(p) && accepted?[p]=="empty")),
                (observation.coveredGridPoints.contains(p) ||
-                shapes.contains(where:{$0.quality>=0.78 && $0.contains(crossing)})) {
+                contradictionShapes.contains(where:{$0.quality>=0.78 && $0.contains(crossing)})) {
                 geometricChallenges.insert(p)
             }
-            if accepted?[p] != "empty",accepted?[p] == r.occupancy.rawValue,positive(p),
-               shapes.contains(where:{$0.row*size+$0.col==p && $0.quality>=0.94 &&
-                 (result.ambiguousPoints.contains(p) || !$0.contains(crossing))}),
-               offsets[p] != 0 {
-                geometricChallenges.insert(p)
-            }
+            if let accepted,accepted[p] != "empty",offsets[p] != 0,contradictionShapes.contains(where:{shape in
+                guard shape.row*size+shape.col==p,shape.quality>=0.94 else {return false}
+                if !shape.contains(crossing) {return true}
+                // Current outline ownership is independent of a weak color
+                // label; UNKNOWN cannot hide a disk spanning two crossings.
+                for row in max(0,p/size-1)...min(size-1,p/size+1) {
+                    for col in max(0,p%size-1)...min(size-1,p%size+1) where row*size+col != p {
+                        if shape.contains(ImagePoint(x:Double(col),y:Double(row))) {return true}
+                    }
+                }
+                return false
+            }) {geometricChallenges.insert(p)}
         }
         // Positive contradictions quarantine history even if the next frame
         // fades to UNKNOWN. Fresh restoration alone can release that point.
@@ -98,7 +115,7 @@ enum PhysicalBoardTransitionEvidence {
             // A separately visible but unclassified object cannot vanish into
             // accepted-empty history merely because its color score is weak.
             if accepted?[p]=="empty",!positive(p),
-               observation.coveredGridPoints.contains(p) || shapes.contains(where:{$0.row*size+$0.col==p && $0.quality>=0.78}) {
+               observation.coveredGridPoints.contains(p) || contradictionShapes.contains(where:{$0.row*size+$0.col==p && $0.quality>=0.78}) {
                 result.challengePoints.insert(p)
             }
         }
@@ -119,7 +136,7 @@ enum PhysicalBoardTransitionEvidence {
                     } else if result.uniquelyLocatedPoints.contains(p),accepted?[q]=="empty",
                               !result.challengePoints.contains(q),!manual.contains(q),!aliases.contains(q),
                               !observation.coveredGridPoints.contains(q),
-                              !shapes.contains(where:{$0.row*size+$0.col==q && $0.quality>=0.78}) {
+                              !contradictionShapes.contains(where:{$0.row*size+$0.col==q && $0.quality>=0.78}) {
                         result.reusedPlacementNeighbors[p,default:[]].append(q)
                     } else {
                         result.unresolvedPlacementNeighbors[p,default:[]].append(q)
