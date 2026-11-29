@@ -296,14 +296,22 @@ struct EmptyCrossingWhiteOccluder: Codable, Equatable {
               shape.quality>=0.94,shape.row==reading.row,shape.col==reading.col,
               (0..<size).contains(shape.row),(0..<size).contains(shape.col),
               shape.row*size+shape.col != point,abs(shape.row-point/size)<=1,abs(shape.col-point%size)<=1,
-              (0.36...0.65).contains(shape.radiusCol),(0.36...0.65).contains(shape.radiusRow),
-              shape.contains(.init(x:Double(shape.col),y:Double(shape.row)),padding:-0.08) else {return false}
+              (0.36...0.65).contains(shape.radiusCol),(0.36...0.65).contains(shape.radiusRow) else {return false}
+        let own=ImagePoint(x:Double(shape.col),y:Double(shape.row))
+        let inset=shape.contains(own,padding:-0.08)
+        var nearest=shape.quality>=0.95 && reading.confidence>=0.95 && shape.contains(own)
+        let ownDistance=hypot(shape.center.x-own.x,shape.center.y-own.y)
         for r in max(0,shape.row-1)...min(size-1,shape.row+1) {
             for c in max(0,shape.col-1)...min(size-1,shape.col+1) where r != shape.row || c != shape.col {
-                if shape.contains(.init(x:Double(c),y:Double(r)),padding:0.08) {return false}
+                let other=ImagePoint(x:Double(c),y:Double(r))
+                if shape.contains(other,padding:0.08) {return false}
+                nearest = nearest && hypot(shape.center.x-other.x,shape.center.y-other.y)-ownDistance>=0.10
             }
         }
-        return true
+        // The existing assignment rule also identifies a strongly fitted disk
+        // near its rim when its own crossing is clearly nearest. Keep the wider
+        // outside margin above before allowing it to explain another crossing.
+        return inset || nearest
     }
 }
 

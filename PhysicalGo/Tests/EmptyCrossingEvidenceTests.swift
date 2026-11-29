@@ -89,6 +89,12 @@ import Foundation
             let halfway=StoneFootprint(row:white.row,col:white.col,center:.init(x:(Double(other%9)+Double(point%9))/2,y:Double(point/9)),radiusCol:0.44,radiusRow:0.46,quality:0.99)
             check(!EmptyCrossingWhiteOccluder(reading:white,shape:halfway).isLocatedNeighbor(of:point,size:9),"Halfway outline cannot erase competing evidence")
         }
+        let nearRim=EmptyCrossingWhiteOccluder(reading:.init(row:5,col:2,occupancy:.white,confidence:1,delta:0.2),
+            shape:.init(row:5,col:2,center:.init(x:1.92,y:4.64),radiusCol:0.42,radiusRow:0.4452,quality:0.989))
+        check(nearRim.isLocatedNeighbor(of:78,size:19),"Strong clearly-nearest geometry must not require an invented centering margin")
+        let weakRim=EmptyCrossingWhiteOccluder(reading:nearRim.reading,
+            shape:.init(row:5,col:2,center:nearRim.shape.center,radiusCol:0.42,radiusRow:0.4452,quality:0.94))
+        check(!weakRim.isLocatedNeighbor(of:78,size:19),"Near-rim attribution must keep the stronger existing fit threshold")
         print("PASS: \(checks) empty-crossing evidence provenance checks")
     }
 }
