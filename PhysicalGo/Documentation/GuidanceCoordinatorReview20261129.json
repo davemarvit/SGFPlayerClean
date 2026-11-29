@@ -1,0 +1,69 @@
+{
+  "native_commit": "2afa5d4c361917ab048b87cf6edb6d35b2fd9d1a",
+  "native_clean": true,
+  "status": "APPROVED for packaged installation and later attended physical acceptance",
+  "reviewed_source_hash_matches": {
+    "PhysicalGo/Sources/PhysicalGuidanceCoordinator.swift": true,
+    "PhysicalGo/Sources/PhysicalGuidanceContract.swift": true,
+    "PhysicalGo/Sources/PhysicalLaserGuidance.swift": true,
+    "PhysicalGo/Sources/PhysicalLaserFrameBroker.swift": true,
+    "PhysicalGo/Sources/AutoGridDetector.swift": true,
+    "PhysicalGo/Tests/CrowdedAlignmentTests.swift": true
+  },
+  "production": {
+    "coordinator": "56cad265995f3011555b77d3e37710a6e7477628",
+    "geometry": "42b60ab6f2f1346c9c33cf05d599cb3352b0d772",
+    "test_only_latest": "2afa5d4c361917ab048b87cf6edb6d35b2fd9d1a"
+  },
+  "remaining": [
+    "Root executes reviewed package/install with rollback and preserved state gates",
+    "Independent post-install receipt/signature/source/launcher/game/reference/anchor verification",
+    "Later attended physical validation with actual final full-OFF receipt"
+  ],
+  "historical_limitations": [
+    "Initial native final03 scored110/112; scoring timed out then exactsamebinary passed quiet with unchanged120s perrequest limits; first stage near100s means narrow timing margin, original cause not proven.",
+    "Workflow initial geometry defect repaired with bounded existing refine-before-coarse order, then stale fixture corrected to distinct synthetic captures; all original assertions plusduplicate negative retained.",
+    "Host initial serial111 had1preparationfailure and2startupchildtimeouts. Deterministic startup publisher dependency corrected test-only; final immutable host112 pass. Exact spontaneous invalid-request and childtimeout causes not fully observed."
+  ],
+  "physical_validation": false,
+  "hardware_actions": false,
+  "install_actions": false,
+  "release_approval": true,
+  "offline_evidence": {
+    "native112": "composed110unchangedpasses plus samebinary quiet scoring and correctedtest-only Workflow pass; not single112green run",
+    "supplemental10": "all10 passed, point control-only2 here; separate paired42 required and passed",
+    "host112": "c43b16a clean112tests0failure/error/skip; productionhost127d013 unchanged",
+    "paired": "all8stages passed: nativepoint42/control2, status439/control423, recovery625/control263; fake hardware explicitly scoped",
+    "independent_hash_verification": [
+      "All110 reused native binaries/pointers/runner receipts",
+      "Every final Workflow receipt input and executable",
+      "Every host final validation source",
+      "Paired retained stage logs and3 native pointers"
+    ]
+  },
+  "evidence_sha256": {
+    "corpus/consolidated-acceptance.json": "dc043c3b74161b0c6a58c8041e51f75e409f43d1f044f0085664b7d896995674",
+    "corpus/consolidated-equivalence.json": "5f36fcb2fa39ad195cff5357779257d7097bf68218542aaee3c703c10c61b92b",
+    "extra-final-results.json": "0c2984914bb617eea053df3318799dcba9e22897f6effa34911a2b86ebc71f6c",
+    "paired-final/acceptance.json": "6fbc141e5f4f4cd45a8c3ebe39310028247ffb7bbbd3a1248a3b137d32c73d55",
+    "paired-final/retained-receipt.json": "47003c81b854a565536b7371fecb9ba01ed23092e62095d2e7a7cebe30db21a2",
+    "host/targeted-host-quiet-final-validation.json": "63bc92aa5136429fa044c81210aeef917cd752eef6e0ae07369cf6f2da883550"
+  },
+  "signed_build": {
+    "source_commit": "2afa5d4c361917ab048b87cf6edb6d35b2fd9d1a",
+    "version": "0.275",
+    "build": "276",
+    "source_hash": "e12d212eff4c51b9312b29673575f4b742217ebd3f89dd5f7e81e18f7b4ee2b9",
+    "binary_sha256": "85c1a13dc234207701576ca4d1c30bedbe6ee9ed09800e73c7ad41ec78a427b6",
+    "app": "/Users/Dave/SGFPlayerClean-worktrees/guidance-coordinator-20261129/PhysicalGo/.build/Physical Go.app",
+    "signature_verified": true,
+    "installed": false,
+    "seconds": 330.616739988327,
+    "log": "/Users/Dave/Documents/SGF PLayer/work/coordinator-redesign-20261129/native-build.log",
+    "log_sha256": "c7eee5dbb8dfe6f67944236e43f990cd0743eae339ea05af3887a5c34830b0f2",
+    "hardware_actions": false,
+    "independent_validation": "Recomputed ordered source closure hash, executable SHA256, bundle version/build, exact clean commit, build log SHA256; codesign --verify --deep --strict succeeded",
+    "source_count": 184
+  },
+  "approval_scope": "Software installation only. No authority to claim physical calibration, optical hold reliability, or shutdown receipt from offline tests."
+}
