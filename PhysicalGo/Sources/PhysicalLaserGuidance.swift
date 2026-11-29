@@ -144,7 +144,9 @@ import CoreGraphics
         var thermal: ThermalStatus?
         var opticalEvidence: OpticalEvidence?
     }
-    @Published private(set) var enabled=false
+    @Published private(set) var enabled=false {didSet {
+        if oldValue != enabled {revokeWorkerPublication()}
+    }}
     @Published private(set) var message="Laser bridge disabled"
     @Published private(set) var suppressed=false
     @Published private(set) var standbyEnabled=false
@@ -174,8 +176,12 @@ import CoreGraphics
     private func recoveryOperation(_ target:Target?)->Recovery.Operation {
         .init(target:target,owner:target.map {PlaySession(source:$0.source,session:$0.session,size:$0.size)})
     }
-    private(set) var playSession: PlaySession?
-    private var motorAdmission=PhysicalMotorAdmission()
+    private(set) var playSession: PlaySession? {didSet {
+        if oldValue != playSession {revokeWorkerPublication()}
+    }}
+    private var motorAdmission=PhysicalMotorAdmission() {didSet {
+        if oldValue.mayHaveMotorSession && !mayHaveMotorSession && !enabled && !mayHaveIlluminated {revokeWorkerPublication()}
+    }}
     var mayHaveMotorSession:Bool {motorAdmission.mayHaveMotorSession}
     private(set) var admissionBlocker:PhysicalMotorAdmission.Blocker?
     private var lastAdmissionTraceKey:String?
@@ -210,7 +216,9 @@ import CoreGraphics
     private var lastLatencyDriverKey:String?
     private var reason="disabled"
     private var blockedMove:(session:UUID,number:Int,reason:String)?
-    private var mayHaveIlluminated=false
+    private var mayHaveIlluminated=false {didSet {
+        if oldValue && !mayHaveIlluminated && !enabled && !mayHaveMotorSession {revokeWorkerPublication()}
+    }}
     private var captureWireSupported:Bool?
     private var driver: DriverStatus?
     var onHardFault: ((HardFault)->Void)?
@@ -253,11 +261,11 @@ import CoreGraphics
                 "writeSeconds":ProcessInfo.processInfo.systemUptime-began,
                 "decisionAgeSeconds":Date().timeIntervalSince1970-request.sentAtUnix])
     }
-    init(directory: URL? = nil, automatic: Bool = true,
+    init(directory: URL? = nil, automatic: Bool = true, frameBroker:PhysicalLaserFrameBroker?=nil,
          wallTime: @escaping ()->Double = {Date().timeIntervalSince1970},
          uptime: @escaping ()->Double = {ProcessInfo.processInfo.systemUptime}) {
         self.directory=directory ?? FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("Physical Go/LaserBridge")
-        self.frames=PhysicalLaserFrameBroker(directory:self.directory.appendingPathComponent("frames"))
+        self.frames=frameBroker ?? PhysicalLaserFrameBroker(directory:self.directory.appendingPathComponent("frames"))
         self.automatic=automatic;self.wallTime=wallTime;self.uptime=uptime
     }
     /// Saved interruption metadata restores only the native retry requirement.
@@ -406,7 +414,7 @@ import CoreGraphics
         targetEmptyAt=capturedAt;tick()
     }
     func resetHandRecoveryEvidence() {handEmptyFirst=nil;handEmptyLast=nil;handEmptyCount=0}
-    func invalidateCamera() {cameraAt=nil;cameraHand=nil;clearAt=nil;targetEmptyAt=nil;resetHandRecoveryEvidence();emptyEvidenceAfter=uptime();tick()}
+    func invalidateCamera() {revokeWorkerPublication();cameraAt=nil;cameraHand=nil;clearAt=nil;targetEmptyAt=nil;resetHandRecoveryEvidence();emptyEvidenceAfter=uptime();tick()}
     func cameraStreamChanged() {
         frames.resetStream();currentFrame=nil;refreshManualDarkBarrier();cameraAt=nil;cameraHand=nil;clearAt=nil;sequence+=1
         if wireSchema==2 {latchStandby("camera_stream_changed")}
@@ -424,6 +432,20 @@ import CoreGraphics
     }
     func noteFrame(_ frame: PhysicalLaserFrameBroker.Frame?) {
         currentFrame=frame?.streamEpoch == frames.streamEpoch ? frame:nil
+    }
+    /// Authority changes revoke outstanding worker snapshots without recursively
+    /// ticking or latching a hardware fault. The caller's ordinary tick publishes
+    /// the new epoch; normal target/hand/holding changes do not call this method.
+    private func revokeWorkerPublication() {
+        guard frames.revokeWorkerPublication() else {return}
+        currentFrame=nil;cameraAt=nil;cameraHand=nil;clearAt=nil;targetEmptyAt=nil
+        sequence+=1
+    }
+    func workerPublicationTicket(frame:PhysicalLaserFrameBroker.Frame?,cameraID:String,context:String,
+                                 reference:BoardCalibration?,alignmentNeedsRecovery:Bool)->PhysicalLaserFrameBroker.WorkerTicket? {
+        guard enabled || mayHaveIlluminated || mayHaveMotorSession,let frame else {return nil}
+        return frames.workerTicket(frame:frame,cameraID:cameraID,context:context,reference:reference,
+                                   alignmentNeedsRecovery:alignmentNeedsRecovery)
     }
     func publishFrame(_ image: CGImage, frame: PhysicalLaserFrameBroker.Frame?, cameraID: String,
                       context: String, reference: BoardCalibration?, current: BoardCalibration?, hand: Bool?, aligned: Bool) {

@@ -68,7 +68,7 @@ final class CameraAnalysisPipeline {
     private var latestReference:GrayFrame?
     private var preparedReference:GrayFrame?
     private var preparationInFlight=false
-    func submit(_ input: Input, safety: (@MainActor (CameraSafety)->Void)? = nil, completion: @escaping @MainActor (Output) -> Void) {
+    func submit(_ input: Input, workerSafety: ((CameraSafety)->Void)? = nil, safety: (@MainActor (CameraSafety)->Void)? = nil, completion: @escaping @MainActor (Output) -> Void) {
         let submitted=ProcessInfo.processInfo.systemUptime
         queue.async {
             let began=ProcessInfo.processInfo.systemUptime
@@ -78,6 +78,12 @@ final class CameraAnalysisPipeline {
             if let prepared=self.preparedReference {input.reference=prepared}
             let output = Self.process(input,safety:{ evidence in
                 let ready=ProcessInfo.processInfo.systemUptime,captured=input.trackingTime
+                if let workerSafety {
+                    PhysicalLatencyTrace.shared?.record("camera_safety_ready",fields:input.traceFields.merging(["delivery":"worker"],uniquingKeysWith:{$1}),metrics:[
+                        "queueSeconds":began-submitted,"analysisSeconds":ready-began,
+                        "mainDeliverySeconds":0,"captureAgeSeconds":ready-captured])
+                    workerSafety(evidence)
+                }
                 if let safety {DispatchQueue.main.async {
                     PhysicalLatencyTrace.shared?.record("camera_safety_ready",fields:input.traceFields,metrics:[
                         "queueSeconds":began-submitted,"analysisSeconds":ready-began,

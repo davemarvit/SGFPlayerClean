@@ -22,7 +22,10 @@ Dave because confidential information may be visible.
    calibration, reference, expected position and revision to the analysis worker.
 4. [CameraAnalysisPipeline.swift](../../Sources/CameraAnalysisPipeline.swift)
    evaluates alignment, exposure, hand evidence, occupancy and tracking. Its early
-   safety callback and final result must belong to the same current revision.
+   safety callback and final result must belong to the same current authority.
+   The worker publishes paired broker evidence through an immutable frame ticket;
+   model/reference/session changes revoke its consumer-visible stream epoch.
+   Final main completion also checks that epoch before applying game evidence.
 5. The selected game controller consumes admitted observations. AI evidence is
    additionally gated by the laser's verified darkness and camera watermark.
 
@@ -65,6 +68,12 @@ guarantee a fresh frame within 600 ms. [Current timing evidence and next steps](
 separate analysis, IO and handoff failures. Regional/frame-difference work remains
 an offline optimization candidate; unchanged appearance cannot create fresh hand
 clearance, new stone witnesses or optical target measurements.
+
+The [worker publication candidate](../../Experiments/WorkerSafetyPublication/README.md)
+removes the main callback from same-frame safety publication. Its transition table
+and real-host late-write tests describe revocation. Capture delivery, latest-slot
+draining and request heartbeat remain main-owned; this does not guarantee 600 ms
+freshness during a sustained main stall. Check the integration register for release status.
 
 ## Optional native stage profiling
 
