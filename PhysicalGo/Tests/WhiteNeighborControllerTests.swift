@@ -1,5 +1,8 @@
 // Real controller replay of distinct recorded frames. Clocks/storage are isolated
 // test doubles; the retained camera timestamps and per-image proof are preserved.
+// The combined controller may also use accepted-state + current unique-location
+// evidence. Dropping a pixel receipt must drop THAT proof, not prohibit an
+// independently supported transition through the accepted-state path.
 import Foundation
 
 @main struct WhiteNeighborControllerTests {
@@ -63,16 +66,20 @@ import Foundation
                     if mode=="wrong-reference" {o.evidenceReferenceID=UUID()}
                     if mode=="extra-black" || mode=="extra-white" {o.readings[78] = .init(row:4,col:2,occupancy:mode=="extra-black" ? .black:.white,confidence:1,delta:0)}
                     if mode=="covering-outline" {o.footprints.append(.init(row:4,col:2,center:.init(x:2,y:4),radiusCol:0.44,radiusRow:0.46,quality:0.99))}
+                    if ["original","missing-proof","mask-color","mask-geometry","manual-mask","reassigned-mask","wrong-frame","wrong-reference","extra-black","extra-white"].contains(mode) {
+                        check(!o.hasFreshEmptyCrossingEvidence(at:78),"\(mode) retained an invalid pixel proof")
+                    }
                     laser.observeCamera(hand:o.handObstructed,valid:true,capturedAt:sample.capturedAt,now:clock.now,context:"o16-recorded-grid")
                     ai.consume(o,now:clock.now)
                     check(ai.snapshot!.moves.count==moves.count,"\(mode) appended a phantom reply")
                     if !ai.snapshot!.pendingPlacement,confirmation==nil {confirmation=sample.capturedAt}
                     if ai.snapshot!.pendingPlacement {check(ai.timing.anchor==anchor,"\(mode) switched the clock while placement remained unresolved")}
                 }
-                if mode=="valid" {
+                let shouldConfirm=["valid","original","missing-proof","mask-color","mask-geometry","manual-mask","reassigned-mask","wrong-frame","wrong-reference"].contains(mode)
+                if shouldConfirm {
                     check(confirmation != nil && ai.phase == .human,"Located target never confirmed from distinct supported frames")
-                    check(confirmation!-recording.frames[0].capturedAt>=0.5,"Masked proof bypassed temporal stability")
-                    print("CONFIRMED",black ? "synthetic Black":"recorded White","span",confirmation!-recording.frames[0].capturedAt)
+                    check(confirmation!-recording.frames[0].capturedAt>=0.5,"Transition bypassed temporal stability")
+                    print("CONFIRMED",mode,black ? "synthetic Black":"recorded White","span",confirmation!-recording.frames[0].capturedAt)
                 } else {check(confirmation==nil && ai.snapshot!.pendingPlacement,"\(mode) incorrectly confirmed placement")}
                 ai.pause()
             }
