@@ -1,0 +1,146 @@
+{
+  "baseCommit": "7dd5b7baedc84fddc54eb9336658232ef4a12cd4",
+  "configuration": "shared -Onone runtime; no performance deadline claim",
+  "deterministicIO": {
+    "allProgressBytes": 1094,
+    "boundedImageCapacity": 3,
+    "fullManifestBytes": 241628,
+    "fullManifestWrites": 2,
+    "omittedImages": 97,
+    "savedFrames": 50,
+    "slowImageOffers": 100
+  },
+  "evidenceDirectory": "/Users/Dave/Documents/SGF PLayer/work/recording-progress-sidecar-20261128",
+  "lifecycle": "Terminal progress requires full manifest then journal synchronize; failed persistence leaves finishing/previous and preserves original reason.",
+  "productionSHA256": {
+    "PhysicalGo/Sources/DiagnosticRecorder.swift": "2e946f00024ea695a5b9570cc5d953299450b9201075749bc07c12d14fe0800b"
+  },
+  "remaining": "Duplicate broker/recording PNG encoding, global IO/scheduling tails and metadata queue bounds are not resolved by this lifecycle repair.",
+  "retainedRecording": {
+    "causation": "Frame678 is not a periodic boundary; no proof that manifest IO caused that tail or the thermal fault.",
+    "estimatedRemovedApplicationWriteBytes": 2440631777,
+    "framePNGBytes": 4855887712,
+    "gapEvents": 40,
+    "image678WallSeconds": 0.8517288332805037,
+    "journalBytes": 161657878,
+    "omittedImages": 248,
+    "path": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Captures/Diagnostics/Diagnostic 2026-11-28 22-21-08 29958ADD",
+    "removedPeriodicFullWrites": 61,
+    "savedFrames": 1531,
+    "sessionBytes": 40010357
+  },
+  "runtime": "c40b9c1022ee4674efffb104ac9dc766f38335476e2685eafdfe393e4ebd22d2",
+  "sourceCommit": "0a638e6242637b5389209983c0840bb988a797ae",
+  "status": {
+    "installed": false,
+    "physicallyValidated": false,
+    "swiftSlotReleased": true
+  },
+  "tests": [
+    {
+      "build": {
+        "executableSHA256": "b77ea43c9db09c77c407a570975cbf96e269f8cc7de2fe459b550253606943fa",
+        "runnerIdentity": "d922744c3d2f0dcb3fcb90dbbec549fe1cf105597b5474bb123a1cb0a4d96865",
+        "runnerReceipt": "/Users/Dave/SGFPlayerClean-worktrees/recording-progress-sidecar/PhysicalGo/.build/RegressionModules/runners/d922744c3d2f0dcb3fcb90dbbec549fe1cf105597b5474bb123a1cb0a4d96865/complete.json",
+        "runtimeReceipt": "/Users/Dave/SGFPlayerClean-worktrees/recording-progress-sidecar/PhysicalGo/.build/RegressionModules/runtimes/c40b9c1022ee4674efffb104ac9dc766f38335476e2685eafdfe393e4ebd22d2/complete.json",
+        "schemaVersion": 1
+      },
+      "checks": 57,
+      "executable": "/Users/Dave/SGFPlayerClean-worktrees/recording-progress-sidecar/PhysicalGo/.build/progress-validation/DiagnosticProgressTests-d922744c3d2f0dcb3fcb90dbbec549fe1cf105597b5474bb123a1cb0a4d96865",
+      "exit": 0,
+      "logSHA256": "4b3a0d1a4419686668cc2d34119851217785faf1d8597033c2a765592c6e91f2",
+      "runtime": "c40b9c1022ee4674efffb104ac9dc766f38335476e2685eafdfe393e4ebd22d2",
+      "suite": "diagnostic-progress-test"
+    },
+    {
+      "build": {
+        "executableSHA256": "c0b800de8d0c69972bdd069a42f07d61eb072ca136cc46454f9356bc9416ff8f",
+        "runnerIdentity": "61fd179e3d6fb3b0374a58ea477467e1ac071026eb79e68610c1a8bbd6fc8730",
+        "runnerReceipt": "/Users/Dave/SGFPlayerClean-worktrees/recording-progress-sidecar/PhysicalGo/.build/RegressionModules/runners/61fd179e3d6fb3b0374a58ea477467e1ac071026eb79e68610c1a8bbd6fc8730/complete.json",
+        "runtimeReceipt": "/Users/Dave/SGFPlayerClean-worktrees/recording-progress-sidecar/PhysicalGo/.build/RegressionModules/runtimes/c40b9c1022ee4674efffb104ac9dc766f38335476e2685eafdfe393e4ebd22d2/complete.json",
+        "schemaVersion": 1
+      },
+      "elapsedSeconds": 2.6476357909850776,
+      "executable": "/Users/Dave/SGFPlayerClean-worktrees/recording-progress-sidecar/PhysicalGo/.build/progress-validation/DiagnosticManifestWriterTests-61fd179e3d6fb3b0374a58ea477467e1ac071026eb79e68610c1a8bbd6fc8730",
+      "exit": 0,
+      "logSHA256": "d2af48582148ed6da7d29e771ccd3d857f3fb865a9ec5798f227d55bab3d2293",
+      "runtime": "c40b9c1022ee4674efffb104ac9dc766f38335476e2685eafdfe393e4ebd22d2",
+      "suite": "diagnostic-manifest-writer-test"
+    },
+    {
+      "build": {
+        "executableSHA256": "c4f6e21008c900347f156ff595eeb548edb3b8a165d2324d905777e554bc86de",
+        "runnerIdentity": "61251daf05ebf936a087a63ab61c1427ba15a94c6937a69d70844037a0279adf",
+        "runnerReceipt": "/Users/Dave/SGFPlayerClean-worktrees/recording-progress-sidecar/PhysicalGo/.build/RegressionModules/runners/61251daf05ebf936a087a63ab61c1427ba15a94c6937a69d70844037a0279adf/complete.json",
+        "runtimeReceipt": "/Users/Dave/SGFPlayerClean-worktrees/recording-progress-sidecar/PhysicalGo/.build/RegressionModules/runtimes/c40b9c1022ee4674efffb104ac9dc766f38335476e2685eafdfe393e4ebd22d2/complete.json",
+        "schemaVersion": 1
+      },
+      "elapsedSeconds": 2.1792062083259225,
+      "executable": "/Users/Dave/SGFPlayerClean-worktrees/recording-progress-sidecar/PhysicalGo/.build/progress-validation/DiagnosticManifestTests-61251daf05ebf936a087a63ab61c1427ba15a94c6937a69d70844037a0279adf",
+      "exit": 0,
+      "logSHA256": "592b455340e1ae5ea8900511bd84735c3c25f5ab62ec7a45d50d36cb6faab6c0",
+      "runtime": "c40b9c1022ee4674efffb104ac9dc766f38335476e2685eafdfe393e4ebd22d2",
+      "suite": "diagnostic-manifest-test"
+    },
+    {
+      "build": {
+        "executableSHA256": "89704001eaeefe94938b3b23123c6f2910a2fb5aed50d308e9e6cec38fc9b7f9",
+        "runnerIdentity": "ba3dbd8286786849b966581bb1ca558ef4d7a906f4611f1a67f6fccf0557c782",
+        "runnerReceipt": "/Users/Dave/SGFPlayerClean-worktrees/recording-progress-sidecar/PhysicalGo/.build/RegressionModules/runners/ba3dbd8286786849b966581bb1ca558ef4d7a906f4611f1a67f6fccf0557c782/complete.json",
+        "runtimeReceipt": "/Users/Dave/SGFPlayerClean-worktrees/recording-progress-sidecar/PhysicalGo/.build/RegressionModules/runtimes/c40b9c1022ee4674efffb104ac9dc766f38335476e2685eafdfe393e4ebd22d2/complete.json",
+        "schemaVersion": 1
+      },
+      "elapsedSeconds": 2.7464035409502685,
+      "executable": "/Users/Dave/SGFPlayerClean-worktrees/recording-progress-sidecar/PhysicalGo/.build/progress-validation/AsyncDiagnosticsTests-ba3dbd8286786849b966581bb1ca558ef4d7a906f4611f1a67f6fccf0557c782",
+      "exit": 0,
+      "logSHA256": "c38d3ef87d5efef6ce7ba8b15d70873f19683699bd6de193fa7f26317778adc9",
+      "runtime": "c40b9c1022ee4674efffb104ac9dc766f38335476e2685eafdfe393e4ebd22d2",
+      "suite": "async-diagnostics-test"
+    },
+    {
+      "build": {
+        "executableSHA256": "621df92c2dc439a18aaeff2c4115a4cfeb065f4af57aab1fb2d80668bcc32d24",
+        "runnerIdentity": "7d66454006015a029ecdf24a744d6754b41a8d8458f735545aa99c3cb050ba53",
+        "runnerReceipt": "/Users/Dave/SGFPlayerClean-worktrees/recording-progress-sidecar/PhysicalGo/.build/RegressionModules/runners/7d66454006015a029ecdf24a744d6754b41a8d8458f735545aa99c3cb050ba53/complete.json",
+        "runtimeReceipt": "/Users/Dave/SGFPlayerClean-worktrees/recording-progress-sidecar/PhysicalGo/.build/RegressionModules/runtimes/c40b9c1022ee4674efffb104ac9dc766f38335476e2685eafdfe393e4ebd22d2/complete.json",
+        "schemaVersion": 1
+      },
+      "elapsedSeconds": 3.6750059160403907,
+      "executable": "/Users/Dave/SGFPlayerClean-worktrees/recording-progress-sidecar/PhysicalGo/.build/progress-validation/PhysicalCameraSafetyTests-7d66454006015a029ecdf24a744d6754b41a8d8458f735545aa99c3cb050ba53",
+      "exit": 0,
+      "logSHA256": "2d9152bd942bb21dd63af4256e4eaac8e5b10944a53a5bec112e899e800ac62b",
+      "runtime": "c40b9c1022ee4674efffb104ac9dc766f38335476e2685eafdfe393e4ebd22d2",
+      "suite": "camera-safety-test"
+    },
+    {
+      "build": {
+        "executableSHA256": "91f08e083656ca73a9c514a627ed370a4b0be40ada98ae00bac92291a2af7070",
+        "runnerIdentity": "f86e1d1b7ac2a68221c5ea2ab12752d23fbad554bee7fbc0076c5fe7a7e84fea",
+        "runnerReceipt": "/Users/Dave/SGFPlayerClean-worktrees/recording-progress-sidecar/PhysicalGo/.build/RegressionModules/runners/f86e1d1b7ac2a68221c5ea2ab12752d23fbad554bee7fbc0076c5fe7a7e84fea/complete.json",
+        "runtimeReceipt": "/Users/Dave/SGFPlayerClean-worktrees/recording-progress-sidecar/PhysicalGo/.build/RegressionModules/runtimes/c40b9c1022ee4674efffb104ac9dc766f38335476e2685eafdfe393e4ebd22d2/complete.json",
+        "schemaVersion": 1
+      },
+      "elapsedSeconds": 2.1349499579519033,
+      "executable": "/Users/Dave/SGFPlayerClean-worktrees/recording-progress-sidecar/PhysicalGo/.build/progress-validation/ArchiveStorageTests-f86e1d1b7ac2a68221c5ea2ab12752d23fbad554bee7fbc0076c5fe7a7e84fea",
+      "exit": 0,
+      "logSHA256": "92c0e89d866e9eb73ae2dcafec63dd04a1c55cc423db6896d9a2fcba9d09f42a",
+      "runtime": "c40b9c1022ee4674efffb104ac9dc766f38335476e2685eafdfe393e4ebd22d2",
+      "suite": "archive-storage-test"
+    },
+    {
+      "build": {
+        "executableSHA256": "30eda349268334677fc056252161d9ace18b2fd6652d3f2bcc0319dc1d2169cf",
+        "runnerIdentity": "f7d41deb203382ea1550feb9fd1cd1383a7cb7f3ce3ea2f9c68ffe6175889894",
+        "runnerReceipt": "/Users/Dave/SGFPlayerClean-worktrees/recording-progress-sidecar/PhysicalGo/.build/RegressionModules/runners/f7d41deb203382ea1550feb9fd1cd1383a7cb7f3ce3ea2f9c68ffe6175889894/complete.json",
+        "runtimeReceipt": "/Users/Dave/SGFPlayerClean-worktrees/recording-progress-sidecar/PhysicalGo/.build/RegressionModules/runtimes/c40b9c1022ee4674efffb104ac9dc766f38335476e2685eafdfe393e4ebd22d2/complete.json",
+        "schemaVersion": 1
+      },
+      "elapsedSeconds": 2.462088415864855,
+      "executable": "/Users/Dave/SGFPlayerClean-worktrees/recording-progress-sidecar/PhysicalGo/.build/progress-validation/DiagnosticCleanupTests-f7d41deb203382ea1550feb9fd1cd1383a7cb7f3ce3ea2f9c68ffe6175889894",
+      "exit": 0,
+      "logSHA256": "0db0b2ef5146b478eeda2e0bc45318516292faef6dfd5515c9d83b0435015398",
+      "runtime": "c40b9c1022ee4674efffb104ac9dc766f38335476e2685eafdfe393e4ebd22d2",
+      "suite": "diagnostic-cleanup-test"
+    }
+  ]
+}

@@ -4,7 +4,7 @@ Candidate based on installed native `7dd5b7baedc84fddc54eb9336658232ef4a12cd4` (
 
 ## Recorded evidence and exact redundant work
 
-The retained `Diagnostic 2026-11-28 22-21-08 29958ADD` has 1,531 saved frames, 248 omitted images in 40 explicit gap events, a 40,010,357-byte `session.json`, 4,855,887,712 bytes of frame PNGs, and a 161,657,878-byte event journal. The existing 25-frame checkpoint policy performs 61 periodic full-manifest rewrites: approximately **2.44 GB of unnecessary metadata writes** over 161 seconds, besides initial/final snapshots.
+The retained `Diagnostic 2026-11-28 22-21-08 29958ADD` has 1,531 saved frames, 248 omitted images in 40 explicit gap events, a 40,010,357-byte `session.json`, 4,855,887,712 bytes of frame PNGs, and a 161,657,878-byte event journal. The existing 25-frame checkpoint policy performs 61 periodic full-manifest rewrites: approximately **2.44 GB of unnecessary application-level metadata writes** over 161 seconds, besides initial/final snapshots.
 
 Frame 678's image encode/check-space/atomic-write interval was 851.729 ms. That interval precedes its event append and is not a 25-frame boundary. Correlated host status/request delays do not prove filesystem causation or prove that a previous manifest write caused this image tail. This fix removes measured redundant work; it does not claim to resolve every shared scheduling/IO stall.
 
@@ -31,3 +31,9 @@ During an interrupted recording, session counters may still be zero and progress
 Related gates: `--diagnostic-manifest-writer-test`, `--diagnostic-manifest-test`, `--async-diagnostics-test`, `--camera-safety-test`, `--archive-storage-test`, and `--diagnostic-cleanup-test`. These synthetic writer/control tests use no camera, app UI, engine or controller.
 
 Camera sampling cadence, hand/stone detection, safety freshness limits, PNG contents and frame metadata remain unchanged. Broker and recording PNG encoders still perform duplicate work for shared frames; eliminating that CPU work is a separate bounded follow-up, not part of this lifecycle repair. No new image queue or recording-frame suppression was introduced. Installation and physical validation remain root-owned.
+
+## Validated receipt
+
+Frozen production/test commit `0a638e6242637b5389209983c0840bb988a797ae` passed all seven suites on shared runtime `c40b9c1022ee4674efffb104ac9dc766f38335476e2685eafdfe393e4ebd22d2`: progress57, manifest lifecycle18, manifest compatibility25, async diagnostics131, camera safety18, cleanup20, and archive-storage PASS. No production edits followed the test run. The deterministic fifty-frame test recorded two full writes totaling241,628 bytes and five small progress snapshots totaling1,094 bytes. The stalled-image test admitted exactly3 of100 offered frames and journaled all97 omissions.
+
+`validation.json` records source hashes and immutable executable/runtime receipts. Logs and pointers are preserved at `/Users/Dave/Documents/SGF PLayer/work/recording-progress-sidecar-20261128`. Tests used a debug runtime because these are synchronization/lifecycle checks; there is no live timing improvement claim. Swift/heavy slot was released to root for combined integration validation. Installation and attended validation remain pending/root-owned.
