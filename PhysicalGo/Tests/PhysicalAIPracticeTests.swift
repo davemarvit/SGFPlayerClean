@@ -38,6 +38,12 @@ import Foundation
    let oldClock=ai.timing
    check(ai.loadPracticePosition(position),"Load \(position.title)")
    let test=ai.snapshot!,context=test.practiceTest!
+   check(PhysicalAIPracticeControls.showsInitialInstructions(test),"Unchanged empty/capture fixture retains its initial setup instructions")
+   var progressed=test
+   progressed.moves += (position.moves.count..<13).map{.init(point:$0)}
+   check(!PhysicalAIPracticeControls.showsInitialInstructions(progressed),"Thirteen-move practice uses current-board guidance instead of fixture instructions")
+   var passed=test;passed.moves.append(.init(point:nil))
+   check(!PhysicalAIPracticeControls.showsInitialInstructions(passed),"A pass advances practice even without changing visible stones")
    check(test.id != old.id && context.testID==test.id && context.previousGameID==old.id,"Separate test identity owns original backup")
    check(ai.phase == .paused && !ai.active && ai.timing.anchor==nil && ai.timing.blackSeconds==0 && ai.timing.whiteSeconds==0,"Test loads paused with explicit zero synthetic elapsed balances")
    check(test.settings.size==19 && test.settings.humanBlack==position.humanBlack && test.settings.fastTestMode==true,"Correct board/color and fast test configuration")
@@ -85,6 +91,7 @@ import Foundation
    }
    ai.pause()
    check(ai.returnFromPracticePosition(),"Return original after test activity")
+   check(!PhysicalAIPracticeControls.showsInitialInstructions(ai.snapshot),"Returned saved game cannot inherit practice setup instructions")
    check(try Data(contentsOf:folder.appendingPathComponent("current.json"))==oldData,"Return restores exact old snapshot when no new fault exists")
    check(ai.snapshot!.id==old.id && ai.snapshot!.moves.count==5 && ai.snapshot!.pendingPlacement && ai.timing==oldClock,"Original history, placement and elapsed clocks preserved")
    check(ai.phase == .paused && ai.laser.target==nil && ai.laser.playSession==nil && !ai.canPass,"Returned game remains paused without old recognition/laser witness")
@@ -92,6 +99,7 @@ import Foundation
    check(try store.readBackup(context).previousCurrent==oldData,"Backup remains immutable after return")
    check(!ai.returnFromPracticePosition(),"Old return action cannot overwrite restored real game")
   }
+  check(!PhysicalAIPracticeControls.showsInitialInstructions(nil),"Setup without a practice game has no active fixture instructions")
   let emptyFolder=root.appendingPathComponent("no-prior"),empty=controller(emptyFolder)
   empty.draft.size=13;empty.draft.humanBlack=false
   let draft=empty.draft

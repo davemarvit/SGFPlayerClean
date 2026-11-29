@@ -316,6 +316,10 @@ struct PhysicalAIPracticeControls:View {
     @State private var confirmingLoad=false
     @State private var confirmingReturn=false
     private var returnTitle:String {ai.snapshot?.practiceTest?.previousGameID == nil ? "Return to setup":"Return to saved game"}
+    static func showsInitialInstructions(_ snapshot:PhysicalAI.Snapshot?)->Bool {
+        guard let snapshot,let position=snapshot.practiceTest?.position else {return false}
+        return snapshot.moves.map(\.point)==position.moves.map(Optional.some)
+    }
     private func coordinate(_ p:Int)->String {
         let displayed=PhysicalMoveInference.displayedPoint(row:p/19,col:p%19,size:19,quarterTurns:orientation.turns)
         return "\(Array("ABCDEFGHJKLMNOPQRST")[displayed%19])\(19-displayed/19)"
@@ -334,7 +338,11 @@ struct PhysicalAIPracticeControls:View {
             if let test=ai.snapshot?.practiceTest {
                 Text("Test position · "+test.position.title).font(.headline)
                 Text("Synthetic practice · 19 × 19 · "+(ai.fastTestMode ? "Fast test mode":"Standard AI mode")+". Your prior game is preserved separately.").font(.caption).foregroundStyle(.secondary)
-                detail(test.position).font(.callout)
+                if Self.showsInitialInstructions(ai.snapshot) {
+                    detail(test.position).font(.callout)
+                } else {
+                    Text("Continue from the current position. Keep the current stones on the board and follow the board display and turn instructions above.").font(.callout)
+                }
                 Button(returnTitle) {confirmingReturn=true}.disabled(!ai.canReturnFromPracticePosition)
                 if ai.active {Text("Pause the test before returning.").font(.caption).foregroundStyle(.secondary)}
             } else {
