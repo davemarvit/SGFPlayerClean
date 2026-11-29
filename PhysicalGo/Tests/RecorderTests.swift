@@ -211,16 +211,39 @@ import Foundation
         // Replay the actual first Black/White session, including its hand occlusions.
         let sessionURL=URL(fileURLWithPath:FileManager.default.currentDirectoryPath).appendingPathComponent("PhysicalGo/Tests/Fixtures/RecordingSettling/observations.jsonl")
         let session=try String(contentsOf:sessionURL,encoding:.utf8).split(separator:"\n").map { try JSONSerialization.jsonObject(with:Data($0.utf8)) as! [String:Any] }
-        let replaySession=GameRecorder(storage:nil); replaySession.start(size:19)
-        var sessionAlerts=0
-        replaySession.onAttention={sessionAlerts += 1}
+        // The November 15 visibility policy (357e23d3) intentionally announces
+        // a view blocked for five seconds. This older recording contains that
+        // episode; its November 8 zero-alert expectation predates the policy.
+        // Require one bounded advisory, unchanged move identity and live clocks.
+        let sessionStart=session.compactMap{$0["uptime"] as? Double}.min()!
+        let blockedStart=session.first{(($0["position"] as? String)?.filter{$0 == "?"}.count ?? 0) > 18}!["uptime"] as! Double
+        let replaySession=GameRecorder(storage:nil);replaySession.clock.audible=false
+        replaySession.start(size:19,now:sessionStart-0.1,clockSettings:.init(kind:.absolute,mainSeconds:120))
+        var sessionAlerts=0,placementAlerts=0,reviewAlerts=0,otherWarnings=0
+        var visibilityAlerts=[Double]()
+        replaySession.onAttention={
+            sessionAlerts += 1
+            check(replaySession.clock.running && !replaySession.clock.requiresReview,"Visibility advisory paused or invalidated the running clock")
+        }
+        replaySession.onPlacementChime={_ in placementAlerts += 1}
+        replaySession.onReviewNeeded={reviewAlerts += 1}
+        replaySession.onDiagnosticEvent={event in
+            let name=event["event"] as? String ?? ""
+            if name == "recording warning: prolonged blocked view",let stamp=event["uptime"] as? Double {visibilityAlerts.append(stamp)}
+            else if name.hasPrefix("recording warning:") {otherWarnings += 1}
+        }
         for entry in session {
             guard entry["event"] as? String == "observation",let signature=entry["position"] as? String,let stamp=entry["uptime"] as? Double else { continue }
             let states=Array(signature)
             let observed=BoardObservation(readings:states.enumerated().map { i,c in IntersectionReading(row:i/19,col:i%19,occupancy:c == "B" ? .black : c == "W" ? .white : c == "?" ? .uncertain : .empty,confidence:1,delta:0) },size:19)
             replaySession.consume(observed,now:stamp)
         }
-        check(replaySession.moveCount==2 && sessionAlerts==0,"Actual hand/settling sequence raised a false alarm or lost a move")
+        check(replaySession.moveCount==2,"Actual hand/settling sequence lost a move")
+        check(sessionAlerts==1 && visibilityAlerts.count==1 && otherWarnings==0,"Prolonged occlusion must produce exactly one visibility advisory")
+        check(visibilityAlerts[0]-blockedStart>=5 && visibilityAlerts[0]-blockedStart<6,"Visibility advisory did not follow the five-second blocked-view grace")
+        check(placementAlerts==0 && reviewAlerts==0,"Visibility loss incorrectly announced displaced stones or move-order review")
+        check(!replaySession.visibilityWarning && !replaySession.needsAttention && replaySession.clock.running && !replaySession.clock.requiresReview,
+              "Clear recorded position did not clear visibility guidance or preserve clock continuity")
         check(replaySession.game.moves[0].1?.0==15 && replaySession.game.moves[1].1?.0==3,"Session replay changed recorded coordinates")
         let slowHand=GameRecorder(storage:nil); slowHand.start(size:9); feed(slowHand,empty)
         var handAlerts=0; slowHand.onAttention={handAlerts += 1}
