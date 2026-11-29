@@ -7,7 +7,7 @@
     "history": "Recorded move histories, captures, clock and resume",
     "vision": "Selected pixel glare, alignment and board-edge hand regressions",
     "remaining-fixtures": "Optional broad pixel/recorder regression suites directly referencing other tracked fixtures",
-    "isolated-ui-fixtures": "Optional legacy UI/pipeline fixtures; blocked until private-state injection is reviewed"
+    "isolated-ui-fixtures": "Optional legacy UI/pipeline fixtures with reviewed private AI/bridge/settings/evidence injection"
   },
   "cases": [
     {
@@ -2101,14 +2101,25 @@
         {
           "root": "repo",
           "path": "PhysicalGo/Tests/WorkflowUITests.swift"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Support/IsolatedExperimentModel.swift"
+        },
+        {
+          "root": "work",
+          "path": "coordinator-redesign-20261129/corpus/isolation-review.json",
+          "required": false,
+          "expectedSHA256": "6a41fb8b663fc065ca67bca936a8a256e2e786df99ef3982a04777f18423f91e"
         }
       ],
       "expected": "Preserve existing UI/pipeline assertions using private AI, bridge, settings, diagnostics and evidence roots.",
       "limits": [
         "Synthetic NSView rendering is not desktop capture.",
-        "Default ExperimentModel AI paths are forbidden until harness isolation is reviewed."
+        "Test models use private AI/bridge/settings/evidence/profile roots; runtime tests remain required.",
+        "Production initializer still reads latestIncomplete stone-calibration metadata before helper clears the hint; no test starts calibration or saves correction."
       ],
-      "executionBlockedReason": "Legacy ExperimentModel tests must receive private AI/bridge/settings/evidence dependencies; lifecycle_fixture_isolation agent owns repair and review."
+      "isolationReviewCommit": "e27d1f6450842aab1e56fac67f0028036970ae1e"
     }
   ],
   "coverageGaps": [

@@ -19,9 +19,12 @@ not run the application or open camera/controller devices.
   controller opens and real-state initializers; private recorder/pixel cases are
   runnable. Existing assertions define expected behavior, without inventing
   chronology for incomplete recordings.
-- Optional `isolated-ui-fixtures`:16 legacy UI/pipeline suites, blocked until
-  their default `ExperimentModel` dependencies are replaced by reviewed private
-  AI/bridge/settings/evidence state. They must not load or mutate the live game.
+- Optional `isolated-ui-fixtures`:16 legacy UI/pipeline suites now use reviewed
+  private AI/bridge/settings/evidence state (`e27d1f6`). They do not load the live
+  AI game or open the camera/controller. The constructor still reads resumable
+  stone-calibration metadata before the helper clears that display hint; these
+  tests do not start calibration or save corrections. Runtime acceptance is
+  separate from the source-isolation review.
 
 The manifest states intended outcomes and known limitations per case. Mapping an
 issue to a test never closes that issue. The issue-register inventory lists open
@@ -52,8 +55,9 @@ python3 PhysicalGo/Tools/coordinator_regression_campaign.py \
 
 Add `--run --group recognition --group history` to execute those partitions
 serially. Omit `--group` to select the four core groups. Explicitly request
-`--group remaining-fixtures` for broader coverage; the isolated UI group cannot
-run while its manifest carries an isolation blocker. `--repo` can point to a separate
+`--group remaining-fixtures --group isolated-ui-fixtures` for broader coverage.
+The runner also supports explicit isolation blockers, which cannot become silent
+passes. `--repo` can point to a separate
 immutable checkout for a baseline run; the manifest still comes from this tool's
 checkout unless explicitly overridden. Such a baseline run is not merged-candidate
 validation. The new adversarial suite may be unregistered while its owner is
