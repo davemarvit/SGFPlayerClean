@@ -1,0 +1,112 @@
+// Pure controller reconciliation tests. Synthetic observations are not pixel
+// replays, current camera evidence, or temporal/laser clearance authority.
+import Foundation
+
+@main struct PhysicalBoardTransitionEvidenceTests {
+    static func main() {
+        var checks=0
+        func check(_ value:Bool,_ message:String) {precondition(value,message);checks+=1}
+        typealias Policy=PhysicalBoardTransitionEvidence
+        func frame(_ cells:[String],size:Int=9)->BoardObservation {
+            BoardObservation(readings:cells.enumerated().map{.init(row:$0.offset/size,col:$0.offset%size,
+                occupancy:Occupancy(rawValue:$0.element)!,confidence:1,delta:0)},size:size,capturedAt:100,handObstructed:false)
+        }
+        func reading(_ o:inout BoardObservation,_ p:Int,_ value:Occupancy,_ confidence:Double) {
+            o.readings[p] = .init(row:p/o.size,col:p%o.size,occupancy:value,confidence:confidence,delta:0)
+        }
+        func shape(_ p:Int,size:Int=9,dx:Double=0,dy:Double=0,quality:Double=0.99)->StoneFootprint {
+            .init(row:p/size,col:p%size,center:.init(x:Double(p%size)+dx,y:Double(p/size)+dy),radiusCol:0.44,radiusRow:0.44,quality:quality)
+        }
+        for color in [Occupancy.black,.white] {
+            let prior=Array(repeating:"empty",count:81),point=40,neighbor=41
+            func run(_ o:BoardObservation,expected:[String]?=nil,accepted:[String]?=nil,pending:Int?=nil,quarantine:Set<Int>=[])->Policy.Result {
+                Policy.reconcile(observation:o,expected:expected ?? prior,accepted:accepted ?? prior,
+                    pendingPoint:pending,expectedPlacementColor:color,quarantined:quarantine)
+            }
+            var placed=frame(prior);reading(&placed,point,color,0.99);placed.footprints=[shape(point)]
+            reading(&placed,neighbor,.uncertain,0.7)
+            let supported=run(placed)
+            check(supported.valid && supported.values[point]==color.rawValue,"Current uniquely located target survives weak accepted-empty neighbor")
+            check(supported.uniquelyLocatedPoints==[point] && supported.retainedPoints.contains(neighbor),"Retained neighbor is explicitly distinct from fresh evidence")
+            check(supported.reusedPlacementNeighbors[point]==[neighbor] && !supported.freshPoints.contains(neighbor),"Diagnostic names reused neighbor without inventing fresh proof")
+            check(supported.candidatePoints==[point] && supported.challengePoints.contains(point),"Fresh candidate challenges old empty label but remains usable")
+            var faded=placed;reading(&faded,point,.uncertain,0.7);faded.footprints=[]
+            let fade=run(faded,quarantine:supported.challengePoints)
+            check(fade.values[point]==nil && fade.challengePoints.contains(point),"Candidate cannot fade into accepted empty or certify no change")
+            let fadingAgain=run(faded,quarantine:fade.challengePoints)
+            check(fadingAgain.unresolvedPoints.contains(point),"Arbitrarily repeated weak frames do not clear quarantine")
+            let restored=run(frame(prior),quarantine:fade.challengePoints)
+            check(restored.challengePoints.isEmpty && restored.freshPoints.contains(point),"Positive accepted-label restoration releases quarantine")
+            var noFit=placed;noFit.footprints=[]
+            check(run(noFit).values[point]==nil && run(noFit).uniquelyLocatedPoints.isEmpty,"Missing offset/fit never means uniquely located")
+            var halfway=placed;halfway.footprints=[shape(point,dx:0.5)]
+            check(run(halfway).values[point]==nil,"Halfway placement cannot borrow prior empty neighbors")
+            var conflicting=placed;conflicting.placementFits=[shape(point,dx:0.5)]
+            check(run(conflicting).values[point]==nil,"A conflicting current fit defeats a centered fit")
+            for other in [neighbor,70] {
+                var extra=placed;reading(&extra,other,.uncertain,0.7);extra.placementFits=[shape(other)]
+                let result=run(extra)
+                check(result.challengePoints.contains(other) && result.values[other]==nil,"Unclassified separate object cannot borrow accepted empty, near or far")
+                if other==neighbor {check(result.unresolvedPlacementNeighbors[point]?.contains(other)==true,"Separate neighboring object blocks unique-target shortcut")}
+                extra.placementFits=[];extra.coveredGridPoints=[other]
+                check(run(extra).values[other]==nil,"Covered crossing cannot disappear into accepted empty")
+            }
+            var two=frame(prior);reading(&two,point,color,1);reading(&two,42,color,1)
+            let twoResult=run(two)
+            check(twoResult.candidatePoints==[point,42] && twoResult.changedPoints==[point,42],"Every substantial addition survives; no reference-delta ranking")
+            reading(&two,42,.uncertain,0.3)
+            let oneFades=run(two,quarantine:twoResult.challengePoints)
+            check(oneFades.values[point]==color.rawValue && oneFades.values[42]==nil,"One of two additions fading cannot authorize the other")
+            reading(&two,42,.empty,1)
+            let oneRestored=run(two,quarantine:oneFades.challengePoints)
+            check(oneRestored.values[point]==color.rawValue && oneRestored.values[42]=="empty" && !oneRestored.challengePoints.contains(42),"Removing extra stone permits remaining fresh legal candidate")
+            var wrong=frame(prior);reading(&wrong,point,color == .black ? .white:.black,1)
+            let wrongResult=run(wrong)
+            check(wrongResult.candidatePoints.isEmpty && wrongResult.changedPoints==[point] && wrongResult.values[point] != "empty","Wrong-color positive reading is retained for legal rejection")
+            var expected=prior;expected[point]=color.rawValue
+            check(run(faded,expected:expected,pending:point).values[point]==nil,"Expected pending stone cannot be supplied by history")
+            check(run(placed,expected:expected,pending:point).values[point]==color.rawValue,"Pending placement accepts current unique evidence")
+            var prisoners=prior;prisoners[10]=color.rawValue
+            var capture=frame(prior);reading(&capture,10,.uncertain,0.6)
+            check(run(capture,accepted:prisoners).values[10]==nil,"Capture removal requires fresh evidence, even without global unknown cap")
+            reading(&capture,10,.empty,1)
+            check(run(capture,accepted:prisoners).freshPoints.contains(10),"Positive prisoner empty is fresh removal evidence")
+            capture.footprints=[shape(10)]
+            check(run(capture,accepted:prisoners).values[10]==nil,"Empty label contradicted by visible disk cannot confirm prisoner removal")
+            for mode in ["manual","alias-source","alias-destination"] {
+                var guarded=placed
+                if mode=="manual" {guarded.manualPoints=[neighbor]}
+                if mode=="alias-source" {guarded.trackedAssignments=[neighbor:0]}
+                if mode=="alias-destination" {guarded.trackedAssignments=[0:neighbor]}
+                check(run(guarded).unresolvedPlacementNeighbors[point]?.contains(neighbor)==true,"Manual/tracked ambiguity cannot authorize neighbor reuse: "+mode)
+            }
+            var unordered=placed;unordered.readings.reverse()
+            check(run(unordered).values==supported.values,"Unique valid indices work independently of array ordering")
+            var duplicate=placed;duplicate.readings[0]=duplicate.readings[1]
+            check(!run(duplicate).valid,"Duplicate intersection invalidates observation")
+            var nonfinite=placed;reading(&nonfinite,point,color,.nan)
+            check(!run(nonfinite).valid,"Nonfinite confidence invalidates observation")
+        }
+        // Retain accepted established occupancy without demanding a new outline
+        // each frame, but stop a positively displaced stone crossing a cell.
+        var accepted=Array(repeating:"empty",count:81);accepted[40]="black"
+        var jostle=frame(accepted);reading(&jostle,40,.uncertain,0.7)
+        let retained=Policy.reconcile(observation:jostle,expected:accepted,accepted:accepted,pendingPoint:nil,expectedPlacementColor:.white)
+        check(retained.values[40]=="black" && retained.retainedPoints.contains(40),"Weak unchanged established stone retains occupancy")
+        reading(&jostle,40,.black,1);jostle.footprints=[shape(40,dx:0.25)]
+        check(Policy.reconcile(observation:jostle,expected:accepted,accepted:accepted,pendingPoint:nil,expectedPlacementColor:.white).values[40]=="black","Small within-cell jostle preserves accepted intersection")
+        jostle.footprints=[shape(40,dx:0.55)]
+        check(Policy.reconcile(observation:jostle,expected:accepted,accepted:accepted,pendingPoint:nil,expectedPlacementColor:.white).values[40]==nil,"Strong across-cell displacement cannot certify unchanged board")
+        for unknownCount in [72,73,100] {
+            let prior=Array(repeating:"empty",count:361)
+            var o=frame(prior,size:19)
+            for p in 0..<unknownCount {reading(&o,p,.uncertain,0.4)}
+            reading(&o,180,.white,1);o.footprints=[shape(180,size:19)]
+            let result=Policy.reconcile(observation:o,expected:prior,accepted:prior,pendingPoint:nil,expectedPlacementColor:.white)
+            check(result.unresolvedPoints.isEmpty && result.retainedPoints.count==unknownCount,"Unchanged fallback has no arbitrary whole-board unknown count cliff")
+            let cold=Policy.reconcile(observation:o,expected:prior,accepted:nil,pendingPoint:nil,expectedPlacementColor:.white)
+            check(cold.unresolvedPoints.count==unknownCount,"Missing accepted/context prior cannot bootstrap unknown board")
+        }
+        print("PASS: \(checks) accepted-board transition evidence checks")
+    }
+}
