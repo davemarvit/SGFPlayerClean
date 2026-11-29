@@ -323,6 +323,14 @@ import AppKit
             from:Data(contentsOf:laser.frames.directory.appendingPathComponent("latest.json")))
         check(pendingOptical.frame==pendingSafety.frame && pendingOptical.handObstructed==pendingSafety.handObstructed,
               "Pending safety verdict was attached to different pixels")
+        try export("pending-main-latest",laser.frames,epoch:laser.frames.streamEpoch)
+        if let path=ProcessInfo.processInfo.environment["PHYSICAL_GO_WORKER_FIXTURES"] {
+            let destination=URL(fileURLWithPath:path).appendingPathComponent("pending-main-latest")
+            try Data(contentsOf:laser.frames.directory.appendingPathComponent("latest.json"))
+                .write(to:destination.appendingPathComponent("latest.json"))
+            try Data(contentsOf:laser.frames.directory.appendingPathComponent(pendingOptical.imageFile))
+                .write(to:destination.appendingPathComponent(pendingOptical.imageFile))
+        }
         laser.setPlaySession(.init(source:"ai",session:UUID(),size:19))
         let requestURL=laser.directory.appendingPathComponent("request.json")
         let before=try JSONDecoder().decode(PhysicalLaserGuidance.Request.self,from:Data(contentsOf:requestURL))
