@@ -65,6 +65,7 @@ final class PhysicalGuidanceCoordinator {
     private(set) var transitionSerial:UInt64=0
     private var effects=[Effect]()
     private var dirty=false
+    private var hasRequestIntent=false
     private var timerActive=false
     var timerRequested:Bool {timerActive}
     private(set) var readerRequested=false
@@ -80,6 +81,7 @@ final class PhysicalGuidanceCoordinator {
     }
     func reduce(_ event:Event,input:Input)->Transition {
         self.input=input;effects=[];dirty=false;transitionSerial &+= 1
+        let previousSequence=sequence
         if streamEpoch != input.streamEpoch {
             streamEpoch=input.streamEpoch;currentFrame=nil;cameraAt=nil;cameraHand=nil;clearAt=nil;targetEmptyAt=nil
             resetHandRecoveryEvidence();refreshManualDarkBarrier();sequence+=1
@@ -134,7 +136,10 @@ final class PhysicalGuidanceCoordinator {
                 else {effects.append(.published(request))}
             }
         }
-        if dirty {reconcile()}
+        // A queued cancellation can invalidate an intent before its first IO
+        // effect runs. Even without possible light or an active timer, its newer
+        // OFF must be emitted; otherwise the adapter only drops the old request.
+        if dirty {reconcile(force:hasRequestIntent && sequence != previousSequence)}
         return Transition(serial:transitionSerial,sequence:sequence,effects:effects,confirmedPhysicalOFF:confirmed)
     }
     private func requestReconcile() {dirty=true}
@@ -641,8 +646,8 @@ final class PhysicalGuidanceCoordinator {
         suppressed=false;reason=cause.recoveredReason
         targetEmptyAt=nil;emptyEvidenceAfter=stamp;resetHandRecoveryEvidence()
     }
-    private func reconcile() {
-        guard enabled || mayHaveIlluminated || mayHaveMotorSession || awaitingFaultResume || timerActive else {return}
+    private func reconcile(force:Bool=false) {
+        guard force || enabled || mayHaveIlluminated || mayHaveMotorSession || awaitingFaultResume || timerActive else {return}
         let now=clockNow,wall=clockWall
         let faultScope=currentHardFaultScope(driver,wall:wall)
         let statusAtEntry=driver
@@ -895,7 +900,7 @@ final class PhysicalGuidanceCoordinator {
                             target:(wireSchema==2 && action=="off") || action=="standby" || target?.purpose=="capture" && !capable ? nil:target,cameraContext:cameraContext,streamEpoch:streamEpoch,
                             alignmentPreparation:enabled && !(wireSchema==2 && action=="off") ? alignmentPreparation:nil,
                             playSession:wireSchema==2 ? playSession:nil,retainOnly:retainOnly)
-        effects.append(.publish(request))
+        hasRequestIntent=true;effects.append(.publish(request))
         if let driver,driver.schemaVersion==wireSchema,driver.producer==producer,driver.sequence==sequence,
            (0..<0.75).contains(wall-driver.updatedAtUnix) {
             message=(driver.mode == "simulation" ? "Simulation · ":"Laser · ")+driver.detail
