@@ -2,12 +2,12 @@
   "S1": {
     "path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/IntegrationChecklist.md",
     "description": "Current authoritative issue register; live status outranks map snapshot",
-    "sha256": "c8faba57115e4afac5024d0ed4548a9cc22e6629666b7e7a1c83a56aa1e317cb"
+    "sha256": "100e0726207bed9157851bd48d062cef439f58a8a4c09fd75b3378180406abe0"
   },
   "S2": {
     "path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/AgentGuide/Architecture.md",
     "description": "State ownership and architecture",
-    "sha256": "f9913e05cf0874080184e63e461b5acefceba9672152914e5479034d1b9dea88"
+    "sha256": "bdb1d262c2b8af6d0130093d2be174047758e3dae00679bb224fdce702279e49"
   },
   "S3": {
     "path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/CalibrationAndTiming.md",
@@ -42,7 +42,7 @@
   "S9": {
     "path": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/LatestFileExchange.swift",
     "description": "Independent bounded request/status IO",
-    "sha256": "b6479f3dd464539558699abc34882ac6a516fdd8836b60c019a35c9a08f478df"
+    "sha256": "7476acee24d31b3f4365e96370d6165e3395bfb2b899123a6d6cd17e4f3e60f2"
   },
   "S10": {
     "path": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/PhysicalAI.swift",
@@ -52,7 +52,7 @@
   "S11": {
     "path": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/PhysicalLaserGuidance.swift",
     "description": "Dark admission, leases, arming episodes, faults",
-    "sha256": "4562b8abad0151036fd6dcdbccf3a8038fdb2caa94ab43fa9d69ed2b6f33baa9"
+    "sha256": "d8488d3a46a03eedbdc4ff8316389d6ebd3c671bf85446d991c2c82feed18572"
   },
   "S12": {
     "path": "/Users/Dave/DYNAMIXEL-Go-Pointer-worktrees/requirements-integration-20261126/Firmware/Tools/launch_reviewed_feedback.py",
@@ -190,9 +190,9 @@
     "sha256": "3f60f03d0a2da3e58e678ea0ecfda2989b7017397af24b3b4080cb63bd459135"
   },
   "S39": {
-    "path": "/Users/Dave/Documents/SGF PLayer/work/worker-publication-20261128/install-receipt.json",
+    "path": "/Users/Dave/Documents/SGF PLayer/work/timing-repair-20261128/install-receipt.json",
     "description": "Root installation receipt; physical validation remains separate",
-    "sha256": "4afec4e129d6a61b27713db4688e573286409bd9de74ff5275ea0514e98a7ef5"
+    "sha256": "e595f32fac7017afcd57ea06aacc7b6c7b11dcfce15f2d968b7662b342e06c43"
   },
   "S40": {
     "path": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/BoardVision.swift",
@@ -227,7 +227,7 @@
   "S46": {
     "path": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/DiagnosticRecorder.swift",
     "description": "Image admission, gap journal and periodic/final atomic manifest publication",
-    "sha256": "ed70506874ac35014d678819e9cb00f67b75b0ae7ad0ad6a5a31949375200afa"
+    "sha256": "2e946f00024ea695a5b9570cc5d953299450b9201075749bc07c12d14fe0800b"
   },
   "S47": {
     "path": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/DiagnosticManifest.swift",
@@ -248,5 +248,15 @@
     "path": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/PhysicalAICheckingProgress.swift",
     "description": "Located-stone/neighbor waiting wording; recognition authority unchanged",
     "sha256": "efee84b294a84ad8630b1bcf215fa314aca9a2568c1877166abd2d9e8969226c"
+  },
+  "S51": {
+    "path": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Documentation/NativeThermalFirstFault.md",
+    "description": "Independent native status acquisition, first-fault evidence and causal limits",
+    "sha256": "b11bb16afb06004d8639c6aa293de7fac97f8d316fab124ba71d2a3c9336ef39"
+  },
+  "S52": {
+    "path": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Experiments/RecordingProgressSidecar/README.md",
+    "description": "Small periodic progress, lifecycle manifests and journal/replay authority",
+    "sha256": "44f3b1322e2ef3dd06361cedd88cd1abac6ea0b2caf82e168a26b1075d91a3dd"
   }
 }

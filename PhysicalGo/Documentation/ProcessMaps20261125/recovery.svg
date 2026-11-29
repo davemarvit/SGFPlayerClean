@@ -112,5 +112,5 @@
 <text class="node-body" x="764" y="1629">Stop predicate checked before launch</text>
 <text class="node-body" x="764" y="1650">Stopped readers cannot admit or poll</text>
 </g>
-<text x="30" y="1720" style="font-size:12px;fill:#5e6c7d">INSTALLED0.271 · native7dd5b7b / host936bf10 · Worker-safety publication offline verified; physical validation pending</text>
+<text x="30" y="1720" style="font-size:12px;fill:#5e6c7d">INSTALLED0.272 · native26164e4 / host936bf10 · Offline timing repairs verified; physical reliability OPEN</text>
 </svg>

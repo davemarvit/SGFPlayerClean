@@ -1,22 +1,22 @@
 {
   "date": "2026-11-28",
-  "map_state": "Installed0.271 worker-safety publication; physical validation pending",
+  "map_state": "Installed0.272 timing repairs; offline validated, physical reliability open",
   "diagrams": 7,
-  "nodes": 91,
-  "connector_labels": 33,
+  "nodes": 94,
+  "connector_labels": 35,
   "issues": [],
   "font_metrics_checked": true,
-  "source_count": 50,
+  "source_count": 52,
   "source_heads": {
-    "native": "83ad73f2b8860c87c6da609c760f8917d409c688",
+    "native": "26164e418345557da804603db1de803d70bc9ebd",
     "host": "936bf10e3942a0a32a47e57eb1b58cfba5af07d8"
   },
   "declared_source_heads": {
-    "native": "7dd5b7baedc84fddc54eb9336658232ef4a12cd4",
+    "native": "26164e418345557da804603db1de803d70bc9ebd",
     "host": "936bf10e3942a0a32a47e57eb1b58cfba5af07d8"
   },
   "source_heads_match": {
-    "native": false,
+    "native": true,
     "host": true
   },
   "production_source_trees": {

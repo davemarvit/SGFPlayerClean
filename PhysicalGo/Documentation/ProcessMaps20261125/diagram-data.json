@@ -448,8 +448,8 @@
   {
     "key": "data",
     "title": "3 \u00b7 Camera, processing and file boundaries",
-    "desc": "Completed worker safety directly admits paired safety/pixels. Main still owns capture delivery, ticket/latest-slot and heartbeat; a long main stall can still expire600ms.",
-    "height": 1220,
+    "desc": "Native status acquisition runs independently every100ms; request heartbeat remains main-owned. Recording periodic progress is small and advisory; lifecycle and journal authority remain separate.",
+    "height": 1410,
     "nodes": [
       {
         "id": "capture",
@@ -547,8 +547,8 @@
         "y": 630,
         "w": 300,
         "h": 96,
-        "title": "Request / status IO queues",
-        "body": "One read + one write in flight\nOne replaceable pending request",
+        "title": "Native request / status I/O",
+        "body": "100 ms status timer; one reader\nStop/read epoch fences late results\nRequest heartbeat remains main-owned",
         "kind": "store"
       },
       {
@@ -610,6 +610,36 @@
         "title": "Stop fences on background I/O",
         "body": "Before snapshot / lease poll / rename\nOnly close may publish final OFF",
         "kind": "gate"
+      },
+      {
+        "id": "recorder",
+        "x": 50,
+        "y": 1250,
+        "w": 300,
+        "h": 96,
+        "title": "Recording writer / journal",
+        "body": "Accepted frames + exact gap events\nImage bound; metadata queue unbounded",
+        "kind": "store"
+      },
+      {
+        "id": "progress",
+        "x": 400,
+        "y": 1250,
+        "w": 300,
+        "h": 96,
+        "title": "Every25 frames: progress.json",
+        "body": "Small atomic advisory count snapshot\nNo full checkpoint rewrite",
+        "kind": "store"
+      },
+      {
+        "id": "lifecycle",
+        "x": 750,
+        "y": 1250,
+        "w": 300,
+        "h": 96,
+        "title": "Initial / final / abort lifecycle",
+        "body": "Full session.json context + counters\nTerminal progress after manifest + sync",
+        "kind": "store"
       }
     ],
     "edges": [
@@ -806,6 +836,49 @@
           ]
         ],
         "kind": "normal"
+      },
+      {
+        "a": "observe",
+        "b": "recorder",
+        "label": "recording",
+        "route": [
+          [
+            720,
+            478
+          ],
+          [
+            720,
+            1190
+          ],
+          [
+            200,
+            1190
+          ]
+        ],
+        "kind": "normal"
+      },
+      {
+        "a": "recorder",
+        "b": "progress",
+        "label": "",
+        "route": null,
+        "kind": "normal"
+      },
+      {
+        "a": "recorder",
+        "b": "lifecycle",
+        "label": "lifecycle",
+        "route": [
+          [
+            200,
+            1210
+          ],
+          [
+            900,
+            1210
+          ]
+        ],
+        "kind": "normal"
       }
     ],
     "refs": [
@@ -825,7 +898,9 @@
       "S46",
       "S47",
       "S48",
-      "S49"
+      "S49",
+      "S51",
+      "S52"
     ]
   },
   {
