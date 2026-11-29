@@ -53,6 +53,7 @@ SUITES = {
     'ai-checking-progress-test': Suite('PhysicalAICheckingProgressTests','vision',('Tests/PhysicalAICheckingProgressTests.swift',),extra=('Sources/PhysicalAICheckingProgress.swift','Sources/BoardCoordinates.swift','Sources/BoardOrientation.swift'),optimized=False),
     'ai-empty-evidence-test': Suite('PhysicalAIEmptyEvidenceTests','app',('Tests/PhysicalAIEmptyEvidenceTests.swift',),optimized=False),
     'empty-evidence-test': Suite('EmptyCrossingEvidenceTests','vision',('Tests/EmptyCrossingEvidenceTests.swift',),optimized=False),
+    'board-transition-evidence-test': Suite('PhysicalBoardTransitionEvidenceTests', 'app', ('Tests/PhysicalBoardTransitionEvidenceTests.swift',), optimized=False),
     'ai-ambiguous-placement-test': Suite('PhysicalAIAmbiguousPlacementTests', 'app', ('Tests/PhysicalAIAmbiguousPlacementTests.swift',), optimized=False),
     'marker-scenarios-test': Suite('PhysicalMarkerScenarioTests','app',('Tests/PhysicalMarkerScenarioTests.swift',),optimized=False),
     'laser-standby-test': Suite('PhysicalLaserStandbyTests','app',('Tests/PhysicalLaserStandbyTests.swift',),optimized=False),

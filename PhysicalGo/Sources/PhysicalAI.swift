@@ -119,6 +119,9 @@ struct PhysicalAIGuidanceTarget: Equatable {
     private var verifiedCameraContext: String?
     private var verifiedSource="none"
     private var verifiedAtUptime:Double?
+    // Observed changes cannot disappear into historical labels on a weak frame.
+    // This is pending visual evidence, not a second game or board position.
+    private var observationChallenges=Set<Int>()
     private var loadFailed = false
     private var illegalMoveTracker=PhysicalIllegalMoveWarning.Tracker()
     private var illegalMoveContext: String?
@@ -300,7 +303,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
     }
     private func installPracticeSnapshot(_ saved:Snapshot?,data:Data?,draft restoredDraft:PhysicalAISettings) {
         phase = .paused // Prevent reentrant guidance callbacks during cancellation.
-        cancel();captureGuidance.clear();verifiedCells=nil;verifiedCameraContext=nil;verifiedSource="none";verifiedAtUptime=nil
+        cancel();captureGuidance.clear();verifiedCells=nil;verifiedCameraContext=nil;verifiedSource="none";verifiedAtUptime=nil;observationChallenges.removeAll()
         snapshot=saved;currentSnapshotData=data;draft=restoredDraft
         timing=saved?.timing?.saved ?? PhysicalAITiming(blackToPlay:(saved?.moves.count ?? 0)%2==0)
         cells=[];referenceCells=[];lastCapturePoints=[];error=nil;practiceError=nil
@@ -315,7 +318,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
         defer {syncGuidance()}
         guard snapshot?.practiceTest==nil else {status="Return from the test position before starting another game.";return false}
         guard draft.valid,!loadFailed, !hasGame || phase == .finished else {return false}
-        cancel();timing=PhysicalAITiming();verifiedCells=nil;verifiedCameraContext=nil;verifiedSource="none";verifiedAtUptime=nil;error=nil
+        cancel();timing=PhysicalAITiming();verifiedCells=nil;verifiedCameraContext=nil;verifiedSource="none";verifiedAtUptime=nil;observationChallenges.removeAll();error=nil
         do {try save(Snapshot(id:UUID(),settings:draft));phase = .checking;status="Clear the board. Waiting for a verified empty position.";return true}
         catch {fail(error.localizedDescription);return false}
     }
@@ -531,7 +534,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
         // Fresh positive contradictions still override this history below;
         // new stones and capture removals cannot borrow an unchanged-cell label.
         if let context=verifiedCameraContext,laser.cameraContext != context {
-            verifiedCells=nil;verifiedCameraContext=nil;verifiedSource="none";verifiedAtUptime=nil
+            verifiedCells=nil;verifiedCameraContext=nil;verifiedSource="none";verifiedAtUptime=nil;observationChallenges.removeAll()
             traceRecognition("verified_context_changed")
         }
         var outcome="observation_rejected",detail=[String:Any](),checkingPoints=[Int]()
@@ -566,42 +569,27 @@ struct PhysicalAIGuidanceTarget: Equatable {
         if let lastFrame, stamp<=lastFrame {outcome="duplicate_frame";return}
         if let lastFrame,stamp-lastFrame>0.6 {detail["frameGapSeconds"]=stamp-lastFrame;interruptObservation(reason:"frame_gap")}
         lastFrame=stamp
-        var values=Array(repeating:"",count:size*size),seen=Set<Int>(),unknown=0
         let expected=cells.map {Occupancy(rawValue:$0)!}
         let assignmentOffsets=observation.assignmentOffsets(confirmedBoard:expected)
-        var ambiguous=Set(assignmentOffsets.filter {$0.value>=0.30}.map(\.key))
-        for r in observation.readings {
-            guard (0..<size).contains(r.row),(0..<size).contains(r.col),r.confidence.isFinite,
-                  seen.insert(r.row*size+r.col).inserted else {interruptObservation();return}
-        }
-        // Color confidence does not establish a unique intersection. A stone
-        // between crossings can produce a strong label at one and an uncertain
-        // reading at its neighbor, even when its fitted outline underestimates
-        // displacement. Previously verified empty neighbors cannot resolve that
-        // new assignment. Established stones may still retain unchanged labels.
-        let byPoint=Dictionary(uniqueKeysWithValues:observation.readings.map {($0.row*size+$0.col,$0)})
-        var unresolvedNeighbors=[Int:[Int]](),freshEmptyNeighbors=[Int:[Int]]()
-        for r in observation.readings where r.occupancy.stone != nil && r.confidence>=0.8 {
-            let point=r.row*size+r.col
-            guard r.occupancy.rawValue != cells[point] || point==pendingPoint else {continue}
-            var neighbors=[Int]()
-            for row in max(0,r.row-1)...min(size-1,r.row+1) {
-                for col in max(0,r.col-1)...min(size-1,r.col+1) {
-                    let other=row*size+col
-                    guard other != point,cells[other]=="empty",let reading=byPoint[other] else {continue}
-                    if reading.occupancy == .uncertain || reading.confidence<0.8 {
-                        // The reference-backed detector can positively observe
-                        // wood and both printed rails yet report a 0.75 score.
-                        // Preserve that exact fresh proof rather than treating
-                        // it as an unresolved competitor. No unknown/nonempty
-                        // label, history-only empty or conflicting outline qualifies.
-                        if reading.occupancy == .empty,observation.hasFreshEmptyCrossingEvidence(at:other) {
-                            freshEmptyNeighbors[point,default:[]].append(other)
-                        } else {neighbors.append(other)}
-                    }
-                }
+        let placementColor=pendingPoint.flatMap {Occupancy(rawValue:cells[$0])}
+            ?? Occupancy(rawValue:human.rawValue)
+        let transition=PhysicalBoardTransitionEvidence.reconcile(observation:observation,
+            expected:cells,accepted:verifiedCells,pendingPoint:pendingPoint,
+            expectedPlacementColor:placementColor,quarantined:observationChallenges)
+        guard transition.valid else {interruptObservation(reason:"invalid_or_stale_frame");return}
+        observationChallenges=transition.challengePoints
+        let ambiguous=transition.ambiguousPoints
+        let unresolvedNeighbors=transition.unresolvedPlacementNeighbors
+        let freshEmptyNeighbors=transition.freshEmptyPlacementNeighbors
+        detail["retainedAcceptedCount"]=transition.retainedPoints.count
+        detail["freshObservedCount"]=transition.freshPoints.count
+        detail["pendingVisualChanges"]=observationChallenges.sorted()
+        detail["candidatePoints"]=transition.candidatePoints.sorted()
+        detail["expectedPlacementColor"]=placementColor?.rawValue ?? "none"
+        if !transition.reusedPlacementNeighbors.isEmpty {
+            detail["retainedPlacementNeighbors"]=transition.reusedPlacementNeighbors.map {
+                ["point":$0.key,"neighbors":$0.value] as [String:Any]
             }
-            if !neighbors.isEmpty {unresolvedNeighbors[point]=neighbors;ambiguous.insert(point)}
         }
         detail["ambiguousPoints"]=ambiguous.sorted()
         if !unresolvedNeighbors.isEmpty {
@@ -676,22 +664,18 @@ struct PhysicalAIGuidanceTarget: Equatable {
                 // waits; resetting it here would prevent the hint ever starting.
                 return
             }
-            if r.occupancy == .uncertain || r.confidence<0.8 || ambiguous.contains(index) {
-                unknown+=1
-                // Only unchanged, previously verified intersections may retain
-                // history. New stones and capture removals need positive evidence.
-                guard let verifiedCells,verifiedCells[index]==cells[index],unknown<=max(12,size*size/5) else {
-                    outcome="uncertain_required_intersection";detail["blockingPoint"]=index;detail["unknownCount"]=unknown
-                    checkingPoints=observation.readings.compactMap {reading in
-                        let p=reading.row*size+reading.col
-                        guard reading.occupancy == .uncertain || reading.confidence<0.8 || ambiguous.contains(p) else {return nil}
-                        return self.verifiedCells?[p] != cells[p] || unknown>max(12,size*size/5) ? p:nil
-                    }
-                    interruptObservation(preserveGuidance:pendingMoveCue);return
-                }
-                values[index]=cells[index]
-            } else {values[index]=r.occupancy.rawValue}
         }
+        // Only a required change or a current contradictory observation can
+        // prevent reconciliation. Weak unchanged cells retain accepted labels;
+        // there is no whole-board uncertainty-count cliff during play.
+        guard transition.unresolvedPoints.isEmpty,!transition.freshPoints.isEmpty else {
+            outcome="uncertain_required_intersection"
+            checkingPoints=transition.unresolvedPoints.isEmpty ? Array(cells.indices):transition.unresolvedPoints.sorted()
+            detail["blockingPoint"]=checkingPoints.first
+            detail["unknownCount"]=checkingPoints.count
+            interruptObservation(preserveGuidance:pendingMoveCue);return
+        }
+        let values=transition.values.map {$0!}
         if values != cells {lastMatch=nil}
         if witness != values {detail["changedWitnessPoints"]=witness.map {old in values.indices.filter{old[$0] != values[$0]}} ?? [];witness=values;witnessStart=stamp;witnesses=0}
         witnesses+=1
@@ -699,7 +683,9 @@ struct PhysicalAIGuidanceTarget: Equatable {
         guard witnesses>=3,stamp-witnessStart>=0.45 else {outcome="waiting_for_stable_position";return}
         if values == cells {
             outcome="board_confirmed"
-            mismatch=nil;lastMatch=now;verifiedCells=cells;verifiedCameraContext=laser.cameraContext;verifiedSource="fresh_board_confirmed";verifiedAtUptime=stamp
+            mismatch=nil;lastMatch=now;verifiedCells=cells;verifiedCameraContext=laser.cameraContext
+            verifiedSource=transition.retainedPoints.isEmpty ? "fresh_board_confirmed":"accepted_board_revalidated"
+            verifiedAtUptime=stamp;observationChallenges.removeAll()
             if phase == .human {status="Your turn · \(human.rawValue.capitalized) to play."}
             if phase == .checking || phase == .placing {
                 if var s=snapshot,s.pendingPlacement || captureCleanupPending || s.captureIndication != nil {
@@ -733,7 +719,11 @@ struct PhysicalAIGuidanceTarget: Equatable {
                 outcome="illegal_move";detail["rejection"]=rejection.rawValue
                 status=rejection.rawValue;mismatch = .init(expected:cells,observed:values);return
             }
-            if resumingHumanMove || pendingAIPlaced {verifiedCells=values;verifiedCameraContext=laser.cameraContext;verifiedSource="fresh_accepted_transition";verifiedAtUptime=stamp}
+            // Persist the actually accepted physical position. Captured stones
+            // still present remain here until their expected removal is seen.
+            verifiedCells=values;verifiedCameraContext=laser.cameraContext
+            verifiedSource="fresh_accepted_transition";verifiedAtUptime=stamp
+            observationChallenges.removeAll()
             outcome="human_move_accepted";detail["point"]=p;detail["combinedAIPlacement"]=pendingAIPlaced
             commit(p,ai:false,at:now)
         } else {

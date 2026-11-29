@@ -166,6 +166,9 @@ private struct AssignmentRecording: Decodable {
             var cells=h.ai.cells;cells[97]="white"
             var blocked=replace(replace(h.clean(cells),78,.uncertain,0.6667),98,.uncertain,0.7419)
             blocked.footprints=[.init(row:5,col:2,center:.init(x:1.92,y:4.64),radiusCol:0.44,radiusRow:0.4664,quality:0.9931)]
+            // Positive covered-crossing evidence remains a real challenge.
+            // Weak unchanged neighbors alone now retain the accepted board.
+            blocked.coveredGridPoints=[78,98]
             let anchor=h.ai.timing.anchor
             h.feed(blocked,count:22)
             check(h.ai.status=="The new stone is located. Nearby intersections are still unclear.","Located target was incorrectly described as an unclear placement")
@@ -206,6 +209,101 @@ private struct AssignmentRecording: Decodable {
         check(evidence.fitAttempts.first?.reason=="below_minimum_quality" && evidence.readings.first(where:{$0.point==294})?.confidence==0.75,"Controller lost failed-fit or neighbor cause")
         check(diagnosed.ai.snapshot!.moves.count==3 && diagnosed.ai.pendingPoint==nil,"Diagnostic altered placement admission")
         diagnosed.ai.pause()
+
+        // Accepted state is the baseline. A fresh uniquely located new stone
+        // need not repeatedly prove every unchanged neighboring intersection.
+        func located(_ observation:BoardObservation,_ point:Int)->BoardObservation {
+            var o=observation
+            o.footprints.append(.init(row:point/19,col:point%19,
+                center:.init(x:Double(point%19),y:Double(point/19)),
+                radiusCol:0.42,radiusRow:0.42,quality:0.99))
+            return o
+        }
+        for black in [false,true] {
+            for point in [0,18,180,342,360] {
+                let history:[Int?]=black ? [nil,72]:[72]
+                let h=try AssignmentScenario(root:root,moves:history,humanBlack:black)
+                h.feed(h.clean(),count:4)
+                var after=h.ai.cells;after[point]=black ? "black":"white"
+                let neighbor=point%19==18 ? point-1:point+1
+                let observation=located(replace(h.clean(after),neighbor,.uncertain,0.6),point)
+                h.feed(observation,count:4)
+                check(h.ai.snapshot!.moves.count==history.count+1 && h.ai.snapshot!.moves.last?.point==point,
+                    "Fresh unique expected-color move must tolerate weak accepted-empty neighbor")
+                h.ai.pause()
+            }
+        }
+        for weakCount in [72,73,100] {
+            let h=try AssignmentScenario(root:root,moves:[72])
+            h.feed(h.clean(),count:4)
+            var after=h.ai.cells;after[180]="white"
+            var observation=located(h.clean(after),180)
+            for point in (0..<361).filter({$0 != 180}).prefix(weakCount) {
+                observation=replace(observation,point,.uncertain,0.2)
+            }
+            h.feed(observation,count:4)
+            check(h.ai.snapshot!.moves.count==2 && h.ai.snapshot!.moves.last?.point==180,
+                "Unchanged accepted cells must not have an arbitrary uncertainty-count cliff")
+            h.ai.pause()
+        }
+        let fading=try AssignmentScenario(root:root,moves:[72])
+        fading.feed(fading.clean(),count:4)
+        var proposedFade=fading.ai.cells;proposedFade[180]="white"
+        fading.feed(located(fading.clean(proposedFade),180))
+        fading.feed(replace(fading.clean(),180,.uncertain,0.2),count:8)
+        check(fading.ai.snapshot!.moves.count==1 && !fading.ai.canPass(at:fading.clock.now),
+            "A seen new stone cannot disappear into accepted-empty history when its reading weakens")
+        fading.feed(fading.clean(),count:4)
+        check(fading.ai.canPass(at:fading.clock.now),"Positive empty restoration must clear a faded candidate")
+        fading.ai.pause()
+
+        for extraColor in ["black","white"] {
+        let extra=try AssignmentScenario(root:root,moves:[72])
+        extra.feed(extra.clean(),count:4)
+        var two=extra.ai.cells;two[180]="white";two[220]=extraColor
+        extra.feed(located(located(extra.clean(two),180),220))
+        let hiddenExtra=replace(located(extra.clean(two),180),220,.uncertain,0.3)
+        extra.feed(hiddenExtra,count:6)
+        check(extra.ai.snapshot!.moves.count==1,"A wrong-color extra stone cannot be forgotten after weak frames")
+        two[220]="empty"
+        extra.feed(located(extra.clean(two),180),count:4)
+        check(extra.ai.snapshot!.moves.count==2 && extra.ai.snapshot!.moves.last?.point==180,
+            "Restoring the extra intersection must permit the still-visible legal move")
+        extra.ai.pause()
+        }
+
+        let removed=try AssignmentScenario(root:root,moves:[72])
+        removed.feed(removed.clean(),count:4)
+        var changed=removed.ai.cells;changed[72]="empty";changed[180]="white"
+        removed.feed(located(removed.clean(changed),180))
+        removed.feed(replace(located(removed.clean(changed),180),72,.uncertain,0.4),count:6)
+        check(removed.ai.snapshot!.moves.count==1,"Unexpected old-stone removal must survive a weak subsequent reading")
+        changed[72]="black"
+        removed.feed(located(removed.clean(changed),180),count:4)
+        check(removed.ai.snapshot!.moves.count==2,"Positive restoration must permit the otherwise legal move")
+        removed.ai.pause()
+
+        let contextChange=try AssignmentScenario(root:root,moves:[72])
+        contextChange.feed(contextChange.clean(),count:4)
+        contextChange.ai.laser.observeCamera(hand:false,valid:true,capturedAt:contextChange.clock.now,
+            now:contextChange.clock.now,context:"different-camera-grid")
+        var contextBoard=contextChange.ai.cells;contextBoard[180]="white"
+        contextChange.feed(replace(located(contextChange.clean(contextBoard),180),72,.uncertain,0.2),count:6)
+        check(contextChange.ai.snapshot!.moves.count==1,"New camera/grid context must not borrow old accepted stone labels")
+        contextChange.ai.pause()
+
+        let captured=try AssignmentScenario(root:root,moves:[1,0],humanBlack:true)
+        captured.feed(captured.clean(),count:4)
+        var beforeRemoval=captured.ai.cells;beforeRemoval[19]="black"
+        captured.feed(located(captured.clean(beforeRemoval),19),count:4)
+        check(captured.ai.snapshot!.moves.count==3 && captured.ai.lastCapturePoints==[0],
+            "A legal placement can precede the expected single captured-stone removal")
+        captured.feed(replace(captured.clean(),0,.uncertain,0.2),count:6)
+        check(captured.ai.phase == .checking,"Prior occupancy cannot certify a required capture removal")
+        captured.feed(captured.clean(),count:4)
+        check(captured.ai.phase != .checking && captured.ai.snapshot!.moves.count==3,
+            "Fresh positive empty capture evidence must finish the accepted transition")
+        captured.ai.pause()
         print("Physical AI ambiguous placement: \(checks) checks passed")
     }
 }
