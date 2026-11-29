@@ -3,6 +3,7 @@ import SwiftUI
 
 @main struct UndoMoveTests {
     @MainActor static func main() throws {
+        defer {IsolatedExperimentModel.cleanup()}
         setbuf(stdout,nil); NSApplication.shared.setActivationPolicy(.accessory)
         try runLocalClockTests()
         var checks=0
@@ -23,7 +24,7 @@ import SwiftUI
         r.pause();r.returnToLatest()
         let session=UndoMoveSession(plan:plan)
         let defaults=UserDefaults(suiteName:"undo-ui-"+UUID().uuidString)!
-        let model=ExperimentModel(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,
+        let model=IsolatedExperimentModel.make(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,
             referenceArchive:nil,recordingStorage:root,settings:defaults,diagnosticRoot:root.appendingPathComponent("diagnostics"))
         model.recorder.clock.audible=false
         let host=NSHostingView(rootView:UndoMoveView(model:model,recorder:r,plan:plan,onClose:{}))

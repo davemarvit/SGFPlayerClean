@@ -12,6 +12,7 @@ import ImageIO
         let placementFits:[StoneFootprint]?
     }
     @MainActor static func main() throws {
+        defer {IsolatedExperimentModel.cleanup()}
         setbuf(stdout,nil);NSApplication.shared.setActivationPolicy(.accessory)
         var checks=0
         func check(_ value:Bool,_ message:String) {checks += 1;precondition(value,message)}
@@ -25,12 +26,12 @@ import ImageIO
         defer {try? FileManager.default.removeItem(at:root)}
         let suite="PhysicalGo.recovery-test."+UUID().uuidString,settings=UserDefaults(suiteName:suite)!
         defer {settings.removePersistentDomain(forName:suite)}
-        let model=ExperimentModel(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:true,
+        let model=IsolatedExperimentModel.make(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:true,
                                   referenceArchive:nil,recordingStorage:root,settings:settings)
         check(model.recoverySpeechEnabled,"Recovery speech not enabled by default")
         model.recoverySpeechEnabled=false
         check(settings.object(forKey:"PhysicalGo.recoverySpeech") as? Bool == false,"Recovery speech setting not persisted")
-        let restored=ExperimentModel(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:true,
+        let restored=IsolatedExperimentModel.make(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:true,
                                      referenceArchive:nil,recordingStorage:nil,settings:settings)
         check(!restored.recoverySpeechEnabled,"Recovery speech preference not restored")
         let fixture=URL(fileURLWithPath:"PhysicalGo/Tests/Fixtures/CameraBump")
@@ -139,7 +140,7 @@ import ImageIO
         check(recorder.pendingMoveCount>0 || recorder.hasDeferredMoves,"Historical replay has no unresolved moves to protect")
         let pending=recorder.pendingConfidence.compactMap(\.point),savedCount=recorder.moveCount,pendingSGF=recorder.sgf()
         let reviewSections=recorder.reviewHistory.sections
-        let pendingModel=ExperimentModel(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,referenceArchive:nil,recordingStorage:nil)
+        let pendingModel=IsolatedExperimentModel.make(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,referenceArchive:nil,recordingStorage:nil)
         try pendingModel.openSample(from:pendingFixture)
         wait {pendingModel.observation != nil && !pendingModel.alignmentNeedsRecovery}
         try pendingModel.recorder.restoreSavedGame(from:recorder.autosaveURL!)
@@ -167,7 +168,7 @@ import ImageIO
         let captureFile=root.appendingPathComponent("photo-review.sgf")
         try captureText.write(to:captureFile,atomically:true,encoding:.utf8)
         try JSONEncoder().encode(captureHistory).write(to:captureFile.deletingPathExtension().appendingPathExtension("reviews.json"))
-        let photoModel=ExperimentModel(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,referenceArchive:nil,recordingStorage:root)
+        let photoModel=IsolatedExperimentModel.make(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,referenceArchive:nil,recordingStorage:root)
         photoModel.recoverySpeechEnabled=false;photoModel.recorder.clock.audible=false;photoModel.moveEvidenceCapture.enabled=false
         try photoModel.recorder.restoreSavedGame(from:captureFile)
         photoModel.tracksCameraMotion=false // Already aligned fixture; exercise stream/approval lifetime independently of grid fitting.

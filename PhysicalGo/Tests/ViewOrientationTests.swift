@@ -4,6 +4,7 @@ import ImageIO
 
 @main struct ViewOrientationTests {
     @MainActor static func main() throws {
+        defer {IsolatedExperimentModel.cleanup()}
         var checks=0
         func check(_ condition:Bool,_ message:String) {checks += 1;precondition(condition,message)}
         for rows in [false,true] {
@@ -21,7 +22,7 @@ import ImageIO
         let suite="PhysicalGoViewOrientationTests-"+UUID().uuidString
         let settings=UserDefaults(suiteName:suite)!
         defer {settings.removePersistentDomain(forName:suite)}
-        let model=ExperimentModel(discoverCameras:false,restoreViewSettings:false,referenceArchive:nil,recordingStorage:nil,settings:settings)
+        let model=IsolatedExperimentModel.make(discoverCameras:false,restoreViewSettings:false,referenceArchive:nil,recordingStorage:nil,settings:settings)
         let width=1000,height=800
         let data=Data(repeating:170,count:width*height)
         model.image=CGImage(width:width,height:height,bitsPerComponent:8,bitsPerPixel:8,bytesPerRow:width,space:CGColorSpaceCreateDeviceGray(),bitmapInfo:[],provider:CGDataProvider(data:data as CFData)!,decode:nil,shouldInterpolate:false,intent:.defaultIntent)!
@@ -66,7 +67,7 @@ import ImageIO
         for turns in 0..<4 {
             settings.set(turns,forKey:"PhysicalGo.viewQuarterTurns")
             settings.set(true,forKey:"PhysicalGo.automaticViewOrientation")
-            let launched=ExperimentModel(discoverCameras:false,restoreViewSettings:true,referenceArchive:archive,recordingStorage:nil,settings:settings,diagnosticRoot:temp)
+            let launched=IsolatedExperimentModel.make(discoverCameras:false,restoreViewSettings:true,referenceArchive:archive,recordingStorage:nil,settings:settings,diagnosticRoot:temp)
             check(launched.aspectGridLineCount>=100 && !launched.rectifiedLongAxisRows,"Launch must resolve actual empty-board long side")
             check(launched.viewQuarterTurns%2==1,"Actual board must launch with physical long axis vertical")
         }

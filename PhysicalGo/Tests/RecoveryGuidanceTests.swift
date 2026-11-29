@@ -13,6 +13,7 @@ import AppKit
 
 @main struct RecoveryGuidanceTests {
     @MainActor static func main() throws {
+        defer {IsolatedExperimentModel.cleanup()}
         setbuf(stdout,nil);NSApplication.shared.setActivationPolicy(.accessory)
         var checks=0
         func check(_ value:Bool,_ message:String) {checks+=1;precondition(value,message)}
@@ -142,7 +143,7 @@ import AppKit
         // Exercise the real model callbacks: starting clocks must not cancel
         // either the audible warning or the unresolved review that caused it.
         let modelVoice=GuidanceVoice()
-        let model=ExperimentModel(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,
+        let model=IsolatedExperimentModel.make(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,
             referenceArchive:nil,recordingStorage:root,diagnosticRoot:root.appendingPathComponent("diagnostics"),recoveryAudio:modelVoice)
         model.moveEvidenceCapture.enabled=false;model.soundMode = .off
         try model.recorder.restoreSavedGame(from:added.autosaveURL!)
@@ -160,7 +161,7 @@ import AppKit
         // Reproduce the live incident through actual recorder/model callbacks:
         // one saved stone disappears and returns without another accepted move.
         let liveVoice=GuidanceVoice()
-        let liveModel=ExperimentModel(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,
+        let liveModel=IsolatedExperimentModel.make(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,
             referenceArchive:nil,recordingStorage:root,diagnosticRoot:root.appendingPathComponent("live-diagnostics"),recoveryAudio:liveVoice)
         liveModel.moveEvidenceCapture.enabled=false;liveModel.soundMode = .off
         liveModel.handleCameraStatus("Live",state:.live)
@@ -197,7 +198,7 @@ import AppKit
         // Missing stones alone are a discrepancy, not a new chronology. Older
         // saved missing-only reviews must still restore safely when reopened.
         let longVoice=GuidanceVoice()
-        let longModel=ExperimentModel(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,
+        let longModel=IsolatedExperimentModel.make(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,
             referenceArchive:nil,recordingStorage:root,diagnosticRoot:root.appendingPathComponent("long-missing-diagnostics"),recoveryAudio:longVoice)
         longModel.moveEvidenceCapture.enabled=false;longModel.soundMode = .off
         longModel.handleCameraStatus("Live",state:.live)

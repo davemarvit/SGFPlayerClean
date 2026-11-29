@@ -11,6 +11,7 @@ import ImageIO
         let readings:[IntersectionReading]
     }
     @MainActor static func main()throws {
+        defer {IsolatedExperimentModel.cleanup()}
         setbuf(stdout,nil);NSApplication.shared.setActivationPolicy(.accessory)
         let fixture=URL(fileURLWithPath:"PhysicalGo/Tests/Fixtures/CenteredStall")
         let root=URL(fileURLWithPath:"PhysicalGo/.build/CenteredStall")
@@ -37,7 +38,7 @@ import ImageIO
             if name=="245" {original=BoardObservation(readings:m.readings,size:19);corrected=observation}
             print("Frame \(name): white stone 24 recognized; changed points \(changed.sorted())")
         }
-        let model=ExperimentModel(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,referenceArchive:nil,recordingStorage:nil)
+        let model=IsolatedExperimentModel.make(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,referenceArchive:nil,recordingStorage:nil)
         try model.openSample(from:fixture.appendingPathComponent("245"))
         func waitForView() {
             let deadline=Date().addingTimeInterval(40)

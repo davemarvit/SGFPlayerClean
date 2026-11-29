@@ -12,6 +12,7 @@ import ImageIO
         let placementFits:[StoneFootprint]?
     }
     @MainActor static func main()throws {
+        defer {IsolatedExperimentModel.cleanup()}
         setbuf(stdout,nil)
         NSApplication.shared.setActivationPolicy(.accessory)
         let root=URL(fileURLWithPath:"PhysicalGo/.build/GridResetUI")
@@ -57,7 +58,7 @@ import ImageIO
         try recorder.flushStorage()
         let saved=recorder.autosaveURL!
         let archive=ReferenceArchive(url:output.appendingPathComponent("reference.plist"))
-        let model=ExperimentModel(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,referenceArchive:archive,recordingStorage:nil)
+        let model=IsolatedExperimentModel.make(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,referenceArchive:archive,recordingStorage:nil)
         try model.openSample(from:fixture)
         wait {model.observation != nil && model.rectifiedImage != nil}
         try model.recorder.restoreSavedGame(from:saved)

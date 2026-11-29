@@ -3,6 +3,7 @@ import SwiftUI
 
 @main struct ByoyomiDiagnosticsTests {
     @MainActor static func main() throws {
+        defer {IsolatedExperimentModel.cleanup()}
         NSApplication.shared.setActivationPolicy(.accessory);setbuf(stdout,nil)
         var checks=0
         func check(_ ok:Bool,_ message:String) {checks+=1;precondition(ok,message)}
@@ -54,7 +55,7 @@ import SwiftUI
         defaults.set(true,forKey:"PhysicalGo.captureUnusualMoves")
         check(DiagnosticSettings.load(defaults).enabled,"Explicit legacy collection preference was lost")
         defaults.removeObject(forKey:"PhysicalGo.captureUnusualMoves")
-        let model=ExperimentModel(discoverCameras:false,automaticGridDetection:false,referenceArchive:nil,recordingStorage:nil,settings:defaults,
+        let model=IsolatedExperimentModel.make(discoverCameras:false,automaticGridDetection:false,referenceArchive:nil,recordingStorage:nil,settings:defaults,
             diagnosticRoot:root.appendingPathComponent("continuous"),moveEvidenceRoot:root.appendingPathComponent("clips"))
         check(!model.moveEvidenceCapture.enabled,"Disabled diagnostics still buffer images")
         model.diagnosticSettings.enabled=true;model.diagnosticSettings.unusualMoves=false

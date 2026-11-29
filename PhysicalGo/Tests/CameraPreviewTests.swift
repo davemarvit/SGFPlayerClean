@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 @main struct CameraPreviewTests {
     @MainActor static func main() throws {
+        defer {IsolatedExperimentModel.cleanup()}
         NSApplication.shared.setActivationPolicy(.accessory);setbuf(stdout,nil)
         var checks=0
         func check(_ value:Bool,_ message:String) {checks+=1;precondition(value,message)}
@@ -23,7 +24,7 @@ import UniformTypeIdentifiers
         let cal=try JSONDecoder().decode(Metadata.self,from:Data(contentsOf:fixture.appendingPathComponent("metadata.json"))).calibration
         func photo(_ name:String)->CGImage {CGImageSourceCreateImageAtIndex(CGImageSourceCreateWithURL(fixture.appendingPathComponent(name) as CFURL,nil)!,0,nil)!}
         let clear=photo("000001.png"),hand=photo("000011.png")
-        let model=ExperimentModel(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,
+        let model=IsolatedExperimentModel.make(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,
             referenceArchive:nil,recordingStorage:root,settings:settings,diagnosticRoot:root.appendingPathComponent("diagnostics"),moveEvidenceRoot:root.appendingPathComponent("clips"))
         model.soundMode = .off;model.recoverySpeechEnabled=false;model.tracksCameraMotion=false
         model.diagnosticSettings.unusualMoves=false;model.diagnosticSettings.byoyomiLosses=false

@@ -6,6 +6,7 @@ import AppKit
         let rawReadings:[IntersectionReading],labels:[Label]
     }
     @MainActor static func main() throws {
+        defer {IsolatedExperimentModel.cleanup()}
         setbuf(stdout,nil);NSApplication.shared.setActivationPolicy(.accessory)
         var checks=0
         func check(_ value:Bool,_ message:String) {checks+=1;precondition(value,message)}
@@ -23,7 +24,7 @@ import AppKit
         history.sections=[.init(reviewNumber:1,before:DeferredMoveHistory.states(player.board),after:after,reason:"Incomplete capture",firstSeen:1,confirmedAt:2)]
         let file=folder.appendingPathComponent("game.sgf");try sgf.write(to:file,atomically:true,encoding:.utf8)
         try JSONEncoder().encode(history).write(to:file.withExtension("reviews.json"))
-        let model=ExperimentModel(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,referenceArchive:nil,recordingStorage:folder)
+        let model=IsolatedExperimentModel.make(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,referenceArchive:nil,recordingStorage:folder)
         model.recoverySpeechEnabled=false;model.moveEvidenceCapture.enabled=false
         let recorder=model.recorder;recorder.clock.audible=false
         let labels=model.boardCorrections;labels.begin(size:19)

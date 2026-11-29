@@ -4,6 +4,7 @@ import ImageIO
 
 @main struct DiagnosticTests {
     @MainActor static func main() throws {
+        defer {IsolatedExperimentModel.cleanup()}
         setbuf(stdout,nil)
         let app=NSApplication.shared;app.setActivationPolicy(.accessory)
         let root=URL(fileURLWithPath:FileManager.default.currentDirectoryPath).appendingPathComponent("PhysicalGo/.build/DiagnosticTests-"+UUID().uuidString)
@@ -118,7 +119,7 @@ import ImageIO
 
         // Exercise actual ExperimentModel routing and recorder correlation, without
         // opening a physical camera or changing the user's reference/settings.
-        let model=ExperimentModel(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,referenceArchive:nil,recordingStorage:nil,diagnosticRoot:root)
+        let model=IsolatedExperimentModel.make(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,referenceArchive:nil,recordingStorage:nil,diagnosticRoot:root)
         model.diagnosticSettings.unusualMoves=false;model.diagnosticSettings.byoyomiLosses=false // This test owns only continuous capture.
         model.soundMode = .off;model.tracksCameraMotion=false
         try model.openSample(from:fixture);settle(0.6)

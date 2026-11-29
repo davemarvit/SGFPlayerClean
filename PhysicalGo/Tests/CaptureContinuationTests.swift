@@ -12,6 +12,7 @@ import SwiftUI
         let placementFits:[StoneFootprint]?
     }
     @MainActor static func main()throws {
+        defer {IsolatedExperimentModel.cleanup()}
         setbuf(stdout,nil);NSApplication.shared.setActivationPolicy(.accessory)
         let root=URL(fileURLWithPath:"PhysicalGo/.build/CaptureStallUI")
         let output=root.appendingPathComponent("Test-\(UUID().uuidString)")
@@ -51,7 +52,7 @@ import SwiftUI
         // Preserve the exact later chronology without accepting that contradiction.
         check(recorder.moveCount==51 && recorder.pendingMoveCount==13,"Old contradictory observations lost the retained capture sequence")
         check(recorder.pendingConfidence.compactMap(\.point)==Array(expected.dropFirst(51)),"Retained capture order changed")
-        let model=ExperimentModel(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,referenceArchive:nil,recordingStorage:nil)
+        let model=IsolatedExperimentModel.make(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,referenceArchive:nil,recordingStorage:nil)
         try model.openSample(from:fixture)
         let deadline=Date().addingTimeInterval(40)
         while model.observation==nil && Date()<deadline {RunLoop.main.run(until:Date().addingTimeInterval(0.05))}

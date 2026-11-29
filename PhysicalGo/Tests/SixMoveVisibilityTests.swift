@@ -10,6 +10,7 @@ import SwiftUI
         let footprints:[StoneFootprint]?
     }
     @MainActor static func main()throws {
+        defer {IsolatedExperimentModel.cleanup()}
         setbuf(stdout,nil)
         let app=NSApplication.shared;app.setActivationPolicy(.accessory)
         let root=URL(fileURLWithPath:"PhysicalGo/.build/SixMoveVisibility")
@@ -53,7 +54,7 @@ import SwiftUI
         // advances the same file. Independent stores must not race that path.
         let pendingCopy=try Data(contentsOf:saved.deletingPathExtension().appendingPathExtension("pending.json"))
         try saved.path.write(to:root.appendingPathComponent("restorable-path.txt"),atomically:true,encoding:.utf8)
-        let model=ExperimentModel(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,referenceArchive:nil,recordingStorage:nil)
+        let model=IsolatedExperimentModel.make(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,referenceArchive:nil,recordingStorage:nil)
         try model.recorder.restoreSavedGame(from:saved)
         model.observation=last
         check(model.recorder.pendingMoveCount==7 && model.recorder.interpretationWarnings==[287],"Restore lost pending confidence")

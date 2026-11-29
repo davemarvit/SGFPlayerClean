@@ -1,6 +1,7 @@
 import AppKit
 @main struct AsyncDiagnosticsTests {
     @MainActor static func main() throws {
+        defer {IsolatedExperimentModel.cleanup()}
         setbuf(stdout,nil)
         var checks=0
         func check(_ value:Bool,_ message:String) {checks+=1;precondition(value,message)}
@@ -70,7 +71,7 @@ import AppKit
         let defaults=UserDefaults(suiteName:defaultsName)!
         defer {defaults.removePersistentDomain(forName:defaultsName)}
         let captureRoot=root.appendingPathComponent("armed-continuous")
-        let model=ExperimentModel(discoverCameras:false,automaticGridDetection:false,referenceArchive:nil,
+        let model=IsolatedExperimentModel.make(discoverCameras:false,automaticGridDetection:false,referenceArchive:nil,
             recordingStorage:nil,settings:defaults,diagnosticRoot:captureRoot,moveEvidenceRoot:root.appendingPathComponent("clips"))
         model.recorder.clock.audible=false
         model.armDiagnosticsForNextGame(true)

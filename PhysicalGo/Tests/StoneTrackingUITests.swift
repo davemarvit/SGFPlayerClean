@@ -3,6 +3,7 @@ import CoreImage
 
 @main struct StoneTrackingUITests {
     @MainActor static func main() throws {
+        defer {IsolatedExperimentModel.cleanup()}
         setbuf(stdout,nil);NSApplication.shared.setActivationPolicy(.accessory)
         var checks=0
         func check(_ ok:Bool,_ message:String) {checks += 1;if !ok {fatalError(message)}}
@@ -14,7 +15,7 @@ import CoreImage
         let root=FileManager.default.temporaryDirectory.appendingPathComponent("tracking-ui-"+UUID().uuidString)
         try FileManager.default.createDirectory(at:root,withIntermediateDirectories:true)
         defer {try? FileManager.default.removeItem(at:root)}
-        let model=ExperimentModel(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,referenceArchive:nil,recordingStorage:root)
+        let model=IsolatedExperimentModel.make(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,referenceArchive:nil,recordingStorage:root)
         model.recoverySpeechEnabled=false
         try model.openSample(from:URL(fileURLWithPath:"PhysicalGo/Tests/Fixtures/CameraBump"))
         wait {model.observation != nil}

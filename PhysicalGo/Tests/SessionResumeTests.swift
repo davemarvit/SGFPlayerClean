@@ -3,6 +3,7 @@ import ImageIO
 
 @main struct SessionResumeTests {
     @MainActor static func main() throws {
+        defer {IsolatedExperimentModel.cleanup()}
         setbuf(stdout,nil);NSApplication.shared.setActivationPolicy(.accessory)
         let root=FileManager.default.temporaryDirectory.appendingPathComponent("session-resume-"+UUID().uuidString)
         try FileManager.default.createDirectory(at:root,withIntermediateDirectories:true)
@@ -15,7 +16,7 @@ import ImageIO
         var checks=0
         func check(_ value:Bool,_ message:String) {checks += 1;precondition(value,message)}
         func model()->ExperimentModel {
-            let m=ExperimentModel(discoverCameras:false,automaticGridDetection:false,referenceArchive:nil,recordingStorage:root,settings:settings,diagnosticRoot:root.appendingPathComponent("diagnostics"),moveEvidenceRoot:root.appendingPathComponent("clips"))
+            let m=IsolatedExperimentModel.make(discoverCameras:false,automaticGridDetection:false,referenceArchive:nil,recordingStorage:root,settings:settings,diagnosticRoot:root.appendingPathComponent("diagnostics"),moveEvidenceRoot:root.appendingPathComponent("clips"))
             m.recorder.clock.audible=false;m.recoverySpeechEnabled=false;m.moveEvidenceCapture.enabled=false
             return m
         }

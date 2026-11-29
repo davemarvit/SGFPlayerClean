@@ -3,6 +3,7 @@ import SwiftUI
 
 @main struct WorkflowUITests {
     @MainActor static func main() throws {
+        defer {IsolatedExperimentModel.cleanup()}
         setbuf(stdout,nil)
         NSApplication.shared.setActivationPolicy(.accessory)
         try runCameraContinuityTests()
@@ -37,7 +38,7 @@ import SwiftUI
         let suite="PhysicalGo.WorkflowUITests."+UUID().uuidString
         let settings=UserDefaults(suiteName:suite)!
         defer {settings.removePersistentDomain(forName:suite)}
-        let model=ExperimentModel(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,referenceArchive:nil,recordingStorage:root.appendingPathComponent("games"),settings:settings,diagnosticRoot:root.appendingPathComponent("diagnostics"))
+        let model=IsolatedExperimentModel.make(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,referenceArchive:nil,recordingStorage:root.appendingPathComponent("games"),settings:settings,diagnosticRoot:root.appendingPathComponent("diagnostics"))
         model.showDiagnostics=false
         model.recorder.clock.audible=false
         let output=try TestArtifacts.directory("physical-move-recovery")
@@ -104,11 +105,11 @@ import SwiftUI
         try snapshot("online-setup")
         check(model.recorder.sgf()==sgf && model.recorder.state == .paused,"Mode switch lost local game")
         model.playMode = .local
-        let persistent=ExperimentModel(discoverCameras:false,automaticGridDetection:false,referenceArchive:nil,recordingStorage:nil,settings:settings,diagnosticRoot:root)
+        let persistent=IsolatedExperimentModel.make(discoverCameras:false,automaticGridDetection:false,referenceArchive:nil,recordingStorage:nil,settings:settings,diagnosticRoot:root)
         persistent.diagnosticSettings.enabled=false
         persistent.diagnostics.limitGB=10
         persistent.showDiagnostics=true
-        let restored=ExperimentModel(discoverCameras:false,automaticGridDetection:false,referenceArchive:nil,recordingStorage:nil,settings:settings,diagnosticRoot:root)
+        let restored=IsolatedExperimentModel.make(discoverCameras:false,automaticGridDetection:false,referenceArchive:nil,recordingStorage:nil,settings:settings,diagnosticRoot:root)
         check(!restored.moveEvidenceCapture.enabled && restored.diagnostics.limitGB==10 && restored.showDiagnostics,"Diagnostic choices did not survive relaunch")
         check(!restored.diagnostics.isCapturing,"Relaunch silently started continuous recording")
         model.diagnostics.closeForExit();model.moveEvidenceCapture.closeForExit()
@@ -363,7 +364,7 @@ import SwiftUI
     for ext in ["sgf","clock.json","pending.json","reviews.json"] {
         try FileManager.default.copyItem(at:fixture.appendingPathComponent("game."+ext),to:root.appendingPathComponent("game."+ext))
     }
-    let model=ExperimentModel(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,referenceArchive:nil,recordingStorage:root)
+    let model=IsolatedExperimentModel.make(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,referenceArchive:nil,recordingStorage:root)
     model.recoverySpeechEnabled=false;model.recorder.clock.audible=false;model.moveEvidenceCapture.enabled=false
     try model.openSample(from:fixture)
     wait {model.alignmentNeedsRecovery || model.observation != nil}
