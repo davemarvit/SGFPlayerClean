@@ -1,0 +1,154 @@
+{
+  "schemaVersion": 1,
+  "meaning": "Explicit migration scope for every open issue as of the current register. A mapped test is relevance, not closure. New unlisted issues are reported untriaged.",
+  "issues": {
+    "PG-00": {
+      "disposition": "outside-coordinator",
+      "reason": "AI engine cold/warm performance is unchanged; retain separate AI response latency benchmark."
+    },
+    "PG-01": {
+      "disposition": "physical-evidence-needed",
+      "reason": "Mechanical stand/servo jitter cannot be reconstructed by coordinator event tests."
+    },
+    "PG-02": {
+      "disposition": "outside-coordinator",
+      "reason": "Calibration coefficients and distortion model are unchanged; retain model-specific held-out replay and later physical residuals."
+    },
+    "PG-03": {
+      "disposition": "mapped-regression",
+      "reason": "Hand/edge pixel fixtures and native hand-rearming test the software boundary; physical intrusion remains acceptance."
+    },
+    "PG-04": {
+      "disposition": "physical-evidence-needed",
+      "reason": "End-to-end ordinary-play acceptance spans all components; combined offline gate is prerequisite, not closure."
+    },
+    "PG-05": {
+      "disposition": "mapped-regression",
+      "reason": "Capture controller, guidance and clock suites cover logical cleanup; actual removals still require attended acceptance."
+    },
+    "PG-06a": {
+      "disposition": "mapped-regression",
+      "reason": "O15 event-order replay plus transport/lifecycle tests; unknown OS contention and real frame cadence remain unproved."
+    },
+    "PG-06b": {
+      "disposition": "outside-coordinator",
+      "reason": "Optical movement and speed policy unchanged; host feedback replay and physical request-to-target measurement remain separate."
+    },
+    "PG-07": {
+      "disposition": "mapped-regression",
+      "reason": "Standby/holding transition and motor admission tests; sustained actual powered holding remains physical."
+    },
+    "PG-08": {
+      "disposition": "mapped-regression",
+      "reason": "Native motor-admission guards covered; firmware thermal policy and physical cooling/endurance are separate unchanged components."
+    },
+    "PG-09": {
+      "disposition": "mapped-regression",
+      "reason": "Resume and retained alignment fixtures cover saved-state behavior; real reopen is a separate acceptance step."
+    },
+    "PG-10": {
+      "disposition": "mapped-regression",
+      "reason": "Existing AI laser/guidance APIs cover centering-target admission; observed stone-center accuracy still requires physical testing."
+    },
+    "PG-11": {
+      "disposition": "mapped-regression",
+      "reason": "Capture-laser and capture-controller suites cover placement-first/cleanup intent; actual light on prisoners remains physical."
+    },
+    "PG-12": {
+      "disposition": "outside-coordinator",
+      "reason": "Online-opponent producer is not implemented; redesign does not claim to add online gameplay."
+    },
+    "PG-13": {
+      "disposition": "mapped-regression",
+      "reason": "Illegal move and ambiguous placement suites preserve legal-game authority; physical error feedback remains separate."
+    },
+    "PG-14b": {
+      "disposition": "process-followthrough",
+      "reason": "Root updates architectural flowchart, issue register and handoff after integrated acceptance; no runtime test can close ongoing documentation."
+    },
+    "PG-15": {
+      "disposition": "outside-coordinator",
+      "reason": "Minimal setup/calibration UI is separate; coordinator must preserve setup identity, not introduce another calibration tour."
+    },
+    "PG-16": {
+      "disposition": "mapped-regression",
+      "reason": "O15 ordering, transport and recognition fixtures cover known boundaries; live latency attribution is not inferred from synthetic clocks."
+    },
+    "PG-17": {
+      "disposition": "mapped-regression",
+      "reason": "History/clocks, lifecycle and adversarial sequences cover pause/cancellation/recovery continuity."
+    },
+    "PG-18": {
+      "disposition": "outside-coordinator",
+      "reason": "Online learning remains dormant; no observation/model-training changes in this migration."
+    },
+    "PG-19": {
+      "disposition": "outside-coordinator",
+      "reason": "Calibration-progress UI and calibration algorithms are unchanged; they remain separate authority."
+    },
+    "PG-20": {
+      "disposition": "mapped-regression",
+      "reason": "Whole native lifecycle coordinator plus independent event-order tests; host paired acceptance is required separately."
+    },
+    "PG-21": {
+      "disposition": "missing-evidence",
+      "reason": "Exact rejected O15 geometry frame and some historic temporal checkpoints were not retained; metadata index exposes limits, cannot recreate them."
+    },
+    "PG-22": {
+      "disposition": "outside-coordinator",
+      "reason": "Stone thickness/parallax estimation is unchanged and cannot be inferred by lifecycle tests."
+    },
+    "PG-23": {
+      "disposition": "mapped-regression",
+      "reason": "Retained O16-neighbor, halfway-placement and positive-change/ambiguity tests run actual AI controller."
+    },
+    "PG-24": {
+      "disposition": "outside-coordinator",
+      "reason": "Regional frame-difference prototype is not activated; perception pipeline unchanged in lifecycle migration."
+    },
+    "PG-25": {
+      "disposition": "mapped-regression",
+      "reason": "Practice positions/controller tests cover reversible fixtures and state preservation."
+    },
+    "PG-26b": {
+      "disposition": "mapped-regression",
+      "reason": "Confirmed-click and once-per-target tests are included; actual audio onset and blinking hardware capability remain physical/deferred."
+    },
+    "PG-31": {
+      "disposition": "mapped-regression",
+      "reason": "Retained grid/alignment/glare cases run pixels; missing exact failed frame prevents asserting latest rejection reproduced."
+    },
+    "PG-32": {
+      "disposition": "mapped-regression",
+      "reason": "Native I/O/admission tests plus separate host cancellation/OFF gate; actual serial timeout cause and final full-OFF still need hardware evidence."
+    },
+    "PG-33": {
+      "disposition": "physical-evidence-needed",
+      "reason": "Optical guidance algorithms remain unchanged; simulator can test control flow but physical beam correction/hold needs attended acceptance."
+    },
+    "PG-34": {
+      "disposition": "mapped-regression",
+      "reason": "Checking progress/help and state preservation tested; original reference failure not declared fixed by coordinator."
+    },
+    "PG-37": {
+      "disposition": "mapped-regression",
+      "reason": "O15 native-first timeout and recovery/retarget/revision permutations target persistent OFF/standby loops."
+    },
+    "PG-38": {
+      "disposition": "outside-coordinator",
+      "reason": "Star-point rendering already installed; no board drawing changes planned."
+    },
+    "PG-39": {
+      "disposition": "mapped-regression",
+      "reason": "Selected glare pixel regressions included; explicit new glare-handling prototype is not activated."
+    },
+    "PG-41": {
+      "disposition": "outside-coordinator",
+      "reason": "Lit fine-movement host implementation unchanged; host optical tests and physical hold test remain separate gates."
+    },
+    "PG-42": {
+      "disposition": "installation-check",
+      "reason": "Root installer must verify one app process and exact binary identity; offline controller test does not validate macOS process selection."
+    }
+  }
+}

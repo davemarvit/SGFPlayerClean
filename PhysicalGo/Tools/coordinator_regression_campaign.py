@@ -78,6 +78,77 @@ def registered_suites(repo):
     return module.SUITES
 
 
+def corpus_index(repo, manifest, registry, diagnostics_roots, saved_root):
+    """Enumerate fixture/archive metadata, never bulk-read archived PNGs."""
+    selected_suites = {suite for case in manifest['cases'] for suite in case['suites']}
+    fixture_root = repo / 'PhysicalGo/Tests/Fixtures'
+    test_text = {str(p.relative_to(repo / 'PhysicalGo')): p.read_text(errors='replace')
+                 for p in (repo / 'PhysicalGo/Tests').rglob('*.swift')}
+    fixtures = []
+    case_provenance = {}
+    for case in manifest['cases']:
+        texts = []
+        for item in case['inputs']:
+            if item['root'] != 'repo':
+                continue
+            path = rooted(repo, item['path'])
+            files = path.rglob('*') if path.is_dir() else [path]
+            for file in files:
+                if file.is_file() and file.suffix in ('.md', '.txt', '.json') and file.stat().st_size <= 4_194_304:
+                    texts.append(file.read_text(errors='replace'))
+        case_provenance[case['id']] = '\n'.join(texts)
+    for folder in sorted(p for p in fixture_root.iterdir() if p.is_dir()):
+        references = [path for path, text in test_text.items()
+                      if 'Fixtures/' + folder.name in text or '"' + folder.name + '"' in text]
+        suites = sorted(name for name, suite in registry.items() if any(path in references for path in suite.tests))
+        metadata = sorted(p for p in folder.rglob('*') if p.is_file() and p.suffix in ('.json', '.md', '.txt'))
+        fixtures.append({'name': folder.name, 'path': str(folder), 'referencedBySuites': suites,
+                         'referenceMethod': 'Direct fixture-name text in registered suite test files; indirect dependencies may be missed.',
+                         'selectedSuites': sorted(set(suites) & selected_suites),
+                         'disposition': 'selected-suite-reference' if set(suites) & selected_suites else
+                         'available-not-selected' if suites else 'no-direct-registered-suite-reference',
+                         'metadata': [{'path': str(p.relative_to(repo)), 'bytes': p.stat().st_size,
+                                       'sha256': digest(p)} for p in metadata]})
+    archives, seen = [], set()
+    for root in diagnostics_roots:
+        for path in sorted(root.glob('*/session.json')):
+            stat = path.stat()
+            key = (stat.st_dev, stat.st_ino)
+            if key in seen:
+                continue
+            seen.add(key)
+            record = {'path': str(path.parent), 'sessionSHA256': digest(path),
+                      'sessionBytes': stat.st_size, 'imageHashesCollected': False,
+                      'replayedByThisCampaign': False}
+            try:
+                metadata = json.loads(path.read_text())
+                record['metadata'] = {key: metadata.get(key) for key in
+                                      ('status', 'startedAt', 'appVersion', 'appBuild', 'cameraID', 'framesSaved', 'reason')}
+                record['initialRecorderState'] = (metadata.get('recorder') or {}).get('state')
+            except (ValueError, TypeError, AttributeError) as error:
+                record['metadataError'] = str(error)
+            journal = path.parent / 'events.jsonl'
+            record['eventsPresent'] = journal.is_file()
+            record['eventsBytes'] = journal.stat().st_size if journal.is_file() else None
+            record['keepMarker'] = (path.parent / 'KEEP').exists()
+            record['referencedBySelectedCases'] = [case for case, text in case_provenance.items() if path.parent.name in text]
+            record['disposition'] = 'selected-excerpt-only' if record['referencedBySelectedCases'] else 'available-not-replayed'
+            archives.append(record)
+    saved = []
+    if saved_root and saved_root.exists():
+        for sgf in sorted(saved_root.glob('*.sgf')):
+            companions = sorted(saved_root.glob(sgf.stem + '.*'))
+            saved.append({'sgf': str(sgf), 'disposition': 'available-not-replayed',
+                          'files': [{'path': str(p), 'bytes': p.stat().st_size} for p in companions if p.is_file()]})
+    return {'fixtureDirectories': fixtures, 'diagnosticArchives': archives, 'savedGames': saved,
+            'diagnosticsSearchRoots': [str(p) for p in diagnostics_roots],
+            'savedGameSearchRoot': str(saved_root) if saved_root else None,
+            'limits': ['Only explicit diagnostic roots and tracked fixture tree are enumerated; not a whole-disk search.',
+                       'Fixture text references indicate possible coverage, not proof every datum executes.',
+                       'Archives referenced by a selected excerpt are not counted as full recording replays.',
+                       'Archive PNGs/journals and unselected saved games are not hashed or replayed by metadata inventory.']}
+
+
 def validate_manifest(manifest, registry):
     if manifest.get('schemaVersion') != 1 or not manifest.get('cases'):
         raise ValueError('Unsupported or empty campaign manifest')
@@ -164,6 +235,8 @@ def main():
     parser.add_argument('--host-root', type=Path)
     parser.add_argument('--work-root', type=Path)
     parser.add_argument('--issue-register', type=Path)
+    parser.add_argument('--diagnostics-root', action='append', type=Path, default=[], help='Enumerate immediate child session manifests; no image reads')
+    parser.add_argument('--saved-recordings-root', type=Path, help='Enumerate SGF/sidecar names and sizes without replay')
     parser.add_argument('--output', type=Path)
     parser.add_argument('--group', action='append', default=[])
     parser.add_argument('--run', action='store_true', help='Execute selected native suite groups serially')
@@ -197,6 +270,7 @@ def main():
     identity = source_identity(repo)
     inventory = {'schemaVersion': 1, 'mode': 'run' if args.run else 'inventory-only',
                  'manifestSHA256': digest(args.manifest), 'sourceBefore': identity,
+                 'runnerSHA256': digest(Path(__file__)),
                  'roots': {k: str(v) if v else None for k, v in roots.items()},
                  'cases': cases, 'inputs': inputs, 'missingRequired': {k: v for k, v in unavailable.items() if v},
                  'unregisteredSuites': {k: v for k, v in unregistered.items() if v},
@@ -209,6 +283,14 @@ def main():
                                      'mappedOpenIssues': sorted(set(open_issues) & mapped),
                                      'unmappedOpenIssues': sorted(set(open_issues) - mapped),
                                      'meaning': 'Mapping is test relevance, never issue closure; unmapped issues remain explicit gaps.'}
+        dispositions_path = args.manifest.parent / 'issue-dispositions.json'
+        dispositions = json.loads(dispositions_path.read_text())['issues'] if dispositions_path.is_file() else {}
+        inventory['issueCoverage']['dispositions'] = {issue: dispositions.get(issue, {
+            'disposition': 'untriaged', 'reason': 'No explicit migration disposition supplied.'}) for issue in open_issues}
+        inventory['issueCoverage']['untriagedIssues'] = [issue for issue in open_issues if issue not in dispositions]
+    write_json(output / 'corpus-index.json', corpus_index(repo, manifest, registry,
+               [p.expanduser().resolve() for p in args.diagnostics_root],
+               args.saved_recordings_root.expanduser().resolve() if args.saved_recordings_root else None))
     write_json(output / 'inventory.json', inventory)
     results = []
     for group in groups:
@@ -240,6 +322,7 @@ def main():
         write_json(output / 'progress.json', results)
     after = source_identity(repo)
     drift = identity['sourceSHA256'] != after['sourceSHA256']
+    reporting_drift = inventory['manifestSHA256'] != digest(args.manifest) or inventory['runnerSHA256'] != digest(Path(__file__))
     inputs_after = {case['id']: [input_record(item, roots) for item in case['inputs']] for case in cases}
     input_drift = inputs != inputs_after
     by_group = {result['group']: result for result in results}
@@ -248,14 +331,15 @@ def main():
         group_result = by_group[case['group']]
         suite_results = {name: group_result['suiteResults'][name] for name in case['suites']}
         case_results.append({'id': case['id'], 'issues': case['issues'], 'layer': case['layer'],
-                             'status': 'passed' if args.run and not drift and not input_drift and
+                             'status': 'passed' if args.run and not drift and not input_drift and not reporting_drift and
                              all(value == 'passed' for value in suite_results.values()) else
-                             group_result['status'] if not drift and not input_drift else 'inconclusive-input-change',
+                             group_result['status'] if not drift and not input_drift and not reporting_drift else 'inconclusive-input-change',
                              'suiteResults': suite_results, 'limits': case['limits']})
     report = {'schemaVersion': 1, 'status': 'inventory-only' if not args.run else
-              'passed' if not drift and not input_drift and all(row['status'] == 'passed' for row in results) else 'failed-or-incomplete',
+              'passed' if not drift and not input_drift and not reporting_drift and all(row['status'] == 'passed' for row in results) else 'failed-or-incomplete',
               'sourceChangedDuringCampaign': drift, 'sourceAfter': after, 'groups': results,
               'inputsChangedDuringCampaign': input_drift, 'cases': case_results,
+              'reportingToolOrManifestChangedDuringCampaign': reporting_drift,
               'physicalValidation': False, 'allHistoricalFailuresCovered': False,
               'coverageGaps': manifest['coverageGaps']}
     write_json(output / 'results.json', report)

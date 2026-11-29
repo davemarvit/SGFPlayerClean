@@ -17,7 +17,10 @@ not run the application or open camera/controller devices.
 
 The manifest states intended outcomes and known limitations per case. Mapping an
 issue to a test never closes that issue. The issue-register inventory lists open
-issues that are not mapped. Native-to-host-to-native paired acceptance remains a
+issues that are not mapped. `issue-dispositions.json` assigns every current open
+issue an explicit test mapping, scope exclusion, evidence gap or installation/
+physical acceptance reason. A newly added issue without a disposition is reported
+as untriaged. Native-to-host-to-native paired acceptance remains a
 separate required gate; its command and receipt are owned by the integrator.
 
 ## Run
@@ -56,12 +59,33 @@ offline subprocess groups are terminated and reported inconclusive.
 `inventory.json` records source hashes, Git commit, selected fixture hashes,
 expected outcomes, unavailable inputs and issue coverage. Raw archives are read
 in place; selected tracked fixture trees are hashed without copying them.
+`corpus-index.json` also enumerates every tracked fixture directory, its direct
+test references, and which references are outside the selected partitions. Add
+repeatable `--diagnostics-root` arguments to enumerate immediate child diagnostic
+session manifests, and `--saved-recordings-root` to enumerate SGF/sidecar names and
+sizes. This inventory does not read/archive every PNG or replay every saved game.
+Known diagnostic roots at this checkpoint are:
+
+```text
+/Users/Dave/SGFPlayerClean/PhysicalGo/Captures/Diagnostics
+/Users/Dave/SGFPlayerClean-worktrees/lit-geometry-native-20261125/PhysicalGo/Captures/Diagnostics
+/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Captures/Diagnostics
+```
+
+The November29 inventory found103 fixture directories,31 diagnostic archives and
+70 saved SGF/sidecar groups under the explicitly supplied roots. Only selected
+excerpts enter the current tests; counts do not imply full replay coverage. Its
+machine-readable report is under
+`work/coordinator-redesign-20261129/corpus/inventory-02`. The adversarial test
+owner's development logs are under `work/guidance-coordinator-20261129/adversarial`;
+those are separate from final immutable-candidate campaign receipts.
+
 `progress.json` checkpoints completed groups. `results.json` contains per-group
 and per-case results, individual suite outcomes and explicit coverage limits.
 
 A run passes only when all selected groups finish, every requested suite appears
 exactly once in the builder's execution list, the final completion count is
-consistent with the exit status, and source plus selected inputs remain unchanged
+consistent with the exit status, and source, reporting tool/manifest plus selected inputs remain unchanged
 throughout the campaign. Missing required inputs, changed pinned evidence,
 unregistered suites, incomplete reports and timeouts cannot become passes.
 Source fingerprints include untracked Swift/Python implementation/test files so

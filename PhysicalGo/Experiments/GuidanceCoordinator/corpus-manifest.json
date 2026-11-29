@@ -46,7 +46,8 @@
         "PG-07",
         "PG-17",
         "PG-35",
-        "PG-37"
+        "PG-37",
+        "PG-10"
       ],
       "layer": "native-guidance-facade",
       "suites": [
@@ -352,6 +353,79 @@
       "expected": "Detect relevant board intrusion including edges and preserve outside-wood boundary policy.",
       "limits": [
         "Background and exact temporal tracker context limit historic generalization; mechanical hands/laser acceptance remains physical."
+      ]
+    },
+    {
+      "id": "confirmed-click",
+      "group": "lifecycle",
+      "issues": [
+        "PG-26b"
+      ],
+      "layer": "native-confirmation-cue-contract",
+      "suites": [
+        "accepted-click-test",
+        "ai-move-click-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/PhysicalAcceptedClickTests.swift"
+        }
+      ],
+      "expected": "Ready cue occurs only after accepted target evidence, once per target; retries do not duplicate it.",
+      "limits": [
+        "No actual speaker/AirPod or optical onset measurement; blink protocol remains deferred."
+      ]
+    },
+    {
+      "id": "native-transport-and-motor-admission",
+      "group": "lifecycle",
+      "issues": [
+        "PG-06a",
+        "PG-07",
+        "PG-08",
+        "PG-32"
+      ],
+      "layer": "native-transport-and-admission-with-fake-hardware",
+      "suites": [
+        "bridge-io-test",
+        "bridge-acquisition-test",
+        "cold-off-transition-test",
+        "motor-admission-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/PhysicalColdOFFTransitionTests.swift"
+        }
+      ],
+      "expected": "Delayed I/O and old status cannot create motor admission; known cold-OFF transitions retain correct scope and recovery.",
+      "limits": [
+        "Native-only simulation does not reproduce serial-write or firmware thermal failures; host contract gate remains separate."
+      ]
+    },
+    {
+      "id": "practice-and-illegal-state",
+      "group": "history",
+      "issues": [
+        "PG-13",
+        "PG-25"
+      ],
+      "layer": "real-ai-game-controller",
+      "suites": [
+        "practice-positions-test",
+        "ai-illegal-move-test",
+        "capture-controller-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/PhysicalAIPracticeTests.swift"
+        }
+      ],
+      "expected": "Practice/resume and illegal-move/capture paths preserve game state and do not invent accepted moves.",
+      "limits": [
+        "Private temporary games; installed GUI and physical stones are not exercised."
       ]
     }
   ],
