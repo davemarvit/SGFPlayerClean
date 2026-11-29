@@ -156,6 +156,29 @@ private struct AssignmentRecording: Decodable {
             check(!h.ai.snapshot!.pendingPlacement && h.ai.snapshot!.moves.count==(reply ? 4:3),"Fresh clear placement must complete with or without a prompt reply")
             h.ai.pause()
         }
+        // Presentation distinguishes an independently located stone from the
+        // adjacent crossings that still block it. Geometry is adapted from the
+        // retained O17 frame; these are controller fixtures, not pixel replays.
+        for pending in [false,true] {
+            let history:[Int?]=pending ? [72,97]:[72]
+            let h=try AssignmentScenario(root:root,moves:history,humanBlack:pending,pending:pending)
+            if !pending {h.feed(h.clean(),count:4)}
+            var cells=h.ai.cells;cells[97]="white"
+            var blocked=replace(replace(h.clean(cells),78,.uncertain,0.6667),98,.uncertain,0.7419)
+            blocked.footprints=[.init(row:5,col:2,center:.init(x:1.92,y:4.64),radiusCol:0.44,radiusRow:0.4664,quality:0.9931)]
+            let anchor=h.ai.timing.anchor
+            h.feed(blocked,count:22)
+            check(h.ai.status=="The new stone is located. Nearby intersections are still unclear.","Located target was incorrectly described as an unclear placement")
+            check(h.ai.checkingHelp?.reason == .neighboringIntersections && h.ai.checkingHelp?.points==[78,98],"Help must identify only the unresolved neighboring crossings")
+            check(h.ai.checkingHelp?.recovery.hasPrefix("Leave the stones in place") == true,"Located-stone ambiguity must not ask the player to move or remove the stone")
+            check(h.ai.snapshot!.moves.count==history.count && h.ai.snapshot!.pendingPlacement==pending && h.ai.timing.anchor==anchor,"Presentation changed history, pending placement or the clock")
+            var noOutline=blocked;noOutline.footprints=[]
+            h.feed(noOutline,count:6)
+            check(h.ai.status.contains("intersection is unclear") && h.ai.checkingHelp?.reason == .ambiguousPlacement,"Missing positive geometry must not claim the stone is located")
+            h.feed(h.clean(cells),count:4)
+            check(h.ai.checkingHelp==nil && !h.ai.snapshot!.pendingPlacement,"A later clear board must still confirm and dismiss the explanation")
+            h.ai.pause()
+        }
         // This app-level case is separate from the standalone archive suite:
         // it verifies the controller captures BEFORE resetting its witnesses.
         let traceFolder=root.appendingPathComponent("ambiguity-trace")
