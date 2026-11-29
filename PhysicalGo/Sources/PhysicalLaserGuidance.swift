@@ -269,9 +269,11 @@ import CoreGraphics
                 fields:["error":String(describing:error)])}
         })
     }()
-    private lazy var fileExchange:LatestFileExchange<Request> = {
+    private var fileExchangeStorage:LatestFileExchange<Request>?
+    private var fileExchange:LatestFileExchange<Request> {
+        if let existing=fileExchangeStorage {return existing}
         let directory=self.directory
-        return LatestFileExchange(read:{
+        let exchange=LatestFileExchange<Request>(pollingInterval:0.1,read:{
             let began=ProcessInfo.processInfo.systemUptime
             let data=try? Data(contentsOf:directory.appendingPathComponent("status.json"))
             let duration=ProcessInfo.processInfo.systemUptime-began
@@ -288,7 +290,9 @@ import CoreGraphics
                 } else {self.onRequestPublished?(request)}
             }
         })
-    }()
+        fileExchangeStorage=exchange
+        return exchange
+    }
     nonisolated private static func writeRequest(_ request:Request,directory:URL)throws {
         let began=ProcessInfo.processInfo.systemUptime
         try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
@@ -308,6 +312,7 @@ import CoreGraphics
         self.frames=frameBroker ?? PhysicalLaserFrameBroker(directory:self.directory.appendingPathComponent("frames"))
         self.automatic=automatic;self.wallTime=wallTime;self.uptime=uptime
     }
+    deinit {fileExchangeStorage?.close()}
     /// Saved interruption metadata restores only the native retry requirement.
     /// It is not fresh hardware state, OFF evidence or a new fault notification.
     func restoreGameFaultRequirement(_ reason:String) {
@@ -338,6 +343,7 @@ import CoreGraphics
         targetEmptyAt=nil;emptyEvidenceAfter=uptime();sequence+=1;tick()
     }
     func setEnabled(_ value: Bool) {
+        if value,automatic {fileExchange.resumeReading()}
         transientRecovery.reduce(.cancel)
         if value {manualDarkBarrier=nil}
         resetHandRecoveryEvidence()
@@ -973,6 +979,7 @@ import CoreGraphics
         if !enabled,!awaitingFaultResume,(!mayHaveIlluminated && !mayHaveMotorSession) || driver.map({fullOff($0,wall:wall)}) == true {
             motorAdmission.reduce(.releasePossibleSession)
             timer?.cancel();timer=nil
+            if automatic {fileExchange.stopReading()}
         }
         // Capture provenance before OFF changes the request revision; notify
         // synchronously after submitting OFF. The AI owner pauses before

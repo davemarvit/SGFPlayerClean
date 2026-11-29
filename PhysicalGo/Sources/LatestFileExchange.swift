@@ -18,14 +18,33 @@ final class LatestFileExchange<Value>: @unchecked Sendable {
     private let read:()->Data?
     private let write:(Value)throws->Void
     private let completed:(Value,Error?)->Void
+    private let pollingInterval:Double?
+    private var poller:DispatchSourceTimer?
+    private var readEpoch=0,readActive=true,closed=false
     private var reading=false,writing=false
     private var snapshot:Data?
     private var provenance=FileReadProvenance()
     private var inFlightScheduledAt:Double?
     private var pending:Value?
-    init(read:@escaping ()->Data?,write:@escaping (Value)throws->Void,
+    init(pollingInterval:Double?=nil,read:@escaping ()->Data?,write:@escaping (Value)throws->Void,
          completed:@escaping (Value,Error?)->Void) {
+        precondition(pollingInterval.map {$0.isFinite && $0>0} ?? true)
+        self.pollingInterval=pollingInterval
         self.read=read;self.write=write;self.completed=completed
+    }
+    deinit {poller?.cancel()}
+    /// Stop acquisition and invalidate an in-flight result. Blocking filesystem
+    /// IO cannot be cancelled, but it cannot publish or start another read after
+    /// this boundary. Resume still waits for that sole in-flight read to return.
+    func stopReading() {
+        lock.lock();readActive=false;readEpoch+=1;snapshot=nil;provenance=FileReadProvenance()
+        let timer=poller;poller=nil;lock.unlock();timer?.cancel()
+    }
+    func resumeReading() {
+        lock.lock();if !closed {readActive=true};lock.unlock()
+    }
+    func close() {
+        lock.lock();closed=true;pending=nil;lock.unlock();stopReading()
     }
     /// The consumer must check the timestamp INSIDE this snapshot every time.
     /// A slow/failed read cannot make cached evidence fresh.
@@ -34,24 +53,47 @@ final class LatestFileExchange<Value>: @unchecked Sendable {
     }
     func latestWithProvenance()->(data:Data?,provenance:FileReadProvenance) {
         lock.lock()
-        let result=snapshot,start = !reading
+        let result=snapshot
         var observed=provenance
         observed.inFlightScheduledAtUptime=inFlightScheduledAt
-        let scheduled=ProcessInfo.processInfo.systemUptime
-        if start {inFlightScheduledAt=scheduled}
-        reading=true;lock.unlock()
-        if start {reads.async { [self] in
+        // Poll independently of consumer/UI ticks at the existing live camera
+        // cadence. The serial timer queue coalesces missed firings; requestRead
+        // additionally permits only one read, never a queue of catch-up work.
+        if let interval=pollingInterval,readActive,!closed,poller==nil {
+            let timer=DispatchSource.makeTimerSource(queue:reads)
+            timer.schedule(deadline:.now(),repeating:interval)
+            timer.setEventHandler { [weak self] in self?.requestRead() }
+            poller=timer;timer.resume()
+        }
+        let manual=pollingInterval==nil
+        lock.unlock()
+        if manual {requestRead()}
+        return (result,observed)
+    }
+    private func requestRead() {
+        lock.lock()
+        guard readActive,!closed,!reading else {lock.unlock();return}
+        let epoch=readEpoch,scheduled=ProcessInfo.processInfo.systemUptime
+        reading=true;inFlightScheduledAt=scheduled;lock.unlock()
+        reads.async { [self] in
+            lock.lock();let allowed=readActive && !closed && epoch==readEpoch;lock.unlock()
+            guard allowed else {
+                lock.lock();reading=false;inFlightScheduledAt=nil;lock.unlock();return
+            }
             let began=ProcessInfo.processInfo.systemUptime
             let value=read()
             let finished=ProcessInfo.processInfo.systemUptime
-            lock.lock();snapshot=value;reading=false;inFlightScheduledAt=nil
-            provenance=FileReadProvenance(scheduledAtUptime:scheduled,startedAtUptime:began,finishedAtUptime:finished)
+            lock.lock()
+            if readActive,!closed,epoch==readEpoch {
+                snapshot=value
+                provenance=FileReadProvenance(scheduledAtUptime:scheduled,startedAtUptime:began,finishedAtUptime:finished)
+            }
+            reading=false;inFlightScheduledAt=nil
             lock.unlock()
-        }}
-        return (result,observed)
+        }
     }
     func submit(_ value:Value) {
-        lock.lock();pending=value
+        lock.lock();guard !closed else {lock.unlock();return};pending=value
         let start = !writing;writing=true;lock.unlock()
         if start {writes.async { [self] in drain()}}
     }

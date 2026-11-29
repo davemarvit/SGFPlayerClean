@@ -5,6 +5,56 @@ preserves the exact first native hard-health rejection; it does not establish th
 lost live snapshot's cause or alter thermal admission, deadlines, firmware or
 physical operation.
 
+## Acquisition repair following the diagnostic checkpoint
+
+`ec46e2a` is the first-fault diagnostic checkpoint. The following change repairs
+a separately reproduced pull-driven acquisition problem: previously, a consumer
+tick returned cached status and only then scheduled another read. If UI ticks
+paused while the host kept publishing, the first resumed tick still consumed old
+cached evidence. The offline timing test fails against the installed-base
+`83ad73f` `LatestFileExchange.swift`, and passes with continuous acquisition.
+This establishes that mechanism, not the exact lost snapshot from the live stop.
+
+Live guidance now requests a single background reader at 100ms intervals,
+independent of UI/recognition ticks. This matches the existing AI laser-camera
+cadence; the consumer cannot add reads between timer firings. The serial timer
+queue coalesces missed firings, with an additional one-in-flight gate. Read and
+write queues remain independent. Actual payload timestamps are never refreshed.
+
+Disabled guidance continues acquiring until actual full OFF, then stops reading.
+Re-enabling resumes acquisition. Stop clears cached bytes and advances a read
+epoch, so an in-flight old read cannot republish, even if resumed before that old
+IO returns. Resume waits for the old read rather than opening a second reader.
+Closing is terminal; the guidance owner closes an existing exchange on deinit.
+A blocked OS read cannot be forcibly cancelled, but its result is discarded and
+it cannot start further reads after stop/close. No zombie polling or catch-up
+read queue is allowed.
+
+`--bridge-acquisition-test --debug-tests` passes paused-consumer/fresh-host,
+blocked independent request writer, 850ms status-read stall, original-byte
+retention, one-reader, overlapping stop/resume, terminal-close and no-zombie
+checks. The baseline control compiles the exact historical source with `-D
+BASELINE`; only the initializer differs to omit the new polling option. The test
+body waits until all priming reads have captured the OLD payload before updating
+host bytes, excluding a lucky in-flight read from the baseline comparison.
+
+```sh
+git show 83ad73f:PhysicalGo/Sources/LatestFileExchange.swift > /tmp/physicalgo-baseline-LatestFileExchange.swift
+xcrun swiftc -swift-version 5 -D BASELINE /tmp/physicalgo-baseline-LatestFileExchange.swift PhysicalGo/Tests/LatestFileExchangeTimingTests.swift -o /tmp/physicalgo-baseline-acquisition-test
+/tmp/physicalgo-baseline-acquisition-test
+python3 PhysicalGo/build.py --bridge-acquisition-test --debug-tests
+```
+
+Expected baseline result: exit 1, `first resumed consumer must receive
+already-acquired newer host status`. Candidate: pass. Standby/continuity native
+integration validation is recorded in the subsequent test checkpoint.
+
+This repair cannot make a genuinely blocked filesystem or global process stall
+produce fresh evidence. During an 850ms blocked read the old bytes remain old;
+the unchanged native guard rejects expired evidence. Host leases, host/firmware
+thermal deadlines and hard fault latches remain unchanged. Recorder-pressure
+repair and any bounded autonomous recovery are separate reviewed changes.
+
 ## Evidence inspected
 
 Installed native source: `7dd5b7b`; review/test base: `83ad73f`. Host: `936bf10`.
