@@ -1,5 +1,100 @@
 # Architecture and state ownership
 
+## Paused-Retry OFF lease recovery (November 29, candidate not installed)
+
+This failure belongs to lifecycle recovery and should have been covered by the
+redesign's transition model. Centralizing ownership made the fix local, but did
+not make the eligibility predicate complete. `showAgain()` clears the fault
+recheck and retains `awaitingFaultResume`; the game deliberately has no target or
+play session until explicit Resume. `beginTransientRecovery` required one of
+those absent values, so a legitimate rejected OFF revision was renewed forever.
+Resume correctly refused the rejected receipt, leaving no progress path.
+
+The generated tests had two concrete blind spots: `validFinale` restored a play
+session before Retry, and `receipt` derived `requiresNewRevision` only from
+`state == fault`. The actual host response was `state == off` with
+`requiresNewRevision == true`. Existing active-session recovery and ordinary
+Retry/Resume checks therefore did not exercise their combination. Large event
+counts established only the modeled cases, not completeness of product states.
+This was a missing progress property as well as a receipt-generation limitation.
+
+The candidate adds the already-recorded explicit Retry intent to recovery
+eligibility and excludes pending recovery from Resume readiness. It uses the
+existing reducer, scoped receipt checks, new revision, full-OFF watermark,
+300ms flush and multi-frame recovery streak. It grants no new target/session or
+motor authority. Invalid/stale receipts, ordinary pause and unrechecked hard
+faults remain excluded. The game stays paused and clocks stay frozen; explicit
+Resume and new target evidence are still required to aim the preserved move.
+
+The regression uses the saved first expired-OFF receipt, including its missing
+watermark, with only identity/time rebinding for an isolated synthetic game.
+Generated coverage now includes 256 paused-Retry schedules across all four
+transient reasons and both receipt/frame arrival orders, plus the original256
+randomized schedules. Progress to eligible Resume is asserted alongside OFF-only
+safety, duplicate rejection stability, fresh witnesses and preserved O15 target.
+Both new regressions fail against installed source and pass on the candidate.
+This is offline validation, not physical acceptance or full state-space proof.
+
+The preceding1.093s heartbeat gap overlapped a1.014s main-thread delivery delay.
+Centralized synchronous lifecycle decisions do not isolate heartbeat scheduling
+from main-thread stalls. The architecture should recover correctly after such a
+transient stall, which this change addresses; preventing its trigger is a separate
+scheduling/performance question still open. Enabling recording/settings overlapped
+the delay, but its exact blocking cause is unproved. No timeout was relaxed and
+no unmeasured heartbeat/recording redesign is claimed. See the
+[validation](</Users/Dave/Documents/SGF PLayer/work/off-lease-repair-20261129/validation.json>).
+
+## Guidance lifecycle redesign (November 29, installed 0.275; physical acceptance pending)
+
+Installed 0.275 replaces the native guidance facade's nested decision/callback
+flow with one synchronous coordinator and a queued IO adapter. Source changes are
+on `codex/guidance-coordinator-20261129`; installed app state remains authoritative
+in IntegrationChecklist. No physical acceptance is implied by this section.
+
+- `PhysicalGuidanceContract.swift` holds the unchanged wire and evidence values.
+- `PhysicalGuidanceCoordinator.swift` owns intent, phase, operation identity,
+  request revision, recovery, admission and pending publication. Events commit
+  before effects are returned; no file IO, timers or callbacks occur inside it.
+- `PhysicalLaserGuidance.swift` queues reentrant inputs and performs still-current
+  effects after commitment. Old completions cannot alter successor operations.
+  Indication/fault delivery is acknowledged only when dispatched; dropped effects
+  cannot silently consume a future cue or fault notification.
+- Motor negotiation/readiness/closure are one associated-value state. Optical
+  contamination, physical motor uncertainty and uncompleted publication are
+  separate facts with distinct evidence for clearing them. An actual OFF receipt
+  does not bypass post-OFF camera flush. Settled disabled guidance performs no IO.
+
+```mermaid
+flowchart TD
+    Inputs[User intent, accepted game target, camera verdict, driver status] --> Queue[Event queue]
+    Queue --> Core[One synchronous lifecycle decision]
+    Core --> State[Commit phase and operation identity]
+    State --> Effects[Dispatch current effects]
+    Effects --> Request[Publish leased request]
+    Request --> Host[Host operation owner and revocable workers]
+    Host --> Device[Controller and independent watchdog]
+    Host --> Status[Scoped status and optical or OFF evidence]
+    Status --> Queue
+    Effects --> UI[UI and game callbacks]
+    UI --> Queue
+```
+
+Native phases are disabled, waiting for OFF, waiting for evidence, recovering,
+standby, aiming, indicating and stopped. The game remains authoritative for legal
+moves, placement and clocks; the host remains authoritative for physical operation
+and receipts. This consolidates lifecycle ownership without collapsing those
+separate responsibilities into a shared flag.
+
+At its starting checkpoint, the regression campaign indexed all 37 open issues,
+103 fixture directories,
+31 diagnostic archives and 70 saved-game groups. Its 112-suite selected execution
+covers existing fixture tests and independently generated event schedules. The inventory is broader than the executed coverage: whole diagnostic archives
+and saved games were not all replayed end to end. Some specific failures lack
+exact images or control snapshots; other archives remain unexercised despite
+having useful initial state. Recorded images are not a simulation of alternate
+physical trajectories. See
+[the campaign](</Users/Dave/SGFPlayerClean-worktrees/guidance-coordinator-20261129/PhysicalGo/Experiments/GuidanceCoordinator/CorpusREADME.md>).
+
 [Start here](README.md) · [Current status](../IntegrationChecklist.md)
 
 Physical Go is an independent SwiftUI macOS app inside the SGFPlayerClean
@@ -17,12 +112,14 @@ flowchart TD
     Model --> AI[PhysicalAI: practice game and KataGo]
     Model --> Online[PhysicalOnlineBoard: SGF Player bridge]
     AI --> Guidance[PhysicalLaserGuidance: intent and leases]
-    Model --> Frames[PhysicalLaserFrameBroker: checked camera frames]
+    Model -->|immutable frame ticket| Frames[PhysicalLaserFrameBroker: paired safety and optical admission]
+    Vision -->|complete same-frame safety| Frames
     Guidance --> Driver[Python bridge: request/status files]
     Frames --> Driver
     Driver --> MCU[AimControl: motor and beam safeguards]
     MCU --> Driver
-    Driver --> Guidance
+    Driver --> Status[LatestFileExchange: independent 100ms status reader]
+    Status --> Guidance
 ```
 
 The online physical-board bridge exists, but the authoritative online-opponent
@@ -43,7 +140,7 @@ The protocol accepting `source: online` does not establish that end-to-end path.
 | Legal board model | [SGFPlayerEngine.swift](../../../SGFPlayerClean/Models/SGFPlayerEngine.swift), [OGSModels.swift](../../../SGFPlayerClean/Models/OGSModels.swift) | Rules, placement/capture simulation, legal input and replay. |
 | App laser contract | [PhysicalLaserGuidance.swift](../../Sources/PhysicalLaserGuidance.swift) | Requested indication/standby, lease/revision, status interpretation and dark-frame admission. |
 | Optical frame broker | [PhysicalLaserFrameBroker.swift](../../Sources/PhysicalLaserFrameBroker.swift) | Latest checked image and exact timestamp/epoch identity; no second camera client. |
-| Hardware orchestration | [bridge_runtime.py](</Users/dave/Personal/Fab Files/DYNAMIXEL Go Pointer/Firmware/bridge_runtime.py>) | Single consumer, generation cancellation, worker lifecycle and verified hardware status. |
+| Hardware orchestration | [bridge_runtime.py](</Users/Dave/DYNAMIXEL-Go-Pointer-worktrees/requirements-integration-20261126/Firmware/bridge_runtime.py>) | Independent request/status loops, generation cancellation, worker lifecycle and verified hardware status. |
 | Motor controller | [AimControl.ino](</Users/dave/Personal/Fab Files/DYNAMIXEL Go Pointer/Firmware/AimControl/AimControl.ino>) | Actual motor/beam state and local hardware guards. Source version and installed firmware may differ. |
 
 ## Four states that must not be confused
@@ -60,11 +157,35 @@ The protocol accepting `source: online` does not establish that end-to-end path.
 Clock ownership follows game events, not image publication or pointing progress.
 See [Game, AI and clocks](GameAIClocks.md) before changing acceptance or recovery.
 
+## Installed0.274 queue and ownership repairs
+
+Each host admission owns independent camera and configuration witness slots. Successful camera acquisition/publication runs without the command gate or setup-file hashing; configuration has a separate file-only worker. The actual command guard still selects the current admission under the lease gate and checks each original600ms bound. Camera refresh cannot renew configuration age; configuration uses read-start time. Late reads can populate only their captured admission, and failure invalidation retains current generation/request/admission fences. Evidence acquisition grants no motion/light permission.
+
+Cold admission privately prepares the complete configuration fingerprint, reader and camera metadata in one bounded preparation slot before gate installation. The install callback does no file I/O or raw-lock work: it rechecks stop/current producer-sequence-session, commissioned fingerprint/setup identity and all original configuration/camera ages. Cancellation between preparation and installation cannot revive a retired session. The preparation slot owns no command/publication authority; cancellation releases the waiting command owner without claiming blocked OS work ended. An abandoned job occupies the sole slot until it finishes, preventing an accumulating replacement queue. Verified shutdown still requires true command-owner quiescence and an actual causal OFF acknowledgement.
+
+Native `LatestCameraDelivery` retains one replaceable pending payload and one scheduled callback per generation. Taking a payload releases the slot, allowing one successor while a callback runs; reset invalidates old generations. Original capture/arrival/epoch identity survives. This is separate from the recognition latest-input slot. Main still consumes camera delivery and owns ticket admission, game/UI and request heartbeat. A main/global stall, blocked filesystem or stale source can still expire unchanged600ms checks; this is no general stall-proof guarantee.
+
+Click-at-confirmed-target and practice/keep-stones text fixes are installed UI changes. Blink modeleaa14b6 remains dormant: firmwarev44 cannot express the requested budget-preserving phase. Retained-dark-hold analysis is proposal only. Neither changes runtime indication or safety behavior.
+
+Source reviewd450c8d9 and final gates addendum87557228 cover installed nativeccc18c6/host127d013 (0.274/build275). All25 native suites passed in their appropriate modes; the initial forced-debug worker failure remains recorded, with the unchanged optimized37-worker acceptance and600ms policy retained. Host1359 passed/57 skipped,17 exported worker fixtures,8 renewal replays,fresh mandatory paired acceptance and signed build passed. These are offline checks, not physical reliability validation.
+
+## Installed accepted-board recognition
+
+Introduced in native4cbe814 (0.273/build274;host936bf10) and retained in0.274, reconciliation is consolidated reconciliation in pure `PhysicalBoardTransitionEvidence`. PhysicalAI retains its existing verified physical cells and context separately from expected legal cells; there is no second persisted board-state store. One validated geometry interpretation feeds behavior and diagnostics. Weak unchanged readings may retain unchallenged accepted labels, without the previous72-cell cliff. Pending placement and current strong/unassigned/displaced/crossing-covering evidence cannot be hidden by weak subsequent readings; challenges block fallback until positive restoration or accepted transition.
+
+Expected color comes from pending AI placement or human turn. All positive changes remain visible. Exact legal inference requires one expected-color addition and the corresponding capture pattern; it does not discard another addition by confidence or raw delta. Existing dark/hand/context and temporal witnesses still own acceptance. The narrow BoardVision mixed-white-window EMPTY producer uses current pixels and located-neighbor geometry with unchanged thresholds/dependency invalidation, separately from accepted-state retention.
+
+BoardVision remains full-frame analysis. This is accepted-state simplification, not temporal frame-difference acceleration; the empty-board reference is not a last-accepted-pixel delta. Final review661b4e3,18 combined native suites,fresh paired acceptance and signed build passed; offline installation is complete. That release later verifiedO16 and acceptedF3; current13-stone state is paused White to play before AI reply. App/camera and driver are closed; user power-OFF is confirmed but the latest controller OFF receipt is unverified. No0.274 physical test occurred. Aim-blink remains dormant model work. See the [installed source map](../ProcessMaps20261125/gameplay.svg) and [evidence audit](../ProcessMaps20261125/Audit20261126.md).
+
+## Installed timing-repair scope
+
+Introduced in0.272/build273 with native26164e4 / host936bf10, approved45df447f after19 combined native suites,fresh paired acceptance and signed build PASS. The status-reader and recorder sidecar below are installed; worker-to-broker safety publication from0.271 is retained. Physical reliability is open; the current stopped state is recorded above. The [process maps](../ProcessMaps20261125/index.html) separate source/install/physical evidence; the current register owns later installation status.
+
 ## Concurrency and stale work
 
-Camera processing uses immutable inputs on a serial worker. `ExperimentModel`
-checks its revision before applying results. [LatestAnalysisInput.swift](../../Sources/LatestAnalysisInput.swift)
-keeps one replaceable pending input rather than building an image backlog.
+Camera processing uses immutable inputs on a serial worker. The main owner issues a frame/authority ticket; completed exposure/alignment/hand/lighting safety goes directly from worker to paired broker admission. Main still owns capture delivery, latest-input admission/draining, request heartbeat and game/UI completion. Completion rechecks revision and stream epoch around synchronous authority changes. An in-flight old filesystem write may finish; the host rejects the old stream epoch once the new request arrives, with the existing request lease bounding the earlier interval. Pairing is not atomic two-file delivery.
+
+[LatestAnalysisInput.swift](../../Sources/LatestAnalysisInput.swift) retains one replaceable waiting input. A long main stall can still prevent new analysis or heartbeat. This path does not renew capture timestamps or weaken600ms checks.
 
 The laser has another identity boundary: app producer UUID, immutable request
 revision, game session, camera context and stream epoch. The host invalidates an
@@ -88,11 +209,100 @@ thermal, hard-fault and legacy-hand policy. See the
 in the installed 0.260 lineage; later transition/link-loss policy remains owned by
 the facade and AI controller, with coordinated host support.
 
-Live bridge reads/writes use independent bounded background queues in
-[LatestFileExchange.swift](../../Sources/LatestFileExchange.swift). Ephemeral
-publication uses [EphemeralAtomicFile.swift](../../Sources/EphemeralAtomicFile.swift).
-PNG preparation can overlap analysis. In 0.261 the broker publishes a separate
-checked safety message independently; the optical manifest still waits for its
-exact PNG. See [camera freshness](../CameraFreshnessReliability.md)
-for measured delays and [the delivery change](../CameraSafetyDelivery.md). Offline
-stall checks pass, but sustained physical reliability remains unverified.
+Live request writes and status reads use separate queues in
+[LatestFileExchange.swift](/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/LatestFileExchange.swift). The live status reader polls every100ms independently of UI/recognition ticks, with one in-flight read and coalesced firings, not a catch-up queue. Consumer calls cannot force extra reads. Stop clears cached bytes and advances a read epoch; late old reads cannot republish after stop/resume, resume waits for an old read, and close is terminal. Disabled guidance continues reading until actual full OFF. Original payload timestamps and thermal/lease limits remain authority; acquisition/read clocks are diagnostic. Request heartbeat remains main-owned. See [thermal rejection and acquisition evidence](</Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Documentation/NativeThermalFirstFault.md>). The lost live native snapshot is not reconstructed and automatic thermal recovery is not implemented by this change.
+
+Recording PNGs and exact frame/gap events use the existing asynchronous diagnostic writer. It publishes small atomic `progress.json` every25 saved frames. Full schema1 `session.json` with inline replay context remains initial/final/abort. Progress is advisory and identity-bound; replay/recovery enumerate `events.jsonl`. A `finishing` sidecar may appear before slow final work, but terminal `complete`/`failed` requires the full terminal manifest and journal sync. Interrupted snapshots may lag; sidecar presence alone is not clean-close proof. Active writer locks/KEEP and actual-byte directory accounting remain unchanged. Image admission is bounded; metadata queue and duplicate broker/recording PNG work remain. See [recording-progress contract](</Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Experiments/RecordingProgressSidecar/README.md>).
+
+Ephemeral publication uses [EphemeralAtomicFile.swift](/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/EphemeralAtomicFile.swift). PNG preparation overlaps analysis, and checked safety publication has its own queue; optical evidence still requires its exact PNG. Independent queues reduce specific coupling but do not guarantee freshness under blocked storage/global scheduling stalls. No deadline, timestamp, recovery or physical acceptance change follows from the timing repairs.
+
+
+## O15 recovery ordering: candidate, not installed (November 29)
+
+The 0.274 run exposed a logical ordering race despite the facade already being
+isolated on the main actor. Native camera admission expired first and advanced
+request14 to OFF15. A host camera timeout for14 then arrived after that revision
+was obsolete. A fresh camera verdict could start standby17, including a second
+full geometry preparation, instead of preserving the pending target in the
+existing transient recovery reducer.
+
+The candidate in `codex/o15-timing-recovery-20261129` classifies a scoped local
+camera expiry before advancing the request. Both native-first and host-first
+orderings enter `PhysicalGuidanceRecovery` through one entry function. It keeps
+the same target, requires the actual matching full-OFF receipt and existing
+post-OFF fresh witnesses, then returns directly to target admission. It never
+inserts targetless standby while target recovery is pending. Hand, controller,
+setup, stream, thermal and manual-pause latches retain their existing authority.
+This is a bounded consolidation, not a claim that the whole facade is now a
+single explicit state machine or that retries skip optical qualification.
+
+```mermaid
+stateDiagram-v2
+    Indicating --> WaitingForOFF: native or host camera timeout
+    WaitingForOFF --> CheckingFreshEvidence: matching full OFF receipt
+    CheckingFreshEvidence --> Aiming: fresh clear target evidence
+    CheckingFreshEvidence --> CheckingFreshEvidence: duplicate or insufficient evidence
+    WaitingForOFF --> Stopped: hard fault, pause or changed scope
+    CheckingFreshEvidence --> Stopped: hard fault, pause or changed scope
+    Aiming --> Indicating: optical confirmation
+```
+
+Further consolidation should make a single synchronous coordinator own intent,
+phase and operation identity. Workers return immutable results; only the
+coordinator chooses effects. It must not await camera/file/serial work while
+changing state. Effects carry an operation identity and return as events; stale
+completions cannot advance a successor. Driver/firmware stop authority remains
+independent. Test event-order permutations, cancellation, delayed receipts and
+pause/retarget transitions with fake clocks, then run the real encoded
+native/host contract tests. Adding another actor alone does not fix logical
+ordering across suspension points: see [Swift data-race safety](https://www.swift.org/migration/documentation/swift-6-concurrency-migration-guide/dataracesafety/)
+and [run-to-completion statechart semantics](https://www.w3.org/TR/scxml/).
+
+Geometry reuse is a separate, unimplemented extension: four retained images
+near this interruption passed both a full fit (1.5–2s) and checks against the
+previous fixed anchor (13–19ms). The exact failed standby image was not retained
+by that path, so this does not reproduce its rejection. Reuse must retain exact
+camera/setup identity, unmodified baseline, fresh hand/target evidence and
+movement/occlusion rejection; an old successful fit by itself grants no light.
+
+
+## Offline-first lifecycle consolidation assessment (November 29)
+
+Three independent read-only reviews support replacing the remaining native
+guidance lifecycle flags with one explicit coordinator before further iterative
+physical debugging. This is an assessed proposal, not an implemented full
+replacement. Source rollback points are pushed: installed native `ccc18c6b`,
+latest bounded repair `38fe268`, unchanged host `127d013c`. Git does not back up
+ignored recordings or the installed bundle; preserve their manifests and exact
+rollback artifacts separately before structural implementation.
+
+Scope is the full guidance lifecycle: intent, phase, operation identity, request
+revision and effects. Commit transitions before dispatching callbacks. Keep game
+rules, recognition, optical algorithms, host command ownership and firmware
+protection at their existing boundaries. Initially preserve thresholds/protocol;
+do not combine this migration with geometry reuse or new motion policies.
+
+Use one implementation/integration owner, plus independent owners for event
+contract review, native event-order tests, recorded image regressions, host and
+cross-language acceptance, and adversarial integration review. Agents may design
+and implement tests concurrently; bound heavy builds/image replay on this Mac.
+Run final combined acceptance against a single immutable candidate, not just
+separate agent branches.
+
+Recorded frames exercise perception. Existing full recording replay is chiefly
+vision-to-recorder replay; it does not substitute for a whole guidance-controller
+harness. Normalize recorded controller events and supplement them with fake-clock
+reordering, delayed/duplicate/lost completions, stalled I/O and cancellation.
+Check invariants after every event and test eventual progress as well as valid
+stops. Compare intended behavior with baseline; do not preserve known bugs merely
+for trace equality. Missing evidence remains uncovered, not a passing case.
+
+After offline acceptance, batch physical acceptance: alignment, pending O15
+acquisition and click, sustained hold through multiple geometry renewals,
+placement/hand withdrawal and next move, applicable edge interaction, pause/resume
+and final actual full-OFF receipt. A controller-only refactor does not inherently
+require recalibration. Longer representative operation remains necessary to assess
+intermittent real camera/USB/OS behavior; recordings cannot show the new physical
+trajectory produced by a different sequence of commands. Do not follow the stale
+November24 NextPhysicalTestPlan as a current run card. Current state remains in
+IntegrationChecklist: thirteen stones, O15 unplaced, paused and controller OFF.
