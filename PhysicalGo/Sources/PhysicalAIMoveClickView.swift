@@ -5,7 +5,7 @@ struct PhysicalAIMoveClickControls:View {
     private var percentage:String {"\(Int((click.volume*100).rounded()))%"}
     var body:some View {
         VStack(alignment:.leading,spacing:6) {
-            Toggle("Stone click when the AI laser first appears",isOn:$click.enabled)
+            Toggle("Stone click when the AI target is confirmed",isOn:$click.enabled)
             HStack(spacing:8) {
                 Text("Click volume")
                 Slider(value:$click.volume,in:0...1)
