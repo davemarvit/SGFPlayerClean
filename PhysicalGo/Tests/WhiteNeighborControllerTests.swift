@@ -13,6 +13,7 @@ import Foundation
         let frames:[Frame]
     }
     @MainActor static func main() throws {
+        setbuf(stdout,nil)
         let file=URL(fileURLWithPath:#filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/O16WhiteNeighbor/observations.json")
         let recording=try JSONDecoder().decode(Recording.self,from:Data(contentsOf:file))
         let root=FileManager.default.temporaryDirectory.appendingPathComponent("white-neighbor-controller-"+UUID().uuidString)
@@ -23,7 +24,7 @@ import Foundation
         check(recording.frames.count>=6,"Need independent recorded frames, not cloned timestamps")
         check(Set(recording.frames.map(\.frameID)).count==recording.frames.count,"Recording contains duplicate frames")
         for black in [false,true] {
-            for mode in ["valid","original","missing-proof","mask-color","mask-geometry","manual-mask","reassigned-mask","hand","stale","wrong-frame","wrong-reference","extra-black","extra-white","covering-outline"] {
+            for mode in ["valid","prompt-reply","original","missing-proof","mask-color","mask-geometry","manual-mask","reassigned-mask","hand","stale","wrong-frame","wrong-reference","extra-black","extra-white","covering-outline"] {
                 let directory=root.appendingPathComponent(UUID().uuidString)
                 try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
                 var settings=PhysicalAISettings();settings.size=19;settings.humanBlack = !black
@@ -61,11 +62,15 @@ import Foundation
                     if mode=="hand" {o.handObstructed=true}
                     if mode=="wrong-frame" {o.evidenceFrameID=UUID()}
                     if mode=="wrong-reference" {o.evidenceReferenceID=UUID()}
-                    if mode=="extra-black" || mode=="extra-white" {o.readings[78] = .init(row:4,col:2,occupancy:mode=="extra-black" ? .black:.white,confidence:1,delta:0)}
+                    if mode=="extra-black" || mode=="extra-white" {
+                        let color:Occupancy=mode=="extra-black" ? .black:.white
+                        for point in [78,80] {o.readings[point] = .init(row:point/19,col:point%19,occupancy:color,confidence:1,delta:0)}
+                    }
+                    if mode=="prompt-reply" {o.readings[78] = .init(row:4,col:2,occupancy:black ? .white:.black,confidence:1,delta:0)}
                     if mode=="covering-outline" {o.footprints.append(.init(row:4,col:2,center:.init(x:2,y:4),radiusCol:0.44,radiusRow:0.46,quality:0.99))}
                     laser.observeCamera(hand:o.handObstructed,valid:true,capturedAt:sample.capturedAt,now:clock.now,context:"o16-recorded-grid")
                     ai.consume(o,now:clock.now)
-                    check(ai.snapshot!.moves.count==moves.count,"\(mode) appended a phantom reply")
+                    check(ai.snapshot!.moves.count==moves.count+(mode=="prompt-reply" && !ai.snapshot!.pendingPlacement ? 1:0),"\(mode) appended a phantom reply")
                     if !ai.snapshot!.pendingPlacement,confirmation==nil {confirmation=sample.capturedAt}
                     if ai.snapshot!.pendingPlacement {check(ai.timing.anchor==anchor,"\(mode) switched the clock while placement remained unresolved")}
                 }
@@ -73,6 +78,8 @@ import Foundation
                     check(confirmation != nil && ai.phase == .human,"Located target never confirmed from distinct supported frames")
                     check(confirmation!-recording.frames[0].capturedAt>=0.5,"Masked proof bypassed temporal stability")
                     print("CONFIRMED",black ? "synthetic Black":"recorded White","span",confirmation!-recording.frames[0].capturedAt)
+                } else if mode=="prompt-reply" {
+                    check(confirmation != nil && ai.snapshot!.moves.last?.point==78,"A single legal prompt human reply must remain supported")
                 } else {check(confirmation==nil && ai.snapshot!.pendingPlacement,"\(mode) incorrectly confirmed placement")}
                 ai.pause()
             }
