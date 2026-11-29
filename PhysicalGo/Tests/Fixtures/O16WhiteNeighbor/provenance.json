@@ -1,0 +1,93 @@
+{
+  "baseline": "26164e418345557da804603db1de803d70bc9ebd",
+  "candidateSources": {
+    "PhysicalGo/Sources/BoardVision.swift": "c116eabedea0451fa2f32367c53b9bbbe6a69048dff2bbcee7adaf45ea10fcf8",
+    "PhysicalGo/Sources/StoneGeometry.swift": "6ac85ea762d01187e853f0d39c7a6e2a83501de4da9a31e33b5463363a899e7e"
+  },
+  "frames": [
+    {
+      "frameID": 1848,
+      "captureUptime": 2196107.015766959,
+      "image": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Captures/Diagnostics/Diagnostic 2026-11-28 23-26-04 1B5125FE/frames/001848.png",
+      "sha256": "0e93a5474241d5036c07766b4bebcee0f0e02d778dbc6f7b4721088525ee9b6e"
+    },
+    {
+      "frameID": 1849,
+      "captureUptime": 2196107.1087670005,
+      "image": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Captures/Diagnostics/Diagnostic 2026-11-28 23-26-04 1B5125FE/frames/001849.png",
+      "sha256": "efbbb24a2176187d602e5b47dcb428faa4e294ed158f514dc46d08e4a87c1bce"
+    },
+    {
+      "frameID": 1851,
+      "captureUptime": 2196107.5357337086,
+      "image": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Captures/Diagnostics/Diagnostic 2026-11-28 23-26-04 1B5125FE/frames/001851.png",
+      "sha256": "45630883185bc5a21a8a2a41bf4c466fdd5a4c36be4b3d2289dd8765b63481a3"
+    },
+    {
+      "frameID": 1852,
+      "captureUptime": 2196107.6287336256,
+      "image": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Captures/Diagnostics/Diagnostic 2026-11-28 23-26-04 1B5125FE/frames/001852.png",
+      "sha256": "21e2c89cffd92fd668b540408d337a1971862fcfa5c22f70ffdc076740eebe01"
+    },
+    {
+      "frameID": 1853,
+      "captureUptime": 2196107.721733541,
+      "image": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Captures/Diagnostics/Diagnostic 2026-11-28 23-26-04 1B5125FE/frames/001853.png",
+      "sha256": "0ec1dbf211a3d970903953e3495fc9c45c6312e1749100567ddb3198f6639952"
+    },
+    {
+      "frameID": 1854,
+      "captureUptime": 2196107.814767042,
+      "image": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Captures/Diagnostics/Diagnostic 2026-11-28 23-26-04 1B5125FE/frames/001854.png",
+      "sha256": "2de5868b5024c6134994a39cd0f07e6d436625f0854ea96baeedc40282752c28"
+    },
+    {
+      "frameID": 1855,
+      "captureUptime": 2196107.9077669173,
+      "image": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Captures/Diagnostics/Diagnostic 2026-11-28 23-26-04 1B5125FE/frames/001855.png",
+      "sha256": "7bde906ae664cc6ff61bd3e131701bda4570eeb15f1098df095ecee8c2ff8b2d"
+    },
+    {
+      "frameID": 1856,
+      "captureUptime": 2196108.0197669175,
+      "image": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Captures/Diagnostics/Diagnostic 2026-11-28 23-26-04 1B5125FE/frames/001856.png",
+      "sha256": "10371d4a9331da34bd2be5eeee383549d689a1f266142453b0dd1303e211f9fb"
+    },
+    {
+      "frameID": 1857,
+      "captureUptime": 2196108.130767001,
+      "image": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Captures/Diagnostics/Diagnostic 2026-11-28 23-26-04 1B5125FE/frames/001857.png",
+      "sha256": "d343cefd21b6d1406cdb59d0be50d3463751643792f39929686ace6ea488028a"
+    },
+    {
+      "frameID": 1858,
+      "captureUptime": 2196108.223766917,
+      "image": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Captures/Diagnostics/Diagnostic 2026-11-28 23-26-04 1B5125FE/frames/001858.png",
+      "sha256": "a65aeb1ed7d571a2b89f8980f73c0c1f325593ea1d3af2843f309fdb8af6e30b"
+    },
+    {
+      "frameID": 1859,
+      "captureUptime": 2196108.3167669172,
+      "image": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Captures/Diagnostics/Diagnostic 2026-11-28 23-26-04 1B5125FE/frames/001859.png",
+      "sha256": "7b1e16a9f17dc347b34e13acdd8bfd46944ef370512ede26df7bb3ce710cec16"
+    },
+    {
+      "frameID": 1860,
+      "captureUptime": 2196108.4287668755,
+      "image": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Captures/Diagnostics/Diagnostic 2026-11-28 23-26-04 1B5125FE/frames/001860.png",
+      "sha256": "d9258fc2badaa4fb9b886073b77c526dcf6c23bb06c2c1e48fe937d323b8acf0"
+    },
+    {
+      "frameID": 1861,
+      "captureUptime": 2196108.521767042,
+      "image": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Captures/Diagnostics/Diagnostic 2026-11-28 23-26-04 1B5125FE/frames/001861.png",
+      "sha256": "11fe57214b283e386808fff34263fc8510b385ad98a68a84a7f16d30f9983176"
+    },
+    {
+      "frameID": 1862,
+      "captureUptime": 2196108.614767167,
+      "image": "/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Captures/Diagnostics/Diagnostic 2026-11-28 23-26-04 1B5125FE/frames/001862.png",
+      "sha256": "1b1b7cc3bf2605ffe087f610eb8a786dd0aaf2baa49de160653356a3ea7bf9be"
+    }
+  ]
+}

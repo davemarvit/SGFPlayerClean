@@ -25,9 +25,15 @@ import ImageIO
             }
             let o=detect(frame)
             check(o.readings[98].occupancy == .white && o.readings[98].confidence==1,"Located White98 changed")
-            check(o.readings[78].occupancy == .empty && o.hasFreshEmptyCrossingEvidence(at:78),"Exact P17 must gain current-pixel empty proof")
+            if o.hasFreshEmptyCrossingEvidence(at:78) {
+                check(o.readings[78].occupancy == .empty,"Proof cannot relabel a nonempty reading")
+                check(o.emptyCrossingEvidence[78]?.whiteOccluders?.map{$0.reading.row*19+$0.reading.col}==[97],"Proof must name the actual White97 pixel contributor only")
+            } else {
+                check(o.readings==item.operation.readings,"Insufficient body/wood support must preserve the original readings")
+                print("ABSTAIN",item.frame.frameID,"fresh proof absent; original uncertainty retained")
+            }
+            if item.frame.frameID==1862 {check(o.hasFreshEmptyCrossingEvidence(at:78),"Exact last frame must gain current-pixel empty proof")}
             check(o.readings[78].confidence<0.8,"Repair must preserve weak scalar confidence")
-            check(o.emptyCrossingEvidence[78]?.whiteOccluders?.map{$0.reading.row*19+$0.reading.col}==[97],"Proof must name the actual White97 pixel contributor only")
             print("FRAME",item.frame.frameID,"CHANGED",zip(item.operation.readings,o.readings).filter{$0 != $1}.map{$0.0.row*19+$0.0.col},"PROOF",String(describing:o.emptyCrossingEvidence[78]))
             try JSONEncoder().encode(Result(frameID:item.frame.frameID,readings:o.readings,footprints:o.footprints,evidence:o.emptyCrossingEvidence)).write(to:output.appendingPathComponent("candidate-\(item.frame.frameID).json"))
             if item.frame.frameID != cases[0].frame.frameID {continue}

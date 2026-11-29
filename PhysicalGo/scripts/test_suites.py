@@ -52,6 +52,7 @@ SUITES = {
     'ai-checking-controller-test': Suite('PhysicalAICheckingControllerTests','app',('Tests/PhysicalAICheckingControllerTests.swift',),optimized=False),
     'ai-checking-progress-test': Suite('PhysicalAICheckingProgressTests','vision',('Tests/PhysicalAICheckingProgressTests.swift',),extra=('Sources/PhysicalAICheckingProgress.swift','Sources/BoardCoordinates.swift','Sources/BoardOrientation.swift'),optimized=False),
     'ai-empty-evidence-test': Suite('PhysicalAIEmptyEvidenceTests','app',('Tests/PhysicalAIEmptyEvidenceTests.swift',),optimized=False),
+    'ai-white-neighbor-evidence-test': Suite('WhiteNeighborControllerTests','app',('Tests/WhiteNeighborControllerTests.swift',),optimized=False),
     'empty-evidence-test': Suite('EmptyCrossingEvidenceTests','vision',('Tests/EmptyCrossingEvidenceTests.swift',),optimized=False),
     'ai-ambiguous-placement-test': Suite('PhysicalAIAmbiguousPlacementTests', 'app', ('Tests/PhysicalAIAmbiguousPlacementTests.swift',), optimized=False),
     'marker-scenarios-test': Suite('PhysicalMarkerScenarioTests','app',('Tests/PhysicalMarkerScenarioTests.swift',),optimized=False),
