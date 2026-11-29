@@ -1,0 +1,19 @@
+{
+  "base": "4cbe814f237d52d136e7fa6e052e37ba9b70310b",
+  "sourceSHA256": {
+    "PhysicalGo/Sources/CameraCapture.swift": "4f0fc0f2f53d9e06de7b2ef237c522c98b1c0a0ac0aaa329aaaa3ec05ed78859",
+    "PhysicalGo/Sources/LatestCameraDelivery.swift": "ae75fab688236adeb4fc2b819618f5c7bceeb1099035fb4c75e06d2b4c385f0b",
+    "PhysicalGo/Tests/LatestCameraDeliveryTests.swift": "e7f684d577eba4ad7c86eb6a2499c0bbea31e9082f27c4f1cb2342877bdf055c",
+    "PhysicalGo/scripts/test_suites.py": "de17df881bd85f9e0ac4fc2dd5855cb7741523f00f29761f451ddc295ee03acf"
+  },
+  "checks": 27,
+  "candidateExit": 0,
+  "legacyNegativeControlExit": 1,
+  "legacyControl": "Source-equivalent pending gate, not actual camera delegate",
+  "parseOnlyProduction": true,
+  "fullNativeCompile": "pending root integration",
+  "physicalValidation": false,
+  "evidence": "/Users/Dave/Documents/SGF PLayer/work/camera-latest-delivery-20261129",
+  "initialFixtureFailure": "Exact decimal literal versus producer arithmetic; fixed test expression only; failure retained",
+  "remainingLimitation": "Main still owns admission and completion drain; sustained main stall can still exhaust unchanged600ms evidence deadline."
+}

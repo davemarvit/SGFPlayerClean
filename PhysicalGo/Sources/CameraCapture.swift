@@ -13,7 +13,14 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     private var cadence=CameraProcessingCadence()
     private var timingClock:LocalClockEngine?
     private var laserGuidance=false
-    private var deliveryPending=false
+    private struct Delivery {
+        let image:CGImage
+        let timestamp:CameraFrameTimestamp
+        let request:Int
+        let stream:Int
+        let enqueued:Double?
+    }
+    private let delivery=LatestCameraDelivery<Delivery>()
     private var lastPTS: CMTime?
     private var health = CameraHealth()
     private var feedHealth = CameraFeedHealth()
@@ -83,6 +90,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     func start(deviceID: String) {
         dispatchPrecondition(condition: .onQueue(.main))
         request += 1
+        delivery.invalidate()
         let token = request
         queue.async { [weak self] in
             guard let self else { return }
@@ -118,7 +126,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     }
     private func endSession() {
         stream += 1
-        deliveryPending=false
+        delivery.invalidate()
         retryPending = false
         currentOutput?.setSampleBufferDelegate(nil, queue: nil)
         currentOutput = nil
@@ -189,6 +197,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     func stop() {
         dispatchPrecondition(condition: .onQueue(.main))
         request += 1
+        delivery.invalidate()
         let token = request
         queue.async { [weak self] in
             guard let self else { return }
@@ -198,7 +207,8 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard output === currentOutput, health.active else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        guard !deliveryPending,let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        let deliveryGeneration=delivery.generation
+        guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
         let timestamp=CameraFrameTimestamp.make(sampleBuffer,clock:session?.synchronizationClock,arrival:now)
         if pts.isValid && !pts.isIndefinite, let previous = lastPTS, CMTimeCompare(pts, previous) <= 0 { return }
@@ -225,26 +235,24 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         guard assessment.usable else {return}
         health.receivedFrame(now: now)
         if waitingForFirstFrame { waitingForFirstFrame = false; status("Live · \(deviceName)", state: .live) }
-        let token = queueRequest,expectedStream=stream
-        deliveryPending=true
-        let enqueued=timing != nil ? ProcessInfo.processInfo.systemUptime:nil
+        // Continue sampling at the existing cadence while the main owner is
+        // occupied. Replace one pending detached image; never queue a backlog
+        // or renew the original capture timestamp when delivering it later.
+        let payload=Delivery(image:image,timestamp:timestamp,request:queueRequest,stream:stream,
+            enqueued:timing != nil ? ProcessInfo.processInfo.systemUptime:nil)
+        guard delivery.offer(payload,generation:deliveryGeneration) else {return}
         DispatchQueue.main.async { [weak self] in
-            guard let self else {return}
-            defer {
-                self.queue.async { [weak self] in
-                    guard let self,self.stream==expectedStream else {return}
-                    self.deliveryPending=false
-                }
-            }
-            guard self.request == token else { return }
-            let delivered=CameraStageTiming.start("camera_capture_delivery",capturedAt:timestamp.capturedAt,
-                fields:["cameraStream":String(expectedStream)])
-            if let enqueued {
-                PhysicalLatencyTrace.shared?.record("camera_capture_main_wait",fields:["cameraStream":String(expectedStream)],metrics:[
-                    "captureUptime":timestamp.capturedAt,"mainDeliverySeconds":ProcessInfo.processInfo.systemUptime-enqueued])
+            guard let self,let latest=self.delivery.take(generation:deliveryGeneration),
+                  self.request==latest.request else {return}
+            let delivered=CameraStageTiming.start("camera_capture_delivery",capturedAt:latest.timestamp.capturedAt,
+                fields:["cameraStream":String(latest.stream)])
+            if let enqueued=latest.enqueued {
+                PhysicalLatencyTrace.shared?.record("camera_capture_main_wait",fields:["cameraStream":String(latest.stream)],metrics:[
+                    "captureUptime":latest.timestamp.capturedAt,"mainDeliverySeconds":ProcessInfo.processInfo.systemUptime-enqueued])
             }
             defer {delivered?.mark("callback");delivered?.finish()}
-            if let callback=self.onTimedFrame {callback(image,timestamp)} else {self.onFrame?(image,timestamp.capturedAt)}
+            if let callback=self.onTimedFrame {callback(latest.image,latest.timestamp)}
+            else {self.onFrame?(latest.image,latest.timestamp.capturedAt)}
         }
     }
 }
