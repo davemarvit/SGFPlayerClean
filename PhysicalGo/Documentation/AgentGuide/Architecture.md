@@ -1,5 +1,7 @@
 # Architecture and state ownership
 
+**November29 physical follow-up:** paused-Retry repair is now installed in0.276/build277. Healthy paused Retry→Resume succeeded; no paused lease expiry occurred, so that specific branch remains offline-validated only. Active O15 camera-fault recovery reacquired twice, but intermittent freshness failures still prevent reliable holding. Current fault trace shows native publication continuing and a545.7ms status read; exact host delay remains unproved. See [current issue register](../IntegrationChecklist.md) for installed identity, preserved game and actual OFF receipt. Earlier candidate wording below describes its implementation checkpoint.
+
 ## Paused-Retry OFF lease recovery (November 29, candidate not installed)
 
 This failure belongs to lifecycle recovery and should have been covered by the
