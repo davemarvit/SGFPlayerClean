@@ -683,9 +683,25 @@ import CoreGraphics
               !suppressed || (["hand_entered_board","capture_evidence_changed","driver_link_lost"]+Self.transientReasons).contains(reason) else {return}
         if wireSchema==2 {guard currentHardFaultScope(d,wall:wall) != nil else {return}}
         guard playSession != nil || target != nil else {return}
-        transientRecovery.reduce(.begin(recoveryScope,recoveryOperation(target),setup:d.setupId,
-            cause:Recovery.Cause(rawValue:code)!,at:now))
-        standbyFault=nil;holdingInterrupted=false;suppressed=target != nil;reason=code
+        enterTransientRecovery(cause:Recovery.Cause(rawValue:code)!,setup:d.setupId,now:now)
+    }
+    /// The camera gate can expire before the host's matching timeout reaches
+    /// the status mailbox. Classify that local event BEFORE changing revision,
+    /// so both orderings use the same OFF/witness/target recovery state machine.
+    /// This revokes permission; it does not assert OFF or authorize a restart.
+    private func beginLocalCameraRecovery(now:Double,wall:Double) {
+        guard wireSchema==2,lastAction=="point",target != nil,!suppressed,
+              !transientRecovery.isPending,!gameFaultNeedsRecheck,!controllerResetRequired,
+              standbyFault==nil,!closingStandby,blockedMove==nil,cameraHand==false,
+              let stamp=cameraAt,stamp.isFinite,now-stamp>=0.7,
+              let d=driver,currentHardFaultScope(d,wall:wall) != nil,
+              d.reasonCode==nil,d.requiresNewRevision != true,
+              ["approaching","adequate","refining","spot_not_found"].contains(d.state) else {return}
+        enterTransientRecovery(cause:.camera,setup:d.setupId,now:now)
+    }
+    private func enterTransientRecovery(cause:Recovery.Cause,setup:String?,now:Double) {
+        transientRecovery.reduce(.begin(recoveryScope,recoveryOperation(target),setup:setup,cause:cause,at:now))
+        standbyFault=nil;holdingInterrupted=false;suppressed=target != nil;reason=cause.rawValue
         targetEmptyAt=nil;emptyEvidenceAfter=now;resetHandRecoveryEvidence()
         // A rejected revision cannot be renewed. This one-time OFF revision
         // obtains independent healthy evidence; the host need not echo the cause.
@@ -766,6 +782,7 @@ import CoreGraphics
         if let d=driver,d.producer==producer,d.mode=="hardware",d.laserOn,
            (0..<0.75).contains(wall-d.updatedAtUnix) {mayHaveIlluminated=true}
         beginTransientRecovery(driver,now:now,wall:wall)
+        beginLocalCameraRecovery(now:now,wall:wall)
         let clear=clearAt.map {(0..<1.5).contains(now-$0)} == true
         let connected=driver.map {$0.schemaVersion==wireSchema && $0.producer==producer && (wireSchema==2 ? $0.mode=="hardware":["hardware","simulation"].contains($0.mode)) && (0..<0.75).contains(wall-$0.updatedAtUnix)} == true
         standbyAvailable=connected && driver?.mode=="hardware" && driver?.capabilities?.contains("darkMotorStandbyV1")==true

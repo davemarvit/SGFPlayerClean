@@ -64,31 +64,51 @@ final class PhysicalLatencyTrace: @unchecked Sendable {
     /// Tests/offline shutdown only. Never call from a game/camera/hardware path.
     func waitForTesting(seconds:Double=2)->Bool {pending.wait(timeout:.now()+seconds) == .success}
 
-    private final class RotatingWriter {
+    // One serial writer owns both descriptors. Tracing must not create/stat/open/
+    // close a file for every camera stage: that amplified filesystem work even
+    // though producers correctly handed events to a background queue.
+    final class RotatingWriter {
         let directory:URL
-        let limit=1_048_576
+        let limit:Int
+        private let current:URL,previous:URL,lockURL:URL
         private var lockDescriptor:Int32 = -1
-        init(directory:URL) {self.directory=directory}
-        deinit {if lockDescriptor>=0 {Darwin.close(lockDescriptor)}}
+        private var file:FileHandle?
+        private var bytes=0
+        init(directory:URL,limit:Int=1_048_576) {
+            precondition(limit>0)
+            self.directory=directory;self.limit=limit
+            current=directory.appendingPathComponent("native-latency.jsonl",isDirectory:false)
+            previous=directory.appendingPathComponent("native-latency.previous.jsonl",isDirectory:false)
+            lockURL=directory.appendingPathComponent("native-latency.lock",isDirectory:false)
+        }
+        deinit {try? file?.close();if lockDescriptor>=0 {Darwin.close(lockDescriptor)}}
+        private func openCurrent()throws {
+            let fd=Darwin.open(current.path,O_CREAT|O_WRONLY|O_APPEND|O_CLOEXEC,0o600)
+            guard fd>=0 else {throw CocoaError(.fileWriteUnknown)}
+            var info=stat()
+            guard fstat(fd,&info)==0,info.st_size>=0 else {
+                Darwin.close(fd);throw CocoaError(.fileReadUnknown)
+            }
+            file=FileHandle(fileDescriptor:fd,closeOnDealloc:true);bytes=Int(info.st_size)
+        }
         func write(_ data:Data)throws {
             guard data.count<=32768 else {throw CocoaError(.fileWriteOutOfSpace)}
-            try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
             if lockDescriptor<0 {
-                let fd=Darwin.open(directory.appendingPathComponent("native-latency.lock").path,O_CREAT|O_RDWR,0o600)
+                try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
+                let fd=Darwin.open(lockURL.path,O_CREAT|O_RDWR|O_CLOEXEC,0o600)
                 guard fd>=0 else {throw CocoaError(.fileWriteUnknown)}
                 guard flock(fd,LOCK_EX|LOCK_NB)==0 else {Darwin.close(fd);throw CocoaError(.fileWriteNoPermission)}
                 lockDescriptor=fd
             }
-            let current=directory.appendingPathComponent("native-latency.jsonl")
-            let previous=directory.appendingPathComponent("native-latency.previous.jsonl")
-            let bytes=(try? current.resourceValues(forKeys:[.fileSizeKey]).fileSize) ?? 0
+            if file==nil {try openCurrent()}
             if bytes+data.count>limit {
+                try file?.close();file=nil
                 if FileManager.default.fileExists(atPath:previous.path) {try FileManager.default.removeItem(at:previous)}
-                if FileManager.default.fileExists(atPath:current.path) {try FileManager.default.moveItem(at:current,to:previous)}
+                try FileManager.default.moveItem(at:current,to:previous)
+                try openCurrent()
             }
-            if !FileManager.default.fileExists(atPath:current.path) {FileManager.default.createFile(atPath:current.path,contents:nil)}
-            let file=try FileHandle(forWritingTo:current);defer {try? file.close()}
-            try file.seekToEnd();try file.write(contentsOf:data)
+            do {try file!.write(contentsOf:data);bytes+=data.count}
+            catch {try? file?.close();file=nil;throw error}
         }
     }
 }

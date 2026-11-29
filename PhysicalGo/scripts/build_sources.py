@@ -13,7 +13,7 @@ DEPENDENCIES = {
     'Sources/HandOutlineTracker.swift': ('Sources/HandOutlineTiming.swift','Sources/HandMotionTiming.swift'),
     'Sources/HandOutlineSampling.swift': ('Sources/HandOutlineTracker.swift','Sources/BoardVision.swift'),
     'Sources/DiagnosticRecorder.swift': ('Sources/DiagnosticArchiveStorage.swift','Sources/DiagnosticManifest.swift'),
-    'Sources/CameraCapture.swift': ('Sources/LatestCameraDelivery.swift','Sources/CameraFrameTimestamp.swift','Sources/CameraProcessingCadence.swift','Sources/CameraFeedHealth.swift','Sources/PhysicalLatencyTrace.swift'),
+    'Sources/CameraCapture.swift': ('Sources/CameraFrameImage.swift','Sources/LatestCameraDelivery.swift','Sources/CameraFrameTimestamp.swift','Sources/CameraProcessingCadence.swift','Sources/CameraFeedHealth.swift','Sources/PhysicalLatencyTrace.swift'),
     'Sources/CameraProcessingCadence.swift': ('Sources/LocalClockEngine.swift',),
     'Sources/BoardHandDetector.swift': ('Sources/HandMotionTiming.swift',),
     'Sources/LocalClockEngine.swift': ('Sources/HandMotionTiming.swift',),

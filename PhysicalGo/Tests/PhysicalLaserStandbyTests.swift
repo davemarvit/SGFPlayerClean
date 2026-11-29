@@ -63,6 +63,39 @@ import Foundation
   check(request(diagnostic).action=="off","Retry revokes old admission and still requests OFF")
   try status(diagnostic);try status(diagnostic);try status(diagnostic);frame(diagnostic)
   check(diagnostic.admissionBlocker==nil && request(diagnostic).action=="standby","Explicit Retry plus newly matched OFF can re-admit the current scope")
+  // Replay O15's ordering: the native camera gate expires before the host's
+  // old-revision timeout arrives. Recovery must not briefly arm standby.
+  let localDelay=fixture("native-camera-delay");try activate(localDelay)
+  let pendingTarget=PhysicalLaserGuidance.Target(source:"ai",session:session.session,moveNumber:14,size:9,row:5,col:4,black:false,decisionReceivedAtUnix:clock.wall)
+  localDelay.setTarget(pendingTarget);frame(localDelay);try status(localDelay,state:"holding")
+  localDelay.verifyMoveTarget(capturedAt:clock.now,now:clock.now)
+  check(request(localDelay).action=="point","Camera-delay fixture starts an admitted point")
+  try status(localDelay,state:"adequate",mutate:{$0.motorBusPowered=true;$0.thermal?.unavailableReason=nil})
+  let failedRevision=localDelay.sequence
+  clock.now+=0.71;clock.wall+=0.71
+  try status(localDelay,state:"adequate",mutate:{$0.motorBusPowered=true;$0.thermal?.unavailableReason=nil})
+  check(localDelay.recoveringCamera && request(localDelay).action=="off" && request(localDelay).reason=="camera_frame_stale","Native-first timeout enters the shared recovery instead of an unclassified OFF")
+  let recoveryRevision=localDelay.sequence
+  try status(localDelay,state:"fault",mutate:{change(&$0,["sequence":failedRevision]);$0.reasonCode="camera_frame_stale";$0.requiresNewRevision=true})
+  check(localDelay.sequence==recoveryRevision && localDelay.recoveringCamera,"Late old-revision fault cannot restart recovery")
+  frame(localDelay);localDelay.verifyMoveTarget(capturedAt:clock.now,now:clock.now)
+  check(request(localDelay).action=="off" && localDelay.recoveringCamera,"Fresh pixels without a current full-OFF receipt cannot recover")
+  try status(localDelay)
+  let offData=try Data(contentsOf:localDelay.directory.appendingPathComponent("status.json"))
+  let off=try JSONDecoder().decode(PhysicalLaserGuidance.DriverStatus.self,from:offData)
+  for index in 0..<7 {
+   // Stable OFF barrier/watermark, advancing fresh dark camera witnesses.
+   var refreshed=try JSONSerialization.jsonObject(with:JSONEncoder().encode(off)) as! [String:Any]
+   refreshed["updatedAtUnix"]=clock.wall+0.1
+   try JSONSerialization.data(withJSONObject:refreshed).write(to:localDelay.directory.appendingPathComponent("status.json"),options:.atomic)
+   frame(localDelay)
+   if index<2 {localDelay.verifyMoveTarget(capturedAt:clock.now,now:clock.now)}
+   check(request(localDelay).action=="off","Targetful camera recovery never inserts a standby preparation")
+  }
+  localDelay.verifyMoveTarget(capturedAt:clock.now,now:clock.now)
+  check(request(localDelay).action=="point" && localDelay.target==pendingTarget && !localDelay.recoveringCamera,"Fresh target evidence resumes the preserved move directly")
+  localDelay.setEnabled(false);try status(localDelay)
+
   let l=fixture("normal")
   check(!l.standbyEnabled,"Persistent holding is opt-in and initially off")
   try activate(l)

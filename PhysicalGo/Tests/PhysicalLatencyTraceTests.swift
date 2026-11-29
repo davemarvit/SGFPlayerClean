@@ -103,6 +103,22 @@ import Foundation
         let lines=text.split(separator:"\n").map {Data($0.utf8)}
         check(lines.count==1,"Oversize encoded row was written")
         check(rows(lines)[0]["writerFailures"] as? Int == 1,"Oversize encoded row was silently lost")
+        let disk=FileManager.default.temporaryDirectory.appendingPathComponent("trace-writer-"+UUID().uuidString)
+        defer {try? FileManager.default.removeItem(at:disk)}
+        var diskWriter:PhysicalLatencyTrace.RotatingWriter? = .init(directory:disk,limit:12)
+        try diskWriter!.write(Data("first\n".utf8));try diskWriter!.write(Data("next\n".utf8))
+        let current=disk.appendingPathComponent("native-latency.jsonl")
+        check(try String(contentsOf:current,encoding:.utf8)=="first\nnext\n","Open descriptor must expose complete appended records")
+        let competitor=PhysicalLatencyTrace.RotatingWriter(directory:disk)
+        do {try competitor.write(Data("bad\n".utf8));check(false,"Competing writer bypassed exclusive ownership")} catch {}
+        try diskWriter!.write(Data("last\n".utf8))
+        check(try String(contentsOf:current,encoding:.utf8)=="last\n","Rotation must switch the open descriptor")
+        check(try String(contentsOf:disk.appendingPathComponent("native-latency.previous.jsonl"),encoding:.utf8)=="first\nnext\n","Rotation must preserve previous complete log")
+        diskWriter=nil
+        let restarted=PhysicalLatencyTrace.RotatingWriter(directory:disk,limit:12)
+        try restarted.write(Data("again\n".utf8));try restarted.write(Data("end\n".utf8))
+        check(try String(contentsOf:current,encoding:.utf8)=="end\n","Restart must count existing bytes before rotating")
+        check(try String(contentsOf:disk.appendingPathComponent("native-latency.previous.jsonl"),encoding:.utf8)=="last\nagain\n","Restart lost existing records")
         print("PhysicalLatencyTraceTests: \(checks) checks passed")
     }
 }

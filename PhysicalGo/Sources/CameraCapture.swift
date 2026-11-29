@@ -7,7 +7,7 @@ import AppKit
 final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     private var session: AVCaptureSession?
     private var currentOutput: AVCaptureVideoDataOutput?
-    private let queue = DispatchQueue(label: "PhysicalGo.camera")
+    private let queue = DispatchQueue(label: "PhysicalGo.camera", qos: .userInitiated)
     private let context = CIContext(options: [.cacheIntermediates: false])
     private let logger = Logger(subsystem: "com.davemarvit.PhysicalGo", category: "Camera")
     private var cadence=CameraProcessingCadence()
@@ -221,10 +221,18 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
                 "captureUptime":timestamp.capturedAt,"delegateEntryUptime":now,
                 "captureToDelegateSeconds":now-timestamp.capturedAt])
         }
-        let ci = CIImage(cvPixelBuffer: buffer)
-        // Detach CGImage storage from the camera's buffer pool before retaining it in the UI.
-        guard let image = context.createCGImage(ci, from: ci.extent, format: .BGRA8,
-            colorSpace: CGColorSpaceCreateDeviceRGB(), deferred: false) else { return }
+        // The configured camera already supplies BGRA. Copy its owned CPU bytes
+        // instead of rendering to a GPU texture and synchronously reading it back.
+        // Keep CI only for an unexpected capture format; never retain pool buffers.
+        let image:CGImage?
+        if let snapshot=CameraFrameImage.copyBGRA(buffer) {
+            image=snapshot
+        } else {
+            let ci=CIImage(cvPixelBuffer:buffer)
+            image=context.createCGImage(ci,from:ci.extent,format:.BGRA8,
+                colorSpace:CGColorSpaceCreateDeviceRGB(),deferred:false)
+        }
+        guard let image else {return}
         timing?.mark("detach")
         if pts.isValid && !pts.isIndefinite { lastPTS = pts }
         guard let sample=CameraFeedHealth.Sample.measure(image) else {return}
