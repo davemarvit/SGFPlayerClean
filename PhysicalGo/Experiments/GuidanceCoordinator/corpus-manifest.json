@@ -1,0 +1,367 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Bounded source-pinned offline regression campaign for guidance lifecycle consolidation; not all historical recordings or physical acceptance.",
+  "groups": {
+    "lifecycle": "Native guidance facade, controller event order and subordinate reducer",
+    "recognition": "AI placement, accepted-board evidence and checking",
+    "history": "Recorded move histories, captures, clock and resume",
+    "vision": "Selected pixel glare, alignment and board-edge hand regressions"
+  },
+  "cases": [
+    {
+      "id": "o15-native-first-expiry",
+      "group": "lifecycle",
+      "issues": [
+        "PG-06a",
+        "PG-16",
+        "PG-17",
+        "PG-20",
+        "PG-37"
+      ],
+      "layer": "recorded-event-order-plus-constructed-proof",
+      "suites": [
+        "guidance-coordinator-adversarial-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Experiments/GuidanceCoordinator/o15-ordering.json"
+        },
+        {
+          "root": "work",
+          "path": "overnight-faults-20261129/attended/1795977355356670000/monitor/first-driver-laser_optical_fault/native-latency.jsonl",
+          "expectedSHA256": "aa9fab69d289794aa25a67408ae1f3e4075f697735c82722aa90a89459db8854",
+          "required": false
+        }
+      ],
+      "expected": "Both timeout orderings preserve target and enter one recovery; no targetless standby; fresh authenticated proof eventually resumes target.",
+      "limits": [
+        "Exact failed standby image missing. Compact trace lacks full consumed receipt fields; tests explicitly construct them."
+      ]
+    },
+    {
+      "id": "warm-handoff-and-hand-rearming",
+      "group": "lifecycle",
+      "issues": [
+        "PG-07",
+        "PG-17",
+        "PG-35",
+        "PG-37"
+      ],
+      "layer": "native-guidance-facade",
+      "suites": [
+        "laser-standby-test",
+        "guidance-continuity-test",
+        "ai-laser-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/GuidanceWarmHandoff"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/GuidanceHandRearming"
+        },
+        {
+          "root": "host",
+          "path": "Firmware/Host tests/Fixtures/GameplayContract/FaultStatus"
+        }
+      ],
+      "expected": "Scope-matched warm/hand transitions preserve pending target and require appropriate darkness/freshness.",
+      "limits": [
+        "Fixtures and synthetic schedules; no live camera or motor timing. Continuity requires actual-host fixture root for full contract coverage."
+      ]
+    },
+    {
+      "id": "recovery-permutations",
+      "group": "lifecycle",
+      "issues": [
+        "PG-17",
+        "PG-20",
+        "PG-37"
+      ],
+      "layer": "pure-subordinate-reducer",
+      "suites": [
+        "guidance-reducer-test",
+        "guidance-reducer-review-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Support/GuidanceRecoveryBaseline.swift"
+        }
+      ],
+      "expected": "Late/foreign/stale evidence cannot finish recovery; valid witnesses can.",
+      "limits": [
+        "Baseline oracle is adapted policy, not full old-app execution; tests do not alone certify new facade."
+      ]
+    },
+    {
+      "id": "o16-white-neighbor",
+      "group": "recognition",
+      "issues": [
+        "PG-23"
+      ],
+      "layer": "recorded-observations-through-real-ai-controller",
+      "suites": [
+        "ai-white-neighbor-evidence-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/O16WhiteNeighbor"
+        }
+      ],
+      "expected": "Accepted O16 placement survives unrelated weak neighbor while contradictory evidence still blocks.",
+      "limits": [
+        "14 distinct retained observations, exact original complete controller state unavailable; Black variants synthetic; raw pixels remain archived."
+      ]
+    },
+    {
+      "id": "recorded-halfway-placement",
+      "group": "recognition",
+      "issues": [
+        "PG-23",
+        "PG-13"
+      ],
+      "layer": "recorded-observations-through-real-ai-controller",
+      "suites": [
+        "ai-ambiguous-placement-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/AIAmbiguousPlacement"
+        }
+      ],
+      "expected": "Accept legitimate placement; abstain on recorded halfway stone and constructed wrong-color/extra/edge variants.",
+      "limits": [
+        "Original pixels not reprocessed by this suite; observations preserve earlier detector outputs."
+      ]
+    },
+    {
+      "id": "accepted-board-transition",
+      "group": "recognition",
+      "issues": [
+        "PG-23",
+        "PG-05"
+      ],
+      "layer": "constructed-observations-through-transition-policy",
+      "suites": [
+        "board-transition-evidence-test",
+        "ai-empty-evidence-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/CrowdedEmptyTarget"
+        }
+      ],
+      "expected": "Retain accepted labels without erasing positive contrary evidence; unique legal expected-color change drives acceptance.",
+      "limits": [
+        "Includes recorded empty-crossing pixels but mostly constructed transitions; no full temporal frame-difference accelerator."
+      ]
+    },
+    {
+      "id": "checking-progress",
+      "group": "recognition",
+      "issues": [
+        "PG-34",
+        "PG-37"
+      ],
+      "layer": "real-ai-controller-with-synthetic-clocks",
+      "suites": [
+        "ai-checking-controller-test",
+        "ai-checking-progress-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/PhysicalAICheckingControllerTests.swift"
+        }
+      ],
+      "expected": "Checking provides explicit help and preserves state/clocks; interruption and retry respect scope.",
+      "limits": [
+        "Tests progress/help behavior, not cure for original empty-reference recognition failure."
+      ]
+    },
+    {
+      "id": "rapid-reply-shadow-clocks",
+      "group": "history",
+      "issues": [
+        "PG-16",
+        "PG-17",
+        "PG-23"
+      ],
+      "layer": "recorded-observations-through-recorder",
+      "suites": [
+        "observation-replay-test",
+        "candidate-history-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/RapidReplyShadow"
+        }
+      ],
+      "expected": "Preserve observed move order and clock arithmetic across rapid replies/shadows; missing evidence remains missing.",
+      "limits": [
+        "Saved classifier outputs and recorded hand gates; not rerun pixels or laser lifecycle. Placement times are estimates."
+      ]
+    },
+    {
+      "id": "clock-catch-up",
+      "group": "history",
+      "issues": [
+        "PG-17",
+        "PG-03"
+      ],
+      "layer": "recorded-hand-and-clock-history",
+      "suites": [
+        "hand-clock-test",
+        "capture-clock-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/ClockCatchUpLoss"
+        }
+      ],
+      "expected": "Delayed processing/capture cleanup cannot silently double-charge clocks or invent chronology.",
+      "limits": [
+        "Selected recorded incident plus constructed captures; physical captures remain an attended acceptance item."
+      ]
+    },
+    {
+      "id": "resume-and-capture-guidance",
+      "group": "history",
+      "issues": [
+        "PG-05",
+        "PG-09",
+        "PG-11",
+        "PG-17"
+      ],
+      "layer": "real-ai-capture-guidance-and-game-state",
+      "suites": [
+        "session-resume-test",
+        "capture-laser-test",
+        "workflow-ui-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/ResumeVerification"
+        }
+      ],
+      "expected": "Resume/capture transitions preserve accepted game and pending cleanup; no duplicate placement.",
+      "limits": [
+        "Uses fixture/private temporary game directories, not installed live saved game."
+      ]
+    },
+    {
+      "id": "glare-and-lighting",
+      "group": "vision",
+      "issues": [
+        "PG-31",
+        "PG-39",
+        "PG-23"
+      ],
+      "layer": "pixel-recognition-and-grid",
+      "suites": [
+        "known-empty-lighting-test",
+        "glare-grid-recovery-test",
+        "recovery-glare-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/KnownPositionGlare"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/ResidualGlare"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/GlareGridRecovery"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/RecoveryGlare"
+        }
+      ],
+      "expected": "Retained unchanged-board lighting cases pass appropriate checks while movement/occlusion controls reject.",
+      "limits": [
+        "Fixed recorded geometry/images; no unseen lighting guarantee; no full guidance lifecycle."
+      ]
+    },
+    {
+      "id": "resume-alignment",
+      "group": "vision",
+      "issues": [
+        "PG-31",
+        "PG-09"
+      ],
+      "layer": "pixel-grid-alignment",
+      "suites": [
+        "resume-alignment-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/ResumeAlignment"
+        }
+      ],
+      "expected": "Retained reference/reacquisition conditions preserve or reject alignment as expected.",
+      "limits": [
+        "Does not reproduce unavailable O15 failed standby image."
+      ]
+    },
+    {
+      "id": "hand-board-edges",
+      "group": "vision",
+      "issues": [
+        "PG-03",
+        "PG-07"
+      ],
+      "layer": "recorded-hand-pixels-and-native-edge-controller",
+      "suites": [
+        "hand-outline-test",
+        "edge-placement-guard-test",
+        "wood-boundary-test"
+      ],
+      "inputs": [
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/HandOutline"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/A18HandOutline"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/A19RemovalHandOutline"
+        },
+        {
+          "root": "repo",
+          "path": "PhysicalGo/Tests/Fixtures/ClockCatchUpLoss/Outline"
+        }
+      ],
+      "expected": "Detect relevant board intrusion including edges and preserve outside-wood boundary policy.",
+      "limits": [
+        "Background and exact temporal tracker context limit historic generalization; mechanical hands/laser acceptance remains physical."
+      ]
+    }
+  ],
+  "coverageGaps": [
+    "No single corpus covers every historical failure; issue register mapping reports unmapped open issues explicitly.",
+    "Recorded images cannot represent physical results of new movement commands; a feedback simulator plus hardware acceptance is still required.",
+    "Exact O15 standby-rejection image was not saved; adjacent images are positive controls only.",
+    "Latest native timing trace lacks some full consumed status and camera values; normalized fixture labels constructed proof fields.",
+    "Native-to-host-to-native paired acceptance is a separately required gate; running native groups alone does not supply it.",
+    "Calibration model, mechanical jitter, thermal endurance, real USB/serial scheduling and actual final power release require separate evidence.",
+    "Performance must be assessed on optimized builds with controlled concurrent load; debug suite timing is not production timing."
+  ]
+}

@@ -1,0 +1,185 @@
+{
+  "schemaVersion": 1,
+  "case": "o15-native-first-timeout",
+  "source": {
+    "workRelativePath": "overnight-faults-20261129/attended/1795977355356670000/monitor/first-driver-laser_optical_fault/native-latency.jsonl",
+    "sha256": "aa9fab69d289794aa25a67408ae1f3e4075f697735c82722aa90a89459db8854",
+    "runID": "0241053D-83D8-4661-B19F-44DD1E30854A",
+    "installedNativeCommit": "ccc18c6b29727c82b427634a48fc0325b5f1eb3b",
+    "hostCommit": "127d013ccaa31c26214dda8fbe094dc4a0c9be8e"
+  },
+  "target": {
+    "display": "O15",
+    "canonicalPoint": 99,
+    "row": 5,
+    "col": 4,
+    "size": 19,
+    "moveNumber": 14,
+    "black": false
+  },
+  "events": [
+    {
+      "kind": "native_camera_expiry",
+      "offsetSeconds": 0.0,
+      "observed": {
+        "runID": "0241053D-83D8-4661-B19F-44DD1E30854A",
+        "source": "native",
+        "eventSequence": 18580,
+        "droppedEvents": 0,
+        "writerFailures": 0,
+        "fields": {
+          "sequence": "15",
+          "ready": "true",
+          "blocker": "camera_stale",
+          "action": "off",
+          "setup": "8d98ed7584c4265a",
+          "producer": "FAFE1525-0D6C-45B3-9FC1-BD9AF0C6F095",
+          "standbyFault": "none",
+          "possibleMotorSession": "true",
+          "schema": "2",
+          "closing": "false"
+        },
+        "clockDomain": "swift-systemUptime/0241053D-83D8-4661-B19F-44DD1E30854A",
+        "schemaVersion": 1,
+        "event": "motor_admission",
+        "uptimeSeconds": 2236235.9175642086,
+        "unixSeconds": 1795977498.924783,
+        "metrics": {
+          "transitionAgeSeconds": -1,
+          "armingAgeSeconds": -1
+        }
+      }
+    },
+    {
+      "kind": "late_host_camera_fault",
+      "offsetSeconds": 0.20036337478086352,
+      "observed": {
+        "metrics": {
+          "statusWallAgeSeconds": 0.12071108818054199,
+          "readSeconds": 8.416641503572464e-05
+        },
+        "unixSeconds": 1795977499.125148,
+        "event": "driver_status_observed",
+        "uptimeSeconds": 2236236.1179275834,
+        "fields": {
+          "producer": "FAFE1525-0D6C-45B3-9FC1-BD9AF0C6F095",
+          "sequence": "14",
+          "reason": "camera_frame_stale",
+          "state": "fault",
+          "illuminationConfirmed": "false"
+        },
+        "droppedEvents": 0,
+        "runID": "0241053D-83D8-4661-B19F-44DD1E30854A",
+        "schemaVersion": 1,
+        "clockDomain": "swift-systemUptime/0241053D-83D8-4661-B19F-44DD1E30854A",
+        "source": "native",
+        "eventSequence": 18609,
+        "writerFailures": 0
+      }
+    },
+    {
+      "kind": "matching_off_observed",
+      "offsetSeconds": 0.20641558337956667,
+      "observed": {
+        "fields": {
+          "illuminationConfirmed": "false",
+          "reason": "none",
+          "producer": "FAFE1525-0D6C-45B3-9FC1-BD9AF0C6F095",
+          "sequence": "15",
+          "state": "off"
+        },
+        "runID": "0241053D-83D8-4661-B19F-44DD1E30854A",
+        "eventSequence": 18613,
+        "schemaVersion": 1,
+        "metrics": {
+          "statusWallAgeSeconds": 0.07240891456604004,
+          "readSeconds": 7.354142144322395e-05
+        },
+        "writerFailures": 0,
+        "unixSeconds": 1795977499.1311998,
+        "source": "native",
+        "event": "driver_status_observed",
+        "uptimeSeconds": 2236236.123979792,
+        "clockDomain": "swift-systemUptime/0241053D-83D8-4661-B19F-44DD1E30854A",
+        "droppedEvents": 0
+      }
+    },
+    {
+      "kind": "baseline_unwanted_standby",
+      "offsetSeconds": 0.2064658747985959,
+      "observed": {
+        "eventSequence": 18614,
+        "clockDomain": "swift-systemUptime/0241053D-83D8-4661-B19F-44DD1E30854A",
+        "schemaVersion": 1,
+        "droppedEvents": 0,
+        "event": "motor_admission",
+        "writerFailures": 0,
+        "uptimeSeconds": 2236236.1240300834,
+        "runID": "0241053D-83D8-4661-B19F-44DD1E30854A",
+        "source": "native",
+        "unixSeconds": 1795977499.1312509,
+        "fields": {
+          "action": "standby",
+          "ready": "true",
+          "sequence": "17",
+          "possibleMotorSession": "true",
+          "setup": "8d98ed7584c4265a",
+          "schema": "2",
+          "standbyFault": "none",
+          "blocker": "none",
+          "closing": "false",
+          "producer": "FAFE1525-0D6C-45B3-9FC1-BD9AF0C6F095"
+        },
+        "metrics": {
+          "transitionAgeSeconds": -1,
+          "armingAgeSeconds": 0
+        }
+      }
+    },
+    {
+      "kind": "baseline_standby_arming",
+      "offsetSeconds": 0.3938712915405631,
+      "observed": {
+        "eventSequence": 18643,
+        "clockDomain": "swift-systemUptime/0241053D-83D8-4661-B19F-44DD1E30854A",
+        "schemaVersion": 1,
+        "droppedEvents": 0,
+        "event": "driver_status_observed",
+        "writerFailures": 0,
+        "uptimeSeconds": 2236236.3114355,
+        "runID": "0241053D-83D8-4661-B19F-44DD1E30854A",
+        "source": "native",
+        "unixSeconds": 1795977499.3186579,
+        "fields": {
+          "sequence": "17",
+          "reason": "none",
+          "illuminationConfirmed": "false",
+          "producer": "FAFE1525-0D6C-45B3-9FC1-BD9AF0C6F095",
+          "state": "arming"
+        },
+        "metrics": {
+          "readSeconds": 8.462509140372276e-05,
+          "statusWallAgeSeconds": 0.13936710357666016
+        }
+      }
+    }
+  ],
+  "expectedCandidate": {
+    "nativeExpiry": "enter camera recovery and request OFF",
+    "lateOldHostFault": "remain in same recovery without revision churn",
+    "matchingOff": "wait for fresh post-OFF camera and target proof",
+    "targetlessStandbyPermitted": false,
+    "afterSyntheticValidWitnesses": "resume original O15 target directly"
+  },
+  "syntheticContinuation": {
+    "description": "Tests must supply authenticated full-OFF status fields absent from compact trace, current scope and post-OFF witnesses using production proof rules. These are explicit constructed inputs, not reconstructed camera observations.",
+    "freshWitnessCount": 7,
+    "witnessIntervalSeconds": 0.1
+  },
+  "limits": [
+    "Compact trace proves event ordering, not all consumed status/camera fields.",
+    "Exact geometry image for subsequent standby rejection unavailable.",
+    "Baseline standby entries are observed bad outputs, not events a candidate should be forced to reproduce.",
+    "No mechanical trajectory, live timing or physical reliability claim."
+  ]
+}
