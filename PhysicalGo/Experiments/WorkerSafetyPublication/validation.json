@@ -1,0 +1,77 @@
+{
+  "artifactSHA256": {
+    "blocked-main-probe.log": "6d897ef4ce742ef7eac858586d6debc28a83cd76769b6f4b4a4f8f0561ea1470",
+    "blocked-main-sample.txt": "113c89a0786f96a57ebdace9d4235cbc7e83852df0a6cf21e66f14ff062dca75",
+    "execution.json": "60ed7736c0585d74df7016db6f2a093e51053db752ed74c03339f311a8876cf8",
+    "first-test.log": "6d897ef4ce742ef7eac858586d6debc28a83cd76769b6f4b4a4f8f0561ea1470",
+    "fixtures/blocked-main-unknown/consumer.json": "40e951615c3fd4a0fc04a0570e94c357de0459d5170fd018dbe36463b0517ced",
+    "fixtures/blocked-main-unknown/safety.json": "322ec85880dae5e8051653b7e3d82fc41456a653fd41c3edfe5b47e39e930f90",
+    "fixtures/fresh-clear/consumer.json": "e7a3df82ab07715b7fdc3744b0d0db0192de0f3739c4c9242d28c9279eb55514",
+    "fixtures/fresh-clear/safety.json": "b83253cdf6219887ad7074c502984fec2212b5e4ce36bbe527831881260d1b89",
+    "fixtures/revoked-last-write/consumer.json": "58d10223ad2ed6eeaf62239e4a256056abb004e52dff4fd15b19c76a7c984344",
+    "fixtures/revoked-last-write/request.json": "bbac0f5261656c6ca89e12127929c66b14f5903d7e5ed9ab2d888feb36e80a03",
+    "fixtures/revoked-last-write/safety.json": "911c18c3967e8af569bc72671ead357a3f42970e667dfb7a26d89db0192bb4d4",
+    "fixtures/revoked-optical-write/D7CE7C2A-64C2-4E35-B0E2-A94FCBB7CF48-1.png": "4cf869a08c46dd961bc1134d354a35ecec4ba96f5b9e041e0f0e1c24c3be6e68",
+    "fixtures/revoked-optical-write/consumer.json": "938cf20b4460c325a5a27cca6e075f29dcab0d7f08295da942f2b11dbce77949",
+    "fixtures/revoked-optical-write/latest.json": "5aca7b476cdceed32293f2e10ef72eed3be82caa3b1b3b141ddad00ec27dac73",
+    "fixtures/revoked-optical-write/request.json": "64266e38ea8e0ea3074d814c78c0fea10cef28b159862d7d45bbf90b11ff7ad0",
+    "fixtures/revoked-optical-write/safety.json": "c89b9f86da74df9044cd0d2bc57ce8b5bf8e7cb659443ee25e5cacee936f3246",
+    "host-consumer-first-attempt.log": "373e5dde64477aadecd3892397efa9fece5b27bb88346804dfcd94bc30e1a728",
+    "host-consumer-test.log": "53d8bf795989e1599099584bff79784c75667687c671e65501cbc2dae396e200",
+    "trace/native-latency.jsonl": "13022a54187a3ce74d613653940e9978b0a251b2fb74ce3ff6fa10daa72461fa",
+    "trace/native-latency.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "worker-safety-test.log": "0825b48e5ff6043c1e8537f5266a8b203f4f1d9ecea830bce17defc699e8a8cd"
+  },
+  "base": "7188dc4",
+  "evidenceDirectory": "/Users/Dave/Documents/SGF PLayer/work/worker-safety-publication-20261128",
+  "host": {
+    "checks": 17,
+    "command": [
+      "python3",
+      "PhysicalGo/Tools/test_worker_safety_consumer.py",
+      "--host-firmware",
+      "/Users/Dave/DYNAMIXEL-Go-Pointer-worktrees/requirements-integration-20261126/Firmware",
+      "--fixtures",
+      "/Users/Dave/Documents/SGF PLayer/work/worker-safety-publication-20261128/fixtures"
+    ],
+    "commit": "936bf10e3942a0a32a47e57eb1b58cfba5af07d8",
+    "harnessSHA256": "0142178345a4d82b93f848c3fadc757603f3b6752c9286492245b3a131cd15eb",
+    "readerSHA256": "05c5dd873da019357a7e085a7e0d7f3dd050a1476eae82b9a2afa097d7f7f45c"
+  },
+  "limitation": "Main-owned camera delivery/latest-slot drain and request heartbeat can still expire under sustained main stalls.",
+  "native": {
+    "checks": 37,
+    "configuration": "-O runtime and runner",
+    "executable": "/Users/Dave/SGFPlayerClean-worktrees/worker-safety-publication/PhysicalGo/.build/worker-safety-validation/WorkerSafetyPublicationTests-1e5cbb5136a16aa0956c02e68a36011181bfde2beea3c1784decb669a783a76e",
+    "executableSHA256": "e15b05a7a6abf08e5dcf5a68d780a6d9167f4a3c3e3ac31e5dee7a97c5121046",
+    "exit": 0,
+    "pointer": "/Users/Dave/SGFPlayerClean-worktrees/worker-safety-publication/PhysicalGo/.build/worker-safety-validation/WorkerSafetyPublicationTests-1e5cbb5136a16aa0956c02e68a36011181bfde2beea3c1784decb669a783a76e.build.json",
+    "runnerIdentity": "1e5cbb5136a16aa0956c02e68a36011181bfde2beea3c1784decb669a783a76e",
+    "runnerReceipt": "/Users/Dave/SGFPlayerClean-worktrees/worker-safety-publication/PhysicalGo/.build/RegressionModules/runners/1e5cbb5136a16aa0956c02e68a36011181bfde2beea3c1784decb669a783a76e/complete.json",
+    "runtimeReceipt": "/Users/Dave/SGFPlayerClean-worktrees/worker-safety-publication/PhysicalGo/.build/RegressionModules/runtimes/5161085986b68107740a3b063b019d854d841f908ab3da71a71cddf75a3b340c/complete.json",
+    "schemaVersion": 1,
+    "wallSeconds": 1.9659831523895264
+  },
+  "preservedFailures": [
+    "forced-Onone full-board classification timeout; 840/840 sampled worker stacks active in detection",
+    "initial optical control observation clock preceded optical publication; corrected test clock only"
+  ],
+  "productionCommit": "fb2ed279d63ee598ad8ff295f7e918b2ae6e99cc",
+  "registryCommit": "64f874f",
+  "sourceSHA256": {
+    "PhysicalGo/Sources/CameraAnalysisPipeline.swift": "0a21d8dbb08a0f04a7314453c793b3cac2f3686d5438970713f25cd26d80f6e3",
+    "PhysicalGo/Sources/ExperimentModel.swift": "baf5d36cef56b66818c4c09d5e81b8e6c903215e8fcc327316210485bdecd8bc",
+    "PhysicalGo/Sources/PhysicalLaserFrameBroker.swift": "25d29757f1da57f3317bd7f0929d7116d62d8d1907c57414e8ea5b10cadbc847",
+    "PhysicalGo/Sources/PhysicalLaserGuidance.swift": "4562b8abad0151036fd6dcdbccf3a8038fdb2caa94ab43fa9d69ed2b6f33baa9"
+  },
+  "status": {
+    "heavySlotReleased": true,
+    "installed": false,
+    "physicallyValidated": false
+  },
+  "syntheticBlockedMain": {
+    "analysisThreadCPUSeconds": 0.061218625,
+    "analysisWallSeconds": 0.062475291546434164,
+    "captureAgeAtPublicationSeconds": 0.06286215782165527
+  }
+}

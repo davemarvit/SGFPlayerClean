@@ -66,6 +66,12 @@ def main():
     folder, old, kw = fixture('revoked-optical-write')
     request = json.loads((folder/'request.json').read_text())
     check(kw['epoch'] == request['streamEpoch'] != old['frame']['streamEpoch'], 'Optical revocation request mismatch')
+    # The optical write intentionally finishes after the safety write. Observe
+    # both at a clock after the later literal publication; do not alter either
+    # original timestamp or pretend the optical file existed in the past.
+    optical = json.loads((folder/'latest.json').read_text())
+    wall = max(kw['now'], optical['publishedAtUnix']+0.001)
+    kw = dict(kw, now=wall, monotonic=old['frame']['capturedAtUptime']+wall-old['frame']['capturedAtUnix'])
     old_kw = dict(kw, epoch=old['frame']['streamEpoch'])
     check(FrameReader(folder).read(**old_kw).metadata['frame'] == old['frame'], 'Old optical control invalid for another reason')
     rejects(lambda: FrameReader(folder).read(**kw))
