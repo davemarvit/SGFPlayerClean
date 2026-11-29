@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 1220" width="1120" height="1220" role="img" aria-labelledby="data-title data-desc">
-<title id="data-title">3 · Camera, processing and file boundaries</title><desc id="data-desc">Completed worker safety directly admits paired safety/pixels. Main still owns capture delivery, ticket/latest-slot and heartbeat; a long main stall can still expire600ms.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 1410" width="1120" height="1410" role="img" aria-labelledby="data-title data-desc">
+<title id="data-title">3 · Camera, processing and file boundaries</title><desc id="data-desc">Native status acquisition runs independently every100ms; request heartbeat remains main-owned. Recording periodic progress is small and advisory; lifecycle and journal authority remain separate.</desc>
 <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto-start-reverse"><path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="#5e6c7d" stroke-width="1.5"/></marker></defs>
 <style>text{font-family:Arial,Helvetica,sans-serif;fill:#182b40}.edge-label{font-size:14px;paint-order:stroke;stroke:#fff;stroke-width:7px;stroke-linejoin:round}.node-title{font-size:18px;font-weight:600}.node-body{font-size:15px}</style>
 <rect width="100%" height="100%" fill="#fff"/>
@@ -26,6 +26,11 @@
 <polyline points="50.0,1098.0 30,1098 30,790 550,790 550.0,726.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
 <text class="edge-label" x="290.0" y="782.0" text-anchor="middle">status</text>
 <polyline points="350.0,888.0 375,888 375,1010 550,1010 550.0,1050.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
+<polyline points="700.0,478.0 720,478 720,1190 200,1190 200.0,1250.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
+<text class="edge-label" x="720.0" y="826.0" text-anchor="middle">recording</text>
+<polyline points="350.0,1298.0 400.0,1298.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
+<polyline points="200.0,1250.0 200,1210 900,1210 900.0,1250.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
+<text class="edge-label" x="550.0" y="1202.0" text-anchor="middle">lifecycle</text>
 <g data-node="capture"><rect x="50" y="30" width="300" height="96" rx="8" fill="#eaf2ff" stroke="#23538a"/>
 <text class="node-title" x="64" y="57">Camera serial queue</text>
 <text class="node-body" x="64" y="84">AVFoundation presentation time</text>
@@ -72,9 +77,10 @@
 <text class="node-body" x="764" y="505">No optical authority without pixels</text>
 </g>
 <g data-node="io"><rect x="400" y="630" width="300" height="96" rx="8" fill="#edf5ef" stroke="#386347"/>
-<text class="node-title" x="414" y="657">Request / status IO queues</text>
-<text class="node-body" x="414" y="684">One read + one write in flight</text>
-<text class="node-body" x="414" y="705">One replaceable pending request</text>
+<text class="node-title" x="414" y="657">Native request / status I/O</text>
+<text class="node-body" x="414" y="684">100 ms status timer; one reader</text>
+<text class="node-body" x="414" y="705">Stop/read epoch fences late results</text>
+<text class="node-body" x="414" y="726">Request heartbeat remains main-owned</text>
 </g>
 <g data-node="reader"><rect x="50" y="840" width="300" height="96" rx="8" fill="#fff4d9" stroke="#805d16"/>
 <text class="node-title" x="64" y="867">Host optical worker</text>
@@ -106,5 +112,20 @@
 <text class="node-body" x="764" y="1104">Before snapshot / lease poll / rename</text>
 <text class="node-body" x="764" y="1125">Only close may publish final OFF</text>
 </g>
-<text x="30" y="1210" style="font-size:12px;fill:#5e6c7d">INSTALLED0.271 · native7dd5b7b / host936bf10 · Worker-safety publication offline verified; physical validation pending</text>
+<g data-node="recorder"><rect x="50" y="1250" width="300" height="96" rx="8" fill="#edf5ef" stroke="#386347"/>
+<text class="node-title" x="64" y="1277">Recording writer / journal</text>
+<text class="node-body" x="64" y="1304">Accepted frames + exact gap events</text>
+<text class="node-body" x="64" y="1325">Image bound; metadata queue unbounded</text>
+</g>
+<g data-node="progress"><rect x="400" y="1250" width="300" height="96" rx="8" fill="#edf5ef" stroke="#386347"/>
+<text class="node-title" x="414" y="1277">Every25 frames: progress.json</text>
+<text class="node-body" x="414" y="1304">Small atomic advisory count snapshot</text>
+<text class="node-body" x="414" y="1325">No full checkpoint rewrite</text>
+</g>
+<g data-node="lifecycle"><rect x="750" y="1250" width="300" height="96" rx="8" fill="#edf5ef" stroke="#386347"/>
+<text class="node-title" x="764" y="1277">Initial / final / abort lifecycle</text>
+<text class="node-body" x="764" y="1304">Full session.json context + counters</text>
+<text class="node-body" x="764" y="1325">Terminal progress after manifest + sync</text>
+</g>
+<text x="30" y="1400" style="font-size:12px;fill:#5e6c7d">INSTALLED0.272 · native26164e4 / host936bf10 · Offline timing repairs verified; physical reliability OPEN</text>
 </svg>

@@ -93,5 +93,5 @@
 <text class="node-body" x="414" y="1019">Hard guidance fault pauses clocks</text>
 <text class="node-body" x="414" y="1040">Explicit Resume keeps pending work</text>
 </g>
-<text x="30" y="1160" style="font-size:12px;fill:#5e6c7d">INSTALLED0.271 · native7dd5b7b / host936bf10 · Worker-safety publication offline verified; physical validation pending</text>
+<text x="30" y="1160" style="font-size:12px;fill:#5e6c7d">INSTALLED0.272 · native26164e4 / host936bf10 · Offline timing repairs verified; physical reliability OPEN</text>
 </svg>

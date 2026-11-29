@@ -1,6 +1,6 @@
-# Physical Go process maps — installed0.271 worker publication
+# Physical Go process maps — installed0.272 timing repairs
 
-Open [index.html](index.html) for the self-contained seven-map review. [Audit20261126.md](Audit20261126.md) records the findings, repairs and remaining limits. [release-snapshot.json](release-snapshot.json) pins the installed production source and examined checkout. **Native0.271/build272 7dd5b7b + host936bf10 is installed. Worker publication and PG23 waiting text passed offline review/tests; physical validation remains pending.**
+Open [index.html](index.html) for the self-contained seven-map review. [Audit20261126.md](Audit20261126.md) records the findings, repairs and remaining limits. [release-snapshot.json](release-snapshot.json) pins the installed production source and examined checkout. **Native0.272/build273 26164e4 + host936bf10 is installed offline. Status acquisition and recording-progress repairs passed review and combined gates; physical reliability remains open.**
 
 | Map | Scope |
 |---|---|
@@ -14,6 +14,24 @@ Open [index.html](index.html) for the self-contained seven-map review. [Audit202
 
 Open each SVG at full size or horizontally scroll the HTML. All diagrams are embedded; no network is required. The directory name is retained for link continuity. Git preserves the earlier November25/26 snapshots. No camera images, desktop screenshots, browser logs, temporary DOM output or PNG previews are included.
 
+## Installed0.272: two separate timing repairs
+
+`LatestFileExchange` live guidance acquisition uses a100ms serial timer and one in-flight status reader, independent of UI/recognition consumer ticks. Timer firings coalesce; consumers cannot add catch-up reads. Read/write queues remain independent. Actual status bytes and their original timestamps are retained—background acquisition does not refresh stale evidence. Request heartbeat remains main-thread dependent.
+
+Stopping clears cached bytes and advances a read epoch. An old blocked read may finish, but cannot publish after stop/resume; resume waits for it rather than opening a second reader. Close is terminal. Disabled guidance continues acquiring until actual full OFF, then stops; reenabling resumes. A real blocked filesystem/global process stall can still prevent fresh bytes, and unchanged native thermal/health gates must reject them. First-fault diagnostics retain the exact consumed bytes and read provenance for the next failure; the exact lost live snapshot is not reconstructed by this repair.
+
+Recording now writes small atomic `progress.json` every25 saved frames instead of the full~40MB `session.json` in the retained recording. Full context/lifecycle manifests remain initial/final/abort. `finishing` progress may precede a slow final write; terminal progress requires both successful full manifest and journal sync. Sidecar identity must match the session; it is advisory, can lag and never replaces authoritative frame/gap journal enumeration or proves clean close alone. Old recordings need no migration. Initial/full terminal work, PNG costs and unbounded metadata queue remain; image admission stays bounded.
+
+The retained source policy implied61 periodic full writes (~2.44GB logical metadata payload) in161s. Removing that redundant work is concrete, but frame678's851.7ms encode/save interval was not itself a25-frame boundary, and neither the missing native snapshot nor filesystem causation is established. The two repairs introduce no new recovery path, grace period, timestamp renewal or deadline/thermal change. Final review45df447f,19 combined native suites,fresh mandatory paired acceptance and signed build passed; offline installation is complete. No physical validation of the timing repairs occurred.
+
+## Current paused physical state
+
+0.272 was installed with game, empty reference and startup anchor byte-preserved; app/camera remain closed and verified hardware OFF unchanged. No retry or physical validation of this release occurred.
+
+Prior Installed0.271 run1795933293563633000 stopped on native `thermal_telemetry_unavailable` while in dark standby; no AI reply/laser point request was reached. Retained host samples were healthy at monitor observation, but the exact native consumed snapshot was lost. Full OFF1795933433.4156876 was verified with exit0; app/camera are closed and no retry is authorized by this map work.
+
+Preserve **11 physical stones and10 logical moves**: WhiteO17 remains VERIFIED; BlackQ10 was placed after the fault and is camera-seen but **UNCOMMITTED**, paused Black30:00/White0:38. Camera visibility alone cannot bypass the fresh driver recheck or commit Q10. The earlier ten-stone dark baseline below is historical.
+
 ## Installed worker-safety publication
 
 The main owner creates an immutable worker ticket with exact frame, camera/reference/context and recovery state only when publication is permitted. After the same complete exposure/alignment/detection/pose/outline/lighting checks, the analysis worker offers that frame directly to the broker. Paired admission authorizes both safety metadata and optical pixels; duplicate counters and epoch checks remain shared. Safety and optical files still use independent writers—paired admission is not atomic multi-file delivery. Main does not relay the completed safety verdict.
@@ -24,15 +42,15 @@ Authority changes revoke the broker epoch: mode/camera live/frozen identity, exp
 
 PG23 change58e79ae only clarifies that a located stone can still wait for nearby intersections. It does not change recognition, ambiguity, witness, clearance, legality or receipt acceptance. Final review0ff29cc approved the pair; owner37 optimized-worker/17 real-host consumer checks and root15 combined native suites/fresh paired acceptance/signed build passed. This map update ran no runtime validation.
 
-## Current physical baseline
+## Historical pre-attendance baseline
 
 Root installed0.271, then started appPID66864 with the FULL HD camera and paused game29:44/0:38. Fresh alignment was underway at this snapshot; no controller was opened and no physical validation of this release occurred. Game, empty reference and startup anchor were unchanged across installation. Keep-motors preference is enabled; a preference is not controller engagement.
 
-On unchanged installed0.270, the November28 dark-only camera baseline **VERIFIED WhiteO17** with no controller opening. Four witness frames spanned0.614s; zero ambiguous-new-stone events were reported for this baseline. Current board has ten stones; **Black's turn, paused Black29:44/White0:38**. O17 is occupied and must be preserved, not treated as pending. Recording/warnings were stopped. [Dark-placement outcome](/Users/Dave/Documents/SGF%20PLayer/work/morning-readiness-20261127/attended/1795931136932478000/dark-placement/outcome.json).
+On unchanged installed0.270, the November28 dark-only camera baseline **VERIFIED WhiteO17** with no controller opening. Four witness frames spanned0.614s; zero ambiguous-new-stone events were reported for this baseline. That baseline had ten stones; **Black's turn, paused Black29:44/White0:38**. O17 is occupied and must be preserved, not treated as pending. Recording/warnings were stopped. [Dark-placement outcome](/Users/Dave/Documents/SGF%20PLayer/work/morning-readiness-20261127/attended/1795931136932478000/dark-placement/outcome.json).
 
 That pre-installation baseline does not validate the new worker path or close the earlier38s neighbor-ambiguity incident, late safety expiry, holding or broader reliability work. The last actual verified hardware OFF remains1795801002.8529265 from November27; no new OFF receipt is needed or claimed for this camera-only baseline. Root owns all attended authorization and hardware actions; this map work has none.
 
-## Installed0.270 diagnostics and recorder cache
+## Earlier0.270 diagnostics and recorder-cache repair
 
 Installed source **native7188dc4 / host936bf10**, final review6c91eb03, includes the concrete recorder cache and the earlier diagnostics pair approved164af9f. Combined checks and offline installation are complete. Gameplay, deadline, safety, admission and retry behavior below is unchanged; no physical-acceptance claim follows.
 
@@ -40,7 +58,7 @@ Native stage tracing is opt-in (`PHYSICAL_GO_CAMERA_STAGE_TRACE=1` plus the exis
 
 Host diagnostics preserve up to eight observed serial failures across request lifetimes and the bounded controller tail after raw close, including receiver/close uncertainty. Shutdown records raw OFF-barrier observation separately from the gate's acceptance and rejection reason. These optional fields do not participate in `full_off_verified`: a raw acknowledgement, process exit or USB disconnect is not a complete OFF receipt. Failed storage, abrupt kill and a live receiver can still leave incomplete evidence. No extra diagnostic serial command is added.
 
-The recorder fix addresses demonstrated write amplification: one retained recording's56,372,567-byte manifest was source-implied to publish57 times (open + seven25-frame checkpoints +48 gaps + close), about3.21GB logical JSON payload, not measured physical-disk writes. Installed7188dc4 caches immutable compact inline context once (28,087,701 bytes in that recording), releases the boxed dictionary and serializes only changing counts/status before joining each output. Gaps still append exact ranges/counts to JSONL but no longer rewrite the manifest; existing25-frame/final/abort atomic publications retain exact lifecycle counts. Source-implied publications become nine for that same recording. All original fields remain inline; no schema migration or replay change.
+The recorder fix addresses demonstrated write amplification: one retained recording's56,372,567-byte manifest was source-implied to publish57 times (open + seven25-frame checkpoints +48 gaps + close), about3.21GB logical JSON payload, not measured physical-disk writes. Installed7188dc4 caches immutable compact inline context once (28,087,701 bytes in that recording), releases the boxed dictionary and serializes only changing counts/status before joining each output. Gaps still append exact ranges/counts to JSONL but no longer rewrite the manifest; that0.270 policy retained25-frame/final/abort full publications; current0.272 uses small periodic progress as described above. Under that0.270 policy, source-implied full publications became nine for that same recording. All original fields remain inline; no schema migration or replay change.
 
 This is not a complete writer-bound solution: image admission is bounded, but metadata events still queue without an admission bound. Each remaining atomic manifest write needs an output buffer/file; initial checkpoint conversion and capture-start serialization still occur. Live gap counts remain in UI/journal while periodic manifest counts can lag until the next existing checkpoint. The recorded amplification overlaps the stall but does not prove its sole cause or a live timing improvement.
 
@@ -48,9 +66,7 @@ This is not a complete writer-bound solution: image admission is bounded, but me
 
 ## Release evidence and physical boundary
 
-The [root installation receipt](/Users/Dave/Documents/SGF%20PLayer/work/worker-publication-20261128/install-receipt.json) pins native **7dd5b7baedc84fddc54eb9336658232ef4a12cd4**, host **936bf10e3942a0a32a47e57eb1b58cfba5af07d8-app0271**, final source approval **0ff29cc71ee515f661e5f1b56f9a15990480d3a3**, and manifest **13086eb02e05295f00d9842f8e85beb7e1ddef53eabcf1b95fabbce969d823ea**. Owner reports37 optimized worker checks and17 actual-host consumer checks; root reports15 combined native suites, fresh mandatory paired acceptance and signed build PASS. These results are offline/install validation, not physical latency or sustained-play acceptance.
-
-The examined native checkout is83ad73f, a test-helper/docs receipt follow-up; installed production remains7dd5b7b. `validation.json` records checkout HEAD separately and verifies the production source tree against the installed commit. Documentation hashes cover the actual examined files. The unchanged host retains its prior offline test history; this update does not claim another full host run.
+The [root installation receipt](/Users/Dave/Documents/SGF%20PLayer/work/timing-repair-20261128/install-receipt.json) pins native **26164e418345557da804603db1de803d70bc9ebd**, host **936bf10e3942a0a32a47e57eb1b58cfba5af07d8-app0272**, final approval **45df447f125fcf9c245ebd561d0111d448e77ed2**, and manifest **fb2bba877c0effcc4f7885c0e5d1975dfc489c8186364242d4596d238c2c1d92**. Root reports19 combined native suites,fresh mandatory paired acceptance and signed build PASS. Source tree checks match these installed pins. Unchanged host retains its earlier offline test history; no new full-host run is inferred. These checks do not establish physical latency or sustained-play reliability.
 
 | Change | Installed behavior |
 |---|---|
@@ -64,7 +80,7 @@ The examined native checkout is83ad73f, a test-helper/docs receipt follow-up; in
 
 **Historical0.269 failure (superseded physical state):** 0.269 run1795767435349051000 point12 passed pre/post-READY alignment but failed before adequate. Cached gameplay safety frame1864 reached604.260ms capture age (checked age414.192ms) against600ms, followed by a lease fault and serial write-completion deadline fault. Ctrl-C exited promptly; the prior signal hang did not recur in this attempt. However `controller_off:null` and `full_off_verified:false` mean **no verified final OFF receipt**. User disconnected controller USB; that establishes USB disconnection only, not full power OFF. Prompt process exit is not controller OFF, and fault-status `laserOn:true` with `illuminationConfirmed:false` does not establish actual illumination. No physical acceptance or retry is claimed. See [the current release record](/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/RequirementsRelease20261127.md).
 
-The installed0.271 receipt is pinned separately from historical physical results. This map work performed no runtime action. The installed strict-newer raw-frame reread and the separate cached-gameplay-safety failure above are different evidence boundaries; this update does not infer a cause or propose relaxing600ms.
+The installed0.272 receipt is separate from historical physical results. This map work performed no runtime action. The installed strict-newer raw-frame reread and the separate cached-gameplay-safety failure above are different evidence boundaries; this update does not infer a cause or propose relaxing600ms.
 
 The prior **nativefb4697c/host8ce91a1 returned-O17 run1795765307207891000** retained14 observations and one lit renewal, then failed. Raw frame2071 was initially published fresh but later rejected at728.298ms capture age versus600ms. Thermal-unavailable OFF intent preceded the later lease fault. The7.556s adequate-to-fault monitor interval is not continuous optical proof or exact light duration. No correction plans were consumed;4.429s active work did not exhaust the150s budget. Failed pixels were not retained.
 

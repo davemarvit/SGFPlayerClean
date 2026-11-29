@@ -58,6 +58,8 @@ sources = {
  'S48': (NATIVE.parent/'Experiments/DiagnosticManifestCache/README.md', 'Retained manifest amplification, compatible cache repair and remaining queue limits'),
  'S49': (NATIVE.parent/'Experiments/WorkerSafetyPublication/README.md', 'Installed worker publication, epoch transitions, late filesystem writes and main-owner limits'),
  'S50': (NATIVE/'PhysicalAICheckingProgress.swift', 'Located-stone/neighbor waiting wording; recognition authority unchanged'),
+ 'S51': (NATIVE.parent/'Documentation/NativeThermalFirstFault.md', 'Independent native status acquisition, first-fault evidence and causal limits'),
+ 'S52': (NATIVE.parent/'Experiments/RecordingProgressSidecar/README.md', 'Small periodic progress, lifecycle manifests and journal/replay authority'),
 }
 
 diagrams=[]
@@ -94,7 +96,7 @@ diagram('calibration','2 · Two calibrations, then permission to play','A grid f
  n('moved',50,730,'If board/camera/pointer moves','Requalify affected relationships\nA matching file hash is insufficient','fault'),
 ],[e('select','grid'),e('grid','ref'),e('grid','measure'),e('measure','fit'),e('fit','check'),e('check','bind'),e('bind','ready'),e('verify','ready'),e('ready','launch'),e('ref','bind','identity + geometry',[(375,428),(375,778)]),e('moved','grid','fresh qualification',[(25,778),(25,253)])],['S3','S12','S19','S30','S32','S1'])
 
-diagram('data','3 · Camera, processing and file boundaries','Completed worker safety directly admits paired safety/pixels. Main still owns capture delivery, ticket/latest-slot and heartbeat; a long main stall can still expire600ms.',1220,[
+diagram('data','3 · Camera, processing and file boundaries','Native status acquisition runs independently every100ms; request heartbeat remains main-owned. Recording periodic progress is small and advisory; lifecycle and journal authority remain separate.',1410,[
  n('capture',50,30,'Camera serial queue','AVFoundation presentation time\nCapture + arrival + epoch/frame ID'),
  n('main',50,215,'Main: capture + permission','Frame + immutable authority ticket\nCapture / latest-slot / heartbeat owner'),
  n('vision',400,215,'Serial vision worker','Physical wood / grid / hand support\nThen stone/shape/assignment evidence'),
@@ -104,14 +106,17 @@ diagram('data','3 · Camera, processing and file boundaries','Completed worker s
  n('png',50,430,'Image preparation / broker','PNG work overlaps analysis\nCache key: epoch + frame ID'),
  n('manifest',50,630,'Image queue → latest.json','Publish exact checked PNG first\nOne pending; retain four PNGs','store'),
  n('safejson',750,430,'Safety queue → safety.json','Independent writer; original capture\nNo optical authority without pixels','store'),
- n('io',400,630,'Request / status IO queues','One read + one write in flight\nOne replaceable pending request','store'),
+ n('io',400,630,'Native request / status I/O','100 ms status timer; one reader\nStop/read epoch fences late results\nRequest heartbeat remains main-owned','store'),
  n('reader',50,840,'Host optical worker','Read matching PNG + manifest\nCheck four ages ≤600 ms','gate'),
  n('supervisor',750,630,'Host safety supervision','Hand / camera / lease / thermal\nCan revoke busy optical worker'),
  n('status',400,840,'Host request reader','Dedicated bounded request read\nGate checks identity / lease / stop'),
  n('publisher',50,1050,'Host status writer: one owner','No queue; skip concurrent publish\nOld snapshot fenced at replacement'),
  n('reread',400,1050,'Raw expiry: one newer reread','Same scope; newer frame ID + capture\nOriginal 600 ms checks stay in force'),
  n('stopfence',750,1050,'Stop fences on background I/O','Before snapshot / lease poll / rename\nOnly close may publish final OFF','gate'),
-],[e('capture','main'),e('main','latest'),e('latest','vision'),e('main','vision'),e('vision','safety'),e('vision','observe'),e('main','png'),e('png','manifest'),e('safety','safejson'),e('safety','manifest','paired admission',[(1080,263),(1080,590),(200,590)]),e('safejson','supervisor'),e('observe','io'),e('manifest','reader'),e('reader','publisher'),e('io','status','request'),e('supervisor','status','revoke / monitor',[(900,790),(650,790)]),e('status','publisher',route=[(375,888),(375,1010),(200,1010)]),e('publisher','io','status',[(30,1098),(30,790),(550,790)]),e('reader','reread',route=[(375,888),(375,1010),(550,1010)])],['S4','S5','S6','S7','S8','S9','S13','S14','S34','S37','S38','S42','S43','S46','S47','S48','S49'])
+ n('recorder',50,1250,'Recording writer / journal','Accepted frames + exact gap events\nImage bound; metadata queue unbounded','store'),
+ n('progress',400,1250,'Every25 frames: progress.json','Small atomic advisory count snapshot\nNo full checkpoint rewrite','store'),
+ n('lifecycle',750,1250,'Initial / final / abort lifecycle','Full session.json context + counters\nTerminal progress after manifest + sync','store'),
+],[e('capture','main'),e('main','latest'),e('latest','vision'),e('main','vision'),e('vision','safety'),e('vision','observe'),e('main','png'),e('png','manifest'),e('safety','safejson'),e('safety','manifest','paired admission',[(1080,263),(1080,590),(200,590)]),e('safejson','supervisor'),e('observe','io'),e('manifest','reader'),e('reader','publisher'),e('io','status','request'),e('supervisor','status','revoke / monitor',[(900,790),(650,790)]),e('status','publisher',route=[(375,888),(375,1010),(200,1010)]),e('publisher','io','status',[(30,1098),(30,790),(550,790)]),e('reader','reread',route=[(375,888),(375,1010),(550,1010)]),e('observe','recorder','recording',[(720,478),(720,1190),(200,1190)]),e('recorder','progress'),e('recorder','lifecycle','lifecycle',[(200,1210),(900,1210)])],['S4','S5','S6','S7','S8','S9','S13','S14','S34','S37','S38','S42','S43','S46','S47','S48','S49','S51','S52'])
 
 diagram('gameplay','4 · AI game and physical placement','The AI move enters legal history before its stone is physically placed. pendingPlacement preserves that difference.',1170,[
  n('resume',50,30,'Start / explicit Resume','Restore accepted save + clocks\nVerify physical board matches'),
