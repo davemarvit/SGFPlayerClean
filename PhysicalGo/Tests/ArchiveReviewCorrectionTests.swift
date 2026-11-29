@@ -50,7 +50,9 @@ import SwiftUI
         let secondURL=URL(fileURLWithPath:second.trigger(["game":"two"],now:2)!)
         second.closeForExit()
         check(!fm.fileExists(atPath:firstURL.path) && fm.fileExists(atPath:secondURL.appendingPathComponent("frames/000001.png").path),"Rotation did not recover real frame capture")
-        check(DiagnosticArchiveStorage.defaultLimit==10_000_000_000,"Default archive is not 10 GB")
+        // e14ff6a intentionally raised the shared camera archive allowance to
+        // 20 GB; per-recording requested limits remain a separate setting.
+        check(DiagnosticArchiveStorage.defaultLimit==20_000_000_000,"Default shared archive is not 20 GB")
 
         let fixture=URL(fileURLWithPath:"PhysicalGo/Tests/Fixtures/Move55Correction")
         let file=root.appendingPathComponent("game.sgf")
