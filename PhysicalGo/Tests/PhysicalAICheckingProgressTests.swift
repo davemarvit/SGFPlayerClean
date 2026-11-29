@@ -34,6 +34,13 @@ import Foundation
             check(label==["A19","T19","T1","A1"][turns],"Orientation fixture changed")
             check(help.explanation {BoardCoordinates.name(point:$0,size:19,orientation:.init(turns))}.contains(label),"Help used canonical rather than displayed coordinates")
         }
+        progress.reset()
+        for t in stride(from:0.0,through:4.0,by:0.2) {_=observe(t,reason:.neighboringIntersections,points:[78,98],empty:false)}
+        check(progress.followsAmbiguousPlacement,"Located-stone neighbor ambiguity must retain the subsequent stability explanation")
+        let located=progress.help!
+        check(located.points==[78,98] && located.reason == .neighboringIntersections,"Located-stone help lost the actual blocked neighbors")
+        check(located.explanation { "point\($0)" }.contains("another stone at point78, point98"),"Explanation must distinguish extra-stone uncertainty from target placement")
+        check(!located.recovery.contains("Keep the board empty"),"Located pending stone must remain in place")
         struct Recording:Decodable {
             struct Frame:Decodable {let capturedAt,ageSeconds:Double;let points:[Int]}
             let frames:[Frame]

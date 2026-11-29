@@ -3,7 +3,7 @@ import Foundation
 /// Presentation only. It neither certifies a board nor resets recognition,
 /// history, clocks, calibration, or the controller's confirmation witnesses.
 struct PhysicalAICheckingProgress {
-    enum Reason:String {case requiredIntersections,ambiguousPlacement,stablePosition,positionMismatch}
+    enum Reason:String {case requiredIntersections,ambiguousPlacement,neighboringIntersections,stablePosition,positionMismatch}
     struct Help:Equatable {
         let reason:Reason
         let points:[Int]
@@ -17,6 +17,8 @@ struct PhysicalAICheckingProgress {
                 return locations.isEmpty ? "The camera cannot yet confirm the required intersections.":"The camera cannot yet confirm \(locations)."
             case .ambiguousPlacement:
                 return locations.isEmpty ? "A stone is visible, but its intersection is still unclear.":"A stone is visible, but its intersection is still unclear near \(locations)."
+            case .neighboringIntersections:
+                return locations.isEmpty ? "The new stone is located. Nearby intersections are still unclear.":"The new stone is located. The camera cannot yet rule out another stone at \(locations)."
             case .stablePosition:
                 return "The camera sees the board, but the readings have not stayed consistent long enough to continue."
             case .positionMismatch:
@@ -43,7 +45,7 @@ struct PhysicalAICheckingProgress {
         if self.scope != scope {reset();self.scope=scope}
         guard lastCapture.map({capturedAt>$0}) ?? true else {return help}
         if let lastCapture,capturedAt-lastCapture>1.5 {reset();self.scope=scope}
-        if reason == .ambiguousPlacement {followsAmbiguousPlacement=true}
+        if reason == .ambiguousPlacement || reason == .neighboringIntersections {followsAmbiguousPlacement=true}
         if started==nil {started=now}
         lastCapture=capturedAt;freshFrames+=1
         guard freshFrames>=3,now-started!>=3 else {return help}

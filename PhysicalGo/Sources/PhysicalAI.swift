@@ -402,20 +402,21 @@ struct PhysicalAIGuidanceTarget: Equatable {
         checkingProgress.reset()
         if checkingHelp != nil {checkingHelp=nil}
     }
-    private func updateCheckingProgress(outcome:String,points:[Int],capturedAt:Double,now:Double) {
+    private func updateCheckingProgress(outcome:String,points:[Int],locatedStone:Bool,capturedAt:Double,now:Double) {
         guard active,let snapshot else {clearCheckingProgress();return}
         let reason:PhysicalAICheckingProgress.Reason
         switch outcome {
         case "uncertain_required_intersection":reason = .requiredIntersections
-        case "ambiguous_new_stone":reason = .ambiguousPlacement
+        case "ambiguous_new_stone":reason = locatedStone ? .neighboringIntersections:.ambiguousPlacement
         case "waiting_for_stable_position":reason = .stablePosition
         case "position_mismatch":reason = .positionMismatch
         case "duplicate_frame":return
         default:clearCheckingProgress();return
         }
-        // Checking covers startup/resume. During a human turn, explain only
-        // an observed placement ambiguity and its subsequent confirmation wait.
-        guard phase == .checking || phase == .human && (reason == .ambiguousPlacement || checkingProgress.followsAmbiguousPlacement) else {
+        // Checking covers startup/resume. During either player's placement,
+        // explain only observed ambiguity and its subsequent confirmation wait.
+        guard phase == .checking || (phase == .human || phase == .placing) &&
+                (reason == .ambiguousPlacement || reason == .neighboringIntersections || checkingProgress.followsAmbiguousPlacement) else {
             clearCheckingProgress();return
         }
         let scope="\(snapshot.id)/\(snapshot.moves.count)/\(generation)/\(laser.cameraContext ?? "unknown")/\(laser.frames.streamEpoch)"
@@ -534,10 +535,11 @@ struct PhysicalAIGuidanceTarget: Equatable {
             traceRecognition("verified_context_changed")
         }
         var outcome="observation_rejected",detail=[String:Any](),checkingPoints=[Int]()
+        var checkingLocatedStone=false
         if stamp.isFinite,now.isFinite {detail["capturedAtUptime"]=stamp;detail["ageSeconds"]=now-stamp}
         defer {
             detail["witnesses"]=witnesses;traceRecognition(outcome,details:detail)
-            updateCheckingProgress(outcome:outcome,points:checkingPoints,capturedAt:stamp,now:now)
+            updateCheckingProgress(outcome:outcome,points:checkingPoints,locatedStone:checkingLocatedStone,capturedAt:stamp,now:now)
         }
         if observation.handObstructed == true {laser.suppress("hand_entered_board")}
         if laser.target?.purpose==nil,let point=pendingPoint, now>=stamp,now-stamp<1.5,
@@ -643,7 +645,15 @@ struct PhysicalAIGuidanceTarget: Equatable {
                 // Verified history may retain an obscured unchanged stone;
                 // it must not erase a positively seen, unresolved new stone.
                 outcome="ambiguous_new_stone";detail["blockingPoint"]=index
-                checkingPoints=Array(ambiguous.union(unresolvedNeighbors[index] ?? [])).sorted()
+                // The outline can identify this stone while adjacent readings
+                // still fail the independent extra-stone check. Explain that
+                // distinction without changing admission or using the AI target.
+                checkingLocatedStone=assignmentOffsets[index]==0 && r.confidence>=0.94 &&
+                    (observation.footprints+observation.placementFits).contains {
+                        $0.row==r.row && $0.col==r.col && $0.quality>=0.94
+                    } && !(unresolvedNeighbors[index] ?? []).isEmpty
+                checkingPoints=checkingLocatedStone ? unresolvedNeighbors[index]!:
+                    Array(ambiguous.union(unresolvedNeighbors[index] ?? [])).sorted()
                 if let recognitionTrace,let snapshot {
                     let frame=laser.diagnosticFrame(capturedAt:stamp).map {
                         PlacementAmbiguityDiagnostic.FrameIdentity(streamEpoch:$0.streamEpoch.uuidString,frameID:$0.frameID,
@@ -658,7 +668,9 @@ struct PhysicalAIGuidanceTarget: Equatable {
                         now:now,wall:wallTime(),witnesses:witnesses,frame:frame,assignmentOffsets:assignmentOffsets))
                 }
                 witness=nil;witnesses=0;lastMatch=nil;mismatch=nil
-                status="A new stone is visible, but its intersection is unclear. Checking its position."
+                status=checkingLocatedStone
+                    ? "The new stone is located. Nearby intersections are still unclear."
+                    : "A new stone is visible, but its intersection is unclear. Checking its position."
                 // The camera frame is valid. Keep the centering hint's own
                 // temporal and hand-clearance evidence while game assignment
                 // waits; resetting it here would prevent the hint ever starting.
