@@ -77,7 +77,17 @@ import ImageIO
             }
         }
         feed(5);values[10] = .black
-        feed(8,[StoneFootprint(row:1,col:1,center:.init(x:1.36,y:1),radiusCol:0.42,radiusRow:0.42,quality:1)])
+        let identifiable=StoneFootprint(row:1,col:1,center:.init(x:1.36,y:1),radiusCol:0.42,radiusRow:0.42,quality:1)
+        feed(8,[identifiable])
+        check(placement.moveCount==1 && placement.adjustmentIssues[10]==nil,
+              "Clearly nearest off-center stone should confirm without an ambiguity warning")
+        placement.start(size:9,now:time);values=Array(repeating:.empty,count:81)
+        feed(5);values[10] = .black
+        // A 0.36-cell offset remains clearly nearest under the established
+        // assignment rule. At0.49 the disk covers neither crossing; ambiguity
+        // must still produce the actionable message.
+        let ambiguous=StoneFootprint(row:1,col:1,center:.init(x:1.49,y:1),radiusCol:0.42,radiusRow:0.42,quality:1)
+        feed(8,[ambiguous])
         check(placement.adjustmentIssues[10] == .placement && RecordingClarity.explanation(recorder:placement,observation:nil,orientation:BoardOrientation(0))?.contains("intersection is ambiguous")==true,"Genuine displacement lost its actionable message")
 
         let window=NSWindow(contentRect:NSRect(x:0,y:0,width:1500,height:1150),styleMask:[.titled],backing:.buffered,defer:false)

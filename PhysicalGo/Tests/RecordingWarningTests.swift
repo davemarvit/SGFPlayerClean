@@ -112,6 +112,25 @@ import Foundation
         }
         check(retainedSignals.filter{$0 == .unsavedStone}.count==2,"A known placement silenced a new missed stone")
 
+        // Spatial warning policy distinguishes an off-center but uniquely
+        // assigned stone from a genuinely ambiguous intersection. The stronger
+        // nearest-crossing rule (e8b2b14) accepts the former without a chime.
+        var nearObservation=observed(first)
+        nearObservation.footprints=[.init(row:1,col:1,center:.init(x:1.4,y:1),radiusCol:0.46,radiusRow:0.46,quality:1)]
+        check((nearObservation.placementOffsets[10] ?? 0)>0.39 && nearObservation.assignmentOffsets[10]==0,
+              "Nearest-crossing control must remain physically displaced but unambiguous")
+        let nearest=GameRecorder(storage:nil);nearest.start(size:9,now:0)
+        var nearestChimes=[[PlacementChimeMonitor.Issue]]()
+        nearest.onPlacementChime={nearestChimes.append($0)}
+        for step in 1...5 {nearest.consume(observed(empty),now:Double(step)*0.21)}
+        for step in 6...40 {nearest.consume(nearObservation,now:Double(step)*0.21)}
+        check(nearest.moveCount==1 && nearestChimes.isEmpty,
+              "A uniquely assigned off-center stone must confirm without a placement warning")
+        var ambiguousObservation=observed(first)
+        ambiguousObservation.footprints=[.init(row:1,col:1,center:.init(x:1.49,y:1),radiusCol:0.46,radiusRow:0.46,quality:1)]
+        check((ambiguousObservation.assignmentOffsets[10] ?? 0)>=0.30,
+              "Placement-warning fixture must actually have an ambiguous assignment")
+
         let quiet=GameRecorder(storage:nil)
         var tick=0.0, chimes=[[PlacementChimeMonitor.Issue]]()
         quiet.onPlacementChime={chimes.append($0)}
@@ -124,18 +143,18 @@ import Foundation
             }
         }
         quiet.start(size:9);sight(empty,offset:nil,count:5)
-        sight(first,offset:0.4,count:2)
+        sight(first,offset:0.49,count:2)
         sight(first,offset:nil,count:60)
         check(chimes.isEmpty,"Missing outlines sounded a placement alert")
-        sight(first,offset:0.4,count:30)
+        sight(first,offset:0.49,count:30)
         check(chimes == [[.init(move:1,point:10)]],"Persistent displacement must sound once for its own move")
-        quiet.pause();sight(first,offset:0.4,count:15);quiet.resume()
-        sight(first,offset:0.4,count:50)
+        quiet.pause();sight(first,offset:0.49,count:15);quiet.resume()
+        sight(first,offset:0.49,count:50)
         check(chimes.count==1,"Pause or resume repeated the same placement chime")
         sight(first,offset:0.05,count:12)
         check(quiet.moveCount==1 && chimes.count==1,"Confirming the adjusted move added a chime")
         quiet.start(size:9);sight(empty,offset:nil,count:5)
-        sight(first,offset:0.4,count:30)
+        sight(first,offset:0.49,count:30)
         check(chimes.count==2,"A new game inherited an earlier game's chime history")
 
         let dark=GameRecorder(storage:nil)
