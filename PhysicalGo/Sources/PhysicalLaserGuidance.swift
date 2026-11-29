@@ -36,18 +36,30 @@ import CoreGraphics
         var controllerSession: String?
         var controllerGeneration: Int?
         var controllerEpoch: Int?
+        enum Rejection:String,Codable {
+            case unavailable,policy,sampleSequence,receiptTimestamp,receiptAfterPublication
+            case sampleAge,statusAge,inconsistentCausalAge,expiredCausalAge,temperature,temperatureLimit
+        }
+        func rejection(statusAge:Double,updatedAtUnix:Double,requireAdmissible:Bool=true)->Rejection? {
+            guard unavailableReason==nil else {return .unavailable}
+            guard ["warm_hold","cooling"].contains(policy) else {return .policy}
+            guard let sampleSequence,sampleSequence>=0 else {return .sampleSequence}
+            guard let receivedAtUnix,receivedAtUnix.isFinite,receivedAtUnix>0 else {return .receiptTimestamp}
+            guard receivedAtUnix<=updatedAtUnix else {return .receiptAfterPublication}
+            guard let age=sampleAgeUpperMs,age.isFinite,age>=0 else {return .sampleAge}
+            guard statusAge>=0 else {return .statusAge}
+            guard age+0.001 >= (updatedAtUnix-receivedAtUnix)*1000 else {return .inconsistentCausalAge}
+            guard age+statusAge*1000<=750 else {return .expiredCausalAge}
+            guard let baseC,let tiltC,baseC.isFinite,tiltC.isFinite,
+                  (0...255).contains(baseC),(0...255).contains(tiltC) else {return .temperature}
+            guard !requireAdmissible || (baseC<50 && tiltC<50) else {return .temperatureLimit}
+            return nil
+        }
         func fresh(statusAge: Double, updatedAtUnix: Double) -> Bool {
-            guard unavailableReason == nil, ["warm_hold","cooling"].contains(policy),
-                  let sampleSequence, sampleSequence >= 0, let receivedAtUnix, receivedAtUnix.isFinite,
-                  receivedAtUnix>0,receivedAtUnix<=updatedAtUnix,
-                  let age=sampleAgeUpperMs, age.isFinite, age>=0, statusAge>=0,
-                  age+0.001 >= (updatedAtUnix-receivedAtUnix)*1000,
-                  age+statusAge*1000<=750, let baseC, let tiltC,
-                  baseC.isFinite, tiltC.isFinite, (0...255).contains(baseC), (0...255).contains(tiltC) else {return false}
-            return true
+            rejection(statusAge:statusAge,updatedAtUnix:updatedAtUnix,requireAdmissible:false)==nil
         }
         func admissible(statusAge: Double, updatedAtUnix: Double) -> Bool {
-            fresh(statusAge:statusAge,updatedAtUnix:updatedAtUnix) && baseC!<50 && tiltC!<50
+            rejection(statusAge:statusAge,updatedAtUnix:updatedAtUnix)==nil
         }
     }
     struct AlignmentPreparation: Codable, Equatable {
@@ -229,6 +241,34 @@ import CoreGraphics
     private let wallTime: ()->Double
     private let uptime: ()->Double
     private let automatic: Bool
+    struct FirstHealthSnapshot:Codable {
+        let schemaVersion:Int
+        let producer:UUID
+        let requestSequence:Int
+        let reason:String
+        let thermalRejection:String?
+        let observedAtUnix:Double
+        let observedAtUptime:Double
+        let automatic:Bool
+        let cache:FileReadProvenance?
+        // Exact consumed bytes, base64 in JSON; bounded independently of the
+        // writer queue. Normal status documents are only a few kilobytes.
+        let statusBytes:Data?
+        let originalStatusByteCount:Int
+        let statusBytesTruncated:Bool
+    }
+    var firstHealthSnapshotURL:URL {
+        directory.appendingPathComponent("first-health-\(producer.uuidString).json")
+    }
+    private lazy var firstHealthWriter:FirstHealthSnapshotWriter = {
+        let destination=firstHealthSnapshotURL
+        return FirstHealthSnapshotWriter(write:{data in
+            try FirstHealthSnapshotWriter.persist(data,to:destination)
+        },completed:{error in
+            if let error {PhysicalLatencyTrace.shared?.record("first_health_snapshot_write_failed",
+                fields:["error":String(describing:error)])}
+        })
+    }()
     private lazy var fileExchange:LatestFileExchange<Request> = {
         let directory=self.directory
         return LatestFileExchange(read:{
@@ -676,7 +716,8 @@ import CoreGraphics
         let readBegan=trace == nil ? 0:ProcessInfo.processInfo.systemUptime
         // Automatic/live mode never waits for filesystem IO on the camera/UI
         // thread. Deterministic manual ticks retain synchronous IO for offline tests.
-        let statusData=automatic ? fileExchange.latest() : (try? Data(contentsOf:directory.appendingPathComponent("status.json")))
+        let exchange=automatic ? fileExchange.latestWithProvenance():nil
+        let statusData=automatic ? exchange?.data : (try? Data(contentsOf:directory.appendingPathComponent("status.json")))
         driver=statusData.flatMap {try? JSONDecoder().decode(DriverStatus.self,from:$0)}
         let now=uptime(),wall=wallTime()
         if let trace {
@@ -696,7 +737,23 @@ import CoreGraphics
         var currentHealthFault:String?
         var admissionMonitor:PhysicalMotorAdmission.Monitor?
         var localLinkFault:HardFault?
-        func hardHealth(_ code:String) {currentHealthFault=code;latchStandby(code)}
+        func hardHealth(_ code:String) {
+            let thermalRejection=driver.map {d in
+                d.thermal?.rejection(statusAge:wall-d.updatedAtUnix,updatedAtUnix:d.updatedAtUnix)?.rawValue
+                    ?? (d.thermal==nil ? "missingThermal":nil)
+            } ?? nil
+            let count=statusData?.count ?? 0
+            let snapshot=FirstHealthSnapshot(schemaVersion:1,producer:producer,requestSequence:sequence,
+                reason:code,thermalRejection:thermalRejection,observedAtUnix:wall,observedAtUptime:now,
+                automatic:automatic,cache:exchange?.provenance,statusBytes:statusData.map {Data($0.prefix(131072))},
+                originalStatusByteCount:count,statusBytesTruncated:count>131072)
+            firstHealthWriter.submit {
+                let encoder=JSONEncoder()
+                encoder.nonConformingFloatEncodingStrategy = .convertToString(positiveInfinity:"Infinity",negativeInfinity:"-Infinity",nan:"NaN")
+                return try encoder.encode(snapshot)
+            }
+            currentHealthFault=code;latchStandby(code)
+        }
         // Unexpected or uncertain light still contaminates buffered camera
         // frames. Keep optical OFF/flush gating even if we requested only dark
         // holding, and even if this is the previous revision awaiting stop.
