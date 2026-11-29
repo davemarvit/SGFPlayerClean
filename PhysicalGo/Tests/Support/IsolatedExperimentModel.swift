@@ -56,7 +56,6 @@ import Foundation
         // that feature; clear the display hint and redirect any later archive.
         model.resumableStoneCalibrationFolder=nil
         model.stoneCalibrationArchiveRoot=root.appendingPathComponent("Stone Calibration")
-        model.recorder.clock.audible=false
         return model
     }
     static func cleanup() {
