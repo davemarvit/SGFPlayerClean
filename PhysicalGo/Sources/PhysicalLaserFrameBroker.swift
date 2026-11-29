@@ -46,6 +46,17 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         let handObstructed: Bool?
         let alignmentValid: Bool
     }
+    /// Main-owner permission snapshot. The stream epoch is also the consumer's
+    /// authority fence: an old write may finish after revocation, but cannot be
+    /// accepted against the new request epoch. No model or guidance state is read
+    /// from the analysis worker, and no filesystem IO occurs under the lock.
+    struct WorkerTicket {
+        let frame:Frame
+        let cameraID:String
+        let context:String
+        let reference:BoardCalibration?
+        let alignmentNeedsRecovery:Bool
+    }
     private struct FrameIdentity: Hashable {
         let streamEpoch: UUID
         let frameID: UInt64
@@ -61,6 +72,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     private let safetyQueue=DispatchQueue(label:"PhysicalGo.laserSafety",qos:.userInitiated)
     private var epoch=UUID()
     private var nextID: UInt64=0
+    private var workerAuthorityIssued=false // lock-owned, coalesces one transition into one revocation
     private var pending: Item?
     private var pendingPreparation: (CGImage,Frame)?
     private var working=false
@@ -78,9 +90,13 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         self.directory=directory;self.encodeImage=encodeImage;self.writeFile=writeFile
     }
     var streamEpoch: UUID {lock.lock();defer {lock.unlock()};return epoch}
-    func resetStream() {
-        lock.lock();epoch=UUID();nextID=0;pending=nil;pendingPreparation=nil
-        safetyPending=nil;lastOffered=nil;lock.unlock()
+    func resetStream() { _ = resetStream(onlyIfWorkerAuthority:false) }
+    @discardableResult func revokeWorkerPublication()->Bool {resetStream(onlyIfWorkerAuthority:true)}
+    private func resetStream(onlyIfWorkerAuthority:Bool)->Bool {
+        lock.lock()
+        if onlyIfWorkerAuthority && !workerAuthorityIssued && nextID==0 {lock.unlock();return false}
+        epoch=UUID();nextID=0;pending=nil;pendingPreparation=nil
+        workerAuthorityIssued=false;safetyPending=nil;lastOffered=nil;lock.unlock()
         // Leave any old safety file to fail its epoch/age checks. Removing it
         // could make a reader mistake a failed new producer for a legacy one.
         queue.async { [self] in
@@ -94,6 +110,27 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
                 try? FileManager.default.removeItem(at:url)
             }
         }
+        return true
+    }
+    /// Called only by the main owner after checking current session permissions.
+    func workerTicket(frame:Frame,cameraID:String,context:String,reference:BoardCalibration?,
+                      alignmentNeedsRecovery:Bool)->WorkerTicket? {
+        lock.lock();defer {lock.unlock()}
+        guard frame.streamEpoch==epoch else {return nil}
+        workerAuthorityIssued=true
+        return .init(frame:frame,cameraID:cameraID,context:context,reference:reference,
+                     alignmentNeedsRecovery:alignmentNeedsRecovery)
+    }
+    /// The same frame's completed safety verdict admits BOTH metadata and pixels.
+    /// offer() checks the epoch and duplicate counter atomically; both writers
+    /// additionally fence queued work. Original capture/arrival times survive.
+    func offerWorker(_ image:CGImage,ticket:WorkerTicket,evidence:CameraAnalysisPipeline.CameraSafety) {
+        let age=ProcessInfo.processInfo.systemUptime-ticket.frame.capturedAtUptime
+        guard age.isFinite,age>=0,age<=1.5 else {return}
+        offer(image,frame:ticket.frame,cameraID:ticket.cameraID,context:ticket.context,
+              reference:ticket.reference,current:evidence.aligned,hand:evidence.handObstructed,
+              aligned:evidence.aligned != nil && !evidence.exposureFailure &&
+                !ticket.alignmentNeedsRecovery && evidence.lightingBlocked == false)
     }
     func frame(capturedAt: Double, timestamp: CameraFrameTimestamp?, now: Double, wall: Double)->Frame {
         lock.lock();defer {lock.unlock()};nextID+=1

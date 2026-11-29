@@ -97,6 +97,7 @@ enum PhysicalPlayMode: String, CaseIterable {
     @Published var playMode: PhysicalPlayMode = .local {
         didSet {
             guard oldValue != playMode else { return }
+            ai.laser.invalidateCamera()
             // Preserve the local game's checkpoints; returning requires an explicit Resume.
             ai.shutdown()
             recorder.pause()
@@ -336,10 +337,10 @@ enum PhysicalPlayMode: String, CaseIterable {
     private var diagnosticAnchorRevision=0
     struct CameraOption: Identifiable { let id: String; let name: String }
     @Published var cameras = [CameraOption]()
-    @Published var cameraID = ""
+    @Published var cameraID = "" {didSet {if oldValue != cameraID {ai.laser.invalidateCamera()}}}
     @Published var cameraStatus = "Choose a camera, or open a photo to begin."
-    @Published var running = false
-    @Published var cameraState: CameraState = .failed
+    @Published var running = false {didSet {if oldValue != running {ai.laser.invalidateCamera()}}}
+    @Published var cameraState: CameraState = .failed {didSet {if oldValue != cameraState {ai.laser.invalidateCamera()}}}
     struct RawCameraPreview {let image:CGImage;let capturedAt:Double}
     @Published var showsRawCameraView=false {didSet {if !showsRawCameraView {rawCameraPreview=nil}}}
     @Published private(set) var rawCameraPreview:RawCameraPreview?
@@ -347,7 +348,7 @@ enum PhysicalPlayMode: String, CaseIterable {
     // counter at most once per second; analyzed views still publish immediately.
     var frameCount = 0
     private var lastCounterPublication = -Double.infinity
-    @Published var frozen = false
+    @Published var frozen = false {didSet {if oldValue != frozen {ai.laser.invalidateCamera()}}}
     @Published var image: CGImage?
     @Published var size = 19
     @Published var corners = [ImagePoint]()
@@ -408,11 +409,11 @@ enum PhysicalPlayMode: String, CaseIterable {
     @Published var sourceName = "No source"
     @Published private(set) var startupReferenceCaptured = false
     private(set) var referenceImage: CGImage? {
-        didSet {if referenceImage !== oldValue {startupReferenceCaptured=false}}
+        didSet {if referenceImage !== oldValue {startupReferenceCaptured=false;ai.laser.invalidateCamera()}}
     }
     private var reference: GrayFrame?
     private var trackingAnchor: AutoGridDetector.TrackingAnchor? {didSet {diagnosticAnchorRevision += 1}}
-    private(set) var referenceCalibration: BoardCalibration?
+    private(set) var referenceCalibration: BoardCalibration? {didSet {if oldValue != referenceCalibration {ai.laser.invalidateCamera()}}}
     @Published var recoverySpeechEnabled=true {
         didSet {
             if persistViewSettings {settings.set(recoverySpeechEnabled,forKey:"PhysicalGo.recoverySpeech")}
@@ -461,7 +462,7 @@ enum PhysicalPlayMode: String, CaseIterable {
             recoverySpeech.request(.alignment,text:words,settings:recorder.clock.sounds)
         }
     }
-    @Published private(set) var alignmentNeedsRecovery = false {didSet {updateRecoverySpeech()}}
+    @Published private(set) var alignmentNeedsRecovery = false {didSet {if oldValue != alignmentNeedsRecovery {ai.laser.invalidateCamera()};updateRecoverySpeech()}}
     @Published private(set) var recoveryNeedsFullBoard=false {didSet {updateRecoverySpeech()}}
     @Published private(set) var recoveryDetail=""
     var recoveryExpected:[Occupancy] {
@@ -542,13 +543,13 @@ enum PhysicalPlayMode: String, CaseIterable {
     }
     @Published private(set) var lastVerifiedLiveFrameAt:Double?
     private var revision = 0 {didSet {
+        ai.laser.invalidateCamera()
         handOutlineTracking.reset()
         lastVerifiedLiveFrameAt=nil
         trackedBoardObservation=nil;establishedStones.reset();stoneTrackingReport = .init()
     }}
     private var lightingRevision=0
     private func invalidateAnalysis(preservingLighting:Bool=false) {
-        ai.laser.invalidateCamera()
         revision += 1
         if preservingLighting {emptyLighting.suspend()}
         else {lightingRevision += 1;emptyLighting.reset()}
@@ -1357,6 +1358,15 @@ enum PhysicalPlayMode: String, CaseIterable {
         let trackingTime=captureUptime ?? ProcessInfo.processInfo.systemUptime
         let perimeter=woodenBoardPerimeter.snapshot(cameraID:cameraID,referenceCalibration:referenceCalibration ?? calibration,
             width:target.width,height:target.height)
+        // Snapshot all mutable authority on the main owner. Later changes to
+        // these flags/reference/revision/session synchronously revoke the epoch.
+        let safetyBroker=ai.laser.frames
+        let encoder=JSONEncoder();encoder.outputFormatting=[.sortedKeys]
+        let geometryID=(try? encoder.encode(referenceCalibration ?? calibration).base64EncodedString()) ?? "unknown"
+        let safetyTicket:PhysicalLaserFrameBroker.WorkerTicket? = playMode == .ai && supplied != nil &&
+            captureUptime != nil && running && cameraState == .live && !frozen
+            ? ai.laser.workerPublicationTicket(frame:laserFrame,cameraID:cameraID,context:cameraID+"/"+geometryID,
+                reference:referenceCalibration,alignmentNeedsRecovery:alignmentNeedsRecovery):nil
         cameraAnalysis.submit(.init(
             target:target,
             calibration:calibration,
@@ -1380,17 +1390,9 @@ enum PhysicalPlayMode: String, CaseIterable {
             handTracking:handOutlineTracking,handTimestampSource:frameTimestamp?.source ?? "callback",
             emptyLighting:emptyLighting,lightingContext:lightingContext,
             perimeter:perimeter,originalCaptureUptime:captureUptime,
-            traceFields:CameraStageTiming.enabled ? laserFrame.map { ["frameID":String($0.frameID),"streamEpoch":$0.streamEpoch.uuidString] } ?? [:]:[:]),safety:{ [weak self] evidence in
-                guard let self,self.revision==token,self.playMode == .ai,let captureUptime,
-                      supplied != nil,self.running,self.cameraState == .live,!self.frozen,
-                      ProcessInfo.processInfo.systemUptime-captureUptime<=1.5 else {return}
-                let encoder=JSONEncoder();encoder.outputFormatting=[.sortedKeys]
-                let geometryID=(try? encoder.encode(referenceCalibration ?? calibration).base64EncodedString()) ?? "unknown"
-                let context=self.cameraID+"/"+geometryID
-                let valid=evidence.aligned != nil && !evidence.exposureFailure &&
-                    !self.alignmentNeedsRecovery && evidence.lightingBlocked == false
-                self.ai.laser.publishFrame(target,frame:laserFrame,cameraID:self.cameraID,context:context,
-                    reference:referenceCalibration,current:evidence.aligned,hand:evidence.handObstructed,aligned:valid)
+            traceFields:CameraStageTiming.enabled ? laserFrame.map { ["frameID":String($0.frameID),"streamEpoch":$0.streamEpoch.uuidString] } ?? [:]:[:]),workerSafety:{ evidence in
+                guard let safetyTicket else {return}
+                safetyBroker.offerWorker(target,ticket:safetyTicket,evidence:evidence)
             }) { [weak self] analysis in
             let frame=analysis.frame
             let exposureFailure=analysis.exposureFailure
@@ -1441,6 +1443,12 @@ enum PhysicalPlayMode: String, CaseIterable {
                 self.diagnosticDecisionTicket=nil
             }
             guard self.revision == token else { diagnosticOutcome="discarded stale analysis";self.analyze();return }
+            // Session/permission changes can revoke without changing the model
+            // revision. A delayed main callback must not restore cameraAt/clearAt
+            // or advance game evidence using that obsolete authority.
+            if let laserFrame,laserFrame.streamEpoch != self.ai.laser.frames.streamEpoch {
+                diagnosticOutcome="discarded revoked camera analysis";return
+            }
             self.handOutlineTracking=analysis.handTracking
             let alignmentTime=captureUptime ?? ProcessInfo.processInfo.systemUptime
             let freshView=supplied != nil && self.running && self.cameraState == .live && !self.frozen
@@ -1473,10 +1481,15 @@ enum PhysicalPlayMode: String, CaseIterable {
                 let geometryID=(try? encoder.encode(self.referenceCalibration ?? calibration).base64EncodedString()) ?? "unknown"
                 let context=self.cameraID+"/"+geometryID
                 let valid=freshView && aligned != nil && !exposureFailure && !self.alignmentNeedsRecovery && result?.lightingBlocked == false
-                self.ai.laser.publishFrame(target,frame:laserFrame,cameraID:self.cameraID,context:context,
-                    reference:self.referenceCalibration,current:aligned,hand:analysis.handObstructed,aligned:valid)
+                // The worker already published this immutable frame. Main applies
+                // game/UI state only; it cannot revive a revoked or duplicate result.
                 self.ai.laser.observeCamera(hand:analysis.handObstructed,valid:valid,
                     capturedAt:alignmentTime,now:ProcessInfo.processInfo.systemUptime,context:context)
+            }
+            // observeCamera can synchronously report a hard fault and close the
+            // play session. Do not consume that frame after its epoch is revoked.
+            if let laserFrame,laserFrame.streamEpoch != self.ai.laser.frames.streamEpoch {
+                diagnosticOutcome="camera authority changed while applying safety";return
             }
             let handEstimate:ClockPressEstimate?
             if freshView,self.playMode == .local,self.recorder.state == .recording,
@@ -1632,6 +1645,12 @@ enum PhysicalPlayMode: String, CaseIterable {
                     self.setTrackingAnchor(); self.bindReferenceCamera(); self.persistReference(); self.emptyBoardVerifier.reset()
                     self.message="Empty board verified. A reference was captured automatically."
                 }
+            }
+            // Alignment recovery or automatic reference adoption above is valid
+            // UI/reference work, but starts a new authority scope. Game evidence
+            // waits for its first genuinely captured frame, never this old ticket.
+            if let laserFrame,laserFrame.streamEpoch != self.ai.laser.frames.streamEpoch {
+                diagnosticOutcome="camera authority changed during reference recovery";return
             }
             if supplied != nil, self.running, self.cameraState == .live, !self.frozen, let result {
                 let now=ProcessInfo.processInfo.systemUptime
