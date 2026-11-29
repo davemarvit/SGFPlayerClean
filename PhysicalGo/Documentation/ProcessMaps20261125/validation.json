@@ -1,23 +1,33 @@
 {
-  "date": "2026-11-27",
-  "map_state": "Installed 0.270 diagnostics + recorder cache; awaiting morning READY, physical validation open",
+  "date": "2026-11-28",
+  "map_state": "Installed0.271 worker-safety publication; physical validation pending",
   "diagrams": 7,
   "nodes": 91,
-  "connector_labels": 32,
+  "connector_labels": 33,
   "issues": [],
   "font_metrics_checked": true,
-  "source_count": 48,
+  "source_count": 50,
   "source_heads": {
-    "native": "7188dc4ddd613f158cc2418ce8c7844cdcd66f33",
+    "native": "83ad73f2b8860c87c6da609c760f8917d409c688",
     "host": "936bf10e3942a0a32a47e57eb1b58cfba5af07d8"
   },
   "declared_source_heads": {
-    "native": "7188dc4ddd613f158cc2418ce8c7844cdcd66f33",
+    "native": "7dd5b7baedc84fddc54eb9336658232ef4a12cd4",
     "host": "936bf10e3942a0a32a47e57eb1b58cfba5af07d8"
   },
   "source_heads_match": {
-    "native": true,
+    "native": false,
     "host": true
+  },
+  "production_source_trees": {
+    "native": {
+      "path": "PhysicalGo/Sources",
+      "matches_pinned_commit": true
+    },
+    "host": {
+      "path": "Firmware",
+      "matches_pinned_commit": true
+    }
   },
   "validation_scope": "Static SVG/XML, font metrics, connector geometry, links, AST and source hashes; no browser rendering, screenshot, app, camera, hardware or runtime tests."
 }

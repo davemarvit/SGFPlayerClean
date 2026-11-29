@@ -77,14 +77,23 @@ def main():
         if not path.exists():issues.append('Missing source '+str(path));continue
         sources[key]={'path':str(path),'description':desc,'sha256':hashlib.sha256(path.read_bytes()).hexdigest()}
     (ROOT/'source-hashes.json').write_text(json.dumps(sources,indent=2)+'\n')
-    actual={}
+    actual={};production_trees={}
     for kind in ('native','host'):
         actual[kind]=subprocess.check_output(['git','-C',snapshot[kind+'_source'],'rev-parse','HEAD'],text=True).strip()
+        # Checkout HEAD may advance for documentation/tests after installation.
+        # Verify the actual production tree against the declared installed pin.
+        folder=Path(snapshot[kind+'_source'])
+        repo=Path(subprocess.check_output(['git','-C',str(folder),'rev-parse','--show-toplevel'],text=True).strip())
+        relative=str(folder.relative_to(repo))
+        matches=subprocess.run(['git','-C',str(repo),'diff','--quiet',snapshot[kind+'_commit'],'--',relative]).returncode==0
+        production_trees[kind]={'path':relative,'matches_pinned_commit':matches}
+        if not matches:issues.append(kind+' production source tree differs from declared pin')
     result=dict(date=snapshot['date'],map_state=snapshot['state'],diagrams=len(diagrams),nodes=nodes_count,
         connector_labels=labels_count,issues=issues,font_metrics_checked=fonts is not None,
         source_count=len(sources),source_heads=actual,
         declared_source_heads={k:snapshot[k+'_commit'] for k in ('native','host')},
         source_heads_match={k:actual[k]==snapshot[k+'_commit'] for k in ('native','host')},
+        production_source_trees=production_trees,
         validation_scope='Static SVG/XML, font metrics, connector geometry, links, AST and source hashes; no browser rendering, screenshot, app, camera, hardware or runtime tests.')
     (ROOT/'validation.json').write_text(json.dumps(result,indent=2)+'\n')
     print(json.dumps(result,indent=2))

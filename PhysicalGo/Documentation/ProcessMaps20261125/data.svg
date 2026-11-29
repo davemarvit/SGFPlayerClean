@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 1220" width="1120" height="1220" role="img" aria-labelledby="data-title data-desc">
-<title id="data-title">3 · Camera, processing and file boundaries</title><desc id="data-desc">Native safety and pixels use separate lanes. Host request and status loops are independent. Optional stage traces measure cost. Recording caches immutable manifest context; gaps stay journaled and do not trigger full rewrites.</desc>
+<title id="data-title">3 · Camera, processing and file boundaries</title><desc id="data-desc">Completed worker safety directly admits paired safety/pixels. Main still owns capture delivery, ticket/latest-slot and heartbeat; a long main stall can still expire600ms.</desc>
 <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto-start-reverse"><path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="#5e6c7d" stroke-width="1.5"/></marker></defs>
 <style>text{font-family:Arial,Helvetica,sans-serif;fill:#182b40}.edge-label{font-size:14px;paint-order:stroke;stroke:#fff;stroke-width:7px;stroke-linejoin:round}.node-title{font-size:18px;font-weight:600}.node-body{font-size:15px}</style>
 <rect width="100%" height="100%" fill="#fff"/>
 <polyline points="200.0,126.0 200.0,215.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
-<polyline points="350.0,78.0 400.0,78.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
+<polyline points="200.0,215.0 550.0,215.0 550.0,126.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
 <polyline points="550.0,126.0 550.0,215.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
 <polyline points="350.0,263.0 400.0,263.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
 <polyline points="700.0,263.0 750.0,263.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
@@ -12,6 +12,8 @@
 <polyline points="200.0,311.0 200.0,430.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
 <polyline points="200.0,526.0 200.0,630.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
 <polyline points="900.0,311.0 900.0,430.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
+<polyline points="1050.0,263.0 1080,263 1080,590 200,590 200.0,630.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
+<text class="edge-label" x="640.0" y="582.0" text-anchor="middle">paired admission</text>
 <polyline points="900.0,526.0 900.0,630.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
 <polyline points="550.0,526.0 550.0,630.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
 <polyline points="200.0,726.0 200.0,840.0" fill="none" stroke="#5e6c7d" stroke-width="1.6" marker-end="url(#arrow)"/>
@@ -30,9 +32,9 @@
 <text class="node-body" x="64" y="105">Capture + arrival + epoch/frame ID</text>
 </g>
 <g data-node="main"><rect x="50" y="215" width="300" height="96" rx="8" fill="#eaf2ff" stroke="#23538a"/>
-<text class="node-title" x="64" y="242">Main actor: session snapshot</text>
-<text class="node-body" x="64" y="269">Camera/grid/reference/expected board</text>
-<text class="node-body" x="64" y="290">Revision rejects stale completions</text>
+<text class="node-title" x="64" y="242">Main: capture + permission</text>
+<text class="node-body" x="64" y="269">Frame + immutable authority ticket</text>
+<text class="node-body" x="64" y="290">Capture / latest-slot / heartbeat owner</text>
 </g>
 <g data-node="vision"><rect x="400" y="215" width="300" height="96" rx="8" fill="#eaf2ff" stroke="#23538a"/>
 <text class="node-title" x="414" y="242">Serial vision worker</text>
@@ -41,18 +43,18 @@
 </g>
 <g data-node="latest"><rect x="400" y="30" width="300" height="96" rx="8" fill="#edf5ef" stroke="#386347"/>
 <text class="node-title" x="414" y="57">Latest-only pending input</text>
-<text class="node-body" x="414" y="84">One replaceable waiting frame</text>
+<text class="node-body" x="414" y="84">Main-owned replaceable waiting frame</text>
 <text class="node-body" x="414" y="105">No accumulated analysis backlog</text>
 </g>
 <g data-node="safety"><rect x="750" y="215" width="300" height="96" rx="8" fill="#eaf2ff" stroke="#23538a"/>
-<text class="node-title" x="764" y="242">Early safety → main actor</text>
-<text class="node-body" x="764" y="269">Current revision + actual timestamps</text>
-<text class="node-body" x="764" y="290">Independent of geometry exclusions</text>
+<text class="node-title" x="764" y="242">Worker → paired broker offer</text>
+<text class="node-body" x="764" y="269">Same-frame safety + optical admission</text>
+<text class="node-body" x="764" y="290">Immutable ticket / epoch / dedup</text>
 </g>
 <g data-node="observe"><rect x="400" y="430" width="300" height="96" rx="8" fill="#eaf2ff" stroke="#23538a"/>
-<text class="node-title" x="414" y="457">Final observation → game</text>
-<text class="node-body" x="414" y="484">Same immutable analysis context</text>
-<text class="node-body" x="414" y="505">Game applies own dark/stable gates</text>
+<text class="node-title" x="414" y="457">Main completion → game / UI</text>
+<text class="node-body" x="414" y="484">Recheck epoch at authority changes</text>
+<text class="node-body" x="414" y="505">Cannot revive revoked worker evidence</text>
 </g>
 <g data-node="png"><rect x="50" y="430" width="300" height="96" rx="8" fill="#eaf2ff" stroke="#23538a"/>
 <text class="node-title" x="64" y="457">Image preparation / broker</text>
@@ -66,8 +68,8 @@
 </g>
 <g data-node="safejson"><rect x="750" y="430" width="300" height="96" rx="8" fill="#edf5ef" stroke="#386347"/>
 <text class="node-title" x="764" y="457">Safety queue → safety.json</text>
-<text class="node-body" x="764" y="484">Separate atomic publication</text>
-<text class="node-body" x="764" y="505">No matching pixels promised</text>
+<text class="node-body" x="764" y="484">Independent writer; original capture</text>
+<text class="node-body" x="764" y="505">No optical authority without pixels</text>
 </g>
 <g data-node="io"><rect x="400" y="630" width="300" height="96" rx="8" fill="#edf5ef" stroke="#386347"/>
 <text class="node-title" x="414" y="657">Request / status IO queues</text>
@@ -104,5 +106,5 @@
 <text class="node-body" x="764" y="1104">Before snapshot / lease poll / rename</text>
 <text class="node-body" x="764" y="1125">Only close may publish final OFF</text>
 </g>
-<text x="30" y="1210" style="font-size:12px;fill:#5e6c7d">INSTALLED 0.270 · native7188dc4 / host936bf10 · Offline verified; morning READY and physical validation pending</text>
+<text x="30" y="1210" style="font-size:12px;fill:#5e6c7d">INSTALLED0.271 · native7dd5b7b / host936bf10 · Worker-safety publication offline verified; physical validation pending</text>
 </svg>

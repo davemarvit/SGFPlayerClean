@@ -1,6 +1,6 @@
 # Source index
 
-Installed 0.270 diagnostics + recorder cache; awaiting morning READY, physical validation open. Source snapshot 2026-11-27: native `7188dc4ddd613f158cc2418ce8c7844cdcd66f33`, host `936bf10e3942a0a32a47e57eb1b58cfba5af07d8`. Installed baseline is separately recorded in release-snapshot.json. The issue register and final root installation receipt own current status.
+Installed0.271 worker-safety publication; physical validation pending. Source snapshot 2026-11-28: native `7dd5b7baedc84fddc54eb9336658232ef4a12cd4`, host `936bf10e3942a0a32a47e57eb1b58cfba5af07d8`. Installed baseline is separately recorded in release-snapshot.json. The issue register and final root installation receipt own current status. Native checkout83ad73f adds test-helper/docs receipts only after installed7dd5b7b. Production PhysicalGo/Sources matches the installed commit; documentation hashes describe the examined checkout.
 
 - **S1** — Current authoritative issue register; live status outranks map snapshot. [IntegrationChecklist.md](</Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/IntegrationChecklist.md>)
 - **S2** — State ownership and architecture. [Architecture.md](</Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/AgentGuide/Architecture.md>)
@@ -40,7 +40,7 @@ Installed 0.270 diagnostics + recorder cache; awaiting morning READY, physical v
 - **S36** — Flag-only signal, startup cancellation and shutdown receipt ownership. [laser_bridge.py](</Users/Dave/DYNAMIXEL-Go-Pointer-worktrees/requirements-integration-20261126/Firmware/laser_bridge.py>)
 - **S37** — Historical returned O17 evidence; installed repair does not validate that failed run. [ReturnedO17Failure20261127.md](</Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/ReturnedO17Failure20261127.md>)
 - **S38** — I/O isolation, newer-frame reread, shutdown fences and remaining filesystem limits. [README.md](</Users/Dave/DYNAMIXEL-Go-Pointer-worktrees/requirements-integration-20261126/Firmware/Experiments/IPCLatencyIsolation/README.md>)
-- **S39** — Root installation receipt; physical validation remains separate. [install-receipt.json](</Users/Dave/Documents/SGF PLayer/work/morning-readiness-20261127/install-receipt.json>)
+- **S39** — Root installation receipt; physical validation remains separate. [install-receipt.json](</Users/Dave/Documents/SGF PLayer/work/worker-publication-20261128/install-receipt.json>)
 - **S40** — Positive EMPTY receipt producer, original capture binding and invalidation. [BoardVision.swift](</Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/BoardVision.swift>)
 - **S41** — Current installed release and latest attended failure; acceptance remains open. [RequirementsRelease20261127.md](</Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/RequirementsRelease20261127.md>)
 - **S42** — Opt-in bounded wall/thread-CPU stage records; no timing authority. [PhysicalLatencyTrace.swift](</Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/PhysicalLatencyTrace.swift>)
@@ -50,3 +50,5 @@ Installed 0.270 diagnostics + recorder cache; awaiting morning READY, physical v
 - **S46** — Image admission, gap journal and periodic/final atomic manifest publication. [DiagnosticRecorder.swift](</Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/DiagnosticRecorder.swift>)
 - **S47** — Compact immutable inline recording context cache; unchanged schema. [DiagnosticManifest.swift](</Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/DiagnosticManifest.swift>)
 - **S48** — Retained manifest amplification, compatible cache repair and remaining queue limits. [README.md](</Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Experiments/DiagnosticManifestCache/README.md>)
+- **S49** — Installed worker publication, epoch transitions, late filesystem writes and main-owner limits. [README.md](</Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Experiments/WorkerSafetyPublication/README.md>)
+- **S50** — Located-stone/neighbor waiting wording; recognition authority unchanged. [PhysicalAICheckingProgress.swift](</Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/PhysicalAICheckingProgress.swift>)
