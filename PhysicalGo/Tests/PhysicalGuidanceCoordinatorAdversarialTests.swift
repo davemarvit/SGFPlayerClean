@@ -254,6 +254,22 @@ import Combine
             check(fired,"Published enabled state really invoked the reentrant UI observer")
             check(try !f.laser.enabled && f.request().action=="off","UI publication cannot overwrite its queued disable intent")
         }
+        try run("interrupted-cue-delivery") {
+            let f=Fixture();defer {f.close()};let first=try f.admit()
+            var interrupted=false
+            let subscription=f.laser.$message.dropFirst().sink {message in
+                if message.contains("adequate") && !interrupted {
+                    interrupted=true;f.laser.suppress("hand_entered_board")
+                }
+            }
+            try f.status("adequate");subscription.cancel()
+            check(interrupted,"UI observer actually interrupted before pending accepted-cue delivery")
+            check(f.cues.isEmpty,"An authority change queued by UI publication cancels the undelivered cue")
+            f.laser.setTarget(nil);_ = try f.admit();try f.status("adequate")
+            check(f.cues.map(\.id)==[first.id],"Cancelled cue is not marked delivered; same move gets one cue after valid retry")
+            try f.status("adequate")
+            check(f.cues.map(\.id)==[first.id],"Delivered retry cue is then deduplicated")
+        }
         try run("shutdown-optical-flush") {
             let f=Fixture();defer {f.close()};_ = try f.admit()
             f.laser.setEnabled(false)
