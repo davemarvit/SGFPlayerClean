@@ -60,6 +60,8 @@ sources = {
  'S50': (NATIVE/'PhysicalAICheckingProgress.swift', 'Located-stone/neighbor waiting wording; recognition authority unchanged'),
  'S51': (NATIVE.parent/'Documentation/NativeThermalFirstFault.md', 'Independent native status acquisition, first-fault evidence and causal limits'),
  'S52': (NATIVE.parent/'Experiments/RecordingProgressSidecar/README.md', 'Small periodic progress, lifecycle manifests and journal/replay authority'),
+ 'S53': (NATIVE/'PhysicalBoardTransitionEvidence.swift', 'Pure accepted-versus-expected reconciliation and current geometric contradictions'),
+ 'S54': (NATIVE/'PhysicalOnlineBoard.swift', 'PhysicalMoveInference exact single-addition legal placement/capture transition'),
 }
 
 diagrams=[]
@@ -118,21 +120,23 @@ diagram('data','3 · Camera, processing and file boundaries','Native status acqu
  n('lifecycle',750,1250,'Initial / final / abort lifecycle','Full session.json context + counters\nTerminal progress after manifest + sync','store'),
 ],[e('capture','main'),e('main','latest'),e('latest','vision'),e('main','vision'),e('vision','safety'),e('vision','observe'),e('main','png'),e('png','manifest'),e('safety','safejson'),e('safety','manifest','paired admission',[(1080,263),(1080,590),(200,590)]),e('safejson','supervisor'),e('observe','io'),e('manifest','reader'),e('reader','publisher'),e('io','status','request'),e('supervisor','status','revoke / monitor',[(900,790),(650,790)]),e('status','publisher',route=[(375,888),(375,1010),(200,1010)]),e('publisher','io','status',[(30,1098),(30,790),(550,790)]),e('reader','reread',route=[(375,888),(375,1010),(550,1010)]),e('observe','recorder','recording',[(720,478),(720,1190),(200,1190)]),e('recorder','progress'),e('recorder','lifecycle','lifecycle',[(200,1210),(900,1210)])],['S4','S5','S6','S7','S8','S9','S13','S14','S34','S37','S38','S42','S43','S46','S47','S48','S49','S51','S52'])
 
-diagram('gameplay','4 · AI game and physical placement','The AI move enters legal history before its stone is physically placed. pendingPlacement preserves that difference.',1170,[
+diagram('gameplay','4 · AI game and physical placement','Reconcile current evidence against existing verified physical cells, separately from expected legal cells. Exact legal transitions and temporal witnesses still own acceptance.',1170,[
  n('resume',50,30,'Start / explicit Resume','Restore accepted save + clocks\nVerify physical board matches'),
+ n('accepted',400,30,'Accepted physical board','Existing verifiedCells + camera context\nSeparate from expected legal cells','store'),
+ n('pixelproof',400,210,'Separate current-pixel proof','Mixed white window: located occluder\nUnchanged wood / rail pixel thresholds','gate'),
  n('observe',50,210,'Admit observation','Current context; clear and aligned\nConfirmed dark + post-dark frame','gate'),
- n('ambiguity',50,390,'Resolve assignment','Unique new-stone assignment\nPG23: current qualified EMPTY only','gate'),
+ n('ambiguity',50,390,'Reconcile accepted → expected','Weak unchanged values may be retained\nPositive contradictions stay unresolved','gate'),
  n('stable',50,570,'Collect stable witnesses','≥3 distinct frames spanning 450 ms\nGaps >600 ms reset continuity','gate'),
- n('legal',50,750,'Accept legal human move','Rules + captures → history/save\nClock ownership changes here'),
+ n('legal',50,750,'Exact legal placement / capture','One expected-color addition; legal fit\nAll other positive changes stay visible'),
  n('ai',400,750,'Ask KataGo','Normal or fast-test settings\nRetained idle worker in fast mode'),
  n('commit',750,750,'Commit AI answer','Validate move; save decision time\nSet pendingPlacement; switch turn'),
  n('request',750,570,'Select physical guidance','Placement → capture → centering\nKeep pre-placement referenceCells'),
  n('aim',750,390,'Host aims / holds dot','Aim / hold / recover same target\nCue needs original fresh optical proof'),
  n('human',750,210,'Human places / removes','Hand or stone suspicion darkens\nLit evidence cannot confirm a move'),
  n('match',400,570,'Expected board now matches?','Pending placement / cleanup ends\nOnly after admitted stable evidence','gate'),
- n('wait',400,390,'Unclear / halfway / illegal','Located stone / neighbor wait wording\nRecognition gates and history unchanged'),
+ n('wait',400,390,'Unexpected / displaced / unclear','Wait; no silent history rewrite\nChallenges survive weak next readings'),
  n('end',400,965,'Pass / finish / pause / save','Hard guidance fault pauses clocks\nExplicit Resume keeps pending work'),
-],[e('resume','observe'),e('observe','ambiguity'),e('ambiguity','stable','unique'),e('ambiguity','wait','unclear'),e('wait','observe','new evidence',[(550,350),(200,350)]),e('stable','legal','new human move'),e('stable','match','saved position'),e('legal','ai'),e('ai','commit'),e('commit','request'),e('request','aim'),e('aim','human'),e('human','observe','new dark evidence',[(900,180),(200,180)]),e('match','observe','next human turn',[(375,618),(375,258)]),e('ai','end','pass / end'),e('match','end','pause / fault',[(710,618),(710,1013)])],['S10','S11','S22','S23','S25','S40','S50'])
+],[e('resume','observe'),e('resume','accepted'),e('accepted','ambiguity',route=[(375,78),(375,438)]),e('observe','pixelproof'),e('pixelproof','ambiguity',route=[(550,350),(200,350)]),e('observe','ambiguity'),e('ambiguity','stable','unique'),e('ambiguity','wait','unclear'),e('wait','observe','new evidence',[(550,350),(200,350)]),e('stable','legal','new human move'),e('stable','match','saved position'),e('legal','ai'),e('ai','commit'),e('commit','request'),e('request','aim'),e('aim','human'),e('human','observe','new dark evidence',[(900,180),(200,180)]),e('match','observe','next human turn',[(375,618),(375,258)]),e('ai','end','pass / end'),e('match','end','pause / fault',[(710,618),(710,1013)])],['S10','S11','S22','S23','S25','S40','S50','S53','S54'])
 
 diagram('laser','5 · Aim, publish and hold one target','Measured optical anchors and target-adequate evidence are different results. The same operation owns initial aiming and every recovery.',1390,[
  n('admit',50,30,'Admit current request','Binding + fresh frame + identity\nHistorical anchor is only a hint','gate'),
