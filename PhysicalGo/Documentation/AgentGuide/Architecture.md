@@ -120,3 +120,52 @@ Live request writes and status reads use separate queues in
 Recording PNGs and exact frame/gap events use the existing asynchronous diagnostic writer. It publishes small atomic `progress.json` every25 saved frames. Full schema1 `session.json` with inline replay context remains initial/final/abort. Progress is advisory and identity-bound; replay/recovery enumerate `events.jsonl`. A `finishing` sidecar may appear before slow final work, but terminal `complete`/`failed` requires the full terminal manifest and journal sync. Interrupted snapshots may lag; sidecar presence alone is not clean-close proof. Active writer locks/KEEP and actual-byte directory accounting remain unchanged. Image admission is bounded; metadata queue and duplicate broker/recording PNG work remain. See [recording-progress contract](</Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Experiments/RecordingProgressSidecar/README.md>).
 
 Ephemeral publication uses [EphemeralAtomicFile.swift](/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/EphemeralAtomicFile.swift). PNG preparation overlaps analysis, and checked safety publication has its own queue; optical evidence still requires its exact PNG. Independent queues reduce specific coupling but do not guarantee freshness under blocked storage/global scheduling stalls. No deadline, timestamp, recovery or physical acceptance change follows from the timing repairs.
+
+
+## O15 recovery ordering: candidate, not installed (November 29)
+
+The 0.274 run exposed a logical ordering race despite the facade already being
+isolated on the main actor. Native camera admission expired first and advanced
+request14 to OFF15. A host camera timeout for14 then arrived after that revision
+was obsolete. A fresh camera verdict could start standby17, including a second
+full geometry preparation, instead of preserving the pending target in the
+existing transient recovery reducer.
+
+The candidate in `codex/o15-timing-recovery-20261129` classifies a scoped local
+camera expiry before advancing the request. Both native-first and host-first
+orderings enter `PhysicalGuidanceRecovery` through one entry function. It keeps
+the same target, requires the actual matching full-OFF receipt and existing
+post-OFF fresh witnesses, then returns directly to target admission. It never
+inserts targetless standby while target recovery is pending. Hand, controller,
+setup, stream, thermal and manual-pause latches retain their existing authority.
+This is a bounded consolidation, not a claim that the whole facade is now a
+single explicit state machine or that retries skip optical qualification.
+
+```mermaid
+stateDiagram-v2
+    Indicating --> WaitingForOFF: native or host camera timeout
+    WaitingForOFF --> CheckingFreshEvidence: matching full OFF receipt
+    CheckingFreshEvidence --> Aiming: fresh clear target evidence
+    CheckingFreshEvidence --> CheckingFreshEvidence: duplicate or insufficient evidence
+    WaitingForOFF --> Stopped: hard fault, pause or changed scope
+    CheckingFreshEvidence --> Stopped: hard fault, pause or changed scope
+    Aiming --> Indicating: optical confirmation
+```
+
+Further consolidation should make a single synchronous coordinator own intent,
+phase and operation identity. Workers return immutable results; only the
+coordinator chooses effects. It must not await camera/file/serial work while
+changing state. Effects carry an operation identity and return as events; stale
+completions cannot advance a successor. Driver/firmware stop authority remains
+independent. Test event-order permutations, cancellation, delayed receipts and
+pause/retarget transitions with fake clocks, then run the real encoded
+native/host contract tests. Adding another actor alone does not fix logical
+ordering across suspension points: see [Swift data-race safety](https://www.swift.org/migration/documentation/swift-6-concurrency-migration-guide/dataracesafety/)
+and [run-to-completion statechart semantics](https://www.w3.org/TR/scxml/).
+
+Geometry reuse is a separate, unimplemented extension: four retained images
+near this interruption passed both a full fit (1.5–2s) and checks against the
+previous fixed anchor (13–19ms). The exact failed standby image was not retained
+by that path, so this does not reproduce its rejection. Reuse must retain exact
+camera/setup identity, unmodified baseline, fresh hand/target evidence and
+movement/occlusion rejection; an old successful fit by itself grants no light.
