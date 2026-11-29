@@ -135,3 +135,35 @@ their explicit reset workflow; a generic camera delay does not justify a power-c
 Three pixels was Dave's preferred aiming accuracy, not an immutable hazard limit;
 implemented quality/geometry/control checks have distinct meanings and units.
 Calibration-only experimental timing overrides do not widen gameplay's 600 ms.
+
+## Isolated retained-grid recovery repair — November 29, 2026
+
+Implemented and offline-tested on `codex/retained-grid-repair-20261129`, based on
+`1208dc8`; not installed or physically validated. Broad regression exposed a
+preexisting crowded-board recovery shortcut: distributed stone disks verified
+intersection identity but retained a pose 3.36–4.75 pixels from independently
+labeled corners, leaving four empty intersections uncertain. Recovery now tries
+its existing exposed-rail verification/refinement before occupied-pattern
+retention. The same line/landmark thresholds and bounded refinement remain;
+per-frame tracking and global fitting are unchanged. Fully occupied boards still
+retain their prior pose when independent disk evidence passes and line proof is
+unavailable.
+
+- Crowded regression: 418 checks, including all 361 independent camera labels
+  and the unchanged three-pixel fitted-corner bound. Corrected corners are within
+  0.90 pixels. The same new test fails against the unchanged baseline.
+- Other focused suites pass: occupied-grid 74, glare-grid-recovery 64,
+  resume-alignment 18, automatic-grid 71. They cover exact prior-pose fallback on
+  four full boards, half/full-cell aliases, obscured quarters, blank images,
+  contradictory colors, cropping, wrong sizes, rotation and translated imagery.
+- Thirty alternating-order paired warm recovery timings per recorded fixture
+  (two warmups, optimized build), baseline → candidate median / p95 milliseconds:
+  restart 4.67 / 5.11 → 4.59 / 5.16; ordinary crowded 5.61 / 5.80 → 4.57 / 5.04;
+  K16 occupied fallback 5.87 / 6.65 → 6.58 / 6.83. This measures recovery, not live
+  camera latency; K16's additional line check costs about 0.71 ms at the median.
+- Evidence: `/Users/Dave/Documents/SGF PLayer/work/retained-grid-repair-20261129`.
+  Lightweight tests compile the changed detector with the cached unchanged
+  runtime; complete merged app regression remains the integration gate. The
+  independent lifecycle architecture reviewer cleared the ordering and fallback.
+  No application launch, camera capture, desktop screenshot, controller command,
+  game/clock change or calibration persistence occurred.

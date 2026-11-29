@@ -113,6 +113,46 @@ import CoreImage
               "Occupied pattern accepted a covered quadrant")
         check(AutoGridDetector.occupiedPatternSupport(frame:empty,calibration:calibration,expected:expected)==nil,
               "Occupied pattern borrowed absent stones from history")
+        // This photographed restart has a retained pose inside the correct cells,
+        // yet displaced enough to make four independently empty points uncertain.
+        // Saved history omits two visible stones; it must never serve as pixel truth.
+        let restart=URL(fileURLWithPath:"PhysicalGo/Tests/Fixtures/CrowdedRestart")
+        struct RestartMetadata:Decodable {
+            let calibration:BoardCalibration;let referenceCalibration:BoardCalibration;let threshold:Double
+        }
+        let meta=try JSONDecoder().decode(RestartMetadata.self,from:Data(contentsOf:restart.appendingPathComponent("sample.json")))
+        let history=try JSONDecoder().decode([Occupancy].self,from:Data(contentsOf:restart.appendingPathComponent("expected.json")))
+        func restartImage(_ name:String)->CGImage {
+            CGImageSourceCreateImageAtIndex(CGImageSourceCreateWithURL(restart.appendingPathComponent(name) as CFURL,nil)!,0,nil)!
+        }
+        let restartPhoto=restartImage("frame.png"),restartFrame=GrayFrame(image:restartPhoto)!
+        let restartReference=GrayFrame(image:restartImage("empty-reference.png"))!
+        var visible=history;visible[26] = .black;visible[27] = .white
+        let retained=BoardDetector.detect(frame:restartFrame,reference:restartReference,calibration:meta.calibration,
+            threshold:meta.threshold,referenceCalibration:meta.referenceCalibration)!
+        check(retained.signature != visible,"Restart fixture no longer exercises displaced sampling")
+        check(AutoGridDetector.occupiedPatternSupport(frame:restartFrame,calibration:meta.calibration,expected:history) != nil,
+              "Restart fixture no longer exercises the coarse occupied-pattern shortcut")
+        let recoveryStart=ProcessInfo.processInfo.systemUptime
+        let restartRecovery=try AutoGridDetector.recover(image:restartPhoto,size:19,previous:meta.calibration,expected:history)
+        let recoveryElapsed=ProcessInfo.processInfo.systemUptime-recoveryStart
+        guard let corrected=restartRecovery.result?.calibration else {fatalError(restartRecovery.reason)}
+        check(restartRecovery.usedStones,"Restart skipped known-stone verification")
+        // These camera-labeled corners predate the repair. Keep the fitted 3px
+        // contract, then check all 361 pixel labels without history reconciliation.
+        for (point,pixel) in zip(corrected.corners,[(569.0,132.0),(1454,141),(1471,980),(542,975)]) {
+            check(hypot(point.x*1919-pixel.0,point.y*1079-pixel.1)<3,
+                  "Recovered crowded grid missed an independently labeled outer intersection")
+        }
+        let observed=BoardDetector.detect(frame:restartFrame,reference:restartReference,calibration:corrected,
+            threshold:meta.threshold,referenceCalibration:meta.referenceCalibration)!
+        for index in visible.indices {
+            check(observed.signature[index]==visible[index],"Recovered crowded grid changed pixel truth at \(index)")
+        }
+        check(AutoGridDetector.knownGridSupport(frame:restartFrame,calibration:corrected,expected:history) != nil,
+              "Restart correction lacks independent exposed-line support")
+        check(recoveryElapsed<1,"Bounded crowded recovery took over a second")
+        print("Crowded restart recovery: \(recoveryElapsed)s, 361 independent pixel labels")
         print("PASS: \(checks) photographed crowded-grid checks; track \(elapsed)s")
     }
 }

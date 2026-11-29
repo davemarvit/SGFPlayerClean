@@ -244,10 +244,10 @@ enum AutoGridDetector {
         }
         var candidates=[Result]()
         if let previous,previous.size==size {
-            if let support=occupiedPatternSupport(frame:frame,calibration:previous,expected:expected) {
-                return .init(result:Result(calibration:previous,quality:support),usedStones:true,needsFullBoard:false,
-                             reason:"Existing grid verified from distributed occupied stone geometry")
-            }
+            // Stone-pattern agreement proves intersection identity, but its broad
+            // disk samples cannot center thin printed rails. Prefer the existing
+            // bounded, reverified outer-rail refinement when lines are exposed;
+            // keep occupied-pattern retention for boards without that line proof.
             let evidence=landmarkEvidence(frame:frame,size:size,expected:expected) {previous.point(col:$0,row:$1)}
             if evidence.supported,evidence.fraction>=0.8,
                let support=knownGridSupport(frame:frame,calibration:previous,expected:expected) {
@@ -259,6 +259,10 @@ enum AutoGridDetector {
                 }
                 return .init(result:Result(calibration:calibration,quality:quality),usedStones:true,needsFullBoard:false,
                              reason:"Existing grid verified with \(evidence.matched) known stones and exposed grid segments")
+            }
+            if let support=occupiedPatternSupport(frame:frame,calibration:previous,expected:expected) {
+                return .init(result:Result(calibration:previous,quality:support),usedStones:true,needsFullBoard:false,
+                             reason:"Existing grid verified from distributed occupied stone geometry")
             }
         }
         func add(_ candidate:Result) {
