@@ -76,6 +76,31 @@ def main():
     check(FrameReader(folder).read(**old_kw).metadata['frame'] == old['frame'], 'Old optical control invalid for another reason')
     rejects(lambda: FrameReader(folder).read(**kw))
     rejects(lambda: FrameReader(folder).read_metadata(**kw))
+    # Actual model's newer pending frame, published while the older UI
+    # completion is held. Rebase only consumer clocks; preserve every source
+    # timestamp and verdict. Metadata identity alone grants no optical admission.
+    folder, pending, kw = fixture('pending-main-latest')
+    optical = json.loads((folder/'latest.json').read_text())
+    wall = max(kw['now'], optical['publishedAtUnix']+0.001)
+    kw = dict(kw, now=wall, monotonic=pending['frame']['capturedAtUptime']+wall-pending['frame']['capturedAtUnix'])
+    check(FrameReader(folder).read_metadata(require_clear=False, **kw)['frame'] == pending['frame'],
+          'Pending worker safety lost original frame identity')
+    pixels = FrameReader(folder).read(require_clear=False, **kw)
+    check(pixels.metadata['frame'] == pending['frame'] == optical['frame'],
+          'Pending safety was paired with another optical capture')
+    check(all(optical.get(key) == pending.get(key) for key in ('handObstructed', 'alignmentValid')),
+          'Pending safety and optical verdicts differ')
+    if pending.get('handObstructed') is False and pending.get('alignmentValid') is True:
+        check(FrameReader(folder).read_metadata(**kw)['frame'] == pending['frame'], 'Clear pending metadata rejected')
+    else:
+        rejects(lambda: FrameReader(folder).read_metadata(**kw))
+    f = pending['frame']
+    expired = dict(kw, now=f['capturedAtUnix']+0.601, monotonic=f['capturedAtUptime']+0.601)
+    rejects(lambda: FrameReader(folder).read_metadata(require_clear=False, **expired), FrameExpired)
+    import uuid
+    revoked = dict(kw, epoch=str(uuid.uuid4()))
+    rejects(lambda: FrameReader(folder).read_metadata(require_clear=False, **revoked))
+    rejects(lambda: FrameReader(folder).read(require_clear=False, **revoked))
     print(f'PASS {checks} real-host worker-publication consumer checks')
 
 
