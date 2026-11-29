@@ -1,5 +1,54 @@
 # Architecture and state ownership
 
+
+## Guidance lifecycle redesign (November 29, candidate awaiting final acceptance)
+
+The candidate0.275 replaces the native guidance facade's nested decision/callback
+flow with one synchronous coordinator and a queued IO adapter. Source changes are
+on `codex/guidance-coordinator-20261129`; installed app state remains authoritative
+in IntegrationChecklist. No physical acceptance is implied by this section.
+
+- `PhysicalGuidanceContract.swift` holds the unchanged wire and evidence values.
+- `PhysicalGuidanceCoordinator.swift` owns intent, phase, operation identity,
+  request revision, recovery, admission and pending publication. Events commit
+  before effects are returned; no file IO, timers or callbacks occur inside it.
+- `PhysicalLaserGuidance.swift` queues reentrant inputs and performs still-current
+  effects after commitment. Old completions cannot alter successor operations.
+  Indication/fault delivery is acknowledged only when dispatched; dropped effects
+  cannot silently consume a future cue or fault notification.
+- Motor negotiation/readiness/closure are one associated-value state. Optical
+  contamination, physical motor uncertainty and uncompleted publication are
+  separate facts with distinct evidence for clearing them. An actual OFF receipt
+  does not bypass post-OFF camera flush. Settled disabled guidance performs no IO.
+
+```mermaid
+flowchart TD
+    Inputs[User intent, accepted game target, camera verdict, driver status] --> Queue[Event queue]
+    Queue --> Core[One synchronous lifecycle decision]
+    Core --> State[Commit phase and operation identity]
+    State --> Effects[Dispatch current effects]
+    Effects --> Request[Publish leased request]
+    Request --> Host[Host operation owner and revocable workers]
+    Host --> Device[Controller and independent watchdog]
+    Host --> Status[Scoped status and optical or OFF evidence]
+    Status --> Queue
+    Effects --> UI[UI and game callbacks]
+    UI --> Queue
+```
+
+Native phases are disabled, waiting for OFF, waiting for evidence, recovering,
+standby, aiming, indicating and stopped. The game remains authoritative for legal
+moves, placement and clocks; the host remains authoritative for physical operation
+and receipts. This consolidates lifecycle ownership without collapsing those
+separate responsibilities into a shared flag.
+
+The regression campaign now indexes all37 open issues,103 fixture directories,
+31 diagnostic archives and70 saved-game groups. Its112-suite selected execution
+covers existing fixture tests and independently generated event schedules. It
+explicitly lists archives without executable initial state/oracles. Recorded
+images are not a simulation of alternate physical trajectories. See
+[the campaign](</Users/Dave/SGFPlayerClean-worktrees/guidance-coordinator-20261129/PhysicalGo/Experiments/GuidanceCoordinator/CorpusREADME.md>).
+
 [Start here](README.md) · [Current status](../IntegrationChecklist.md)
 
 Physical Go is an independent SwiftUI macOS app inside the SGFPlayerClean
