@@ -25,7 +25,8 @@ TRANSIENT = CAMERA | {'request_lease_expired'}
 REQUESTS = {'swift-standby-clear.json', 'swift-standby-hand.json',
             'swift-point.json', 'swift-off.json'}
 NATIVE = {'standby': 'PhysicalLaserStandbyTests',
-          'continuity': 'PhysicalAIGuidanceContinuityTests'}
+          'continuity': 'PhysicalAIGuidanceContinuityTests',
+          'point': 'PhysicalGuidancePointContractTests'}
 
 
 class AcceptanceError(RuntimeError):
@@ -65,7 +66,8 @@ def native_sources(app):
         from scripts.test_suites import Suite
         paths = resolve_sources(app/'PhysicalGo', Suite('contract', 'app', (
             'Tests/PhysicalLaserStandbyTests.swift',
-            'Tests/PhysicalAIGuidanceContinuityTests.swift')).sources(app/'PhysicalGo'))
+            'Tests/PhysicalAIGuidanceContinuityTests.swift',
+            'Tests/PhysicalGuidancePointContractTests.swift')).sources(app/'PhysicalGo'))
     finally:
         sys.path.pop(0)
     paths += [app/'PhysicalGo/scripts/build_sources.py', app/'PhysicalGo/scripts/test_suites.py',
@@ -85,7 +87,7 @@ def validate_native(app, native_root, provenance, allow_baseline=False):
             'Native source provenance differs from this worktree. Build/review matching native '
             'artifacts and update provenance; an old executable cannot certify new source.')
     executables = provenance.get('executables', {})
-    require(set(executables) == set(NATIVE), 'Both mandatory native consumers need executable provenance')
+    require(set(executables) == set(NATIVE), 'All three mandatory native consumers need executable provenance')
     artifacts = provenance.get('artifacts', {})
     require(bool(artifacts), 'Missing native runtime artifact provenance')
     paths = {}
@@ -248,6 +250,7 @@ def validate_points(folder, request_file):
     states = {'approaching-lit': ('approaching', True),
               'approaching-dark': ('approaching', False),
               'adequate': ('adequate', True),
+              'adequate-expired-source': ('adequate', True),
               'transitioning': ('transitioning', False), 'off': ('off', False)}
     names = {f'host-{event}.json' for event in states}
     require(set(manifest.get('files', {})) == names and
@@ -277,6 +280,19 @@ def validate_points(folder, request_file):
             require(status.get('offSinceUnix') is None and status.get('evidenceAfter') is None and
                     status.get('darkEvidenceAfter') is None,
                     f'Point conversation invented dark/OFF evidence: {name}')
+    fresh = read_json(folder/'host-adequate.json')
+    expired = read_json(folder/'host-adequate-expired-source.json')
+    proof = fresh.get('opticalEvidence')
+    require(isinstance(proof, dict) and proof.get('target') == request['target'] and
+            proof.get('producer') == request['producer'] and proof.get('requestSequence') == point_sequence and
+            proof.get('streamEpoch') == request['streamEpoch'] and
+            proof.get('cameraContext') == request['cameraContext'], 'Point proof did not preserve request identity')
+    require(proof == expired.get('opticalEvidence'), 'Host heartbeat renewed optical source evidence')
+    require(fresh['updatedAtUnix'] <= proof['expiresAtUnix'] < expired['updatedAtUnix'],
+            'Point proof fixtures do not straddle their original expiry')
+    require(all(fresh.get('thermal', {}).get(key) == proof.get(key)
+                for key in ('controllerSession', 'controllerGeneration')),
+            'Point proof lacks matching monitored-controller identity')
     return manifest
 
 
@@ -311,6 +327,7 @@ def main(argv=None):
     parser.add_argument('--host-root', type=Path, required=True, help='Read-only laser repository')
     parser.add_argument('--standby-build-pointer', type=Path, help='Immutable standby executable .build.json from shared builder')
     parser.add_argument('--continuity-build-pointer', type=Path, help='Immutable continuity executable .build.json from shared builder')
+    parser.add_argument('--point-build-pointer', type=Path, help='Immutable native point-conversation consumer .build.json')
     parser.add_argument('--native-root', type=Path, help='Legacy baseline binary directory (explicit opt-in only)')
     parser.add_argument('--native-provenance', type=Path, help='Legacy reviewed baseline provenance')
     parser.add_argument('--expected-host-commit', required=True, help='Reviewed full Git revision for host source')
@@ -322,8 +339,8 @@ def main(argv=None):
     report = {'schemaVersion': 1, 'contractVersion': 1, 'result': 'failed', 'stages': {},
               'artifactDirectory': str(folder),
               'scope': 'Composed actual encoders/parser/runtime/publisher/native consumers; fake hardware. '
-                       'Native recovery rebases scope, clock origins and watermarks; legacy recovery cases '
-                       'also rebase schema2 snapshots to schema1. Not concurrent whole-process or physical validation.'}
+                       'Native recovery rebases scope, clock origins and watermarks; point consumption rebases local identities '
+                       'while preserving source clocks/target; legacy recovery also rebases schema2 to schema1. Not concurrent whole-process or physical validation.'}
     try:
         require(args.timeout > 0 and args.timeout <= 600, '--timeout must be in (0,600]')
         app=args.app_root.resolve()
@@ -333,12 +350,12 @@ def main(argv=None):
         require(not host_source_changes(host),
                 'Host Python source differs from its reviewed commit (tracked or untracked source changes)')
         pointers = None
-        if args.standby_build_pointer or args.continuity_build_pointer:
-            require(args.standby_build_pointer and args.continuity_build_pointer and
+        if args.standby_build_pointer or args.continuity_build_pointer or args.point_build_pointer:
+            require(args.standby_build_pointer and args.continuity_build_pointer and args.point_build_pointer and
                     not args.native_root and not args.native_provenance and not args.allow_reviewed_baseline,
-                    'Supply both build pointers; do not mix fresh build receipts and legacy baseline options')
+                    'Supply all three build pointers; do not mix fresh build receipts and legacy baseline options')
             from paired_contract_provenance import validate_build_pointers
-            pointers = dict(standby=args.standby_build_pointer, continuity=args.continuity_build_pointer)
+            pointers = dict(standby=args.standby_build_pointer, continuity=args.continuity_build_pointer, point=args.point_build_pointer)
             executables = validate_build_pointers(app, pointers, native_sources(app))
             provenance = dict(kind='shared-builder-format2', pointers={k:str(v.resolve()) for k,v in pointers.items()},
                               pointerSHA256={k:digest(v) for k,v in pointers.items()})
@@ -347,7 +364,7 @@ def main(argv=None):
                 runtime=read_json(Path(read_json(path)['runtimeReceipt']))) for role,path in pointers.items()}
         else:
             require(args.native_root and args.native_provenance,
-                    'Mandatory native provenance missing: provide both build pointers or explicit baseline options')
+                    'Mandatory native provenance missing: provide all three build pointers or explicit baseline options')
             provenance = read_json(args.native_provenance)
             executables = validate_native(app, args.native_root.resolve(), provenance, args.allow_reviewed_baseline)
         tracked = subprocess.check_output(['git', '-C', str(host), 'ls-files', '-z', '--', 'Firmware'], text=True).split('\0')
@@ -417,6 +434,13 @@ def main(argv=None):
             r'PASS (\d+) automatic guidance-fault continuity checks', 492)
         require(report['stages']['native-recovery']['checks']-report['stages']['native-recovery-control']['checks']>=359,
                 'Native ordered recovery fixture block did not add its mandatory359 checks')
+        report['stages']['native-point-control'] = run_stage('native-point-control', [str(executables['point'])],
+            folder, env, args.timeout, r'PASS (\d+) native point conversation checks', 1)
+        report['stages']['native-point'] = run_stage('native-point', [str(executables['point'])],
+            folder, dict(env, PHYSICAL_GO_HOST_POINT_FIXTURES=str(swift/'PointStatus')), args.timeout,
+            r'PASS (\d+) native point conversation checks', 42)
+        require(report['stages']['native-point']['checks']-report['stages']['native-point-control']['checks']>=40,
+                'Native point fixture block did not add its mandatory40 checks')
         # Close the read/use interval: inputs/artifacts changing mid-run invalidate the run.
         if pointers:
             validate_build_pointers(app, pointers, native_sources(app))

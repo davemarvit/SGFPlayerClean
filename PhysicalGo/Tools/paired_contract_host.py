@@ -31,6 +31,14 @@ def exercise_point_conversation(faults, fixtures):
     target = copy.deepcopy(exported['target'])
     late_feedback_rejected = False
     late_write_rejected = False
+    publication_offset = [0.0]
+    original_snapshot = fixture.backend.publication_snapshot
+    def proof_bound_snapshot(powered):
+        mono, wall, thermal = original_snapshot(powered)
+        thermal = dict(thermal, controllerSession='A1B2C3D4', controllerGeneration=1)
+        thermal['receivedAtUnix'] += publication_offset[0]
+        return mono, wall + publication_offset[0], thermal
+    fixture.backend.publication_snapshot = proof_bound_snapshot
 
     def save(expected, event=None):
         status, raw = fixture.publish()
@@ -49,10 +57,26 @@ def exercise_point_conversation(faults, fixtures):
         for event, state, lit in [('approaching-lit', 'approaching', True),
                                   ('approaching-dark', 'approaching', False),
                                   ('adequate', 'adequate', True)]:
-            emit(state, lit, 'Injected optical feedback; no camera or motor')
+            proof = None
+            if state == 'adequate':
+                mono, wall = time.monotonic(), time.time()
+                proof = dict(policy='captured_optical_result_v1', producer=request['producer'],
+                    requestSequence=request['sequence'], target=copy.deepcopy(request['target']),
+                    cameraContext=request['cameraContext'], streamEpoch=request['streamEpoch'], frameID=77,
+                    capturedAtUptime=mono, arrivedAtUptime=mono, capturedAtUnix=wall, publishedAtUnix=wall,
+                    expiresAtUptime=mono+.6, expiresAtUnix=wall+.6,
+                    controllerSession='A1B2C3D4', controllerGeneration=1)
+            emit(state, lit, 'Injected optical feedback; no camera or motor', optical_evidence=proof)
             status = save(state, event)
             if status['illuminationConfirmed'] is not lit or status['laserOn'] is not lit:
                 raise AssertionError('Publisher confused unknown/dark and positive feedback')
+        # A real publisher heartbeat must preserve the old pixel certificate.
+        # Shift only fake publication/telemetry clocks, not the gate lease.
+        publication_offset[0] = .65
+        expired = save('adequate', 'adequate-expired-source')
+        publication_offset[0] = 0.0
+        if expired['opticalEvidence'] != status['opticalEvidence']:
+            raise AssertionError('Heartbeat renewed immutable optical evidence')
         fixture.request = dict(fixture.request, sequence=fixture.request['sequence']+1, action='off')
         fixture.request.pop('target', None)
         fixture.accept(fixture.request)
@@ -89,7 +113,7 @@ def exercise_point_conversation(faults, fixtures):
         report = dict(schemaVersion=1, target=target, pointSequence=4, offSequence=5,
             sourceRequestSHA256=hashlib.sha256((fixtures/'swift-point.json').read_bytes()).hexdigest(),
             lateFeedbackRejected=late_feedback_rejected, lateWriteRejected=late_write_rejected,
-            files=records, scope='Actual Swift target, production runtime/publisher, injected optical feedback; no physical observation')
+            files=records, scope='Actual Swift target, production runtime/publisher, injected optical proof and publication clock; no physical observation')
         (destination/'manifest.json').write_text(json.dumps(report, indent=2)+'\n')
         return report
     finally:

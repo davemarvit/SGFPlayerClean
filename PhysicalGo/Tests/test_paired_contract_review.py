@@ -14,8 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("paired_contract_review_subject", ROOT / "Tools/paired_contract_acceptance.py")
 subject = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(subject)
-FIRMWARE = Path("/Users/dave/Personal/Fab Files/DYNAMIXEL Go Pointer/Firmware")
-BASE = FIRMWARE / "Host tests/Fixtures/GameplayContract/FaultStatus"
+FIRMWARE = Path(os.environ.get("PHYSICAL_GO_CONTRACT_TEST_FIRMWARE", "/Users/dave/Personal/Fab Files/DYNAMIXEL Go Pointer/Firmware"))
+BASE = Path(os.environ.get("PHYSICAL_GO_CONTRACT_TEST_FAULT_FIXTURES", str(FIRMWARE / "Host tests/Fixtures/GameplayContract/FaultStatus")))
 
 
 class MandatoryFixtureReview(unittest.TestCase):
@@ -133,7 +133,7 @@ class BuildReceiptReview(unittest.TestCase):
         builder.parent.mkdir(parents=True)
         builder.write_text("# fake builder identity for metadata tests\n")
         self.sources = {}
-        for name in ["PhysicalGo/Sources/Runtime.swift", "PhysicalGo/Tests/Standby.swift", "PhysicalGo/Tests/Continuity.swift"]:
+        for name in ["PhysicalGo/Sources/Runtime.swift", "PhysicalGo/Tests/Standby.swift", "PhysicalGo/Tests/Continuity.swift", "PhysicalGo/Tests/Point.swift"]:
             path = self.app / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("// " + name + "\n")
@@ -149,6 +149,7 @@ class BuildReceiptReview(unittest.TestCase):
         for role, name, source in [
             ("standby", "PhysicalLaserStandbyTests", "PhysicalGo/Tests/Standby.swift"),
             ("continuity", "PhysicalAIGuidanceContinuityTests", "PhysicalGo/Tests/Continuity.swift"),
+            ("point", "PhysicalGuidancePointContractTests", "PhysicalGo/Tests/Point.swift"),
         ]:
             manifest = dict(self.config, kind="runner", runtime=provenance.identity(runtime_manifest),
                             executable=name, inputs=[self.input(source)],
@@ -193,7 +194,12 @@ class BuildReceiptReview(unittest.TestCase):
             return provenance.validate_build_pointers(self.app, self.pointers, self.sources)
 
     def test_exact_declared_receipts_are_accepted(self):
-        self.assertEqual(set(self.validate()), {"standby", "continuity"})
+        self.assertEqual(set(self.validate()), {"standby", "continuity", "point"})
+
+    def test_missing_point_consumer_is_rejected(self):
+        self.pointers.pop("point")
+        with self.assertRaisesRegex(provenance.ProvenanceError, "three"):
+            self.validate()
 
     def test_missing_required_runtime_snapshot_is_rejected(self):
         (self.runtime.parent / "original/PhysicalGo/Sources/Runtime.swift").unlink()

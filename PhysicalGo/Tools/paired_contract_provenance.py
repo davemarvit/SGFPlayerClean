@@ -106,8 +106,9 @@ def linked_paths(executable):
 
 def validate_build_pointers(app, pointers, expected_sources):
     """Return immutable binaries only when runner/runtime/source/linkage match."""
-    expected_names={'standby':'PhysicalLaserStandbyTests','continuity':'PhysicalAIGuidanceContinuityTests'}
-    need(set(pointers)==set(expected_names), 'Both native build pointers are mandatory')
+    expected_names={'standby':'PhysicalLaserStandbyTests','continuity':'PhysicalAIGuidanceContinuityTests',
+                    'point':'PhysicalGuidancePointContractTests'}
+    need(set(pointers)==set(expected_names), 'All three native build pointers are mandatory')
     executables={}; observed_sources={}; runtimes=set()
     expected_swift={n:h for n,h in expected_sources.items() if n.endswith('.swift')}
     for role, pointer_path in pointers.items():
