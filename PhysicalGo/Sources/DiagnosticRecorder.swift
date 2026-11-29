@@ -47,8 +47,13 @@ enum CaptureFolders {
     private var anchorPath:String?
     private var anchorInfo:[String:Any]?
     private let maximumPendingFrames:Int
-    init(root:URL=CaptureFolders.diagnostics,maximumPendingFrames:Int=12,archiveStorage:DiagnosticArchiveStorage?=nil) {
-        self.root=root;self.maximumPendingFrames=max(1,maximumPendingFrames)
+    private let writeFile:(Data,URL)throws->Void
+    private let synchronizeJournal:(FileHandle)throws->Void
+    init(root:URL=CaptureFolders.diagnostics,maximumPendingFrames:Int=12,archiveStorage:DiagnosticArchiveStorage?=nil,
+         writeFile:@escaping(Data,URL)throws->Void = {try $0.write(to:$1,options:.atomic)},
+         synchronizeJournal:@escaping(FileHandle)throws->Void = {try $0.synchronize()}) {
+        self.root=root;self.maximumPendingFrames=max(1,maximumPendingFrames);self.writeFile=writeFile
+        self.synchronizeJournal=synchronizeJournal
         self.archiveStorage=archiveStorage ?? (root==CaptureFolders.diagnostics ? .shared:nil)
     }
     static func value<T:Encodable>(_ value:T?)->Any {
@@ -66,7 +71,7 @@ enum CaptureFolders {
             throw NSError(domain:"PhysicalGo.Diagnostics",code:2,userInfo:[NSLocalizedDescriptionKey:"Diagnostic storage allowance is too small for this recording."])
         }
         let writer=DiagnosticWriter(folder:url,limit:requested,reserve:reserveBytes,context:context,
-            archiveStorage:archiveStorage,minimumPayload:byteLimit==nil ? 64_000_000:nil)
+            archiveStorage:archiveStorage,minimumPayload:byteLimit==nil ? 64_000_000:nil,writeFile:writeFile,synchronizeJournal:synchronizeJournal)
         worker=writer;sessionID=id;folder=url;nextFrame=0;nextOperation=0;nextAsset=0;writingGap=nil
         operations=[:];finishing=false;endReason="Stopped by user";lastReference=nil;referencePath=nil;lastAnchorRevision=nil;anchorPath=nil;anchorInfo=nil
         savedFrames=0;savedBytes=0;omittedImages=0;state = .capturing;status="Saving camera recording · game recording is separate."
@@ -209,9 +214,14 @@ private final class DiagnosticWriter {
     private var context:[String:Any]
     private var cachedManifest:DiagnosticManifest?
     private var lastSync=0.0
+    private let recordingID=UUID().uuidString
+    private let writeFile:(Data,URL)throws->Void
+    private let synchronizeJournal:(FileHandle)throws->Void
     var onFailure:((String)->Void)?
-    init(folder:URL,limit:Int64,reserve:Int64,context:[String:Any],archiveStorage:DiagnosticArchiveStorage?,minimumPayload:Int64?) {
-        self.folder=folder;self.limit=limit;self.reserve=reserve;self.context=context
+    init(folder:URL,limit:Int64,reserve:Int64,context:[String:Any],archiveStorage:DiagnosticArchiveStorage?,minimumPayload:Int64?,
+         writeFile:@escaping(Data,URL)throws->Void,synchronizeJournal:@escaping(FileHandle)throws->Void) {
+        self.folder=folder;self.limit=limit;self.reserve=reserve;self.context=context;self.writeFile=writeFile
+        self.synchronizeJournal=synchronizeJournal
         queue.async {
             do {
                 if let archiveStorage {
@@ -232,12 +242,26 @@ private final class DiagnosticWriter {
         let url=folder.appendingPathComponent("events.jsonl");try Data().write(to:url,options:.atomic)
         handle=try FileHandle(forWritingTo:url)
         self.context["schemaVersion"]=1;self.context["startedAt"]=Date().timeIntervalSince1970
+        self.context["recordingID"]=recordingID
+        self.context["progressFile"]="progress.json"
         self.context["byteLimit"]=limit;self.context["reserveBytes"]=reserve
         if self.context["capturePolicy"] == nil {
             self.context["capturePolicy"]="Lossless PNG for camera images delivered to the app (~5 fps), including skipped, frozen and rejected analysis. A bounded writer backlog can omit images; image writing gap events record their count and capture uptime range. Recording resumes automatically. Native camera frames between app deliveries are not captured."
         }
         self.context["writerBackpressurePolicy"]="Bounded queue; omit and log images while full, resume when capacity returns. Recognition and clocks continue independently."
         try manifest(status:"recording",reason:nil)
+        try progress(status:"recording",reason:nil)
+    }
+    /// Advisory counters, not a replacement checkpoint or proof of clean close.
+    /// Replay/crash recovery enumerate events.jsonl; only final session.json is
+    /// authoritative for lifecycle completion. Identity prevents a copied/stale
+    /// sidecar from being mistaken for this recording's progress.
+    private func progress(status:String,reason:String?)throws {
+        var entry:[String:Any]=["schemaVersion":1,"kind":"diagnosticProgress","recordingID":recordingID,
+            "status":status,"framesSaved":frames,"bytesWritten":bytes,"omittedImages":omittedImages,
+            "updatedAt":Date().timeIntervalSince1970]
+        if let reason {entry["reason"]=reason}
+        try writeFile(JSONSerialization.data(withJSONObject:entry,options:.sortedKeys),folder.appendingPathComponent("progress.json"))
     }
     private func manifest(status:String,reason:String?) throws {
         if cachedManifest==nil {
@@ -248,7 +272,7 @@ private final class DiagnosticWriter {
         }
         let data=try cachedManifest!.data(status:status,frames:frames,bytes:bytes,
             omittedImages:omittedImages,updatedAt:Date().timeIntervalSince1970,reason:reason)
-        try data.write(to:folder.appendingPathComponent("session.json"),options:.atomic)
+        try writeFile(data,folder.appendingPathComponent("session.json"))
     }
     private func png(_ image:CGImage)throws->Data {
         let data=NSMutableData()
@@ -263,21 +287,34 @@ private final class DiagnosticWriter {
         let attributes=try FileManager.default.attributesOfFileSystem(forPath:folder.path)
         if let free=attributes[.systemFreeSize] as? NSNumber,free.int64Value-Int64(amount)<reserve {throw failure("low free disk space")}
     }
+    private func synchronize()throws {
+        guard let handle else {throw failure("Diagnostic journal unavailable")}
+        try synchronizeJournal(handle)
+    }
     private func append(_ entry:[String:Any],enforceLimit:Bool=true)throws {
         var data=try JSONSerialization.data(withJSONObject:entry,options:.sortedKeys);data.append(10)
         if enforceLimit {try checkSpace(data.count)}
         try handle?.write(contentsOf:data);bytes += Int64(data.count)
         let now=ProcessInfo.processInfo.systemUptime
-        if now-lastSync>=1 {try handle?.synchronize();lastSync=now}
+        if now-lastSync>=1 {try synchronize();lastSync=now}
     }
     private func save(_ data:Data,path:String)throws {
-        try checkSpace(data.count);try data.write(to:folder.appendingPathComponent(path),options:.atomic);bytes += Int64(data.count)
+        try checkSpace(data.count);try writeFile(data,folder.appendingPathComponent(path));bytes += Int64(data.count)
     }
     private func abort(_ error:Error) {
         guard !closed else {return}
         let message=error.localizedDescription
         try? append(["event":"capture failed","reason":message,"time":Date().timeIntervalSince1970],enforceLimit:false)
-        try? manifest(status:"failed",reason:message)
+        try? progress(status:"finishing",reason:message)
+        do {
+            try manifest(status:"failed",reason:message)
+            try synchronize()
+            try progress(status:"failed",reason:message)
+        } catch {
+            // Failure to persist the terminal checkpoint/journal leaves advisory
+            // progress at "finishing" (or its previous snapshot). Do not invent
+            // a durable terminal state or recursively retry a failing sink.
+        }
         closed=true;try? handle?.close();handle=nil;lease=nil
         DispatchQueue.main.async {self.onFailure?(message)}
     }
@@ -297,7 +334,7 @@ private final class DiagnosticWriter {
                     "time":Date().timeIntervalSince1970])
                 // A gap is already durable in events.jsonl. Rewriting the full
                 // checkpoint here makes writer overload generate more overload.
-                // The regular 25-frame snapshot and final/abort counts remain.
+                // Tiny periodic progress and full final/abort counts remain.
             } catch {self.abort(error)}
         }
     }
@@ -320,7 +357,7 @@ private final class DiagnosticWriter {
                     entry["writerQueueSeconds"]=started-enqueued
                     entry["imageWriteSeconds"]=ProcessInfo.processInfo.systemUptime-started
                     try self.append(entry);self.frames += 1
-                    if self.frames%25==0 {try self.manifest(status:"recording",reason:nil)}
+                    if self.frames%25==0 {try self.progress(status:"recording",reason:nil)}
                     let frames=self.frames,bytes=self.bytes
                     DispatchQueue.main.async {completion(frames,bytes)}
                 }catch {self.abort(error)}
@@ -331,7 +368,12 @@ private final class DiagnosticWriter {
         guard !closed else {return}
         do {
             try append(["event":"capture ended","reason":reason,"time":Date().timeIntervalSince1970],enforceLimit:false)
-            try manifest(status:status,reason:reason);try handle?.synchronize();try handle?.close();handle=nil;closed=true;lease=nil
+            // Publish small final counters before the potentially large close
+            // manifest. A slow/failed full write must not pretend close finished.
+            try progress(status:"finishing",reason:reason)
+            try manifest(status:status,reason:reason);try synchronize()
+            try progress(status:status,reason:reason)
+            try handle?.close();handle=nil;closed=true;lease=nil
         }catch {abort(error)}
     }
     func finish(reason:String,status:String="complete",completion:@escaping()->Void) {

@@ -47,9 +47,12 @@ import CoreGraphics
         try periodic.start(context:["handOutlineCheckpoint":checkpoint],reserveBytes:0)
         for i in 0..<25 {_=periodic.capture(image,at:Double(i),context:[:],reference:nil,anchor:nil,anchorRevision:0)}
         wait {periodic.savedFrames==25}
-        let progress=try manifest(periodic)
-        check(progress["status"] as? String == "recording" && progress["framesSaved"] as? Int==25,"Periodic snapshot disappeared")
-        check(progress["handOutlineCheckpoint"] as? NSDictionary == checkpoint as NSDictionary,"Periodic checkpoint changed")
+        let initialPeriodic=try manifest(periodic)
+        let progress=try JSONSerialization.jsonObject(with:Data(contentsOf:periodic.folder!.appendingPathComponent("progress.json"))) as! [String:Any]
+        check(progress["status"] as? String == "recording" && progress["framesSaved"] as? Int==25,"Periodic progress disappeared")
+        check(progress["recordingID"] as? String == initialPeriodic["recordingID"] as? String,"Progress recording identity mismatch")
+        check(initialPeriodic["framesSaved"] as? Int==0,"Periodic progress rewrote full checkpoint")
+        check(initialPeriodic["handOutlineCheckpoint"] as? NSDictionary == checkpoint as NSDictionary,"Periodic checkpoint changed")
         periodic.closeForExit()
         check(try manifest(periodic)["status"] as? String == "complete","Exit snapshot disappeared")
         let failed=DiagnosticRecorder(root:root)

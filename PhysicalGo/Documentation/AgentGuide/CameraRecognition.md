@@ -214,7 +214,11 @@ parallax correction. The studied geometry candidates remain separate offline wor
 The [manifest cache repair](../../Experiments/DiagnosticManifestCache/README.md)
 retains the complete initial checkpoint inline but serializes static context only
 once. Writing gaps remain in the journal without triggering another full
-manifest rewrite; periodic and final/abort counters remain compatible. This
-removes a demonstrated recording-work amplification, not a proven live freshness
-fault. Per-frame main-thread diagnostic conversion and metadata queue limits
-remain separate profiling concerns.
+manifest rewrite. The [small progress snapshot follow-up](../../Experiments/RecordingProgressSidecar/README.md)
+keeps the full initial/final/abort session manifest, while periodic counters go to
+an identity-bound, advisory `progress.json`. Replay still enumerates the event
+journal, and active archive protection still uses the writer lock. Terminal
+progress requires successful full-manifest persistence and journal sync.
+These changes remove demonstrated redundant work; they do not establish the
+cause of every live freshness fault. Per-frame diagnostic conversion, metadata
+queue bounds and duplicate recording/broker PNG encoding remain separate concerns.
