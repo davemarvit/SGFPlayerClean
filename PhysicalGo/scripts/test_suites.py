@@ -25,6 +25,9 @@ class Suite:
         return groups[self.group] + [root / path for path in (*self.extra, *self.tests)] + [root / 'Tests/TestArtifacts.swift']
 
 SUITES = {
+    'guidance-coordinator-publication-test': Suite('PhysicalGuidanceCoordinatorPublicationTests','app',('Tests/PhysicalGuidanceCoordinatorPublicationTests.swift',),optimized=False),
+    'guidance-point-contract-test': Suite('PhysicalGuidancePointContractTests','app',('Tests/PhysicalGuidancePointContractTests.swift',),optimized=False),
+    'guidance-coordinator-adversarial-test': Suite('PhysicalGuidanceCoordinatorAdversarialTests','app',('Tests/PhysicalGuidanceCoordinatorAdversarialTests.swift',),optimized=False),
     'camera-image-test': Suite('CameraFrameImageTests','standalone',('Tests/CameraFrameImageTests.swift',),extra=('Sources/CameraFrameImage.swift',)),
     'camera-delivery-test': Suite('LatestCameraDeliveryTests','standalone',('Tests/LatestCameraDeliveryTests.swift',),extra=('Sources/LatestCameraDelivery.swift',),optimized=False),
     'diagnostic-progress-test': Suite('DiagnosticProgressTests','app',('Tests/DiagnosticProgressTests.swift',),optimized=False),

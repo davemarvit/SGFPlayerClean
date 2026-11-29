@@ -1,0 +1,916 @@
+import Foundation
+
+/// One synchronous owner for native guidance decisions. All changing inputs enter
+/// reduce(); it performs no IO, timers, callbacks or actor hops. Its committed
+/// phase selects the wire action; the adapter executes returned effects afterward.
+final class PhysicalGuidanceCoordinator {
+    typealias PlaySession=PhysicalGuidanceContract.PlaySession
+    typealias HardFault=PhysicalGuidanceContract.HardFault
+    typealias ThermalStatus=PhysicalGuidanceContract.ThermalStatus
+    typealias AlignmentPreparation=PhysicalGuidanceContract.AlignmentPreparation
+    typealias Target=PhysicalGuidanceContract.Target
+    typealias Request=PhysicalGuidanceContract.Request
+    typealias EvidenceAfter=PhysicalGuidanceContract.EvidenceAfter
+    typealias OpticalEvidence=PhysicalGuidanceContract.OpticalEvidence
+    typealias DriverStatus=PhysicalGuidanceContract.DriverStatus
+    typealias FirstHealthSnapshot=PhysicalGuidanceContract.FirstHealthSnapshot
+
+    enum Phase:Equatable {
+        case disabled
+        case waitingForOFF(String)
+        case waitingForEvidence(String)
+        case recovering(String)
+        case standby(retainOnly:Bool)
+        case aiming(Target)
+        case indicating(Target)
+        case stopped(String)
+        var action:String {
+            switch self {case .aiming,.indicating:return "point";case .standby:return "standby";default:return "off"}
+        }
+    }
+    enum Verification {case empty,move,centering,capture}
+    enum Event {
+        case restoreFault(String),standby(Bool),playSession(PlaySession?),enabled(Bool),target(Target?)
+        case prepareAlignment(session:UUID,moveNumber:Int,size:Int),clearAlignment
+        case camera(hand:Bool?,valid:Bool,capturedAt:Double,now:Double,context:String)
+        case verify(Verification,capturedAt:Double,now:Double)
+        case resetHandEvidence,invalidateCamera,streamChanged,frame(PhysicalLaserFrameBroker.Frame?)
+        case suppress(String),showAgain,confirmPhysicalOFF(PlaySession),tick
+        case publicationCompleted(Request,error:String?)
+        case consumedDarkObservation(capturedAt:Double,now:Double)
+        case indicationDelivered(Target,sequence:Int)
+        case hardFaultDelivered(HardFault)
+    }
+    struct Input {
+        let now:Double,wall:Double
+        let driver:DriverStatus?
+        let streamEpoch:UUID,frameAuthorityActive:Bool
+        let statusBytes:Data?
+        let provenance:FileReadProvenance?
+        var tracing:Bool=false
+    }
+    enum Effect {
+        case resetFrames(UUID),timer(Bool),reader(Bool)
+        case publish(Request),published(Request),indicated(Target),hardFault(HardFault)
+        case healthSnapshot(FirstHealthSnapshot)
+        case trace(String,fields:[String:String],metrics:[String:Double])
+    }
+    struct Transition {
+        let serial:UInt64
+        let sequence:Int
+        let effects:[Effect]
+        let confirmedPhysicalOFF:Bool
+    }
+    private(set) var phase=Phase.disabled
+    private(set) var transitionSerial:UInt64=0
+    private var effects=[Effect]()
+    private var dirty=false
+    private var timerActive=false
+    var timerRequested:Bool {timerActive}
+    private(set) var readerRequested=false
+    var mayPublishFrames:Bool {enabled || mayHaveIlluminated || mayHaveMotorSession}
+    private var frameAuthorityActive=false
+    private(set) var streamEpoch:UUID
+    private var clockNow:Double {input.now}
+    private var clockWall:Double {input.wall}
+    private var input:Input
+    init(producer:UUID,streamEpoch:UUID,automatic:Bool) {
+        self.producer=producer;self.streamEpoch=streamEpoch;self.automatic=automatic
+        input=Input(now:0,wall:0,driver:nil,streamEpoch:streamEpoch,frameAuthorityActive:false,statusBytes:nil,provenance:nil)
+    }
+    func reduce(_ event:Event,input:Input)->Transition {
+        self.input=input;effects=[];dirty=false;transitionSerial &+= 1
+        if streamEpoch != input.streamEpoch {
+            streamEpoch=input.streamEpoch;currentFrame=nil;cameraAt=nil;cameraHand=nil;clearAt=nil;targetEmptyAt=nil
+            resetHandRecoveryEvidence();refreshManualDarkBarrier();sequence+=1
+            if wireSchema==2 {latchStandby("camera_stream_changed")}
+            if target != nil {suppressed=true;reason="camera_stream_changed"}
+            requestReconcile()
+        }
+        frameAuthorityActive=input.frameAuthorityActive
+        // Read once before any event changes the request revision.
+        driver=input.driver
+        var confirmed=false
+        switch event {
+        case let .restoreFault(reason):restoreGameFaultRequirement(reason)
+        case let .standby(value):setStandbyEnabled(value)
+        case let .playSession(value):setPlaySession(value)
+        case let .enabled(value):setEnabled(value)
+        case let .target(value):setTarget(value)
+        case let .prepareAlignment(session,move,size):prepareAlignment(session:session,moveNumber:move,size:size)
+        case .clearAlignment:clearAlignmentPreparation()
+        case let .camera(hand,valid,capturedAt,now,context):observeCamera(hand:hand,valid:valid,capturedAt:capturedAt,now:now,context:context)
+        case let .verify(kind,capturedAt,now):
+            switch kind {
+            case .empty:verifyEmptyTarget(capturedAt:capturedAt,now:now)
+            case .move:verifyMoveTarget(capturedAt:capturedAt,now:now)
+            case .centering:verifyCenteringTarget(capturedAt:capturedAt,now:now)
+            case .capture:verifyCaptureTarget(capturedAt:capturedAt,now:now)
+            }
+        case .resetHandEvidence:resetHandRecoveryEvidence()
+        case .invalidateCamera:invalidateCamera()
+        case .streamChanged:cameraStreamChanged()
+        case let .frame(frame):noteFrame(frame)
+        case let .suppress(reason):suppress(reason)
+        case .showAgain:showAgain()
+        case let .confirmPhysicalOFF(session):confirmed=confirmPhysicalLaserOff(session:session)
+        case .tick:requestReconcile()
+        case let .consumedDarkObservation(capturedAt,now):
+            if !enabled,let driver,fullOff(driver,wall:clockWall),
+               acceptsObservation(capturedAt:capturedAt,now:now) {
+                mayHaveIlluminated=false;motorAdmission.reduce(.releasePossibleSession)
+            }
+        case let .hardFaultDelivered(event):
+            if shouldDeliverHardFault(event) {notifiedHardFault=hardFaultIdentity(event)}
+        case let .indicationDelivered(target,revision):
+            if revision==sequence,self.target==target,phase.action=="point" {
+                if indicatedSession != target.session {indicatedSession=target.session;indicatedMoves=[]}
+                indicatedMoves.insert(target.id)
+            }
+        case let .publicationCompleted(request,error):
+            if request.producer==producer,request.sequence==sequence,
+               request.streamEpoch==streamEpoch,request.action==phase.action {
+                if let error {driver=nil;message="Laser bridge unavailable: \(error)"}
+                else {effects.append(.published(request))}
+            }
+        }
+        if dirty {reconcile()}
+        return Transition(serial:transitionSerial,sequence:sequence,effects:effects,confirmedPhysicalOFF:confirmed)
+    }
+    private func requestReconcile() {dirty=true}
+    private func resetFrameStream() {
+        streamEpoch=UUID();frameAuthorityActive=false;effects.append(.resetFrames(streamEpoch))
+    }
+    private(set) var enabled=false {didSet {
+        if oldValue != enabled {revokeWorkerPublication()}
+    }}
+    private(set) var message="Laser bridge disabled"
+    private(set) var suppressed=false
+    private(set) var standbyEnabled=false
+    private(set) var motorMessage="Motor holding is off"
+    private(set) var temperatureMessage="Temperature unavailable"
+    private(set) var standbyAvailable=false
+    private(set) var holdingInterrupted=false
+    private(set) var controllerResetRequired=false
+    private(set) var gameFaultNeedsRecheck=false
+    private(set) var gameFaultRecheckReason:String?
+    private var notifiedHardFault:String?
+    private var activeHardFault:HardFault?
+    private func hardFaultIdentity(_ event:HardFault)->String {
+        "\(event.session.source)/\(event.session.session)/\(event.requestSequence)/\(event.reason)"
+    }
+    func shouldDeliverHardFault(_ event:HardFault)->Bool {
+        guard gameFaultNeedsRecheck,gameFaultRecheckReason==event.reason,playSession==event.session,
+              let activeHardFault,hardFaultIdentity(activeHardFault)==hardFaultIdentity(event) else {return false}
+        return notifiedHardFault != hardFaultIdentity(event)
+    }
+    private struct ManualDarkBarrier {
+        let session: PlaySession
+        let context: String
+        let epoch: UUID
+        let frameID: UInt64
+        let uptime: Double
+        let wall: Double
+    }
+    private var manualDarkBarrier: ManualDarkBarrier?
+    private typealias Recovery=PhysicalGuidanceRecovery<PlaySession,Target,EvidenceAfter>
+    private static let transientReasons=Recovery.Cause.allCases.map(\.rawValue)
+    private var transientRecovery=Recovery()
+    private var recoveryScope:Recovery.Scope {
+        .init(schema:wireSchema,session:playSession,context:cameraContext,epoch:streamEpoch)
+    }
+    private func recoveryOperation(_ target:Target?)->Recovery.Operation {
+        .init(target:target,owner:target.map {PlaySession(source:$0.source,session:$0.session,size:$0.size)})
+    }
+    private(set) var playSession: PlaySession? {didSet {
+        if oldValue != playSession {revokeWorkerPublication()}
+    }}
+    private var motorAdmission=PhysicalMotorAdmission() {didSet {
+        if oldValue.mayHaveMotorSession && !mayHaveMotorSession && !enabled && !mayHaveIlluminated {revokeWorkerPublication()}
+    }}
+    var mayHaveMotorSession:Bool {motorAdmission.mayHaveMotorSession}
+    private(set) var admissionBlocker:PhysicalMotorAdmission.Blocker?
+    private var lastAdmissionTraceKey:String?
+    private enum MotorLifecycle {
+        case legacy,negotiating(setup:String?),ready(setup:String),closing(setup:String?)
+        var schema:Int {if case .legacy=self {return 1};return 2}
+        var setup:String? {
+            switch self {case .legacy:return nil;case let .negotiating(setup),let .closing(setup):return setup;case let .ready(setup):return setup}
+        }
+    }
+    private var motors=MotorLifecycle.legacy
+    private var wireSchema:Int {motors.schema}
+    private var standbyReady:Bool {if case .ready=motors {return true};return false}
+    private var closingStandby:Bool {if case .closing=motors {return true};return false}
+    private var standbySetup:String? {motors.setup}
+    private func closeMotorLifecycle() {if wireSchema==2 {motors = .closing(setup:standbySetup)}}
+    private func revokeMotorReadiness() {if wireSchema==2 && !closingStandby {motors = .negotiating(setup:standbySetup)}}
+    private var awaitingFaultResume=false
+    private var standbyFault: String?
+    private var unresolvedLinkLoss: (session:PlaySession,sequence:Int,since:Double)?
+    private var lastRetainOnly: Bool?
+    private var cameraAt: Double?
+    private var cameraHand: Bool?
+    var recoveringCamera:Bool {enabled && (transientRecovery.isPending || target != nil && suppressed && ["camera_frame_stale","request_lease_expired"].contains(reason))}
+    var interrupted:Bool {enabled && target != nil && suppressed && ["driver_interrupted","driver_link_lost"].contains(reason)}
+    private(set) var target: Target?
+    private(set) var alignmentPreparation: AlignmentPreparation?
+    private(set) var sequence=0
+    let producer:UUID
+    private var currentFrame: PhysicalLaserFrameBroker.Frame?
+    private var clearAt: Double?
+    private var targetEmptyAt: Double?
+    private var handEmptyFirst: Double?
+    private var handEmptyLast: Double?
+    private var handEmptyCount=0
+    private var emptyEvidenceAfter=0.0
+    private(set) var cameraContext: String?
+    private var lastAction="off"
+    private var reason="disabled"
+    private var blockedMove:(session:UUID,number:Int,reason:String)?
+    private var mayHaveIlluminated=false {didSet {
+        if oldValue && !mayHaveIlluminated && !enabled && !mayHaveMotorSession {revokeWorkerPublication()}
+    }}
+    private var captureWireSupported:Bool?
+    private var driver: DriverStatus?
+    private var indicatedSession: UUID?
+    private var indicatedMoves=Set<String>()
+    func needsIndicationCue(_ target:Target)->Bool {indicatedSession != target.session || !indicatedMoves.contains(target.id)}
+    private let automatic: Bool
+    /// Saved interruption metadata restores only the native retry requirement.
+    /// It is not fresh hardware state, OFF evidence or a new fault notification.
+    private func restoreGameFaultRequirement(_ reason:String) {
+        gameFaultNeedsRecheck=true;gameFaultRecheckReason=reason;activeHardFault=nil;phase = .stopped(reason)
+        if reason=="controller_fault" {controllerResetRequired=true}
+        requestReconcile()
+    }
+    private func setStandbyEnabled(_ value: Bool) {
+        guard value != standbyEnabled else {return}
+        standbyEnabled=value
+        if !value {closeMotorLifecycle()}
+        targetEmptyAt=nil;emptyEvidenceAfter=clockNow;sequence+=1;requestReconcile()
+    }
+    private func setPlaySession(_ value: PlaySession?) {
+        let value=value?.valid == true ? value:nil
+        guard value != playSession else {return}
+        closeMotorLifecycle()
+        // Explicit game suspension revokes transient proof. It is not a
+        // contradictory camera scope or a retry of any retained hard fault.
+        if value==nil,transientRecovery.isPending {
+            transientRecovery.reduce(.cancel)
+            if Self.transientReasons.contains(reason) {suppressed=false;reason="game_suspended"}
+        }
+        // A new game revokes the old lease, but is not a hardware-fault retry.
+        if let value,let barrier=manualDarkBarrier,barrier.session != value {refreshManualDarkBarrier(session:value)}
+        playSession=value;revokeMotorReadiness()
+        if value != nil {awaitingFaultResume=false}
+        motorAdmission.reduce(.playSessionChanged);unresolvedLinkLoss=nil
+        targetEmptyAt=nil;emptyEvidenceAfter=clockNow;sequence+=1;requestReconcile()
+    }
+    private func setEnabled(_ value: Bool) {
+        if value,automatic {readerRequested=true;effects.append(.reader(true))}
+        transientRecovery.reduce(.cancel)
+        if value {manualDarkBarrier=nil}
+        resetHandRecoveryEvidence()
+        targetEmptyAt=nil;emptyEvidenceAfter=clockNow
+        if !value {closeMotorLifecycle()}
+        enabled=value;sequence+=1;reason=value ? "waiting_for_clear_camera":"disabled"
+        if !timerActive,automatic {timerActive=true;effects.append(.timer(true))}
+        requestReconcile()
+    }
+    private func setTarget(_ value: Target?) {
+        guard target != value else {return}
+        let retarget=transientRecovery.reduce(.retarget(recoveryScope,recoveryOperation(value),
+            cause:Recovery.Cause(rawValue:reason),permitted:!gameFaultNeedsRecheck && !controllerResetRequired && standbyFault==nil,at:clockNow))
+        if retarget == .requestOFF {
+            target=value;suppressed=value != nil;targetEmptyAt=nil;emptyEvidenceAfter=clockNow
+            resetHandRecoveryEvidence();sequence+=1;requestReconcile();return
+        }
+        if suppressed,let old=target,
+           !(["hand_entered_board","stone_seen_at_target","capture_evidence_changed"]+Self.transientReasons).contains(reason) {
+            blockedMove=(old.session,old.moveNumber,reason)
+        }
+        if let value,let blocked=blockedMove,(value.session != blocked.session || value.moveNumber != blocked.number) {blockedMove=nil}
+        let retainFault=value.map {value in blockedMove.map {$0.session==value.session && $0.number==value.moveNumber} ?? false} ?? false
+        let previousReason=blockedMove?.reason ?? reason
+        target=value;suppressed=retainFault;sequence+=1
+        resetHandRecoveryEvidence()
+        targetEmptyAt=nil;emptyEvidenceAfter=clockNow
+        reason=retainFault ? previousReason:value == nil ? "no_pending_move":value?.purpose=="centering" ? "centering_requested":value?.purpose=="capture" ? "capture_requested":"move_received"
+        requestReconcile()
+    }
+    private func prepareAlignment(session: UUID, moveNumber: Int, size: Int) {
+        if let p=alignmentPreparation,p.session==session,p.moveNumber==moveNumber,p.size==size {return}
+        alignmentPreparation = .init(session:session,moveNumber:moveNumber,size:size,positionConfirmedAtUnix:clockWall)
+        sequence+=1;requestReconcile()
+    }
+    private func clearAlignmentPreparation() {
+        guard alignmentPreparation != nil else {return}
+        alignmentPreparation=nil;sequence+=1;requestReconcile()
+    }
+    /// A hand means "stop illuminating", never "stone accepted". Unknown hands
+    /// or alignment loss inhibit output too, but only actual hand entry latches.
+    private func observeCamera(hand: Bool?, valid: Bool, capturedAt: Double, now: Double, context: String) {
+        guard capturedAt.isFinite,now>=capturedAt,now-capturedAt<1.5 else {cameraAt=nil;cameraHand=nil;clearAt=nil;resetHandRecoveryEvidence();requestReconcile();return}
+        if let old=cameraContext,old != context {
+            // suppress() publishes immediately: revoke the old scope before
+            // that callback can issue an intermediate clear standby request.
+            refreshManualDarkBarrier(context:context);cameraAt=nil;cameraHand=nil;clearAt=nil;targetEmptyAt=nil
+            if wireSchema==2 {latchStandby("camera_context_changed")}
+            if target != nil {suppress("camera_context_changed")}
+        }
+        if cameraContext != context {sequence+=1}
+        cameraContext=context;cameraAt=valid && hand != nil ? capturedAt:nil;cameraHand=hand
+        clearAt=valid && hand == false ? capturedAt:nil
+        if clearAt == nil {resetHandRecoveryEvidence()}
+        if hand == true {suppress("hand_entered_board")}
+        requestReconcile()
+    }
+    /// Called only for a positive, unambiguous EMPTY reading in a validated
+    /// observation. Prior-to-decision or illuminated frames cannot authorize aim.
+    private func verifyEmptyTarget(capturedAt: Double, now: Double) {
+        guard target?.purpose==nil else {return}
+        verifyTarget(capturedAt:capturedAt,now:now)
+    }
+    /// An authoritative pending move supplies its coordinate, not a guessed
+    /// camera assignment. The caller must reject positively observed stones and
+    /// validate the complete camera observation. Uncertain occupancy can keep
+    /// the placement cue available; it never confirms a stone or changes play.
+    private func verifyMoveTarget(capturedAt:Double,now:Double) {
+        guard let target,target.purpose==nil,["ai","online"].contains(target.source) else {return}
+        verifyTarget(capturedAt:capturedAt,now:now)
+    }
+    /// Centering intentionally aims at an observed stone. Its caller must
+    /// supply repeated, positive outline/assignment evidence, never mere glare.
+    private func verifyCenteringTarget(capturedAt:Double,now:Double) {
+        guard target?.purpose=="centering" else {return}
+        verifyTarget(capturedAt:capturedAt,now:now)
+    }
+    /// Caller has a stable, positive prisoner observation from dark frames.
+    private func verifyCaptureTarget(capturedAt:Double,now:Double) {
+        guard target?.purpose=="capture" else {return}
+        verifyTarget(capturedAt:capturedAt,now:now)
+    }
+    private func verifyTarget(capturedAt:Double,now:Double) {
+        if transientRecovery.isPending {
+            let effect=transientRecovery.reduce(.verify(.init(enabled:enabled,hasTarget:target != nil,
+                capturedAt:capturedAt,clearAt:clearAt,healthyOFF:driver.map {fullOff($0,wall:clockWall)}==true,
+                frameAdmissible:enabled && acceptsObservation(capturedAt:capturedAt,now:now,requireDarkEvidence:true),now:now)))
+            guard case .recovered=effect else {return}
+            finishTransientRecovery(effect)
+            targetEmptyAt=capturedAt;requestReconcile();return
+        }
+        let recovering=suppressed && (["hand_entered_board","camera_frame_stale","request_lease_expired"].contains(reason) || (target?.purpose=="capture" && reason=="capture_evidence_changed"))
+        guard enabled,target != nil,(!suppressed || recovering),capturedAt>=emptyEvidenceAfter,
+              (0..<1.5).contains(now-capturedAt),clearAt.map({abs($0-capturedAt)<0.000001}) == true,
+              acceptsObservation(capturedAt:capturedAt,now:now,requireDarkEvidence:recovering) else {resetHandRecoveryEvidence();return}
+        if recovering {
+            guard let driver,driver.requiresNewRevision != true else {resetHandRecoveryEvidence();return}
+            if ["camera_frame_stale","request_lease_expired"].contains(reason),driver.reasonCode != reason || now-capturedAt>=0.5 {
+                resetHandRecoveryEvidence();return
+            }
+            if let last=handEmptyLast {
+                if capturedAt<=last {return}
+                if capturedAt-last>0.6 {resetHandRecoveryEvidence()}
+            }
+            if handEmptyFirst == nil {handEmptyFirst=capturedAt}
+            handEmptyLast=capturedAt;handEmptyCount+=1
+            guard handEmptyCount>=3,capturedAt-handEmptyFirst!>=0.45 else {return}
+            let recovered=reason=="request_lease_expired" ? "fresh_after_lease_expiry":reason=="camera_frame_stale" ? "fresh_after_camera_delay":target?.purpose=="centering" ? "centering_after_hand":"empty_after_hand"
+            suppressed=false;reason=recovered;sequence+=1
+            resetHandRecoveryEvidence()
+        }
+        targetEmptyAt=capturedAt;requestReconcile()
+    }
+    private func resetHandRecoveryEvidence() {handEmptyFirst=nil;handEmptyLast=nil;handEmptyCount=0}
+    private func invalidateCamera() {revokeWorkerPublication();cameraAt=nil;cameraHand=nil;clearAt=nil;targetEmptyAt=nil;resetHandRecoveryEvidence();emptyEvidenceAfter=clockNow;requestReconcile()}
+    private func cameraStreamChanged() {
+        resetFrameStream();currentFrame=nil;refreshManualDarkBarrier();cameraAt=nil;cameraHand=nil;clearAt=nil;sequence+=1
+        if wireSchema==2 {latchStandby("camera_stream_changed")}
+        resetHandRecoveryEvidence()
+        targetEmptyAt=nil;emptyEvidenceAfter=clockNow
+        if target != nil {suppressed=true;reason="camera_stream_changed"}
+        requestReconcile()
+    }
+    /// Metadata-only lookup. Never substitute a newer broker frame for the
+    /// observation being diagnosed, and never use this accessor for admission.
+    func diagnosticFrame(capturedAt:Double)->PhysicalLaserFrameBroker.Frame? {
+        guard capturedAt.isFinite,let frame=currentFrame,frame.streamEpoch==streamEpoch,
+              abs(frame.capturedAtUptime-capturedAt)<0.000001 else {return nil}
+        return frame
+    }
+    private func noteFrame(_ frame: PhysicalLaserFrameBroker.Frame?) {
+        currentFrame=frame?.streamEpoch == streamEpoch ? frame:nil
+    }
+    /// Authority changes revoke outstanding worker snapshots without recursively
+    /// ticking or latching a hardware fault. The caller's ordinary tick publishes
+    /// the new epoch; normal target/hand/holding changes do not call this method.
+    private func revokeWorkerPublication() {
+        guard frameAuthorityActive else {return}
+        resetFrameStream()
+        currentFrame=nil;cameraAt=nil;cameraHand=nil;clearAt=nil;targetEmptyAt=nil
+        sequence+=1
+    }
+    private func suppress(_ why: String) {
+        guard target != nil else {return}
+        resetHandRecoveryEvidence()
+        // Recoverable hand/capture observations must not downgrade an existing
+        // different latch, including camera/lease faults with stricter recovery.
+        if ["hand_entered_board","capture_evidence_changed"].contains(why),suppressed,reason != why {return}
+        suppressed=true;reason=why;targetEmptyAt=nil;emptyEvidenceAfter=clockNow;requestReconcile()
+    }
+    private func showAgain() {
+        guard enabled,(target != nil || standbyFault != nil || gameFaultNeedsRecheck),let clearAt,(0..<1.5).contains(clockNow-clearAt) else {return}
+        if controllerResetRequired || gameFaultNeedsRecheck {
+            guard let driver,driver.mode=="hardware",fullOff(driver,wall:clockWall),driver.requiresNewRevision != true,
+                  driver.reasonCode != "controller_fault" else {return}
+            if gameFaultNeedsRecheck {awaitingFaultResume=true}
+            controllerResetRequired=false;gameFaultNeedsRecheck=false;gameFaultRecheckReason=nil;activeHardFault=nil
+        }
+        if standbyFault != nil {standbyFault=nil;holdingInterrupted=false;closeMotorLifecycle()}
+        transientRecovery.reduce(.cancel);targetEmptyAt=nil;emptyEvidenceAfter=clockNow
+        resetHandRecoveryEvidence()
+        blockedMove=nil;suppressed=false;reason="explicit_show_again";sequence+=1;requestReconcile()
+    }
+    /// Fault-paused games require an explicit native recheck plus a fresh
+    /// healthy OFF receipt. This cannot reset firmware or start the game.
+    private func confirmPhysicalLaserOff(session:PlaySession)->Bool {
+        guard !enabled,session.valid,let cameraContext else {return false}
+        awaitingFaultResume=false
+        manualDarkBarrier = .init(session:session,context:cameraContext,epoch:streamEpoch,
+            frameID:currentFrame?.frameID ?? 0,uptime:clockNow,wall:clockWall)
+        return true
+    }
+    private func refreshManualDarkBarrier(session:PlaySession?=nil,context:String?=nil) {
+        // The user's physical switch-off remains in force while guidance is
+        // disabled. A new game/view must nevertheless earn its own fresh proof.
+        guard !enabled,let old=manualDarkBarrier else {return}
+        manualDarkBarrier = .init(session:session ?? old.session,context:context ?? cameraContext ?? old.context,
+            epoch:streamEpoch,frameID:currentFrame?.frameID ?? 0,uptime:clockNow,wall:clockWall)
+    }
+    private func manualDarkEvidence(capturedAt:Double,now:Double,session:UUID?=nil)->Bool {
+        guard !enabled,let barrier=manualDarkBarrier,session==nil || session==barrier.session.session,
+              barrier.context==cameraContext,barrier.epoch==streamEpoch,
+              let frame=currentFrame,frame.streamEpoch==barrier.epoch,frame.frameID>barrier.frameID,
+              frame.timestampSource=="cameraPresentation",abs(frame.capturedAtUptime-capturedAt)<0.000001,
+              (0..<1.5).contains(now-capturedAt),clearAt.map({abs($0-capturedAt)<0.000001})==true,
+              frame.capturedAtUptime>=barrier.uptime+0.3,frame.capturedAtUnix>=barrier.wall+0.3 else {return false}
+        return true
+    }
+    func readyToResumeFaultPausedGame(session:UUID,now:Double,wall:Double)->Bool {
+        if !enabled,manualDarkBarrier != nil,let frame=currentFrame {
+            return manualDarkEvidence(capturedAt:frame.capturedAtUptime,now:now,session:session)
+        }
+        guard !gameFaultNeedsRecheck,!controllerResetRequired,!holdingInterrupted,
+              let clearAt,(0..<1.5).contains(now-clearAt),let driver,
+              driver.mode=="hardware",fullOff(driver,wall:wall),driver.requiresNewRevision != true,
+              driver.reasonCode != "controller_fault" else {return false}
+        if enabled {return true}
+        // Explicit recheck can also be followed by disabling guidance. Resume
+        // then verifies the board in darkness without asserting a physical
+        // switch-off or authorizing the still-pending placement cue.
+        guard let frame=currentFrame,abs(frame.capturedAtUptime-clearAt)<0.000001 else {return false}
+        return acceptsObservation(capturedAt:frame.capturedAtUptime,now:now,requireDarkEvidence:true,wall:wall)
+    }
+    private func currentHardFaultScope(_ d:DriverStatus?,wall:Double)->PlaySession? {
+        guard enabled,let d,d.mode=="hardware",d.producer==producer,d.sequence==sequence,
+              d.schemaVersion==wireSchema,(0..<0.75).contains(wall-d.updatedAtUnix),
+              let session=playSession,session.valid else {return nil}
+        if wireSchema==2 {
+            // Capability withdrawal may itself be the fault; identity is still
+            // mandatory. A malformed or unrelated status cannot pause a game.
+            guard d.playSession==session,d.cameraContext==cameraContext,cameraContext != nil,
+                  d.streamEpoch==streamEpoch,let standbySetup,d.setupId==standbySetup else {return nil}
+        } else {
+            // Legacy status has no session echo. The producer/revision binds
+            // the native session: setPlaySession always advances the revision.
+            if let target,target.session != session.session || target.source != session.source || target.size != session.size {return nil}
+            if let p=alignmentPreparation,p.session != session.session || p.size != session.size {return nil}
+        }
+        return session
+    }
+    private func latchStandby(_ why: String) {
+        transientRecovery.reduce(.cancel)
+        if why=="controller_fault" {standbyFault=why;controllerResetRequired=true}
+        else if standbyFault == nil {standbyFault=why}
+        holdingInterrupted=true;revokeMotorReadiness()
+        targetEmptyAt=nil;emptyEvidenceAfter=clockNow
+    }
+    private func fullOff(_ status: DriverStatus, wall: Double) -> Bool {
+        status.producer==producer && status.sequence==sequence && status.schemaVersion==wireSchema &&
+        (0..<0.75).contains(wall-status.updatedAtUnix) && ["hardware","simulation"].contains(status.mode) &&
+        status.state=="off" && !status.laserOn && status.offSinceUnix.map {$0.isFinite && $0<=status.updatedAtUnix} == true &&
+        (status.schemaVersion==1 || (status.mode=="hardware" && status.motorsHeld==false && status.motorBusPowered==false))
+    }
+    private func matchedStandby(_ status: DriverStatus) -> Bool {
+        status.schemaVersion==2 && status.capabilities?.contains("darkMotorStandbyV1")==true &&
+        playSession != nil && status.playSession==playSession && cameraContext != nil && status.cameraContext==cameraContext &&
+        status.streamEpoch==streamEpoch && standbySetup != nil && status.setupId==standbySetup
+    }
+    private func matchedTransition(_ status:DriverStatus)->Bool {
+        if matchedStandby(status) {return true}
+        // A cold schema2 OFF replacement can report uncertain output before
+        // its first confirmed OFF supplies the setup identity. Accept only
+        // liveness for the exact current scope; do not adopt this setup, grant
+        // motor admission or treat the transition as darkness. The same3s
+        // deadline still bounds the wait, including a nullable closing scope.
+        if lastAction=="off",!standbyReady,!mayHaveMotorSession,standbySetup==nil,
+           status.schemaVersion==2,status.capabilities?.contains("darkMotorStandbyV1")==true,
+           status.playSession==playSession,cameraContext != nil,status.cameraContext==cameraContext,
+           status.streamEpoch==streamEpoch,status.setupId.map({!$0.isEmpty})==true {return true}
+        // Pause revokes the play session before its OFF acknowledgement. The
+        // host can report an uncertain, bounded handoff for this nullable scope.
+        return closingStandby && lastAction=="off" && playSession==nil && status.playSession==nil &&
+            status.schemaVersion==2 && status.capabilities?.contains("darkMotorStandbyV1")==true &&
+            cameraContext != nil && status.cameraContext==cameraContext && status.streamEpoch==streamEpoch &&
+            standbySetup != nil && status.setupId==standbySetup
+    }
+    /// Darkness permits recognition; only a genuine full OFF permits shutdown.
+    /// Powered darkness also requires a fresh thermal sample and exact session,
+    /// camera, setup and optical watermark. A request is never an acknowledgement.
+    func acceptsObservation(capturedAt: Double, now: Double,requireDarkEvidence: Bool=false,wall:Double?=nil)->Bool {
+        if !enabled,manualDarkBarrier != nil {return manualDarkEvidence(capturedAt:capturedAt,now:now)}
+        guard mayHaveIlluminated || mayHaveMotorSession || requireDarkEvidence else {return true}
+        let wall=wall ?? clockWall
+        guard let driver,driver.producer==producer,driver.sequence==sequence,
+              driver.schemaVersion==wireSchema,(0..<0.75).contains(wall-driver.updatedAtUnix),
+              !driver.laserOn else {return false}
+        let off: Double
+        let watermark: EvidenceAfter?
+        if fullOff(driver,wall:wall),let since=driver.offSinceUnix {
+            off=since;watermark=driver.evidenceAfter
+        } else {
+            guard matchedStandby(driver),driver.mode=="hardware",driver.requiresNewRevision != true,
+                  driver.motorBusPowered==true,
+                  (driver.state=="holding" && driver.motorsHeld==true || driver.state=="cooling" && driver.motorsHeld==false),
+                  driver.thermal?.admissible(statusAge:wall-driver.updatedAtUnix,updatedAtUnix:driver.updatedAtUnix)==true,
+                  let since=driver.beamOffSinceUnix,since.isFinite else {return false}
+            off=since;watermark=driver.darkEvidenceAfter
+        }
+        guard off<=driver.updatedAtUnix,wall-(now-capturedAt)>=off+0.3 else {return false}
+        if driver.mode == "hardware" {
+            guard let frame=currentFrame,let watermark,
+                  frame.streamEpoch==streamEpoch,frame.streamEpoch==watermark.streamEpoch,
+                  frame.frameID>watermark.frameID,abs(frame.capturedAtUptime-capturedAt)<0.000001,
+                  frame.timestampSource==watermark.timestampSource else {return false}
+            let delay: Double
+            if frame.timestampSource == "cameraPresentation" {delay=0.3}
+            else if frame.timestampSource == "callback",let bound=watermark.callbackFlushSeconds,bound.isFinite,bound>=0.3 {delay=bound}
+            else {return false}
+            guard frame.capturedAtUnix>=off+delay else {return false}
+        } else if driver.mode != "simulation" {return false}
+        return true
+    }
+    private func updateMotorDisplay(wall: Double) {
+        guard let driver,driver.producer==producer,
+              (driver.sequence==sequence || holdingInterrupted),
+              (0..<0.75).contains(wall-driver.updatedAtUnix) else {
+            motorMessage=mayHaveMotorSession ? "Waiting for motor status":"Motor holding is off"
+            temperatureMessage="Temperature unavailable";return
+        }
+        motorMessage=driver.state=="transitioning" ? "Changing laser mode · waiting for confirmation":
+            driver.state=="holding" && driver.motorsHeld==true && !driver.laserOn ? "Holding · laser off":
+            driver.state=="cooling" && driver.motorsHeld==false && !driver.laserOn ? "Cooling · motors released":
+            fullOff(driver,wall:wall) ? "Motors off":driver.motorBusPowered==true ? "Motors active": "Motor status unavailable"
+        if holdingInterrupted {motorMessage=controllerResetRequired ? "Controller stopped; reset required":"Motor holding stopped · check the driver before retrying"}
+        guard driver.motorBusPowered==true,driver.state != "off",let t=driver.thermal,t.fresh(statusAge:wall-driver.updatedAtUnix,updatedAtUnix:driver.updatedAtUnix),let base=t.baseC,let tilt=t.tiltC else {
+            temperatureMessage="Temperature unavailable";return
+        }
+        func axis(_ name:String,_ current:Double,_ maximum:Double?,_ trend:Double?) -> String {
+            var result=String(format:"%@ %.0f°C",name,current)
+            if let maximum,maximum.isFinite {result+=String(format:" · max %.0f°C",maximum)}
+            if let trend,trend.isFinite {result+=String(format:" · %+.1f°C/min",trend)}
+            return result
+        }
+        temperatureMessage=axis("Base",base,t.maxBaseC,t.baseTrendCPerMinute)+"\n"+axis("Tilt",tilt,t.maxTiltC,t.tiltTrendCPerMinute)
+    }
+    private func beginTransientRecovery(_ d:DriverStatus?,now:Double,wall:Double) {
+        guard enabled,!gameFaultNeedsRecheck,!controllerResetRequired,
+              let d,d.producer==producer,d.sequence==sequence,d.schemaVersion==wireSchema,
+              ["hardware","simulation"].contains(d.mode),(0..<0.75).contains(wall-d.updatedAtUnix),
+              let code=d.reasonCode,Self.transientReasons.contains(code),
+              d.state=="fault" || d.requiresNewRevision==true || (d.state=="off" && (reason=="driver_link_lost" || standbyFault=="driver_link_lost")),
+              cameraContext != nil,blockedMove==nil,
+              standbyFault==nil || standbyFault=="driver_link_lost",
+              !suppressed || (["hand_entered_board","capture_evidence_changed","driver_link_lost"]+Self.transientReasons).contains(reason) else {return}
+        if wireSchema==2 {guard currentHardFaultScope(d,wall:wall) != nil else {return}}
+        guard playSession != nil || target != nil else {return}
+        enterTransientRecovery(cause:Recovery.Cause(rawValue:code)!,setup:d.setupId,now:now)
+    }
+    /// The camera gate can expire before the host's matching timeout reaches
+    /// the status mailbox. Classify that local event BEFORE changing revision,
+    /// so both orderings use the same OFF/witness/target recovery state machine.
+    /// This revokes permission; it does not assert OFF or authorize a restart.
+    private func beginLocalCameraRecovery(now:Double,wall:Double) {
+        guard wireSchema==2,lastAction=="point",target != nil,!suppressed,
+              !transientRecovery.isPending,!gameFaultNeedsRecheck,!controllerResetRequired,
+              standbyFault==nil,!closingStandby,blockedMove==nil,cameraHand==false,
+              let stamp=cameraAt,stamp.isFinite,now-stamp>=0.7,
+              let d=driver,currentHardFaultScope(d,wall:wall) != nil,
+              d.reasonCode==nil,d.requiresNewRevision != true,
+              ["approaching","adequate","refining","spot_not_found"].contains(d.state) else {return}
+        enterTransientRecovery(cause:.camera,setup:d.setupId,now:now)
+    }
+    private func enterTransientRecovery(cause:Recovery.Cause,setup:String?,now:Double) {
+        transientRecovery.reduce(.begin(recoveryScope,recoveryOperation(target),setup:setup,cause:cause,at:now))
+        standbyFault=nil;holdingInterrupted=false;suppressed=target != nil;reason=cause.rawValue
+        targetEmptyAt=nil;emptyEvidenceAfter=now;resetHandRecoveryEvidence()
+        // A rejected revision cannot be renewed. This one-time OFF revision
+        // obtains independent healthy evidence; the host need not echo the cause.
+        sequence+=1
+    }
+    private func advanceTransientRecovery(now:Double,wall:Double) {
+        guard transientRecovery.isPending else {return}
+        var receipt:Recovery.Receipt?
+        if !gameFaultNeedsRecheck,!controllerResetRequired,standbyFault==nil,
+           let d=driver,fullOff(d,wall:wall),d.requiresNewRevision != true,
+           d.reasonCode==nil || Self.transientReasons.contains(d.reasonCode!) {
+            receipt = .init(scope:.init(schema:d.schemaVersion,session:d.playSession,context:d.cameraContext,
+                epoch:d.streamEpoch),setup:d.setupId,offSince:d.offSinceUnix,watermark:d.evidenceAfter)
+        }
+        let effect=transientRecovery.reduce(.observe(.init(scope:recoveryScope,target:target,enabled:enabled,
+            cause:Recovery.Cause(rawValue:reason),receipt:receipt,clearAt:clearAt,
+            frameAdmissible:enabled && clearAt.map {acceptsObservation(capturedAt:$0,now:now,requireDarkEvidence:true)}==true,now:now)))
+        if effect == .scopeChanged {
+            suppressed=target != nil;reason="recovery_scope_changed"
+            if wireSchema==2 {latchStandby("recovery_scope_changed")}
+        } else {finishTransientRecovery(effect)}
+    }
+    private func finishTransientRecovery(_ effect:Recovery.Effect) {
+        guard case let .recovered(stamp,cause)=effect else {return}
+        suppressed=false;reason=cause.recoveredReason
+        targetEmptyAt=nil;emptyEvidenceAfter=stamp;resetHandRecoveryEvidence()
+    }
+    private func reconcile() {
+        guard enabled || mayHaveIlluminated || mayHaveMotorSession || awaitingFaultResume || timerActive else {return}
+        let now=clockNow,wall=clockWall
+        let faultScope=currentHardFaultScope(driver,wall:wall)
+        let statusAtEntry=driver
+        var currentHealthFault:String?
+        var admissionMonitor:PhysicalMotorAdmission.Monitor?
+        var localLinkFault:HardFault?
+        func hardHealth(_ code:String) {
+            let thermalRejection=driver.map {d in
+                d.thermal?.rejection(statusAge:wall-d.updatedAtUnix,updatedAtUnix:d.updatedAtUnix)?.rawValue
+                    ?? (d.thermal==nil ? "missingThermal":nil)
+            } ?? nil
+            let count=input.statusBytes?.count ?? 0
+            let snapshot=FirstHealthSnapshot(schemaVersion:1,producer:producer,requestSequence:sequence,
+                reason:code,thermalRejection:thermalRejection,observedAtUnix:wall,observedAtUptime:now,
+                automatic:automatic,cache:input.provenance,statusBytes:input.statusBytes.map {Data($0.prefix(131072))},
+                originalStatusByteCount:count,statusBytesTruncated:count>131072)
+            effects.append(.healthSnapshot(snapshot))
+            currentHealthFault=code;latchStandby(code)
+        }
+        // Unexpected or uncertain light still contaminates buffered camera
+        // frames. Keep optical OFF/flush gating even if we requested only dark
+        // holding, and even if this is the previous revision awaiting stop.
+        if let d=driver,d.producer==producer,d.mode=="hardware",d.laserOn,
+           (0..<0.75).contains(wall-d.updatedAtUnix) {mayHaveIlluminated=true}
+        beginTransientRecovery(driver,now:now,wall:wall)
+        beginLocalCameraRecovery(now:now,wall:wall)
+        let clear=clearAt.map {(0..<1.5).contains(now-$0)} == true
+        let connected=driver.map {$0.schemaVersion==wireSchema && $0.producer==producer && (wireSchema==2 ? $0.mode=="hardware":["hardware","simulation"].contains($0.mode)) && (0..<0.75).contains(wall-$0.updatedAtUnix)} == true
+        standbyAvailable=connected && driver?.mode=="hardware" && driver?.capabilities?.contains("darkMotorStandbyV1")==true
+        let wantsStandby=enabled && standbyEnabled && playSession != nil
+        if wantsStandby,standbyAvailable,driver?.sequence==sequence,driver?.state=="fault" || driver?.requiresNewRevision==true {
+            latchStandby(driver?.reasonCode ?? "driver_interrupted")
+        }
+        if wireSchema==2 {
+            if connected,driver?.sequence==sequence,
+               driver?.state=="fault" || driver?.requiresNewRevision==true {latchStandby(driver?.reasonCode ?? "driver_interrupted")}
+            if !transientRecovery.isPending,mayHaveMotorSession,!connected {
+                if unresolvedLinkLoss==nil,enabled,let session=playSession,session.valid {
+                    unresolvedLinkLoss=(session,sequence,now)
+                }
+                latchStandby("driver_link_lost")
+                suppressed=target != nil;reason="driver_link_lost";resetHandRecoveryEvidence()
+            }
+            // A returned classified camera/lease fault enters the existing
+            // recovery path above. An unexplained OFF or prolonged absence
+            // cannot leave the game clock running behind a permanent OFF latch.
+            if standbyFault != "driver_link_lost" {unresolvedLinkLoss=nil}
+            if let lost=unresolvedLinkLoss,enabled,playSession==lost.session,
+               !transientRecovery.isPending,!gameFaultNeedsRecheck,
+               now-lost.since>=3 || (faultScope==lost.session && driver.map {fullOff($0,wall:wall)}==true) {
+                localLinkFault = .init(session:lost.session,requestSequence:lost.sequence,
+                    reason:"driver_link_lost",detectedAtUptime:now)
+            }
+            if connected,let d=driver,d.sequence==sequence,d.state=="transitioning" {
+                if !matchedTransition(d) {latchStandby("standby_context_changed")}
+                else if d.illuminationConfirmed != false || !d.laserOn || d.offSinceUnix != nil ||
+                        d.evidenceAfter != nil || d.beamOffSinceUnix != nil || d.darkEvidenceAfter != nil {
+                    hardHealth("invalid_transition_status")
+                } else {
+                    motorAdmission.reduce(.authenticatedTransition(at:now))
+                    if motorAdmission.transitionTimedOut(now:now) {hardHealth("transition_timeout")}
+                }
+            } else if connected,let d=driver,d.sequence==sequence,matchedStandby(d),
+                      ["off","arming","holding","cooling","approaching","adequate","refining","spot_not_found"].contains(d.state) {
+                motorAdmission.reduce(.authenticatedNonTransition)
+            }
+            if mayHaveMotorSession,connected,driver?.sequence==sequence,!standbyAvailable {hardHealth("standby_capability_lost")}
+            if connected,let d=driver,d.sequence==sequence,d.state=="arming" {
+                if d.laserOn || d.illuminationConfirmed==true || d.offSinceUnix != nil || d.evidenceAfter != nil ||
+                   d.beamOffSinceUnix != nil || d.darkEvidenceAfter != nil {hardHealth("invalid_arming_status")}
+                else if !transientRecovery.isPending,matchedStandby(d) {
+                    // A hand stop can end the host session between native
+                    // samples. A later genuine cold admission gets its own
+                    // bounded episode, not the age of the previous warm hold.
+                    motorAdmission.reduce(.authenticatedArming(at:now))
+                    // Arming never grants light or recognition authority. A
+                    // bounded grace requires independent current camera and
+                    // same-controller causal monitor liveness, not JSON ticks.
+                    if currentHealthFault==nil,standbyFault==nil,!gameFaultNeedsRecheck,enabled,
+                       cameraHand==false,cameraAt.map({(0..<0.7).contains(now-$0)})==true,
+                       d.motorBusPowered==true,d.illuminationConfirmed==false,let t=d.thermal,
+                       t.admissible(statusAge:wall-d.updatedAtUnix,updatedAtUnix:d.updatedAtUnix),
+                       let session=t.controllerSession,let generation=t.controllerGeneration,
+                       let epoch=t.controllerEpoch,let sample=t.sampleSequence,let age=t.sampleAgeUpperMs {
+                        admissionMonitor = .init(session:session,generation:generation,epoch:epoch,sequence:sample,
+                            acquiredAfter:now-((wall-d.updatedAtUnix)+age/1000))
+                    }
+                    motorAdmission.observeMonitor(admissionMonitor,now:now)
+                }
+            }
+            if connected,let d=driver,d.sequence==sequence,
+               ["holding","cooling","approaching","adequate","refining","spot_not_found"].contains(d.state) || (d.laserOn && !["fault","transitioning"].contains(d.state)) || (d.illuminationConfirmed==true && d.state != "transitioning") {
+                if d.thermal?.admissible(statusAge:wall-d.updatedAtUnix,updatedAtUnix:d.updatedAtUnix) != true {
+                    hardHealth("thermal_telemetry_unavailable")
+                }
+            }
+            if connected,let d=driver,d.sequence==sequence {
+                let activeStates=["arming","holding","cooling","approaching","adequate","refining","spot_not_found"]
+                if activeStates.contains(d.state) {
+                    if !matchedStandby(d) {latchStandby("standby_context_changed")}
+                    if d.state=="holding",d.laserOn || d.motorsHeld != true || d.motorBusPowered != true {hardHealth("invalid_motor_status")}
+                    if d.state=="cooling",d.laserOn || d.motorsHeld != false || d.motorBusPowered != true {hardHealth("invalid_motor_status")}
+                    if !["arming","holding","cooling"].contains(d.state),d.motorBusPowered != true {hardHealth("invalid_motor_status")}
+                } else if d.state=="off" {
+                    if !fullOff(d,wall:wall) {hardHealth("invalid_off_status")}
+                } else if !["fault","transitioning"].contains(d.state) {hardHealth("unknown_driver_state")}
+                if currentHealthFault==nil,matchedStandby(d),
+                   ["holding","cooling","approaching","adequate","refining","spot_not_found"].contains(d.state) {
+                    motorAdmission.reduce(.authenticatedActive)
+                }
+            }
+            if let d=driver,fullOff(d,wall:wall) {
+                motorAdmission.reduce(.confirmedFullOFF)
+                if closingStandby || !wantsStandby {
+                    motors = .legacy;sequence+=1
+                } else if standbyAvailable,d.playSession==playSession,
+                          let setup=d.setupId,!setup.isEmpty {
+                    motors = .ready(setup:setup)
+                }
+            }
+            // Consume an authenticated terminal active/OFF receipt first. A
+            // receipt arriving on the deadline ends that episode; it must not
+            // be faulted based on bookkeeping from the previous tick.
+            if motorAdmission.armingTimedOut(now:now,transientRecovery:transientRecovery.isPending,currentMonitor:admissionMonitor) {
+                hardHealth("arming_timeout")
+            }
+        }
+        let currentFault=connected && driver?.sequence==sequence && (driver?.state == "fault" || driver?.requiresNewRevision == true)
+        if target != nil,currentFault {
+            let code=driver?.reasonCode ?? ""
+            let transient=["camera_frame_stale","request_lease_expired"].contains(code) &&
+                (!suppressed || ["hand_entered_board","camera_frame_stale","request_lease_expired","driver_link_lost"].contains(reason))
+            suppressed=true;reason=transient ? code:"driver_interrupted"
+            resetHandRecoveryEvidence()
+            // A lease can expire during an existing OFF/recovery request. With
+            // no point→off transition below, that rejected revision would be
+            // renewed forever. Advance only the classified transient OFF
+            // handshake; fresh confirmed-dark evidence must still rearm it.
+            if transient,lastAction=="off" {
+                sequence+=1;targetEmptyAt=nil;emptyEvidenceAfter=now
+            }
+        } else if target != nil,lastAction == "point",!connected {
+            suppressed=true;reason="driver_link_lost";resetHandRecoveryEvidence()
+        }
+        // A missed status is not a diagnosis. A returning driver may explicitly
+        // identify lease expiry after confirming OFF; arbitrary faults stay latched.
+        if target != nil,suppressed,reason=="driver_link_lost",connected,
+           driver?.sequence==sequence,driver?.state=="off",driver?.laserOn==false,
+           driver?.requiresNewRevision != true,driver?.reasonCode=="request_lease_expired" {
+            reason="request_lease_expired";resetHandRecoveryEvidence()
+        }
+        advanceTransientRecovery(now:now,wall:wall)
+        // Classify and commit hard faults before selecting the phase/request.
+        // Provenance was captured before revisions changed. Notification is an
+        // effect dispatched after the resulting OFF, never during mutation.
+        var notification=localLinkFault
+        if let session=faultScope,let d=statusAtEntry {
+            // Host unclassified failures can include normal hand/alignment
+            // races. Only explicit hard classification pauses the local game.
+            let hardReasons=["controller_fault","laser_transport_fault","laser_setup_fault","laser_optical_fault","laser_operation_fault"]
+            let reported=(d.state=="fault" || d.requiresNewRevision==true) && d.reasonCode.map {hardReasons.contains($0)}==true
+            if reported || currentHealthFault != nil {
+                let code=reported ? (d.reasonCode ?? "driver_interrupted"):currentHealthFault!
+                notification = .init(session:session,requestSequence:d.sequence,reason:code,detectedAtUptime:now)
+            }
+        }
+        if let event=notification {
+            let identity=hardFaultIdentity(event)
+            if notifiedHardFault != identity {
+                activeHardFault=event;gameFaultNeedsRecheck=true;gameFaultRecheckReason=event.reason;manualDarkBarrier=nil
+                if event.reason=="controller_fault" {controllerResetRequired=true}
+            }
+        }
+        // Once marking, the beam itself prevents useful empty classification.
+        // Keep that operation until OFF, then require new dark empty evidence.
+        let empty=(lastAction=="point" && targetEmptyAt != nil) || targetEmptyAt.map {(0..<1.5).contains(now-$0)} == true
+        let capability=target?.purpose=="centering" ? "stoneCenteringWiggle":target?.purpose=="capture" ? "capturedStoneIndication":nil
+        let capable=capability.map {driver?.capabilities?.contains($0)==true} ?? true
+        if target?.purpose=="capture" {
+            if captureWireSupported != capable {sequence+=1;captureWireSupported=capable}
+        } else {captureWireSupported=nil}
+        let canPoint=enabled && !transientRecovery.isPending && connected && capable && !gameFaultNeedsRecheck && !controllerResetRequired && standbyFault==nil && target != nil && !suppressed && clear && empty
+        let negotiating=wireSchema==1 && wantsStandby && standbyAvailable
+        if negotiating,standbyFault==nil,let d=driver,fullOff(d,wall:wall) {
+            motors = .negotiating(setup:nil);sequence+=1
+            targetEmptyAt=nil;emptyEvidenceAfter=now
+        }
+        admissionBlocker=nil
+        if wireSchema==2 {
+            let cameraFresh=cameraAt.map {(0..<0.7).contains(now-$0)}==true
+            let matchedTarget=target.map {$0.source==playSession?.source && $0.session==playSession?.session && $0.size==playSession?.size} ?? true
+            admissionBlocker=PhysicalMotorAdmission.blocker(.init(requested:wantsStandby,
+                transientRecovery:transientRecovery.isPending,gameRecheck:gameFaultNeedsRecheck,
+                controllerReset:controllerResetRequired,closing:closingStandby,ready:standbyReady,
+                available:standbyAvailable,fault:standbyFault,cameraFresh:cameraFresh,matchedTarget:matchedTarget))
+        }
+        // This is the single action-selection transition. No caller or effect
+        // handler can independently insert standby, restart a target or revise it.
+        if transientRecovery.isPending {phase = .recovering(reason)}
+        else if controllerResetRequired || gameFaultNeedsRecheck || standbyFault != nil {phase = .stopped(standbyFault ?? gameFaultRecheckReason ?? reason)}
+        else if negotiating || (wireSchema==2 && admissionBlocker != nil) {
+            phase = .waitingForOFF(admissionBlocker?.code ?? "schema_negotiation")
+        } else if canPoint,let target {phase = .aiming(target)}
+        else if wireSchema==2 {
+            // Retain-only can preserve an existing held pose; it cannot start one.
+            phase = .standby(retainOnly:cameraHand != false)
+        } else if !enabled {phase = .disabled}
+        else {phase = .waitingForEvidence(reason)}
+        let action=phase.action
+        let retainOnly:Bool?
+        if case let .standby(value)=phase {retainOnly=value}else {retainOnly=nil}
+        if retainOnly != lastRetainOnly {sequence+=1;lastRetainOnly=retainOnly}
+        if action != lastAction {
+            if action != "point" {targetEmptyAt=nil;emptyEvidenceAfter=now}
+            sequence+=1;lastAction=action
+        }
+        if action == "point" {mayHaveIlluminated=true}
+        if wireSchema==2,action != "off" {
+            motorAdmission.reduce(.motorRequest(at:now))
+        }
+        if input.tracing {
+            let key=[String(wireSchema),admissionBlocker?.code ?? "admitted",standbyFault ?? "none",
+                String(standbyReady),String(closingStandby),String(mayHaveMotorSession),action,standbySetup ?? "none",
+                String(describing:motorAdmission.armingStartedAt),String(describing:motorAdmission.transitionStartedAt)].joined(separator:"/")
+            if key != lastAdmissionTraceKey {
+                effects.append(.trace("motor_admission",fields:["producer":producer.uuidString,"sequence":String(sequence),
+                    "schema":String(wireSchema),"action":action,"blocker":admissionBlocker?.code ?? "none",
+                    "standbyFault":standbyFault ?? "none","ready":String(standbyReady),"closing":String(closingStandby),
+                    "possibleMotorSession":String(mayHaveMotorSession),"setup":standbySetup ?? "none"],
+                    metrics:["armingAgeSeconds":motorAdmission.armingStartedAt.map {now-$0} ?? -1,
+                             "transitionAgeSeconds":motorAdmission.transitionStartedAt.map {now-$0} ?? -1]))
+                lastAdmissionTraceKey=key
+            }
+        }
+        // Announce the first optically accepted illuminated indication. Initial
+        // acquisition flashes and refinement must not consume this move's cue.
+        // laserOn alone can mean unknown output, so retain positive confirmation.
+        if action=="point",let target,target.purpose==nil,let driver,connected,
+           driver.sequence==sequence,driver.mode=="hardware",driver.laserOn,
+           driver.illuminationConfirmed == true,
+           driver.state=="adequate",driver.requiresNewRevision != true,
+           driver.opticalEvidence?.current(now:now,wall:wall,producer:producer,sequence:sequence,
+               target:target,context:cameraContext,epoch:streamEpoch,thermal:driver.thermal,schema:wireSchema)==true {
+            if indicatedSession != target.session {indicatedSession=target.session;indicatedMoves=[]}
+            phase = .indicating(target)
+            if !indicatedMoves.contains(target.id) {effects.append(.indicated(target))}
+        }
+        let request=Request(schemaVersion:wireSchema,producer:producer,sequence:sequence,sentAtUnix:wall,expiresAtUnix:wall+0.6,
+                            action:action,reason:!clear && enabled ? "camera_unverified":enabled && target==nil && alignmentPreparation != nil ? "ai_thinking":reason,
+                            target:(wireSchema==2 && action=="off") || action=="standby" || target?.purpose=="capture" && !capable ? nil:target,cameraContext:cameraContext,streamEpoch:streamEpoch,
+                            alignmentPreparation:enabled && !(wireSchema==2 && action=="off") ? alignmentPreparation:nil,
+                            playSession:wireSchema==2 ? playSession:nil,retainOnly:retainOnly)
+        effects.append(.publish(request))
+        if let driver,driver.schemaVersion==wireSchema,driver.producer==producer,driver.sequence==sequence,
+           (0..<0.75).contains(wall-driver.updatedAtUnix) {
+            message=(driver.mode == "simulation" ? "Simulation · ":"Laser · ")+driver.detail
+        } else {message=enabled ? "Waiting for laser driver · screen marker available":"Laser off requested · waiting for acknowledgement"}
+        if recoveringCamera {message=reason=="request_lease_expired"
+            ? "Laser heartbeat interrupted · checking fresh clear frames to restore the pending move"
+            : "Camera delayed · waiting for fresh clear frames to restore the pending move"}
+        updateMotorDisplay(wall:wall)
+        if !enabled,!awaitingFaultResume,(!mayHaveIlluminated && !mayHaveMotorSession) || driver.map({fullOff($0,wall:wall)}) == true {
+            motorAdmission.reduce(.releasePossibleSession)
+            timerActive=false;effects.append(.timer(false))
+            if automatic {readerRequested=false;effects.append(.reader(false))}
+        }
+        if let notification,shouldDeliverHardFault(notification) {effects.append(.hardFault(notification))}
+        // Continue renewing OFF while awaiting acknowledgement. On app loss the
+        // driver must expire the lease independently, even if its own HB runs.
+    }
+}

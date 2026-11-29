@@ -90,12 +90,15 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         self.directory=directory;self.encodeImage=encodeImage;self.writeFile=writeFile
     }
     var streamEpoch: UUID {lock.lock();defer {lock.unlock()};return epoch}
+    var hasRevocableFrames:Bool {lock.lock();defer {lock.unlock()};return workerAuthorityIssued || nextID>0}
     func resetStream() { _ = resetStream(onlyIfWorkerAuthority:false) }
+    /// Applies the coordinator's already-committed epoch before any request or UI effect.
+    func resetStream(to epoch:UUID) { _ = resetStream(onlyIfWorkerAuthority:false,newEpoch:epoch) }
     @discardableResult func revokeWorkerPublication()->Bool {resetStream(onlyIfWorkerAuthority:true)}
-    private func resetStream(onlyIfWorkerAuthority:Bool)->Bool {
+    private func resetStream(onlyIfWorkerAuthority:Bool,newEpoch:UUID=UUID())->Bool {
         lock.lock()
         if onlyIfWorkerAuthority && !workerAuthorityIssued && nextID==0 {lock.unlock();return false}
-        epoch=UUID();nextID=0;pending=nil;pendingPreparation=nil
+        epoch=newEpoch;nextID=0;pending=nil;pendingPreparation=nil
         workerAuthorityIssued=false;safetyPending=nil;lastOffered=nil;lock.unlock()
         // Leave any old safety file to fail its epoch/age checks. Removing it
         // could make a reader mistake a failed new producer for a legacy one.
