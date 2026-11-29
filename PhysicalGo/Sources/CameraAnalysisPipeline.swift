@@ -6,7 +6,7 @@ import CoreGraphics
 /// before applying a result, so a stopped or reconfigured session stays isolated.
 final class CameraAnalysisPipeline {
     struct Input {
-        let target: CGImage
+        var target: CGImage
         let calibration: BoardCalibration
         let threshold: Double
         var reference: GrayFrame?
@@ -24,7 +24,7 @@ final class CameraAnalysisPipeline {
         let trackingContext: String
         let trackingManualPoints: Set<Int>
         let trackingFresh: Bool
-        let trackingTime: Double
+        var trackingTime: Double
         var checkHands=false
         var handTracking=HandOutlineTracker()
         var handTimestampSource="callback"
@@ -68,11 +68,56 @@ final class CameraAnalysisPipeline {
     private var latestReference:GrayFrame?
     private var preparedReference:GrayFrame?
     private var preparationInFlight=false
-    func submit(_ input: Input, workerSafety: ((CameraSafety)->Void)? = nil, safety: (@MainActor (CameraSafety)->Void)? = nil, completion: @escaping @MainActor (Output) -> Void) {
+    private struct PendingSafety {
+        let input:Input
+        let scope:String
+        let current:()->Bool
+        let publish:(CameraSafety)->Void
+    }
+    private let pendingSafety=LatestCameraDelivery<PendingSafety>()
+    // Detection-queue owned. Continue hand history from completed pixel work,
+    // never from a main completion that may still be waiting. Lighting/tracker
+    // state remains the immutable main-accepted snapshot (lit frames cannot
+    // silently become a new lighting/reference baseline).
+    private var handContinuation:(scope:String,capturedAt:Double,tracking:HandOutlineTracker)?
+    private func continuing(_ input:Input,scope:String?)->Input {
+        var value=input
+        if let scope,let previous=handContinuation,previous.scope==scope,
+           input.trackingTime>previous.capturedAt {value.handTracking=previous.tracking}
+        return value
+    }
+    private func rememberHand(_ output:Output,input:Input,scope:String?) {
+        guard let scope else {return}
+        if let previous=handContinuation,previous.scope==scope,previous.capturedAt>=input.trackingTime {return}
+        handContinuation=(scope,input.trackingTime,output.handTracking)
+    }
+    /// An already-delivered latest frame may earn its own safety verdict while
+    /// UI application of the previous frame waits. This never applies a game,
+    /// tracking, lighting, reference or UI result, and never renews capture time.
+    func submitPendingSafety(_ input:Input,scope:String,current:@escaping ()->Bool,
+                             publish:@escaping (CameraSafety)->Void) {
+        let job=PendingSafety(input:input,scope:scope,current:current,publish:publish)
+        let generation=pendingSafety.generation
+        guard pendingSafety.offer(job,generation:generation) else {return}
+        queue.async { [self] in
+            guard let job=pendingSafety.take(generation:generation),job.current(),
+                  let captured=job.input.originalCaptureUptime else {return}
+            let age=ProcessInfo.processInfo.systemUptime-captured
+            guard age.isFinite,age>=0,age<=0.2 else {return}
+            if let previous=handContinuation,previous.scope==job.scope,previous.capturedAt>=captured {return}
+            let input=continuing(job.input,scope:job.scope)
+            let output=Self.process(input,safetyOnly:true,safety:{evidence in
+                guard job.current() else {return}
+                job.publish(evidence)
+            })
+            if job.current() {rememberHand(output,input:input,scope:job.scope)}
+        }
+    }
+    func submit(_ input: Input, safetyScope:String?=nil, safetyCurrent:(()->Bool)?=nil, workerSafety: ((CameraSafety)->Void)? = nil, safety: (@MainActor (CameraSafety)->Void)? = nil, completion: @escaping @MainActor (Output) -> Void) {
         let submitted=ProcessInfo.processInfo.systemUptime
         queue.async {
             let began=ProcessInfo.processInfo.systemUptime
-            var input=input
+            var input=self.continuing(input,scope:safetyScope)
             self.latestReference=input.reference
             if self.preparedReference?.patchIdentity != input.reference?.patchIdentity {self.preparedReference=nil}
             if let prepared=self.preparedReference {input.reference=prepared}
@@ -92,6 +137,7 @@ final class CameraAnalysisPipeline {
                     safety(evidence)
                 }}
             })
+            if safetyCurrent?() == true {self.rememberHand(output,input:input,scope:safetyScope)}
             let completed=CameraStageTiming.enabled ? ProcessInfo.processInfo.systemUptime:nil
             DispatchQueue.main.async {
                 let timing=CameraStageTiming.start("camera_completion_apply",capturedAt:input.originalCaptureUptime,fields:input.traceFields)
@@ -120,7 +166,7 @@ final class CameraAnalysisPipeline {
             }
         }
     }
-    static func process(_ input: Input,safety:((CameraSafety)->Void)?=nil) -> Output {
+    static func process(_ input: Input,safetyOnly:Bool=false,safety:((CameraSafety)->Void)?=nil) -> Output {
         let target = input.target
         let calibration = input.calibration
         let threshold = input.threshold
@@ -194,6 +240,15 @@ final class CameraAnalysisPipeline {
         safety?(.init(aligned:aligned,handObstructed:handObstructed,
                       exposureFailure:exposureFailure,lightingBlocked:result?.lightingBlocked))
         timing?.mark("safetyDispatch");timing?.finish()
+        // A pending safety job must not spend its capture budget on display or
+        // stone tracking work whose result has no main-owner application.
+        if safetyOnly {
+            return Output(handPose:handPose,handObstructed:handObstructed,handOutline:handOutline,
+                handTracking:handTracking,frame:frame,exposureFailure:exposureFailure,
+                alignmentReport:alignmentReport,aligned:aligned,result:result,trackedObservation:nil,
+                trackingResult:trackingState,stoneAspect:nil,applyAspect:false,geometry:nil,corrected:nil,
+                emptyLighting:emptyLighting,rawResult:rawResult,preparedReferenceBytes:reference?.preparedPatchBytes ?? 0)
+        }
         let post=CameraStageTiming.start("camera_post_safety_stages",capturedAt:input.originalCaptureUptime,fields:input.traceFields)
         var tracker=trackingState
         let trackedObservation:BoardObservation?

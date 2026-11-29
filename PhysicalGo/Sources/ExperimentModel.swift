@@ -520,6 +520,7 @@ enum PhysicalPlayMode: String, CaseIterable {
     private var handOutlineTracking=HandOutlineTracker()
     private var emptyLighting=KnownEmptyLighting()
     private var processingBusy = false
+    private var pendingSafetyTemplate:(revision:Int,epoch:UUID,input:CameraAnalysisPipeline.Input)?
     private struct WaitingLaserAnalysis {
         let image:CGImage
         let ticket:DiagnosticRecorder.Ticket?
@@ -1321,6 +1322,26 @@ enum PhysicalPlayMode: String, CaseIterable {
     func analyze(_ supplied: CGImage? = nil,diagnosticTicket suppliedTicket:DiagnosticRecorder.Ticket?=nil,captureUptime:Double?=nil,frameTimestamp:CameraFrameTimestamp?=nil,laserFrame:PhysicalLaserFrameBroker.Frame?=nil) {
         if processingBusy,playMode == .ai,running,!frozen,cameraState == .live,
            let supplied,let captureUptime,let laserFrame {
+            // The immutable snapshot already delivered to this owner can keep
+            // worker safety advancing even if the previous UI completion waits.
+            // Full recognition and all mutable game state retain their owner.
+            if let template=pendingSafetyTemplate,template.revision==revision,
+               template.epoch==laserFrame.streamEpoch {
+                let broker=ai.laser.frames
+                let encoder=JSONEncoder();encoder.outputFormatting=[.sortedKeys]
+                let geometryID=(try? encoder.encode(template.input.referenceCalibration ?? template.input.calibration).base64EncodedString()) ?? "unknown"
+                if let ticket=ai.laser.workerPublicationTicket(frame:laserFrame,cameraID:cameraID,
+                    context:cameraID+"/"+geometryID,reference:template.input.referenceCalibration,
+                    alignmentNeedsRecovery:alignmentNeedsRecovery) {
+                    var input=template.input
+                    input.target=supplied;input.trackingTime=captureUptime;input.originalCaptureUptime=captureUptime
+                    input.handTimestampSource=frameTimestamp?.source ?? "callback"
+                    input.traceFields=CameraStageTiming.enabled ? ["frameID":String(laserFrame.frameID),"streamEpoch":laserFrame.streamEpoch.uuidString,"purpose":"pending-safety"]:[:]
+                    cameraAnalysis.submitPendingSafety(input,scope:"\(revision)/\(laserFrame.streamEpoch)",
+                        current:{broker.workerTicketIsCurrent(ticket)},
+                        publish:{broker.offerWorker(supplied,ticket:ticket,evidence:$0)})
+                }
+            }
             waitingLaserAnalysis.offer(.init(image:supplied,ticket:suppliedTicket,capturedAt:captureUptime,
                 timestamp:frameTimestamp,laserFrame:laserFrame,
                 traceOfferedAt:CameraStageTiming.enabled ? ProcessInfo.processInfo.systemUptime:nil),capturedAt:captureUptime,revision:revision)
@@ -1367,7 +1388,7 @@ enum PhysicalPlayMode: String, CaseIterable {
             captureUptime != nil && running && cameraState == .live && !frozen
             ? ai.laser.workerPublicationTicket(frame:laserFrame,cameraID:cameraID,context:cameraID+"/"+geometryID,
                 reference:referenceCalibration,alignmentNeedsRecovery:alignmentNeedsRecovery):nil
-        cameraAnalysis.submit(.init(
+        let analysisInput=CameraAnalysisPipeline.Input(
             target:target,
             calibration:calibration,
             threshold:threshold,
@@ -1390,7 +1411,13 @@ enum PhysicalPlayMode: String, CaseIterable {
             handTracking:handOutlineTracking,handTimestampSource:frameTimestamp?.source ?? "callback",
             emptyLighting:emptyLighting,lightingContext:lightingContext,
             perimeter:perimeter,originalCaptureUptime:captureUptime,
-            traceFields:CameraStageTiming.enabled ? laserFrame.map { ["frameID":String($0.frameID),"streamEpoch":$0.streamEpoch.uuidString] } ?? [:]:[:]),workerSafety:{ evidence in
+            traceFields:CameraStageTiming.enabled ? laserFrame.map { ["frameID":String($0.frameID),"streamEpoch":$0.streamEpoch.uuidString] } ?? [:]:[:])
+        let safetyScope=laserFrame.map {"\(token)/\($0.streamEpoch)"}
+        if let laserFrame,safetyTicket != nil {pendingSafetyTemplate=(token,laserFrame.streamEpoch,analysisInput)}
+        else {pendingSafetyTemplate=nil}
+        cameraAnalysis.submit(analysisInput,safetyScope:safetyScope,safetyCurrent:{
+                safetyTicket.map{safetyBroker.workerTicketIsCurrent($0)} ?? false
+            },workerSafety:{ evidence in
                 guard let safetyTicket else {return}
                 safetyBroker.offerWorker(target,ticket:safetyTicket,evidence:evidence)
             }) { [weak self] analysis in

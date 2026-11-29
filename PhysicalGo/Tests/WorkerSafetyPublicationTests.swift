@@ -16,7 +16,7 @@ import AppKit
         try FileManager.default.createDirectory(at:root,withIntermediateDirectories:true)
         defer {try? FileManager.default.removeItem(at:root)}
         var checks=0
-        func check(_ ok:Bool,_ message:String) {checks+=1;precondition(ok,message)}
+        func check(_ ok:Bool,_ message:String) {checks+=1;if !ok {print("FAIL \(checks): \(message)")};precondition(ok,message)}
         let bitmap=CGContext(data:nil,width:160,height:160,bitsPerComponent:8,bytesPerRow:640,
             space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue)!
         bitmap.setFillColor(CGColor(red:0.6,green:0.5,blue:0.35,alpha:1));bitmap.fill(CGRect(x:0,y:0,width:160,height:160))
@@ -81,6 +81,96 @@ import AppKit
         Thread.sleep(forTimeInterval:0.65)
         check(ProcessInfo.processInfo.systemUptime-observed.frame.capturedAtUptime>0.6,"Missing capture-deadline control")
         check(try readSafety(broker).frame==first,"Stalled source received a synthetic timestamp renewal")
+        // BEGIN_PENDING_PIPELINE_API_TESTS
+        // Pending safety uses real pixel analysis but can never make old,
+        // future, revoked or invalid-perimeter evidence clear. It has no main
+        // completion and cannot change the model's recognition history.
+        let pendingPipeline=CameraAnalysisPipeline()
+        let invalidBroker=PhysicalLaserFrameBroker(directory:root.appendingPathComponent("pending-invalid"))
+        let invalidFrame=frame(invalidBroker),invalidTicket=ticket(invalidBroker,invalidFrame)
+        var invalidInput=input(invalidFrame);invalidInput.checkHands=true
+        invalidInput.perimeter = .invalid("Required perimeter is missing")
+        let invalidDone=DispatchSemaphore(value:0)
+        pendingPipeline.submitPendingSafety(invalidInput,scope:"test-invalid",
+            current:{invalidBroker.workerTicketIsCurrent(invalidTicket)},publish:{evidence in
+                invalidBroker.offerWorker(image,ticket:invalidTicket,evidence:evidence)
+                invalidBroker.flushSafetyForTesting();invalidDone.signal()
+            })
+        check(invalidDone.wait(timeout:.now()+5) == .success,"Pending safety did not execute independently")
+        check(try readSafety(invalidBroker).handObstructed != false,"Pending analysis invented missing-perimeter hand clearance")
+        let revokedPending=PhysicalLaserFrameBroker(directory:root.appendingPathComponent("pending-revoked"))
+        let rf=frame(revokedPending),rt=ticket(revokedPending,rf)
+        revokedPending.resetStream()
+        let noPublish=DispatchSemaphore(value:0)
+        pendingPipeline.submitPendingSafety(input(rf),scope:"old-scope",
+            current:{revokedPending.workerTicketIsCurrent(rt)},publish:{_ in noPublish.signal()})
+        check(noPublish.wait(timeout:.now()+0.1) == .timedOut,"Revoked pending job published")
+        var staleInput=input(frame(invalidBroker));staleInput.originalCaptureUptime=ProcessInfo.processInfo.systemUptime-0.21
+        pendingPipeline.submitPendingSafety(staleInput,scope:"stale",current:{true},publish:{_ in noPublish.signal()})
+        check(noPublish.wait(timeout:.now()+0.1) == .timedOut,"Stale pending input bypassed existing200ms admission")
+        var futureInput=input(frame(invalidBroker));futureInput.originalCaptureUptime=ProcessInfo.processInfo.systemUptime+1
+        pendingPipeline.submitPendingSafety(futureInput,scope:"future",current:{true},publish:{_ in noPublish.signal()})
+        check(noPublish.wait(timeout:.now()+0.1) == .timedOut,"Future pending input gained authority")
+        // The same serial worker continues the completed full frame's hand
+        // history while main still holds its completion. Every template starts
+        // empty, so silently restarting history cannot pass the fourth frame.
+        let history=CameraAnalysisPipeline(),historyBroker=PhysicalLaserFrameBroker(directory:root.appendingPathComponent("pending-history"))
+        let hf=frame(historyBroker),ht=ticket(historyBroker,hf),historyDone=DispatchSemaphore(value:0)
+        var hi=input(hf);hi.checkHands=true
+        let historyScope=hf.streamEpoch.uuidString
+        history.submit(hi,safetyScope:historyScope,safetyCurrent:{historyBroker.workerTicketIsCurrent(ht)},workerSafety:{e in
+            historyBroker.offerWorker(image,ticket:ht,evidence:e);historyBroker.flushSafetyForTesting();historyDone.signal()
+        }) {_ in}
+        check(historyDone.wait(timeout:.now()+5) == .success,"Initial history frame did not complete")
+        for index in 2...4 {
+            let f=frame(historyBroker),t=ticket(historyBroker,f)
+            var i=input(f);i.checkHands=true
+            history.submitPendingSafety(i,scope:historyScope,current:{historyBroker.workerTicketIsCurrent(t)},publish:{e in
+                historyBroker.offerWorker(image,ticket:t,evidence:e);historyBroker.flushSafetyForTesting();historyDone.signal()
+            })
+            check(historyDone.wait(timeout:.now()+5) == .success,"Pending history stopped")
+            let hand=try readSafety(historyBroker).handObstructed
+            check(index==4 ? hand==false:hand==nil,"Pending frame restarted or skipped hand evidence history")
+        }
+        let newest=try readSafety(historyBroker)
+        history.submitPendingSafety(hi,scope:historyScope,current:{historyBroker.workerTicketIsCurrent(ht)},publish:{_ in noPublish.signal()})
+        check(noPublish.wait(timeout:.now()+0.1) == .timedOut,"Reversed pending frame entered hand history")
+        check(try readSafety(historyBroker).frame==newest.frame,"Old prefetched result overwrote newest frame")
+        historyBroker.resetStream()
+        let resetFrame=frame(historyBroker),resetTicket=ticket(historyBroker,resetFrame)
+        var resetInput=input(resetFrame);resetInput.checkHands=true
+        history.submitPendingSafety(resetInput,scope:resetFrame.streamEpoch.uuidString,current:{historyBroker.workerTicketIsCurrent(resetTicket)},publish:{e in
+            historyBroker.offerWorker(image,ticket:resetTicket,evidence:e);historyBroker.flushSafetyForTesting();historyDone.signal()
+        })
+        check(historyDone.wait(timeout:.now()+5) == .success,"New epoch pending frame did not execute")
+        check(try readSafety(historyBroker).handObstructed==nil,"Revocation carried old clear hand history into new epoch")
+        // Revocation during pixel processing also prevents the result becoming
+        // the next frame's hand-history seed, even under a deliberately reused
+        // test scope. Three subsequent samples must still be initialization.
+        let revokedHistory=CameraAnalysisPipeline(),revokedHistoryDone=DispatchSemaphore(value:0)
+        var permissionChecks=0
+        let rhi=input(frame(invalidBroker))
+        var revokedInput=rhi;revokedInput.checkHands=true
+        revokedHistory.submitPendingSafety(revokedInput,scope:"reused-test-scope",current:{
+            permissionChecks+=1;return permissionChecks==1
+        },publish:{_ in noPublish.signal()})
+        check(noPublish.wait(timeout:.now()+0.1) == .timedOut,"Mid-analysis revocation published")
+        for _ in 0..<3 {
+            var next=input(frame(invalidBroker));next.checkHands=true
+            revokedHistory.submitPendingSafety(next,scope:"reused-test-scope",current:{true},publish:{e in
+                precondition(e.handObstructed==nil,"Revoked worker result seeded hand history")
+                revokedHistoryDone.signal()
+            })
+            check(revokedHistoryDone.wait(timeout:.now()+5) == .success,"Revocation history control did not execute")
+        }
+        bitmap.setFillColor(CGColor(red:0,green:0,blue:0,alpha:1));bitmap.fill(CGRect(x:0,y:0,width:160,height:160))
+        var darkInput=input(frame(invalidBroker));darkInput.target=bitmap.makeImage()!
+        pendingPipeline.submitPendingSafety(darkInput,scope:"dark",current:{true},publish:{e in
+            precondition(e.exposureFailure && e.aligned==nil,"Pending analysis cleared unusable lighting")
+            invalidDone.signal()
+        })
+        check(invalidDone.wait(timeout:.now()+5) == .success,"Pending lighting control did not execute")
+        // END_PENDING_PIPELINE_API_TESTS
         let end=Date().addingTimeInterval(2)
         while !completed && Date()<end {RunLoop.main.run(until:Date().addingTimeInterval(0.01))}
         check(completed && mainSafety,"Main callbacks never resumed")
@@ -215,6 +305,24 @@ import AppKit
             Thread.sleep(forTimeInterval:0.005)
         }
         check(try readSafety(laser.frames).frame==mf,"Actual model did not publish while main blocked")
+        // Reproduce frame907: a newer input reaches the model while the prior
+        // pixel worker finished but its main completion is deliberately held.
+        // The installed baseline leaves this in a main-owned waiting slot.
+        let pendingFrame=frame(laser.frames)
+        model.analyze(image,captureUptime:pendingFrame.capturedAtUptime,laserFrame:pendingFrame)
+        let pendingDeadline=Date().addingTimeInterval(5)
+        while Date()<pendingDeadline {
+            if let data=try? Data(contentsOf:safetyURL),let m=try? JSONDecoder().decode(PhysicalLaserFrameBroker.SafetyManifest.self,from:data),m.frame==pendingFrame {break}
+            Thread.sleep(forTimeInterval:0.005)
+        }
+        let pendingSafety=try readSafety(laser.frames)
+        check(pendingSafety.frame==pendingFrame,"Pending latest frame safety waited for old main completion")
+        check(pendingSafety.frame.capturedAtUptime==pendingFrame.capturedAtUptime,"Pending safety renewed original capture time")
+        laser.frames.flushForTesting()
+        let pendingOptical=try JSONDecoder().decode(PhysicalLaserFrameBroker.Manifest.self,
+            from:Data(contentsOf:laser.frames.directory.appendingPathComponent("latest.json")))
+        check(pendingOptical.frame==pendingSafety.frame && pendingOptical.handObstructed==pendingSafety.handObstructed,
+              "Pending safety verdict was attached to different pixels")
         laser.setPlaySession(.init(source:"ai",session:UUID(),size:19))
         let requestURL=laser.directory.appendingPathComponent("request.json")
         let before=try JSONDecoder().decode(PhysicalLaserGuidance.Request.self,from:Data(contentsOf:requestURL))

@@ -124,6 +124,13 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         return .init(frame:frame,cameraID:cameraID,context:context,reference:reference,
                      alignmentNeedsRecovery:alignmentNeedsRecovery)
     }
+    /// Read-only revocation/ordering check for queued analysis work. Publication
+    /// still repeats the atomic fence in offer(); this grants no new authority.
+    func workerTicketIsCurrent(_ ticket:WorkerTicket)->Bool {
+        lock.lock();defer {lock.unlock()}
+        guard ticket.frame.streamEpoch==epoch else {return false}
+        return lastOffered.map {$0.streamEpoch != epoch || $0.frameID<=ticket.frame.frameID} ?? true
+    }
     /// The same frame's completed safety verdict admits BOTH metadata and pixels.
     /// offer() checks the epoch and duplicate counter atomically; both writers
     /// additionally fence queued work. Original capture/arrival times survive.
