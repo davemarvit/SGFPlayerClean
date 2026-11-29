@@ -46,8 +46,19 @@ python3 PhysicalGo/build.py --bridge-acquisition-test --debug-tests
 ```
 
 Expected baseline result: exit 1, `first resumed consumer must receive
-already-acquired newer host status`. Candidate: pass. Standby/continuity native
-integration validation is recorded in the subsequent test checkpoint.
+already-acquired newer host status`. Candidate: pass. Frozen acquisition source
+`6e19e7f` also passes 408 native standby checks and 263 native guidance-continuity
+checks using immutable runtime
+`b272dddc962d451c68c6214445da6a1457a44d1e5fab4b0c5ba93a73868aa580`.
+The installed runtime `7dd5b7b` and test/docs base `83ad73f` have identical
+`LatestFileExchange.swift` and `PhysicalLaserGuidance.swift` production files.
+
+Native artifact receipts are under this worktree's
+`PhysicalGo/.build/RegressionModules/`: runtime `runtimes/<identity>/complete.json`,
+standby runner `7625a58a39863765db457c5b7485d3b8c609f8ce9f8350bfcc96990f35006c1d`,
+and continuity runner `2a38d92d2dd7db02f29234d0e29cc14405a1feac093f95d48e9a70efb29899e4`.
+Root reports independent source approval and independently repeated baseline
+failure/candidate success in reviewer checkpoint `e055bfd`.
 
 This repair cannot make a genuinely blocked filesystem or global process stall
 produce fresh evidence. During an 850ms blocked read the old bytes remain old;
