@@ -283,6 +283,27 @@ import Combine
             check(f.laser.acceptsObservation(capturedAt:f.now,now:f.now),"Fresh matching frame after actual OFF flush admits recognition")
             check(!f.laser.mayHaveMotorSession,"Verified shutdown and flushed observation release possible motor session")
         }
+        try run("settled-disabled-no-io") {
+            let f=Fixture();defer {f.close()}
+            f.laser.prepareAlignment(session:f.session.session,moveNumber:1,size:19)
+            f.laser.setEnabled(true);f.frame();f.laser.clearAlignmentPreparation()
+            check(try f.request().action=="off","Thinking-only setup has never authorized light")
+            try FileManager.default.removeItem(at:f.directory)
+            f.laser.setEnabled(false);f.laser.setTarget(f.target());f.laser.tick()
+            check(!FileManager.default.fileExists(atPath:f.directory.path),"Previously published dark-only bridge stays idle after disabling")
+            check(f.laser.lifecyclePhase == .disabled,"Idle cancellation commits disabled phase even without IO")
+        }
+        try run("explicit-enable-status-acquisition") {
+            let f=Fixture();defer {f.close()}
+            let status=Fixture.L.DriverStatus(schemaVersion:1,producer:f.laser.producer,sequence:1,
+                updatedAtUnix:f.wall,mode:"simulation",state:"off",laserOn:false,offSinceUnix:f.wall-1,
+                detail:"PRE-ENABLE-STATUS")
+            try FileManager.default.createDirectory(at:f.directory,withIntermediateDirectories:true)
+            try JSONEncoder().encode(status).write(to:f.directory.appendingPathComponent("status.json"))
+            f.laser.setEnabled(true)
+            check(f.laser.message.contains("PRE-ENABLE-STATUS"),"Explicit enable acquires status despite prior disabled state")
+            check(try f.request().action=="off","Status acquisition alone never authorizes light")
+        }
         try run("manual-off-epoch") {
             let f=Fixture();defer {f.close()}
             f.laser.restoreGameFaultRequirement("controller_fault");f.frame()

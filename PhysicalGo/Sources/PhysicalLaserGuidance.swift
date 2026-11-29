@@ -159,7 +159,8 @@ import CoreGraphics
                 let readStatus:Bool
                 switch next {
                 case .frame,.resetHandEvidence,.restoreFault,.confirmPhysicalOFF,.publicationCompleted,.consumedDarkObservation,.indicationDelivered,.hardFaultDelivered:readStatus=false
-                default:readStatus=true
+                case .enabled(true):readStatus=true
+                default:readStatus=coordinator.requiresDriverObservation
                 }
                 let transition=coordinator.reduce(next,input:snapshot(readStatus:readStatus))
                 confirmed = confirmed || transition.confirmedPhysicalOFF

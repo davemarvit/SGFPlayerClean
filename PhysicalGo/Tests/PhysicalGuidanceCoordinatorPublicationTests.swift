@@ -64,6 +64,32 @@ import Foundation
             check(send(.publicationCompleted(future,error:nil)).effects.isEmpty,"Future revision cannot advance coordinator")
             check(published(send(.publicationCompleted(current,error:nil))).count==1,"Genuine completion remains admitted after foreign results")
         }
+        do {
+            let c=C(producer:UUID(),streamEpoch:UUID(),automatic:false)
+            func send(_ event:C.Event)->C.Transition {
+                c.reduce(event,input:.init(now:100,wall:1000,driver:nil,streamEpoch:c.streamEpoch,
+                    frameAuthorityActive:false,statusBytes:nil,provenance:nil))
+            }
+            check(!c.requiresDriverObservation,"Never-enabled coordinator does not acquire driver status")
+            let old=request(send(.enabled(true)))
+            let off=request(send(.enabled(false)))
+            check(off.action=="off" && c.phase == .disabled && c.requiresDriverObservation,
+                  "Cancellation before first publication retains its pending OFF obligation")
+            _ = send(.publicationCompleted(old,error:nil))
+            check(c.requiresDriverObservation,"Old success cannot clear a newer pending OFF")
+            _ = send(.publicationCompleted(off,error:"write failed"))
+            check(c.requiresDriverObservation,"Write failure cannot discard pending revocation")
+            let target=C.Target(source:"ai",session:UUID(),moveNumber:1,size:19,row:9,col:9,black:false,decisionReceivedAtUnix:1000)
+            let newer=request(send(.target(target)))
+            check(newer.action=="off" && newer.sequence>off.sequence,"Disabled retarget still supersedes an unpublished revocation")
+            _ = send(.publicationCompleted(off,error:nil))
+            check(c.requiresDriverObservation,"Late OFF success cannot clear its successor")
+            _ = send(.publicationCompleted(newer,error:nil))
+            check(!c.requiresDriverObservation,"Successful current dark publication releases idle acquisition")
+            check(send(.target(nil)).effects.isEmpty && c.phase == .disabled,
+                  "A settled disabled target change creates no IO while committing idle phase")
+            check(send(.tick).effects.isEmpty,"Settled disabled heartbeat produces no effects")
+        }
         print("PASS \(checks) coordinator publication completion checks; no IO or devices")
     }
 }

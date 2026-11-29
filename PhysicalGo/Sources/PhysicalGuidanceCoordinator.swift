@@ -65,9 +65,10 @@ final class PhysicalGuidanceCoordinator {
     private(set) var transitionSerial:UInt64=0
     private var effects=[Effect]()
     private var dirty=false
-    private var hasRequestIntent=false
+    private var hasPendingPublication=false
     private var timerActive=false
     var timerRequested:Bool {timerActive}
+    var requiresDriverObservation:Bool {enabled || mayHaveIlluminated || mayHaveMotorSession || awaitingFaultResume || timerActive || hasPendingPublication}
     private(set) var readerRequested=false
     var mayPublishFrames:Bool {enabled || mayHaveIlluminated || mayHaveMotorSession}
     private var frameAuthorityActive=false
@@ -133,13 +134,13 @@ final class PhysicalGuidanceCoordinator {
             if request.producer==producer,request.sequence==sequence,
                request.streamEpoch==streamEpoch,request.action==phase.action {
                 if let error {driver=nil;message="Laser bridge unavailable: \(error)"}
-                else {effects.append(.published(request))}
+                else {hasPendingPublication=false;effects.append(.published(request))}
             }
         }
         // A queued cancellation can invalidate an intent before its first IO
         // effect runs. Even without possible light or an active timer, its newer
         // OFF must be emitted; otherwise the adapter only drops the old request.
-        if dirty {reconcile(force:hasRequestIntent && sequence != previousSequence)}
+        if dirty {reconcile(force:hasPendingPublication && sequence != previousSequence)}
         return Transition(serial:transitionSerial,sequence:sequence,effects:effects,confirmedPhysicalOFF:confirmed)
     }
     private func requestReconcile() {dirty=true}
@@ -647,7 +648,12 @@ final class PhysicalGuidanceCoordinator {
         targetEmptyAt=nil;emptyEvidenceAfter=stamp;resetHandRecoveryEvidence()
     }
     private func reconcile(force:Bool=false) {
-        guard force || enabled || mayHaveIlluminated || mayHaveMotorSession || awaitingFaultResume || timerActive else {return}
+        guard force || enabled || mayHaveIlluminated || mayHaveMotorSession || awaitingFaultResume || timerActive else {
+            // An already-published dark operation needs no further IO. Its UI
+            // lifecycle must still reflect a queued disable or startup fault.
+            phase = gameFaultNeedsRecheck || controllerResetRequired ? .stopped(gameFaultRecheckReason ?? reason):.disabled
+            return
+        }
         let now=clockNow,wall=clockWall
         let faultScope=currentHardFaultScope(driver,wall:wall)
         let statusAtEntry=driver
@@ -900,7 +906,7 @@ final class PhysicalGuidanceCoordinator {
                             target:(wireSchema==2 && action=="off") || action=="standby" || target?.purpose=="capture" && !capable ? nil:target,cameraContext:cameraContext,streamEpoch:streamEpoch,
                             alignmentPreparation:enabled && !(wireSchema==2 && action=="off") ? alignmentPreparation:nil,
                             playSession:wireSchema==2 ? playSession:nil,retainOnly:retainOnly)
-        hasRequestIntent=true;effects.append(.publish(request))
+        hasPendingPublication=true;effects.append(.publish(request))
         if let driver,driver.schemaVersion==wireSchema,driver.producer==producer,driver.sequence==sequence,
            (0..<0.75).contains(wall-driver.updatedAtUnix) {
             message=(driver.mode == "simulation" ? "Simulation · ":"Laser · ")+driver.detail
