@@ -3,16 +3,16 @@
 
 ## November 29 coordinator acceptance — supersedes historical setup below
 
-**Software gate:** candidate0.275 is undergoing final combined acceptance. Check
-IntegrationChecklist and the final install receipt before launching; this plan is
-not proof of installation or permission to illuminate. Root owns hardware. The
-current app is closed, all recording archives retained, and the last actual full
-OFF receipt is1795977521.0886612. No active READY.
+**Software gate:** 0.275/build276 is installed, signed, independently reviewed and
+offline-accepted. The app remains closed and no physical acceptance is implied.
+Use the pinned `work/PhysicalGo-Play.command` after checking the current install
+receipt and camera alignment. Root owns hardware. All recordings are retained;
+last actual full OFF 1795977521.0886612. No active READY.
 
-**Preserve the board:**13 physical stones,14 logical moves, White **O15** pending
+**Preserve the board:**13 physical stones, 14 logical moves, White **O15** pending
 and unplaced (rotated display; canonical row5/col4/point99). Do not clear the board,
 start another Black move, or use the historical empty-board instructions below.
-Saved clocks: Black2012.323537207907s, White67.45629591704346s. Confirm current
+Saved clocks: Black 2012.323537207907s, White67.45629591704346s. Confirm current
 physical placement with the user if anything changed during the software work.
 
 1. Verify installed source/signature and pinned launcher manifest; confirm only

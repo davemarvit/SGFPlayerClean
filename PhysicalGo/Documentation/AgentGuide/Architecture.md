@@ -1,9 +1,9 @@
 # Architecture and state ownership
 
 
-## Guidance lifecycle redesign (November 29, candidate awaiting final acceptance)
+## Guidance lifecycle redesign (November 29, installed 0.275; physical acceptance pending)
 
-The candidate0.275 replaces the native guidance facade's nested decision/callback
+Installed 0.275 replaces the native guidance facade's nested decision/callback
 flow with one synchronous coordinator and a queued IO adapter. Source changes are
 on `codex/guidance-coordinator-20261129`; installed app state remains authoritative
 in IntegrationChecklist. No physical acceptance is implied by this section.
@@ -42,11 +42,14 @@ moves, placement and clocks; the host remains authoritative for physical operati
 and receipts. This consolidates lifecycle ownership without collapsing those
 separate responsibilities into a shared flag.
 
-The regression campaign now indexes all37 open issues,103 fixture directories,
-31 diagnostic archives and70 saved-game groups. Its112-suite selected execution
-covers existing fixture tests and independently generated event schedules. It
-explicitly lists archives without executable initial state/oracles. Recorded
-images are not a simulation of alternate physical trajectories. See
+At its starting checkpoint, the regression campaign indexed all 37 open issues,
+103 fixture directories,
+31 diagnostic archives and 70 saved-game groups. Its 112-suite selected execution
+covers existing fixture tests and independently generated event schedules. The inventory is broader than the executed coverage: whole diagnostic archives
+and saved games were not all replayed end to end. Some specific failures lack
+exact images or control snapshots; other archives remain unexercised despite
+having useful initial state. Recorded images are not a simulation of alternate
+physical trajectories. See
 [the campaign](</Users/Dave/SGFPlayerClean-worktrees/guidance-coordinator-20261129/PhysicalGo/Experiments/GuidanceCoordinator/CorpusREADME.md>).
 
 [Start here](README.md) · [Current status](../IntegrationChecklist.md)
