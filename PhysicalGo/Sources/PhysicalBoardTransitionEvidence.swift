@@ -13,6 +13,7 @@ enum PhysicalBoardTransitionEvidence {
         var changedPoints=Set<Int>()
         var uniquelyLocatedPoints=Set<Int>()
         var ambiguousPoints=Set<Int>()
+        var assignmentOffsets=[Int:Double]()
         /// Quarantine for the NEXT observation, not an automatic rejection:
         /// fresh positive values remain usable; weak fallback at these points
         /// is forbidden until positive restoration or an accepted transition.
@@ -42,6 +43,7 @@ enum PhysicalBoardTransitionEvidence {
         var ordered=observation
         ordered.readings=expected.indices.map{byPoint[$0]!}
         let offsets=ordered.assignmentOffsets(confirmedBoard:expected.map{Occupancy(rawValue:$0)!})
+        result.assignmentOffsets=offsets
         result.ambiguousPoints=Set(offsets.filter{$0.value>=0.30}.map(\.key))
         let shapes=(observation.footprints+observation.placementFits).filter {
             (0..<size).contains($0.row) && (0..<size).contains($0.col) &&
@@ -71,13 +73,14 @@ enum PhysicalBoardTransitionEvidence {
         var geometricChallenges=Set<Int>()
         for p in expected.indices {
             let r=byPoint[p]!,crossing=ImagePoint(x:Double(p%size),y:Double(p/size))
-            if r.occupancy == .empty,(observation.coveredGridPoints.contains(p) ||
+            if (r.occupancy == .empty || (r.occupancy == .uncertain && accepted?[p]=="empty")),
+               (observation.coveredGridPoints.contains(p) ||
                 shapes.contains(where:{$0.quality>=0.78 && $0.contains(crossing)})) {
                 geometricChallenges.insert(p)
             }
             if accepted?[p] != "empty",accepted?[p] == r.occupancy.rawValue,positive(p),
                shapes.contains(where:{$0.row*size+$0.col==p && $0.quality>=0.94 &&
-                 max(abs($0.center.x-Double(p%size)),abs($0.center.y-Double(p/size)))>=0.5}),
+                 (result.ambiguousPoints.contains(p) || !$0.contains(crossing))}),
                offsets[p] != 0 {
                 geometricChallenges.insert(p)
             }
@@ -125,6 +128,11 @@ enum PhysicalBoardTransitionEvidence {
                 }
             }
         }
+        // trackedAssignments describes the existing tracker's current geometric
+        // association, not a newly detected extra object. Its fresh established
+        // labels and unchallenged weak aliases retain their ordinary meaning.
+        // Aliases never resolve a NEW placement's competing neighbor above;
+        // actual crossing coverage/positive changes still quarantine them here.
         for p in expected.indices {
             let r=byPoint[p]!
             let fresh=positive(p) && !result.ambiguousPoints.contains(p) && !geometricChallenges.contains(p)

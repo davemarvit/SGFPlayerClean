@@ -97,6 +97,40 @@ import Foundation
         check(Policy.reconcile(observation:jostle,expected:accepted,accepted:accepted,pendingPoint:nil,expectedPlacementColor:.white).values[40]=="black","Small within-cell jostle preserves accepted intersection")
         jostle.footprints=[shape(40,dx:0.55)]
         check(Policy.reconcile(observation:jostle,expected:accepted,accepted:accepted,pendingPoint:nil,expectedPlacementColor:.white).values[40]==nil,"Strong across-cell displacement cannot certify unchanged board")
+        jostle.footprints=[shape(40,dx:0.49)]
+        let noCoverage=Policy.reconcile(observation:jostle,expected:accepted,accepted:accepted,pendingPoint:nil,expectedPlacementColor:.white)
+        check(noCoverage.values[40]==nil && noCoverage.challengePoints.contains(40),"Strong .49 displacement outside own disk coverage cannot borrow accepted stone")
+        check((noCoverage.assignmentOffsets[40] ?? 0)>=0.30,"Returned assignment offsets preserve the current ambiguity")
+        jostle.footprints=[.init(row:4,col:4,center:.init(x:4.55,y:4),radiusCol:0.65,radiusRow:0.65,quality:0.99)]
+        let competingCoverage=Policy.reconcile(observation:jostle,expected:accepted,accepted:accepted,pendingPoint:nil,expectedPlacementColor:.white)
+        check(competingCoverage.values[40]==nil,"Strong disk covering competing crossings cannot use old label to resolve current ambiguity")
+        reading(&jostle,40,.uncertain,0.5);jostle.footprints=[]
+        let displacedFade=Policy.reconcile(observation:jostle,expected:accepted,accepted:accepted,pendingPoint:nil,expectedPlacementColor:.white,quarantined:noCoverage.challengePoints)
+        check(displacedFade.values[40]==nil,"Displaced established stone cannot regain authority by fading to unknown")
+        jostle=frame(accepted);jostle.footprints=[shape(40,dx:0.25)]
+        let recentered=Policy.reconcile(observation:jostle,expected:accepted,accepted:accepted,pendingPoint:nil,expectedPlacementColor:.white,quarantined:displacedFade.challengePoints)
+        check(recentered.values[40]=="black" && !recentered.challengePoints.contains(40),"Fresh clearly located within-cell jostle restores accepted stone")
+        // Exact review counterexample: a weakly fitted established disk covers
+        // a neighboring crossing without being assigned to that crossing.
+        var covering=frame(accepted);reading(&covering,41,.uncertain,0.6)
+        covering.footprints=[.init(row:4,col:4,center:.init(x:4.4,y:4),radiusCol:0.65,radiusRow:0.65,quality:0.80)]
+        let coveredUnknown=Policy.reconcile(observation:covering,expected:accepted,accepted:accepted,pendingPoint:nil,expectedPlacementColor:.white)
+        check(coveredUnknown.values[41]==nil && coveredUnknown.challengePoints.contains(41),"Neighbor-indexed .80-quality disk covering UNKNOWN crossing cannot borrow empty")
+        check(covering.coveredGridPoints.isEmpty,"Coverage counterexample does not rely on covered-grid hints")
+        covering.footprints=[]
+        let coveredFade=Policy.reconcile(observation:covering,expected:accepted,accepted:accepted,pendingPoint:nil,expectedPlacementColor:.white,quarantined:coveredUnknown.challengePoints)
+        check(coveredFade.values[41]==nil,"Disappearing fit does not erase unresolved covering object")
+        reading(&covering,41,.empty,1)
+        let cleared=Policy.reconcile(observation:covering,expected:accepted,accepted:accepted,pendingPoint:nil,expectedPlacementColor:.white,quarantined:coveredFade.challengePoints)
+        check(cleared.values[41]=="empty" && !cleared.challengePoints.contains(41),"Fresh positive empty restoration releases covered crossing")
+        // Existing tracker mappings are associations, not automatic ambiguity:
+        // preserve its fresh established label; independent coverage still wins.
+        covering=frame(accepted);reading(&covering,41,.uncertain,0);covering.trackedAssignments=[41:40]
+        let alias=Policy.reconcile(observation:covering,expected:accepted,accepted:accepted,pendingPoint:nil,expectedPlacementColor:.white)
+        check(alias.freshPoints.contains(40) && alias.retainedPoints.contains(41),"Valid tracker association alone does not erase established occupancy")
+        covering.footprints=[.init(row:4,col:4,center:.init(x:4.4,y:4),radiusCol:0.65,radiusRow:0.65,quality:0.80)]
+        let aliasConflict=Policy.reconcile(observation:covering,expected:accepted,accepted:accepted,pendingPoint:nil,expectedPlacementColor:.white)
+        check(aliasConflict.values[41]==nil,"Tracker alias cannot hide independently covering geometry")
         for unknownCount in [72,73,100] {
             let prior=Array(repeating:"empty",count:361)
             var o=frame(prior,size:19)
