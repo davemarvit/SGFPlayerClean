@@ -569,8 +569,6 @@ struct PhysicalAIGuidanceTarget: Equatable {
         if let lastFrame, stamp<=lastFrame {outcome="duplicate_frame";return}
         if let lastFrame,stamp-lastFrame>0.6 {detail["frameGapSeconds"]=stamp-lastFrame;interruptObservation(reason:"frame_gap")}
         lastFrame=stamp
-        let expected=cells.map {Occupancy(rawValue:$0)!}
-        let assignmentOffsets=observation.assignmentOffsets(confirmedBoard:expected)
         let placementColor=pendingPoint.flatMap {Occupancy(rawValue:cells[$0])}
             ?? Occupancy(rawValue:human.rawValue)
         let transition=PhysicalBoardTransitionEvidence.reconcile(observation:observation,
@@ -578,6 +576,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
             expectedPlacementColor:placementColor,quarantined:observationChallenges)
         guard transition.valid else {interruptObservation(reason:"invalid_or_stale_frame");return}
         observationChallenges=transition.challengePoints
+        let assignmentOffsets=transition.assignmentOffsets
         let ambiguous=transition.ambiguousPoints
         let unresolvedNeighbors=transition.unresolvedPlacementNeighbors
         let freshEmptyNeighbors=transition.freshEmptyPlacementNeighbors
