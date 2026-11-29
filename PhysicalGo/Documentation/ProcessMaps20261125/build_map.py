@@ -56,6 +56,8 @@ sources = {
  'S46': (NATIVE/'DiagnosticRecorder.swift', 'Image admission, gap journal and periodic/final atomic manifest publication'),
  'S47': (NATIVE/'DiagnosticManifest.swift', 'Compact immutable inline recording context cache; unchanged schema'),
  'S48': (NATIVE.parent/'Experiments/DiagnosticManifestCache/README.md', 'Retained manifest amplification, compatible cache repair and remaining queue limits'),
+ 'S49': (NATIVE.parent/'Experiments/WorkerSafetyPublication/README.md', 'Installed worker publication, epoch transitions, late filesystem writes and main-owner limits'),
+ 'S50': (NATIVE/'PhysicalAICheckingProgress.swift', 'Located-stone/neighbor waiting wording; recognition authority unchanged'),
 }
 
 diagrams=[]
@@ -92,16 +94,16 @@ diagram('calibration','2 · Two calibrations, then permission to play','A grid f
  n('moved',50,730,'If board/camera/pointer moves','Requalify affected relationships\nA matching file hash is insufficient','fault'),
 ],[e('select','grid'),e('grid','ref'),e('grid','measure'),e('measure','fit'),e('fit','check'),e('check','bind'),e('bind','ready'),e('verify','ready'),e('ready','launch'),e('ref','bind','identity + geometry',[(375,428),(375,778)]),e('moved','grid','fresh qualification',[(25,778),(25,253)])],['S3','S12','S19','S30','S32','S1'])
 
-diagram('data','3 · Camera, processing and file boundaries','Native safety and pixels use separate lanes. Host request and status loops are independent. Optional stage traces measure cost. Recording caches immutable manifest context; gaps stay journaled and do not trigger full rewrites.',1220,[
+diagram('data','3 · Camera, processing and file boundaries','Completed worker safety directly admits paired safety/pixels. Main still owns capture delivery, ticket/latest-slot and heartbeat; a long main stall can still expire600ms.',1220,[
  n('capture',50,30,'Camera serial queue','AVFoundation presentation time\nCapture + arrival + epoch/frame ID'),
- n('main',50,215,'Main actor: session snapshot','Camera/grid/reference/expected board\nRevision rejects stale completions'),
+ n('main',50,215,'Main: capture + permission','Frame + immutable authority ticket\nCapture / latest-slot / heartbeat owner'),
  n('vision',400,215,'Serial vision worker','Physical wood / grid / hand support\nThen stone/shape/assignment evidence'),
- n('latest',400,30,'Latest-only pending input','One replaceable waiting frame\nNo accumulated analysis backlog','store'),
- n('safety',750,215,'Early safety → main actor','Current revision + actual timestamps\nIndependent of geometry exclusions'),
- n('observe',400,430,'Final observation → game','Same immutable analysis context\nGame applies own dark/stable gates'),
+ n('latest',400,30,'Latest-only pending input','Main-owned replaceable waiting frame\nNo accumulated analysis backlog','store'),
+ n('safety',750,215,'Worker → paired broker offer','Same-frame safety + optical admission\nImmutable ticket / epoch / dedup'),
+ n('observe',400,430,'Main completion → game / UI','Recheck epoch at authority changes\nCannot revive revoked worker evidence'),
  n('png',50,430,'Image preparation / broker','PNG work overlaps analysis\nCache key: epoch + frame ID'),
  n('manifest',50,630,'Image queue → latest.json','Publish exact checked PNG first\nOne pending; retain four PNGs','store'),
- n('safejson',750,430,'Safety queue → safety.json','Separate atomic publication\nNo matching pixels promised','store'),
+ n('safejson',750,430,'Safety queue → safety.json','Independent writer; original capture\nNo optical authority without pixels','store'),
  n('io',400,630,'Request / status IO queues','One read + one write in flight\nOne replaceable pending request','store'),
  n('reader',50,840,'Host optical worker','Read matching PNG + manifest\nCheck four ages ≤600 ms','gate'),
  n('supervisor',750,630,'Host safety supervision','Hand / camera / lease / thermal\nCan revoke busy optical worker'),
@@ -109,7 +111,7 @@ diagram('data','3 · Camera, processing and file boundaries','Native safety and 
  n('publisher',50,1050,'Host status writer: one owner','No queue; skip concurrent publish\nOld snapshot fenced at replacement'),
  n('reread',400,1050,'Raw expiry: one newer reread','Same scope; newer frame ID + capture\nOriginal 600 ms checks stay in force'),
  n('stopfence',750,1050,'Stop fences on background I/O','Before snapshot / lease poll / rename\nOnly close may publish final OFF','gate'),
-],[e('capture','main'),e('capture','latest'),e('latest','vision'),e('main','vision'),e('vision','safety'),e('vision','observe'),e('main','png'),e('png','manifest'),e('safety','safejson'),e('safejson','supervisor'),e('observe','io'),e('manifest','reader'),e('reader','publisher'),e('io','status','request'),e('supervisor','status','revoke / monitor',[(900,790),(650,790)]),e('status','publisher',route=[(375,888),(375,1010),(200,1010)]),e('publisher','io','status',[(30,1098),(30,790),(550,790)]),e('reader','reread',route=[(375,888),(375,1010),(550,1010)])],['S4','S5','S6','S7','S8','S9','S13','S14','S34','S37','S38','S42','S43','S46','S47','S48'])
+],[e('capture','main'),e('main','latest'),e('latest','vision'),e('main','vision'),e('vision','safety'),e('vision','observe'),e('main','png'),e('png','manifest'),e('safety','safejson'),e('safety','manifest','paired admission',[(1080,263),(1080,590),(200,590)]),e('safejson','supervisor'),e('observe','io'),e('manifest','reader'),e('reader','publisher'),e('io','status','request'),e('supervisor','status','revoke / monitor',[(900,790),(650,790)]),e('status','publisher',route=[(375,888),(375,1010),(200,1010)]),e('publisher','io','status',[(30,1098),(30,790),(550,790)]),e('reader','reread',route=[(375,888),(375,1010),(550,1010)])],['S4','S5','S6','S7','S8','S9','S13','S14','S34','S37','S38','S42','S43','S46','S47','S48','S49'])
 
 diagram('gameplay','4 · AI game and physical placement','The AI move enters legal history before its stone is physically placed. pendingPlacement preserves that difference.',1170,[
  n('resume',50,30,'Start / explicit Resume','Restore accepted save + clocks\nVerify physical board matches'),
@@ -123,9 +125,9 @@ diagram('gameplay','4 · AI game and physical placement','The AI move enters leg
  n('aim',750,390,'Host aims / holds dot','Aim / hold / recover same target\nCue needs original fresh optical proof'),
  n('human',750,210,'Human places / removes','Hand or stone suspicion darkens\nLit evidence cannot confirm a move'),
  n('match',400,570,'Expected board now matches?','Pending placement / cleanup ends\nOnly after admitted stable evidence','gate'),
- n('wait',400,390,'Unclear / halfway / illegal','Wait or show correction markers\nNever silently alter legal history'),
+ n('wait',400,390,'Unclear / halfway / illegal','Located stone / neighbor wait wording\nRecognition gates and history unchanged'),
  n('end',400,965,'Pass / finish / pause / save','Hard guidance fault pauses clocks\nExplicit Resume keeps pending work'),
-],[e('resume','observe'),e('observe','ambiguity'),e('ambiguity','stable','unique'),e('ambiguity','wait','unclear'),e('wait','observe','new evidence',[(550,350),(200,350)]),e('stable','legal','new human move'),e('stable','match','saved position'),e('legal','ai'),e('ai','commit'),e('commit','request'),e('request','aim'),e('aim','human'),e('human','observe','new dark evidence',[(900,180),(200,180)]),e('match','observe','next human turn',[(375,618),(375,258)]),e('ai','end','pass / end'),e('match','end','pause / fault',[(710,618),(710,1013)])],['S10','S11','S22','S23','S25','S40'])
+],[e('resume','observe'),e('observe','ambiguity'),e('ambiguity','stable','unique'),e('ambiguity','wait','unclear'),e('wait','observe','new evidence',[(550,350),(200,350)]),e('stable','legal','new human move'),e('stable','match','saved position'),e('legal','ai'),e('ai','commit'),e('commit','request'),e('request','aim'),e('aim','human'),e('human','observe','new dark evidence',[(900,180),(200,180)]),e('match','observe','next human turn',[(375,618),(375,258)]),e('ai','end','pass / end'),e('match','end','pause / fault',[(710,618),(710,1013)])],['S10','S11','S22','S23','S25','S40','S50'])
 
 diagram('laser','5 · Aim, publish and hold one target','Measured optical anchors and target-adequate evidence are different results. The same operation owns initial aiming and every recovery.',1390,[
  n('admit',50,30,'Admit current request','Binding + fresh frame + identity\nHistorical anchor is only a hint','gate'),
@@ -243,7 +245,7 @@ def main():
         fragments.append(f'<section id="{d["key"]}"><h2>{esc(d["title"])}</h2><p>{esc(d["desc"])}</p><p class="refs">Sources: {refs} · <a href="{d["key"]}.svg">Open full-size SVG</a></p><div class="diagram" tabindex="0" aria-label="Scrollable {esc(d["title"])}">{svg(d)}</div></section>')
     source_html=''.join(f'<li id="source-{key}"><strong>{key}</strong> · {esc(desc)}<br><a href="{path.as_uri()}">{esc(str(path))}</a></li>' for key,(path,desc) in sources.items())
     source_md='\n'.join(f'- **{key}** — {desc}. [{path.name}](<{path}>)' for key,(path,desc) in sources.items())
-    source_intro=f"# Source index\n\n{SNAPSHOT['state']}. Source snapshot {SNAPSHOT['date']}: native `{SNAPSHOT['native_commit']}`, host `{SNAPSHOT['host_commit']}`. Installed baseline is separately recorded in release-snapshot.json. The issue register and final root installation receipt own current status.\n\n"
+    source_intro=f"# Source index\n\n{SNAPSHOT['state']}. Source snapshot {SNAPSHOT['date']}: native `{SNAPSHOT['native_commit']}`, host `{SNAPSHOT['host_commit']}`. Installed baseline is separately recorded in release-snapshot.json. The issue register and final root installation receipt own current status. {SNAPSHOT.get('source_note','')}\n\n"
     (OUT/'sources.md').write_text(source_intro+source_md+'\n')
     findings=(OUT/'findings.html').read_text()
     page='''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Physical Go — complete process map</title><style>

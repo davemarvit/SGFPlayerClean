@@ -448,7 +448,7 @@
   {
     "key": "data",
     "title": "3 \u00b7 Camera, processing and file boundaries",
-    "desc": "Native safety and pixels use separate lanes. Host request and status loops are independent. Optional stage traces measure cost. Recording caches immutable manifest context; gaps stay journaled and do not trigger full rewrites.",
+    "desc": "Completed worker safety directly admits paired safety/pixels. Main still owns capture delivery, ticket/latest-slot and heartbeat; a long main stall can still expire600ms.",
     "height": 1220,
     "nodes": [
       {
@@ -467,8 +467,8 @@
         "y": 215,
         "w": 300,
         "h": 96,
-        "title": "Main actor: session snapshot",
-        "body": "Camera/grid/reference/expected board\nRevision rejects stale completions",
+        "title": "Main: capture + permission",
+        "body": "Frame + immutable authority ticket\nCapture / latest-slot / heartbeat owner",
         "kind": "process"
       },
       {
@@ -488,7 +488,7 @@
         "w": 300,
         "h": 96,
         "title": "Latest-only pending input",
-        "body": "One replaceable waiting frame\nNo accumulated analysis backlog",
+        "body": "Main-owned replaceable waiting frame\nNo accumulated analysis backlog",
         "kind": "store"
       },
       {
@@ -497,8 +497,8 @@
         "y": 215,
         "w": 300,
         "h": 96,
-        "title": "Early safety \u2192 main actor",
-        "body": "Current revision + actual timestamps\nIndependent of geometry exclusions",
+        "title": "Worker \u2192 paired broker offer",
+        "body": "Same-frame safety + optical admission\nImmutable ticket / epoch / dedup",
         "kind": "process"
       },
       {
@@ -507,8 +507,8 @@
         "y": 430,
         "w": 300,
         "h": 96,
-        "title": "Final observation \u2192 game",
-        "body": "Same immutable analysis context\nGame applies own dark/stable gates",
+        "title": "Main completion \u2192 game / UI",
+        "body": "Recheck epoch at authority changes\nCannot revive revoked worker evidence",
         "kind": "process"
       },
       {
@@ -538,7 +538,7 @@
         "w": 300,
         "h": 96,
         "title": "Safety queue \u2192 safety.json",
-        "body": "Separate atomic publication\nNo matching pixels promised",
+        "body": "Independent writer; original capture\nNo optical authority without pixels",
         "kind": "store"
       },
       {
@@ -621,7 +621,7 @@
         "kind": "normal"
       },
       {
-        "a": "capture",
+        "a": "main",
         "b": "latest",
         "label": "",
         "route": null,
@@ -674,6 +674,26 @@
         "b": "safejson",
         "label": "",
         "route": null,
+        "kind": "normal"
+      },
+      {
+        "a": "safety",
+        "b": "manifest",
+        "label": "paired admission",
+        "route": [
+          [
+            1080,
+            263
+          ],
+          [
+            1080,
+            590
+          ],
+          [
+            200,
+            590
+          ]
+        ],
         "kind": "normal"
       },
       {
@@ -804,7 +824,8 @@
       "S43",
       "S46",
       "S47",
-      "S48"
+      "S48",
+      "S49"
     ]
   },
   {
@@ -930,7 +951,7 @@
         "w": 300,
         "h": 96,
         "title": "Unclear / halfway / illegal",
-        "body": "Wait or show correction markers\nNever silently alter legal history",
+        "body": "Located stone / neighbor wait wording\nRecognition gates and history unchanged",
         "kind": "process"
       },
       {
@@ -1100,7 +1121,8 @@
       "S22",
       "S23",
       "S25",
-      "S40"
+      "S40",
+      "S50"
     ]
   },
   {

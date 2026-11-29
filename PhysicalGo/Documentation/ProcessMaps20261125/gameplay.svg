@@ -85,13 +85,13 @@
 </g>
 <g data-node="wait"><rect x="400" y="390" width="300" height="96" rx="8" fill="#eaf2ff" stroke="#23538a"/>
 <text class="node-title" x="414" y="417">Unclear / halfway / illegal</text>
-<text class="node-body" x="414" y="444">Wait or show correction markers</text>
-<text class="node-body" x="414" y="465">Never silently alter legal history</text>
+<text class="node-body" x="414" y="444">Located stone / neighbor wait wording</text>
+<text class="node-body" x="414" y="465">Recognition gates and history unchanged</text>
 </g>
 <g data-node="end"><rect x="400" y="965" width="300" height="96" rx="8" fill="#eaf2ff" stroke="#23538a"/>
 <text class="node-title" x="414" y="992">Pass / finish / pause / save</text>
 <text class="node-body" x="414" y="1019">Hard guidance fault pauses clocks</text>
 <text class="node-body" x="414" y="1040">Explicit Resume keeps pending work</text>
 </g>
-<text x="30" y="1160" style="font-size:12px;fill:#5e6c7d">INSTALLED 0.270 · native7188dc4 / host936bf10 · Offline verified; morning READY and physical validation pending</text>
+<text x="30" y="1160" style="font-size:12px;fill:#5e6c7d">INSTALLED0.271 · native7dd5b7b / host936bf10 · Worker-safety publication offline verified; physical validation pending</text>
 </svg>
