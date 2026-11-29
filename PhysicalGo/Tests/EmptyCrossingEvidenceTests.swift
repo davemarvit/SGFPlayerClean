@@ -65,6 +65,30 @@ import Foundation
         mismatch=original
         mismatch.emptyCrossingEvidence[40] = .init(frameID:UUID(),referenceID:receipt.referenceID,capturedAt:100,reading:receipt.reading,support:support)
         check(!mismatch.hasFreshEmptyCrossingEvidence(at:40),"A foreign image receipt cannot attach to this observation")
+        // Masked proof binds every actual neighboring body as well as the
+        // empty reading. Editing and restoring any dependency cannot revive it.
+        for point in [0,4,8,36,40,44,72,76,80] {
+            let other=point%9==8 ? point-1:point+1
+            var masked=fixture(point:point)
+            let white=IntersectionReading(row:other/9,col:other%9,occupancy:.white,confidence:1,delta:0.25)
+            let shape=StoneFootprint(row:other/9,col:other%9,center:.init(x:Double(other%9),y:Double(other/9)),radiusCol:0.44,radiusRow:0.46,quality:0.99)
+            masked.readings[other]=white;masked.footprints=[shape]
+            masked.emptyCrossingEvidence[point]!.whiteOccluders=[.init(reading:white,shape:shape,maskedPatches:3)]
+            check(masked.hasFreshEmptyCrossingEvidence(at:point),"Current located white mask must retain complete wood/rail support")
+            var changed=masked;changed.readings[other] = .init(row:white.row,col:white.col,occupancy:.black,confidence:1,delta:-0.3)
+            changed.readings[other]=white
+            check(!changed.hasFreshEmptyCrossingEvidence(at:point),"Changed/restored mask color revived evidence")
+            changed=masked;changed.footprints=[];changed.footprints=[shape]
+            check(!changed.hasFreshEmptyCrossingEvidence(at:point),"Removed/restored mask geometry revived evidence")
+            changed=masked;changed.manualPoints=[other];changed.manualPoints=[]
+            check(!changed.hasFreshEmptyCrossingEvidence(at:point),"Manual neighboring mask edits retained evidence")
+            changed=masked;changed.trackedAssignments=[other:point];changed.trackedAssignments=[:]
+            check(!changed.hasFreshEmptyCrossingEvidence(at:point),"Reassigned neighboring shape retained evidence")
+            changed=masked;changed.emptyCrossingEvidence[point]!.whiteOccluders![0].maskedPatches=0
+            check(!changed.hasFreshEmptyCrossingEvidence(at:point),"Unused mask lacks actual pixel contamination")
+            let halfway=StoneFootprint(row:white.row,col:white.col,center:.init(x:(Double(other%9)+Double(point%9))/2,y:Double(point/9)),radiusCol:0.44,radiusRow:0.46,quality:0.99)
+            check(!EmptyCrossingWhiteOccluder(reading:white,shape:halfway).isLocatedNeighbor(of:point,size:9),"Halfway outline cannot erase competing evidence")
+        }
         print("PASS: \(checks) empty-crossing evidence provenance checks")
     }
 }

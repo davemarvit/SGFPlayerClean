@@ -285,12 +285,35 @@ struct EmptyCrossingSupport: Codable, Equatable {
     }
 }
 
+/// A same-image, independently located white body that contaminates a sampled
+/// wood window. The producer also checks actual bright pixels inside this body.
+struct EmptyCrossingWhiteOccluder: Codable, Equatable {
+    let reading:IntersectionReading
+    let shape:StoneFootprint
+    var maskedPatches:Int=0
+    func isLocatedNeighbor(of point:Int,size:Int)->Bool {
+        guard size>0,(0..<size*size).contains(point),reading.occupancy == .white,reading.confidence>=0.94,
+              shape.quality>=0.94,shape.row==reading.row,shape.col==reading.col,
+              (0..<size).contains(shape.row),(0..<size).contains(shape.col),
+              shape.row*size+shape.col != point,abs(shape.row-point/size)<=1,abs(shape.col-point%size)<=1,
+              (0.36...0.65).contains(shape.radiusCol),(0.36...0.65).contains(shape.radiusRow),
+              shape.contains(.init(x:Double(shape.col),y:Double(shape.row)),padding:-0.08) else {return false}
+        for r in max(0,shape.row-1)...min(size-1,shape.row+1) {
+            for c in max(0,shape.col-1)...min(size-1,shape.col+1) where r != shape.row || c != shape.col {
+                if shape.contains(.init(x:Double(c),y:Double(r)),padding:0.08) {return false}
+            }
+        }
+        return true
+    }
+}
+
 struct EmptyCrossingEvidence: Codable, Equatable {
     let frameID:UUID
     let referenceID:UUID
     let capturedAt:Double
     let reading:IntersectionReading
     let support:EmptyCrossingSupport
+    var whiteOccluders:[EmptyCrossingWhiteOccluder]?=nil
 }
 
 struct BoardObservation {
@@ -300,7 +323,11 @@ struct BoardObservation {
             // to the prior reading, even if another transform restores it.
             if !emptyCrossingEvidence.isEmpty {
                 let current=Dictionary(readings.map {($0.row*size+$0.col,$0)},uniquingKeysWith: {_,last in last})
-                emptyCrossingEvidence=emptyCrossingEvidence.filter {current[$0.key]==$0.value.reading}
+                emptyCrossingEvidence=emptyCrossingEvidence.filter {item in
+                    current[item.key]==item.value.reading && (item.value.whiteOccluders ?? []).allSatisfy {
+                        current[$0.reading.row*size+$0.reading.col]==$0.reading
+                    }
+                }
             }
         }
     }
@@ -309,16 +336,27 @@ struct BoardObservation {
     var lightingBlocked = false
     var lightingAdjusted = false
     var lightingField:LightingCompensation.Field? = nil
-    var footprints: [StoneFootprint] = []
+    var footprints: [StoneFootprint] = [] {
+        didSet {emptyCrossingEvidence=emptyCrossingEvidence.filter {item in
+            (item.value.whiteOccluders ?? []).allSatisfy {footprints.contains($0.shape)}
+        }}
+    }
     var placementFits: [StoneFootprint] = []
     var fitAttempts: [StoneFitAttempt] = []
     var manualPoints: Set<Int> = [] {
-        didSet {emptyCrossingEvidence=emptyCrossingEvidence.filter {!manualPoints.contains($0.key)}}
+        didSet {emptyCrossingEvidence=emptyCrossingEvidence.filter {item in
+            !manualPoints.contains(item.key) && (item.value.whiteOccluders ?? []).allSatisfy {
+                !manualPoints.contains($0.reading.row*size+$0.reading.col)
+            }
+        }}
     }
     /// Geometry-supported associations; never ground-truth training labels.
     var trackedAssignments: [Int:Int] = [:] {
         didSet {
-            emptyCrossingEvidence=emptyCrossingEvidence.filter {trackedAssignments[$0.key]==nil && !trackedAssignments.values.contains($0.key)}
+            emptyCrossingEvidence=emptyCrossingEvidence.filter {item in
+                let points=[item.key]+(item.value.whiteOccluders ?? []).map {$0.reading.row*size+$0.reading.col}
+                return points.allSatisfy {trackedAssignments[$0]==nil && !trackedAssignments.values.contains($0)}
+            }
         }
     }
     var capturedAt:Double?=nil {
@@ -352,6 +390,10 @@ struct BoardObservation {
               evidence.reading.occupancy == .empty,evidence.support.isComplete,
               evidence.reading.row*size+evidence.reading.col==point,
               readings.contains(where:{$0==evidence.reading}) else {return false}
+        guard (evidence.whiteOccluders ?? []).allSatisfy({mask in
+            mask.maskedPatches>0 && mask.maskedPatches<=36 && mask.isLocatedNeighbor(of:point,size:size) &&
+                readings.contains(mask.reading) && footprints.contains(mask.shape)
+        }) else {return false}
         let crossing=ImagePoint(x:Double(point%size),y:Double(point/size))
         return !(footprints+placementFits).contains {$0.quality>=0.78 && $0.contains(crossing,padding:0.08)}
     }
@@ -537,7 +579,11 @@ enum BoardDetector {
     /// Positive evidence for shaded wood: both printed rails survive and the
     /// surrounding wood retains its color/texture under a modest lighting shift.
     /// This cannot resolve disputed ownership merely because another stone exists.
-    private struct ExposedWood { let confidence:Double; let lighting:Double; var support:EmptyCrossingSupport?=nil }
+    private struct ExposedWood {
+        let confidence:Double; let lighting:Double
+        var support:EmptyCrossingSupport?=nil
+        var whiteOccluders:[EmptyCrossingWhiteOccluder]=[]
+    }
 
     /// Compare both printed rails inside a possible stone body with the empty
     /// reference. Local contrast survives shading. Positive line survival can
@@ -579,9 +625,29 @@ enum BoardDetector {
     }
     private static func shadedEmptyEvidence(frame:GrayFrame,reference:GrayFrame,calibration:BoardCalibration,
                                             referenceCalibration:BoardCalibration,col:Double,row:Double,
-                                            correction:Double,colorShift:BoardChroma?,shadowNeighbors:[StoneFootprint]=[])->ExposedWood? {
+                                            correction:Double,colorShift:BoardChroma?,shadowNeighbors:[StoneFootprint]=[],whiteNeighbors:[EmptyCrossingWhiteOccluder]=[])->ExposedWood? {
+        var usedWhite=[Int:Int]()
         func coveredByNeighbor(_ c:Double,_ r:Double)->Bool {
-            shadowNeighbors.contains{$0.contains(ImagePoint(x:c,y:r),padding:0.04)}
+            if shadowNeighbors.contains(where:{$0.contains(ImagePoint(x:c,y:r),padding:0.04)}) {return true}
+            guard !whiteNeighbors.isEmpty else {return false}
+            let p=calibration.point(col:c,row:r)
+            guard (0...1).contains(p.x),(0...1).contains(p.y) else {return false}
+            let x=Int((p.x*Double(frame.width-1)).rounded()),y=Int((p.y*Double(frame.height-1)).rounded())
+            for (index,neighbor) in whiteNeighbors.enumerated() where neighbor.shape.contains(.init(x:c,y:r),padding:0.04) {
+                // A 3x3 mean can mix wood with a white body's edge. Exclude it
+                // only when an actual constituent pixel lies inside the current
+                // located body and independently satisfies the existing bright-
+                // white predicate. An old outline or dark patch cannot qualify.
+                for py in max(0,y-1)...min(frame.height-1,y+1) {for px in max(0,x-1)...min(frame.width-1,x+1) {
+                    let q=ImagePoint(x:Double(px)/Double(frame.width-1),y:Double(py)/Double(frame.height-1))
+                    guard let grid=calibration.gridPoint(for:q),neighbor.shape.contains(grid),
+                          let live=frame.sample(q),let base=reference.sample(referenceCalibration.point(col:grid.x,row:grid.y)),
+                          live-correction>base+0.12 else {continue}
+                    usedWhite[index,default:0]+=1
+                    return true
+                }}
+            }
+            return false
         }
         var samples=[Sample](),innerSamples=[Sample]()
         for dy in -4...4 { for dx in -4...4 where dx != 0 && dy != 0 && dx*dx+dy*dy <= 16 {
@@ -670,7 +736,10 @@ enum BoardDetector {
                 let support=shadowNeighbors.isEmpty ? EmptyCrossingSupport(woodMatches:matching,
                     woodSamples:wood.count,railMatches:matched,railSamples:found,
                     innerMatches:innerMatches,innerSamples:innerSamples.count):nil
-                return ExposedWood(confidence:min(woodAgreement,railAgreement.min()!),lighting:lighting+correction,support:support)
+                let masks=usedWhite.keys.sorted().map {index -> EmptyCrossingWhiteOccluder in
+                    var mask=whiteNeighbors[index];mask.maskedPatches=usedWhite[index]!;return mask
+                }
+                return ExposedWood(confidence:min(woodAgreement,railAgreement.min()!),lighting:lighting+correction,support:support,whiteOccluders:masks)
             }
         }
         guard !shadowNeighbors.isEmpty,shadowAgreement>=0.90,shadowFound.allSatisfy({$0>=3}) else {return nil}
@@ -909,6 +978,30 @@ enum BoardDetector {
         var resolved=geometry.readings
         for (index,reading) in geometry.readings.enumerated() where reading.occupancy == .uncertain
             && !geometryBlocked.contains(index) && !disputed.contains(index) {
+            // A strongly located white neighbor may overlap a wood sampling
+            // window even while the crossing itself remains visible. Keep the
+            // ordinary wood/rail requirements; white masks do not enable the
+            // more permissive shaded-wood path or infer an expected label.
+            let whiteNeighbors=geometry.footprints.compactMap {shape -> EmptyCrossingWhiteOccluder? in
+                let mask=EmptyCrossingWhiteOccluder(reading:geometry.readings[shape.row*calibration.size+shape.col],shape:shape)
+                return mask.isLocatedNeighbor(of:index,size:calibration.size) ? mask:nil
+            }
+            if !whiteNeighbors.isEmpty {
+                var colors=[BoardChroma]()
+                for r in max(0,reading.row-2)..<min(gapSide,reading.row+2) {
+                    for c in max(0,reading.col-2)..<min(gapSide,reading.col+2) {
+                        if let color=gapColors[r*gapSide+c] {colors.append(color)}
+                    }
+                }
+                if let wood=shadedEmptyEvidence(frame:frame,reference:reference,calibration:calibration,
+                    referenceCalibration:referenceCalibration,col:Double(reading.col),row:Double(reading.row),
+                    correction:globalCorrection,colorShift:colorCorrection(colors,minimum:4) ?? globalColorCorrection,
+                    whiteNeighbors:whiteNeighbors),wood.support?.isComplete==true,!wood.whiteOccluders.isEmpty {
+                    resolved[index] = .init(row:reading.row,col:reading.col,occupancy:.empty,confidence:wood.confidence,delta:reading.delta)
+                    exposedWood[index]=wood
+                    continue
+                }
+            }
             let neighbors=geometry.footprints.filter { shape in
                 let stone=geometry.readings[shape.row*calibration.size+shape.col]
                 // Touching stones can lose part of their fitted outline. Strong
@@ -1070,7 +1163,7 @@ enum BoardDetector {
                 guard reading.occupancy == .empty,reading.confidence==wood.confidence,
                       let support=wood.support,support.isComplete else {continue}
                 emptyCrossingEvidence[point] = .init(frameID:frame.patchIdentity,referenceID:reference.patchIdentity,
-                    capturedAt:capturedAt,reading:reading,support:support)
+                    capturedAt:capturedAt,reading:reading,support:support,whiteOccluders:wood.whiteOccluders.isEmpty ? nil:wood.whiteOccluders)
             }
         }
         return BoardObservation(readings: resolved, size: calibration.size,
