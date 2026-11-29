@@ -1,6 +1,6 @@
-# Physical Go process maps — installed0.273 accepted-board recognition
+# Physical Go process maps — installed0.274 ownership repairs
 
-Open [index.html](index.html) for the self-contained seven-map review. [Audit20261126.md](Audit20261126.md) records the findings, repairs and remaining limits. [release-snapshot.json](release-snapshot.json) pins the installed production source and examined checkout. **Native0.273/build274 4cbe814 + host936bf10 is installed offline. Accepted-board reconciliation and narrow current-pixel EMPTY support passed review and combined gates; physical confirmation remains pending.**
+Open [index.html](index.html) for the self-contained seven-map review. [Audit20261126.md](Audit20261126.md) records the findings, repairs and remaining limits. [release-snapshot.json](release-snapshot.json) pins the installed production source and examined checkout. **Installed0.274/build275 is source-pinned and offline checked. No0.274 physical test occurred. Blink remains dormant model work.**
 
 | Map | Scope |
 |---|---|
@@ -14,6 +14,22 @@ Open [index.html](index.html) for the self-contained seven-map review. [Audit202
 
 Open each SVG at full size or horizontally scroll the HTML. All diagrams are embedded; no network is required. The directory name is retained for link continuity. Git preserves the earlier November25/26 snapshots. No camera images, desktop screenshots, browser logs, temporary DOM output or PNG previews are included.
 
+## Installed0.274 queue and ownership repairs
+
+Each host admission owns independent camera and configuration witness slots. Successful camera acquisition/publication runs without the command gate or setup-file hashing; configuration has a separate file-only worker. The actual command guard still selects the current admission under the lease gate and checks each original600ms bound. Camera refresh cannot renew configuration age; configuration uses read-start time. Late reads can populate only their captured admission, and failure invalidation retains current generation/request/admission fences. Evidence acquisition grants no motion/light permission.
+
+Cold admission privately prepares the complete configuration fingerprint, reader and camera metadata in one bounded preparation slot before gate installation. The install callback does no file I/O or raw-lock work: it rechecks stop/current producer-sequence-session, commissioned fingerprint/setup identity and all original configuration/camera ages. Cancellation between preparation and installation cannot revive a retired session. The preparation slot owns no command/publication authority; cancellation releases the waiting command owner without claiming blocked OS work ended. An abandoned job occupies the sole slot until it finishes, preventing an accumulating replacement queue. Verified shutdown still requires true command-owner quiescence and an actual causal OFF acknowledgement.
+
+Native `LatestCameraDelivery` retains one replaceable pending payload and one scheduled callback per generation. Taking a payload releases the slot, allowing one successor while a callback runs; reset invalidates old generations. Original capture/arrival/epoch identity survives. This is separate from the recognition latest-input slot. Main still consumes camera delivery and owns ticket admission, game/UI and request heartbeat. A main/global stall, blocked filesystem or stale source can still expire unchanged600ms checks; this is no general stall-proof guarantee.
+
+Click-at-confirmed-target and practice/keep-stones text fixes are installed UI changes. Blink modeleaa14b6 remains dormant: firmwarev44 cannot express the requested budget-preserving phase. Retained-dark-hold analysis is proposal only. Neither changes runtime indication or safety behavior.
+
+Source reviewd450c8d9 and final gates addendum87557228 cover installed nativeccc18c6/host127d013 (0.274/build275). All25 native suites passed in their appropriate modes; the initial forced-debug worker failure remains recorded, with the unchanged optimized37-worker acceptance and600ms policy retained. Host1359 passed/57 skipped,17 exported worker fixtures,8 renewal replays,fresh mandatory paired acceptance and signed build passed. These are offline checks, not physical reliability validation.
+
+## Current stopped state
+
+The prior0.273 run narrowly verified WhiteO16 and accepted BlackF3:13 logical/13 physical stones,pendingPlacement=false. Two distinct stale-camera cases remain under investigation; neither source stage is retrospectively proved by a later monitor snapshot. Last shutdown did not reach its OFF barrier because command quiescence was unconfirmed (`shutdown_not_quiescent`,controller_off=null); exit alone is not verified OFF and this was not a recorded new serial-write timeout. User confirmed physical power OFF; root subsequently closed app/camera and driver. Prior verifiedOFF1795937383.177939 remains historical. Preserve all13 stones; paused White to play before the AI reply to F3. App/camera and driver remain closed. No0.274 physical test occurred. The root morning plan owns authorization and begins by verifying the13-stone state; no extra Black placement is requested.
+
 ## Installed0.273: one interpretation of the accepted board
 
 `PhysicalBoardTransitionEvidence` is a pure reconciliation helper, not a second board-state store. PhysicalAI owns its existing `verifiedCells` and context, separately from expected legal `cells`. The expected color comes from the pending AI placement or current human turn. One validated geometry interpretation is shared by acceptance and diagnostics, removing duplicate traversal and the former72-cell unknown-count cliff.
@@ -24,7 +40,7 @@ The narrow `BoardVision` mixed-white-window producer is separate: an independent
 
 This is simpler board-state reconciliation, **not temporal frame-difference acceleration**. BoardVision still performs full analysis. The reference is an empty-board reference, so raw reference delta is not new-motion ranking. No new persisted board store, history rewrite or relaxation of safety/deadline rules is claimed. PG26b's proposed blink-while-aiming then steady+click design remains deferred/not implemented (tracked55d3652).
 
-## Current paused physical state
+## Historical pre-attendance0.273 state
 
 0.273 was installed offline with game/reference/anchor preserved. App/camera remain closed and driver OFF; no new physical test occurred.
 
@@ -96,7 +112,7 @@ The [root installation receipt](/Users/Dave/Documents/SGF%20PLayer/work/recognit
 
 **Historical0.269 failure (superseded physical state):** 0.269 run1795767435349051000 point12 passed pre/post-READY alignment but failed before adequate. Cached gameplay safety frame1864 reached604.260ms capture age (checked age414.192ms) against600ms, followed by a lease fault and serial write-completion deadline fault. Ctrl-C exited promptly; the prior signal hang did not recur in this attempt. However `controller_off:null` and `full_off_verified:false` mean **no verified final OFF receipt**. User disconnected controller USB; that establishes USB disconnection only, not full power OFF. Prompt process exit is not controller OFF, and fault-status `laserOn:true` with `illuminationConfirmed:false` does not establish actual illumination. No physical acceptance or retry is claimed. See [the current release record](/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/RequirementsRelease20261127.md).
 
-The installed0.273 receipt is separate from historical physical results. This map work performed no runtime action. The installed strict-newer raw-frame reread and the separate cached-gameplay-safety failure above are different evidence boundaries; this update does not infer a cause or propose relaxing600ms.
+The installed0.274 receipt is separate from historical physical results. This map work performed no runtime action. The installed strict-newer raw-frame reread and the separate cached-gameplay-safety failure above are different evidence boundaries; this update does not infer a cause or propose relaxing600ms.
 
 The prior **nativefb4697c/host8ce91a1 returned-O17 run1795765307207891000** retained14 observations and one lit renewal, then failed. Raw frame2071 was initially published fresh but later rejected at728.298ms capture age versus600ms. Thermal-unavailable OFF intent preceded the later lease fault. The7.556s adequate-to-fault monitor interval is not continuous optical proof or exact light duration. No correction plans were consumed;4.429s active work did not exhaust the150s budget. Failed pixels were not retained.
 

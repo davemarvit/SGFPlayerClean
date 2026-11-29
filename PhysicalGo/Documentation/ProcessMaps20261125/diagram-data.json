@@ -448,8 +448,8 @@
   {
     "key": "data",
     "title": "3 \u00b7 Camera, processing and file boundaries",
-    "desc": "Native status acquisition runs independently every100ms; request heartbeat remains main-owned. Recording periodic progress is small and advisory; lifecycle and journal authority remain separate.",
-    "height": 1410,
+    "desc": "Installed0.274 bounds camera delivery and separates admission camera/configuration acquisition. Main request heartbeat and original600ms limits remain.",
+    "height": 1630,
     "nodes": [
       {
         "id": "capture",
@@ -457,8 +457,8 @@
         "y": 30,
         "w": 300,
         "h": 96,
-        "title": "Camera serial queue",
-        "body": "AVFoundation presentation time\nCapture + arrival + epoch/frame ID",
+        "title": "Latest camera delivery slot",
+        "body": "One pending payload + one callback\nOriginal capture / arrival / epoch",
         "kind": "process"
       },
       {
@@ -640,6 +640,36 @@
         "title": "Initial / final / abort lifecycle",
         "body": "Full session.json context + counters\nTerminal progress after manifest + sync",
         "kind": "store"
+      },
+      {
+        "id": "camwitness",
+        "x": 50,
+        "y": 1460,
+        "w": 300,
+        "h": 96,
+        "title": "Camera witness slot",
+        "body": "Own current-admission refresh slot\nNo command-gate / config-I/O wait",
+        "kind": "store"
+      },
+      {
+        "id": "configwitness",
+        "x": 400,
+        "y": 1460,
+        "w": 300,
+        "h": 96,
+        "title": "Configuration witness slot",
+        "body": "Separate hash worker; original time\nCamera refresh cannot renew it",
+        "kind": "store"
+      },
+      {
+        "id": "witnessguard",
+        "x": 750,
+        "y": 1460,
+        "w": 300,
+        "h": 96,
+        "title": "Guard still owns permission",
+        "body": "Current admission + both600ms ages\nOld admission results stay retired",
+        "kind": "gate"
       }
     ],
     "edges": [
@@ -879,6 +909,29 @@
           ]
         ],
         "kind": "normal"
+      },
+      {
+        "a": "camwitness",
+        "b": "witnessguard",
+        "label": "camera",
+        "route": [
+          [
+            200,
+            1420
+          ],
+          [
+            900,
+            1420
+          ]
+        ],
+        "kind": "normal"
+      },
+      {
+        "a": "configwitness",
+        "b": "witnessguard",
+        "label": "",
+        "route": null,
+        "kind": "normal"
       }
     ],
     "refs": [
@@ -900,7 +953,9 @@
       "S48",
       "S49",
       "S51",
-      "S52"
+      "S52",
+      "S55",
+      "S57"
     ]
   },
   {
@@ -1595,7 +1650,7 @@
   {
     "key": "recovery",
     "title": "6 \u00b7 One recovery owner; full OFF remains the fallback",
-    "desc": "One scope/deadline governs recovery. Flag-only signals and stopped-background fences protect shutdown; success still requires an actual OFF receipt.",
+    "desc": "Private cold-bootstrap hashes and metadata precede guarded installation. Cancelled pure preparation releases command ownership; verified shutdown still requires actual causal OFF proof.",
     "height": 1730,
     "nodes": [
       {
@@ -1777,6 +1832,16 @@
         "title": "Startup and late-I/O cancellation",
         "body": "Stop predicate checked before launch\nStopped readers cannot admit or poll",
         "kind": "process"
+      },
+      {
+        "id": "pureprep",
+        "x": 400,
+        "y": 1575,
+        "w": 300,
+        "h": 96,
+        "title": "Private preparation: one slot",
+        "body": "Hash + metadata before gate install\nCancel result, not underlying I/O",
+        "kind": "process"
       }
     ],
     "edges": [
@@ -1934,6 +1999,22 @@
           ]
         ],
         "kind": "normal"
+      },
+      {
+        "a": "pureprep",
+        "b": "cancel",
+        "label": "owner can stop",
+        "route": [
+          [
+            375,
+            1623
+          ],
+          [
+            375,
+            1068
+          ]
+        ],
+        "kind": "normal"
       }
     ],
     "refs": [
@@ -1951,7 +2032,8 @@
       "S37",
       "S38",
       "S44",
-      "S45"
+      "S45",
+      "S56"
     ]
   },
   {

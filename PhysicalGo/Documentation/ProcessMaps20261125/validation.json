@@ -1,19 +1,19 @@
 {
   "date": "2026-11-29",
-  "map_state": "Installed0.273 accepted-board recognition; offline validated, physical confirmation pending",
+  "map_state": "Installed0.274/build275; offline checks passed, physical acceptance open",
   "diagrams": 7,
-  "nodes": 96,
-  "connector_labels": 35,
+  "nodes": 100,
+  "connector_labels": 37,
   "issues": [],
   "font_metrics_checked": true,
-  "source_count": 54,
+  "source_count": 57,
   "source_heads": {
-    "native": "4cbe814f237d52d136e7fa6e052e37ba9b70310b",
-    "host": "936bf10e3942a0a32a47e57eb1b58cfba5af07d8"
+    "native": "ccc18c6b29727c82b427634a48fc0325b5f1eb3b",
+    "host": "127d013ccaa31c26214dda8fbe094dc4a0c9be8e"
   },
   "declared_source_heads": {
-    "native": "4cbe814f237d52d136e7fa6e052e37ba9b70310b",
-    "host": "936bf10e3942a0a32a47e57eb1b58cfba5af07d8"
+    "native": "ccc18c6b29727c82b427634a48fc0325b5f1eb3b",
+    "host": "127d013ccaa31c26214dda8fbe094dc4a0c9be8e"
   },
   "source_heads_match": {
     "native": true,
