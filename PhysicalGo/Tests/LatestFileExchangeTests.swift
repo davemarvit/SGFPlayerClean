@@ -52,6 +52,30 @@ import Foundation
         precondition(exchange.latest()==nil,"failed read clears the cached snapshot")
         exchange.submit(.init(sequence:4,action:"off",expires:4))
         precondition(failure.wait(timeout:.now()+2) == .success,"write failure delivered")
+        let evidenceEntered=DispatchSemaphore(value:0),evidenceRelease=DispatchSemaphore(value:0)
+        let evidenceWritten=DispatchSemaphore(value:0)
+        var pinned=Data()
+        let writer=FirstHealthSnapshotWriter(write:{data in
+            evidenceEntered.signal();evidenceRelease.wait();pinned=data
+        },completed:{error in precondition(error==nil);evidenceWritten.signal()})
+        precondition(writer.submit {Data("first rejected status".utf8)})
+        precondition(evidenceEntered.wait(timeout:.now()+2) == .success)
+        // A blocked diagnostic sink cannot block safety work or build a queue.
+        for _ in 0..<1000 {precondition(!writer.submit {fatalError("later status encoded")})}
+        evidenceRelease.signal()
+        precondition(evidenceWritten.wait(timeout:.now()+2) == .success)
+        precondition(pinned==Data("first rejected status".utf8))
+        let destination=FileManager.default.temporaryDirectory.appendingPathComponent("first-health-test-\(UUID().uuidString)").appendingPathComponent("first.json")
+        defer {try? FileManager.default.removeItem(at:destination.deletingLastPathComponent())}
+        try FirstHealthSnapshotWriter.persist(pinned,to:destination)
+        do {
+            try FirstHealthSnapshotWriter.persist(Data("later OFF".utf8),to:destination)
+            preconditionFailure("Existing evidence must never be replaced")
+        } catch {}
+        let persisted=try Data(contentsOf:destination)
+        let files=try FileManager.default.contentsOfDirectory(atPath:destination.deletingLastPathComponent().path)
+        precondition(persisted==pinned)
+        precondition(files==["first.json"],"Temporary files are cleaned after success and collision")
         print("Latest file exchange: blocked IO, bounded coalescing, OFF ordering, unchanged expiry and failure checks passed")
     }
 }

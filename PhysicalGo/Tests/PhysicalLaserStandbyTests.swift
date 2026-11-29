@@ -335,6 +335,56 @@ import Foundation
   clock.now+=0.15;clock.wall+=0.15
   check(!age.acceptsObservation(capturedAt:clock.now-0.15,now:clock.now),"Status transport age adds to causal motor sample bound")
 
+  // A first rejection survives later healthy/OFF reports independently of the
+  // rolling latency trace. No safety predicate or deadline changes here.
+  age.tick()
+  var firstFaultData:Data?
+  for _ in 0..<2000 {
+   if let data=try? Data(contentsOf:age.firstHealthSnapshotURL) {firstFaultData=data;break}
+   Thread.sleep(forTimeInterval:0.001)
+  }
+  check(firstFaultData != nil,"First native hard-health rejection is durably written off the UI thread")
+  let firstFault=try JSONDecoder().decode(PhysicalLaserGuidance.FirstHealthSnapshot.self,from:firstFaultData!)
+  check(firstFault.reason=="thermal_telemetry_unavailable" && firstFault.thermalRejection=="expiredCausalAge","Thermal failure identifies the exact failed predicate")
+  let rejected=try JSONDecoder().decode(PhysicalLaserGuidance.DriverStatus.self,from:firstFault.statusBytes!)
+  check(rejected.state=="holding" && rejected.thermal?.sampleAgeUpperMs==650,"Snapshot retains the consumed status bytes")
+  try status(age);try status(age,state:"holding")
+  check(try Data(contentsOf:age.firstHealthSnapshotURL)==firstFaultData!,"Later healthy/OFF status cannot overwrite the initiating evidence")
+
+  // Exact recorded values from Nov28 sample173 and174. This deterministically
+  // demonstrates a possible cached-status failure; it does not claim the lost
+  // live native snapshot was either sample.
+  let old=PhysicalLaserGuidance.ThermalStatus(policy:"warm_hold",sampleSequence:173,
+    receivedAtUnix:1795933348.4342554,sampleAgeUpperMs:223.78370817750692,baseC:13,tiltC:13)
+  let fresh=PhysicalLaserGuidance.ThermalStatus(policy:"warm_hold",sampleSequence:174,
+    receivedAtUnix:1795933348.5641737,sampleAgeUpperMs:145.22454096004367,baseC:13,tiltC:13)
+  let consumedAt=1795933349.1,oldPublished=1795933348.540098,newPublished=1795933348.596739
+  check(old.rejection(statusAge:consumedAt-oldPublished,updatedAtUnix:oldPublished) == .expiredCausalAge,
+    "Older native cached thermal expires while status itself still counts connected")
+  check(fresh.admissible(statusAge:consumedAt-newPublished,updatedAtUnix:newPublished),
+    "Newer on-disk thermal can remain admissible at that same instant")
+  let readStarted=DispatchSemaphore(value:0),releaseRead=DispatchSemaphore(value:0)
+  let readLock=NSLock();var reads=0
+  let exchange=LatestFileExchange<Int>(read:{
+   readLock.lock();reads+=1;let n=reads;readLock.unlock()
+   if n==1 {return try! JSONEncoder().encode(old)}
+   readStarted.signal();releaseRead.wait();return try! JSONEncoder().encode(fresh)
+  },write:{_ in},completed:{_,_ in})
+  _=exchange.latest()
+  var cached:(data:Data?,provenance:FileReadProvenance)?
+  for _ in 0..<2000 {
+   let result=exchange.latestWithProvenance()
+   if result.data != nil {cached=result;break}
+   Thread.sleep(forTimeInterval:0.001)
+  }
+  check(readStarted.wait(timeout:.now()+2) == .success,"Replacement read is deliberately stalled")
+  let blocked=exchange.latestWithProvenance()
+  check(blocked.data==cached?.data && blocked.provenance.inFlightScheduledAtUptime != nil,
+    "Provenance distinguishes old cached bytes from the blocked refresh")
+  check(blocked.provenance.finishedAtUptime != nil && blocked.provenance.startedAtUptime != nil,
+    "Cached bytes retain their actual background read timestamps")
+  releaseRead.signal()
+
   let coldHand=fixture("cold-hand");coldHand.setPlaySession(session);coldHand.setStandbyEnabled(true);coldHand.setEnabled(true);frame(coldHand,hand:true)
   try status(coldHand);try status(coldHand)
   check(request(coldHand).retainOnly==true,"Hand at admission cannot request cold arming or cooling reengagement")
