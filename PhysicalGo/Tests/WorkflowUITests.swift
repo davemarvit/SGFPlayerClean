@@ -434,12 +434,26 @@ import SwiftUI
     model.recorder.clock.pause()
     model.recorder.resume();model.recorder.clock.requestResume()
     let now=ProcessInfo.processInfo.systemUptime,observation=model.observation!
+    check(observation.capturedAt != nil,"Camera fixture lacks a capture timestamp")
+    let duplicateClock=model.recorder.clock.engine
     for step in 0..<15 {model.recorder.consume(observation,now:now+Double(step)*0.21)}
+    check(model.recorder.moveCount==107 && model.recorder.sgf()==game && model.recorder.clock.engine==duplicateClock,
+          "Repeated capture was treated as fresh recovery evidence")
+    // Simulate distinct camera frames with the same visible board. Advancing
+    // processing time alone must never make a previously consumed capture fresh.
+    func consumeFreshFrames(_ steps:Range<Int>) {
+        for step in steps {
+            let time=now+Double(step)*0.21
+            var fresh=observation;fresh.capturedAt=time
+            model.recorder.consume(fresh,now:time)
+        }
+    }
+    consumeFreshFrames(15..<30)
     check(model.recorder.moveCount==109 && !model.recorder.hasDeferredMoves,"The two missed moves did not recover as a unique legal sequence")
     check(!model.recorder.clock.running && model.recorder.clock.requiresReview,"Missed moves with unknown press times silently resumed the clock")
     model.recorder.pause() // Same transition as opening the clock-review sheet.
     check(model.recorder.confirmClockReview(black:model.recorder.clock.engine.black,white:model.recorder.clock.engine.white,resume:true),"Agreed clock correction failed")
-    for step in 15..<25 {model.recorder.consume(observation,now:now+Double(step)*0.21)}
+    consumeFreshFrames(30..<40)
     check(model.recorder.clock.running,"Agreed clocks did not resume after fresh board verification")
     model.recorder.pause()
     print("PASS: \(checks) crowded restart, wrong-offset/rotation rejection, saved game preservation and clock-hold presentation checks")
