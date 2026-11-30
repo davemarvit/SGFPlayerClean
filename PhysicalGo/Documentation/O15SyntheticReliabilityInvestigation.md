@@ -109,6 +109,15 @@ binary/source hash/signature and the pinned host package were independently
 reverified unchanged. The app and driver are closed, and the controller port has
 no owner. The physical board was not reimaged or manipulated during this work.
 
+## Continuous follow-up
+
+The [continuous composed campaign](O15ComposedSyntheticCampaign.md) now exercises
+one native/host session across delayed reads, stream restart, late callbacks,
+lease expiry, hand recovery and synthetic placement. The final105-event run and
+27 independent corruption controls pass. No further production change was
+needed. Its controlled scheduling and simulated optical/controller boundary
+remain explicit; this is additional composition coverage, not physical acceptance.
+
 ## Next attended evidence
 
 Use the pinned launcher in a fresh PTY only after candidate integration/install
