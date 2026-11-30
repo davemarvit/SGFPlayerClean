@@ -1,5 +1,7 @@
 # O15 holding investigation and synthetic validation
 
+**Installation follow-up:** the validated candidate was installed as0.277/build278 after a verified rollback backup. App and driver remain closed; physical acceptance is pending. [Current install receipt](</Users/Dave/Documents/SGF PLayer/work/o15-install-0277-20261129/install-receipt.json>). Results and pre-install statements below describe the earlier offline stage.
+
 November 29, 2026. This record concerns offline candidate work after the attended
 0.276/build277 test. The installed app/host and physical board remain unchanged.
 No synthetic result below establishes physical acceptance.
