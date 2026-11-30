@@ -91,6 +91,10 @@ enum KnownPendingWhiteEvidence {
         return false
     }
 
+    static func supportsExposedBoard(_ frame: GrayFrame, _ calibration: BoardCalibration, at point: Int) -> Bool {
+        surface(frame, calibration, at: point)?.textured == true && hasExposedRail(frame, calibration, at: point)
+    }
+
     static func assess(observation: BoardObservation, expected: [String], point: Int,
                        frame: GrayFrame, calibration: BoardCalibration) -> Set<Int>? {
         let size = calibration.size
@@ -112,8 +116,7 @@ enum KnownPendingWhiteEvidence {
         for reading in observation.readings where reading.occupancy == .white && reading.confidence >= 0.8 {
             guard (0..<size).contains(reading.row), (0..<size).contains(reading.col) else { return [] }
             let p = reading.row*size + reading.col
-            if expected[p] == "empty", surface(frame, calibration, at: p)?.textured == true,
-               hasExposedRail(frame, calibration, at: p) {
+            if expected[p] == "empty", supportsExposedBoard(frame, calibration, at: p) {
                 retained.insert(p)
             }
         }
