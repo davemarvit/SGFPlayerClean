@@ -1,5 +1,21 @@
 # Physical Go — current handoff
 
+<!-- ordinary-play-0278-latest:start -->
+**Current preserved state — November 29, 0.278/build279: 18 physical stones / 18 logical moves. White D6 is physically placed (Dave confirmed), but camera acceptance remains pending. Do not aim at occupied D6, remove it, repeat O15, or start another Black move. App/camera/driver CLOSED; laser physical switch OFF per Dave.**
+
+The attended ordinary-play batch accepted Black move15, AI White F17 after one Retry, and Black move17. AI White D6 was interrupted during dark motion; a replacement later rejected actual pose outside the old measured anchor. Saved evidence shows the actual pose inside the interrupted commanded travel corridor, not proof that equipment moved. Native qualification also cycled88 epochs with unchanged camera context; fresh alignment-invalid evidence preceded onset. Host bounded recovery candidate has independent offline review; clean full-suite completion awaits storage recovery. No new repair is installed or physically accepted.
+
+Camera-only continuation exposed two further faults: normal Retry → confirmed OFF → disable guidance refused Resume; honest physical-switch-OFF confirmation allowed Resume, but placement recognition then repeatedly rejected fresh frames with `waiting_for_dark_laser_evidence`. Dave placed D6 during this interval. Root paused and closed the app, retained rejection traces, and restored the original reference byte-for-byte after saving its tracked update. Native agent is reproducing actual broker-epoch/barrier lifecycle transitions offline. These are distinct from alignment or detector thresholds; do not clear the preserved game to bypass them.
+
+Clocks paused at Black2602.56209045765s / White95.67349762585945s. Game history/SGF unchanged during camera-only continuation;209/211 protected files unchanged (current game timing/interruption state and recognition trace changed). Previous laser batch ended with verified fullOFF1796024013.1394684. The OFF-only continuation acknowledged OFF1796024841.7556279 before Dave switched physical power off; that switch disconnected serial, so final shutdown returned `Device not configured` and **has no verified final OFF receipt**. Physical-off confirmation and prior receipt must not be described as a successful final serial handshake.
+
+Recording: prior batch retained2670 saved frames/8.818GB and was relocated intact to its attended run's `recording-segment-1`; subsequent paused setup recording retained2325 saved frames/7.463GB before the2GB immediate-free reserve stopped it. macOS important-usage available capacity differs from raw immediately free capacity; later offline jobs encountered actual ENOSPC. Bulk recording is OFF. User authorized raising limits and exact-duplicate cleanup; dedup agent preserves filenames/timing using byte-verified hard links only. No near-duplicate deletion or new storage policy is installed.
+
+Evidence: [camera-only outcome](</Users/Dave/Documents/SGF PLayer/work/physical-camera-only-0278-20261129/attended/1796024424849052000/interim-outcome.json>), [preservation](</Users/Dave/Documents/SGF PLayer/work/physical-camera-only-0278-20261129/attended/1796024424849052000/preservation-check.json>), [laser batch evidence](</Users/Dave/Documents/SGF PLayer/work/physical-play-batch-0278-20261129/attended/1796023414681641000>).
+
+Next: repair and validate disabled/manual-dark continuation and native qualification lifecycle offline; finish reviewed host partial-motion recovery validation; stabilize recording storage. Then an attended camera-only acceptance test of already-placed D6 is useful. Firmware remainsv44; blinking unchanged/uninstalled. PG06a/PG16/PG37/PG46 and broader reliability remainOPEN. This block supersedes all historical14-stone/O15 or17-stone/D6-unplaced operational instructions below.
+<!-- ordinary-play-0278-latest:end -->
+
 <!-- o15-accepted-0278:start -->
 **Latest physical result — November29,0.278/build279: WHITE O15 ACCEPTED. App/camera/driver CLOSED, no active READY. Preserve14physical stones/14logical moves; O15 is no longer pending. Do not repeat the historical unplaced-O15 test or start another Black move without a new attended session.**
 
