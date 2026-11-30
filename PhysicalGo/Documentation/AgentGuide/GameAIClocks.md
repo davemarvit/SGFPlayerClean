@@ -65,6 +65,17 @@ manual image corrections, captures and corroborated extra objects cannot use
 this path. Current `PhysicalBoardTransitionEvidence` shape/coverage/optical
 challenges remain independent of the requested coordinate.
 
+An UNKNOWN color score at that target has one narrower alternative: a transient
+same-session/context accepted image must show that exact crossing empty, the
+current frame must show an independent White dome and a changed local patch,
+and at least four unchanged neighboring patches (or the available corner
+neighbors) must agree. Conflicting Black/Empty color, missing prior image,
+aliases, displaced geometry and additional objects still block. The typed
+`ChangedEmptyTargetWitness` supplies only that target's effective optical value;
+raw readings/confidence are untouched, and `freshOpticalTargetPoints` records
+this provenance. Three distinct admitted capture times remain required. The
+prior image is never invented from saved game labels or restored from disk.
+
 A successful known-target observation records
 `VerifiedPosition.historyReason`: target visually confirmed, unchanged cells
 retained from game history. It does not create a human confirmation receipt or

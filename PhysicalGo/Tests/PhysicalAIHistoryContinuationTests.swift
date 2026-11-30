@@ -30,26 +30,27 @@ import Foundation
   check(KnownPendingWhiteEvidence.surface(original,cal,at:40)?.supportsWhite==true,"Synthetic target supplies actual optical White evidence")
   check(KnownPendingWhiteEvidence.supportsExposedBoard(original,cal,at:41),"Synthetic glare crossing has printed board evidence")
   check(!HistoryAppearancePatch.sample(original,cal,41)!.matches(HistoryAppearancePatch.sample(extraWhite,cal,41)!),"New disk changes fixed empty appearance")
-  func fixture(_ name:String,restoring:Bool=false)->PhysicalAI {
+  func fixture(_ name:String,restoring:Bool=false,engineResponse:String?=nil)->PhysicalAI {
    let dir=root.appendingPathComponent(name);try! FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
    var settings=PhysicalAISettings();settings.size=9
    let saved=PhysicalAI.Snapshot(id:UUID(),settings:settings,moves:[.init(point:10),.init(point:40,decisionReceivedAtUnix:999)],pendingPlacement:true,
       timing:PhysicalAITiming(blackSeconds:2602.56209045765,whiteSeconds:95.67349762585945))
    if !restoring {try! JSONEncoder().encode(saved).write(to:dir.appendingPathComponent("current.json"))}
    let laser=PhysicalLaserGuidance(directory:dir.appendingPathComponent("bridge"),automatic:false,wallTime:{wall},uptime:{now})
-   return PhysicalAI(directory:dir,generate:{_,_ in calls+=1;try await Task.sleep(nanoseconds:60_000_000_000);return "pass"},laser:laser,uptime:{now},wallTime:{wall})
+   return PhysicalAI(directory:dir,generate:{_,_ in calls+=1;if let engineResponse {return engineResponse};try await Task.sleep(nanoseconds:60_000_000_000);return "pass"},laser:laser,uptime:{now},wallTime:{wall})
   }
   @discardableResult func feed(_ ai:PhysicalAI,image:GrayFrame?=nil,target:Occupancy = .white,glare:Occupancy = .white,
        black:Bool=false,unknown:Set<Int>=[],shape:Bool=true,shapeQuality:Double=0.99,shapeOffset:Double=0,secondBlack:Bool=false,context:String="grid",hand:Bool?=false,
-       metadataMode:String="current")->BoardObservation {
-   now+=0.25;wall+=0.25
+       metadataMode:String="current",overrides:[Int:Occupancy]=[:],advance:Bool=true,malformed:Bool=false)->BoardObservation {
+   if advance {now+=0.25;wall+=0.25}
    let l=ai.laser
    let f=l.frames.frame(capturedAt:now,timestamp:.init(capturedAt:now,arrivedAt:now,source:"cameraPresentation",presentationSeconds:now),now:now,wall:wall)
    l.noteFrame(f);l.observeCamera(hand:hand,valid:true,capturedAt:now,now:now,context:context)
    var values=ai.cells;values[40]=target.rawValue;values[41]=glare.rawValue;if black {values[42]="black"};if secondBlack {values[43]="black"}
    var o=BoardObservation(readings:values.enumerated().map {p,v in
-    .init(row:p/9,col:p%9,occupancy:unknown.contains(p) ? .uncertain:Occupancy(rawValue:v)!,confidence:unknown.contains(p) ? 0.5:1,delta:0)
+    .init(row:p/9,col:p%9,occupancy:overrides[p] ?? (unknown.contains(p) ? .uncertain:Occupancy(rawValue:v)!),confidence:unknown.contains(p) ? 0.5:1,delta:0)
    },size:9,capturedAt:now,handObstructed:hand)
+   if malformed {o.readings[1]=o.readings[0]}
    if black && shape {o.footprints=[.init(row:4,col:6,center:.init(x:6+shapeOffset,y:4),radiusCol:0.43,radiusRow:0.43,quality:shapeQuality)]}
    var metadata=f
    if metadataMode=="foreign" {metadata = .init(streamEpoch:UUID(),frameID:f.frameID,capturedAtUptime:now,arrivedAtUptime:now,capturedAtUnix:wall,timestampSource:"cameraPresentation",presentationSeconds:now)}
@@ -91,6 +92,33 @@ import Foundation
   for _ in 0..<3 {feed(natural,image:nextBlack,black:true,unknown:[30,31,32,33,39,50,51],shapeQuality:0.89)};await Task.yield()
   check(calls==previousCalls+1 && natural.snapshot!.moves.count==3,"Repeated glare and board cannot duplicate Black or engine request")
   natural.pause()
+
+  // A later engine-known White can be optically confirmed despite UNKNOWN
+  // color only after its previously accepted empty crossing actually changes.
+  let nextWhite=pixels(white:[40,60],black:[10,42])
+  for mode in ["changed-target","still-empty","wrong-coordinate","raw-black","raw-empty","extra-object","no-anchor","malformed","foreign-frame"] {
+   let ai=fixture("optical-target-"+mode,engineResponse:"G3");prepare(ai);ai.resume()
+   for _ in 0..<5 {feed(ai,image:original)}
+   for _ in 0..<6 {feed(ai,image:nextBlack,black:true,shapeQuality:0.89)}
+   for _ in 0..<100 where ai.snapshot!.moves.count<4 {await Task.yield()}
+   check(ai.snapshot!.moves.count==4 && ai.snapshot!.moves.last!.point==60 && ai.snapshot!.pendingPlacement,
+         "Optical target fixture has an actual next engine decision and accepted empty prior")
+   if mode=="no-anchor" {ai.laser.invalidateCamera()}
+   let pixelsNow=mode=="still-empty" ? nextBlack:mode=="wrong-coordinate" ? pixels(white:[40,61],black:[10,42]):
+       mode=="extra-object" ? pixels(white:[40,60,61],black:[10,42]):nextWhite
+   let overrides:[Int:Occupancy]=mode=="raw-black" ? [60:.black]:mode=="raw-empty" ? [60:.empty]:[:]
+   if mode=="changed-target" {
+    for _ in 0..<2 {feed(ai,image:pixelsNow,black:true,unknown:[60])}
+    check(ai.snapshot!.pendingPlacement,"Two optical target frames cannot finish placement")
+    for _ in 0..<4 {feed(ai,image:pixelsNow,black:true,unknown:[60],advance:false)}
+    check(ai.snapshot!.pendingPlacement,"Duplicate capture times cannot manufacture a third witness")
+   }
+   for _ in 0..<5 {feed(ai,image:pixelsNow,black:true,unknown:[60,61],metadataMode:mode=="foreign-frame" ? "foreign":"current",
+       overrides:overrides,malformed:mode=="malformed")}
+   check((!ai.snapshot!.pendingPlacement)==(mode=="changed-target"),"Changed-empty optical target policy: \(mode)")
+   check(ai.snapshot!.moves.count==4 && ai.snapshot!.manualPlacementReceipts==nil,"Optical target proof never invents a move or user assertion")
+   ai.pause()
+  }
 
   for mode in ["wrong-center","second-change","missing-anchor","nonfinite-outline"] {
    let ai=fixture("black-"+mode);prepare(ai);ai.resume()

@@ -13,6 +13,7 @@ enum PhysicalBoardTransitionEvidence {
         var valid=false
         var values:[String?]
         var freshPoints=Set<Int>()
+        var freshOpticalTargetPoints=Set<Int>()
         var retainedPoints=Set<Int>()
         var candidatePoints=Set<Int>()
         var changedPoints=Set<Int>()
@@ -37,7 +38,8 @@ enum PhysicalBoardTransitionEvidence {
                           quarantined:Set<Int>=[],weakWhiteChallenges:Set<Int>=[],
                           retainedEmpty:RetainedEmptyEvidence?=nil,
                           independentlyVerifiedPendingWhite:Bool=false,independentlyOccupied:Set<Int>=[],
-                          appearanceLocatedBlack:Set<Int>=[])->Result {
+                          appearanceLocatedBlack:Set<Int>=[],
+                          changedEmptyTarget:KnownPendingWhiteEvidence.ChangedEmptyTargetWitness?=nil)->Result {
         let size=observation.size,count=expected.count
         var result=Result(values:Array(repeating:nil,count:count))
         result.unresolvedPoints=Set(expected.indices)
@@ -74,6 +76,14 @@ enum PhysicalBoardTransitionEvidence {
         }
         let aliases=Set(observation.trackedAssignments.keys).union(observation.trackedAssignments.values)
         let manual=observation.manualPoints
+        let opticalTarget:Int? = changedEmptyTarget.flatMap {proof in
+            guard independentlyVerifiedPendingWhite,proof.point==pendingPoint,proof.size==size,
+                  proof.capturedAt==observation.capturedAt,expected.indices.contains(proof.point),
+                  expected[proof.point]=="white",byPoint[proof.point]?.occupancy == .uncertain,
+                  !manual.contains(proof.point),!aliases.contains(proof.point) else {return nil}
+            return proof.point
+        }
+        func effectiveColor(_ p:Int)->Occupancy {p==opticalTarget ? .white:byPoint[p]!.occupancy}
         // Current object evidence always wins over an expected empty label.
         // The opt-in caller supplies scope/appearance proof; it never edits raw readings.
         let objectShapes=shapes+observation.centeringEvidence.filter {$0.color.stone != nil}.map(\.shape)
@@ -95,14 +105,13 @@ enum PhysicalBoardTransitionEvidence {
         result.retainedWhiteNoisePoints=retainedWhite
         func positive(_ p:Int)->Bool {
             guard let r=byPoint[p] else {return false}
-            return r.confidence>=0.8 && r.occupancy != .uncertain && !manual.contains(p) && !retainedWhite.contains(p)
+            return (p==opticalTarget || r.confidence>=0.8 && r.occupancy != .uncertain) && !manual.contains(p) && !retainedWhite.contains(p)
         }
         // Every supported positive addition survives. Selection/legality belongs to the
         // ordinary Go controller; reference-relative delta is never motion rank.
         for p in expected.indices where positive(p) {
-            let r=byPoint[p]!
-            if r.occupancy.rawValue != expected[p] {result.changedPoints.insert(p)}
-            if r.occupancy.stone != nil,r.occupancy==expectedPlacementColor,
+            if effectiveColor(p).rawValue != expected[p] {result.changedPoints.insert(p)}
+            if effectiveColor(p).stone != nil,effectiveColor(p)==expectedPlacementColor,
                expected[p]=="empty" || p==pendingPoint {result.candidatePoints.insert(p)}
         }
         for p in result.candidatePoints where !manual.contains(p) && !aliases.contains(p) {
@@ -145,9 +154,9 @@ enum PhysicalBoardTransitionEvidence {
         }
         for p in expected.indices {
             if let accepted,positive(p),!result.ambiguousPoints.contains(p),!aliases.contains(p),!geometricChallenges.contains(p),
-               byPoint[p]!.occupancy.rawValue==accepted[p] {
+               effectiveColor(p).rawValue==accepted[p] {
                 result.challengePoints.remove(p);result.weakWhiteChallengePoints.remove(p)
-            } else if let accepted,positive(p),byPoint[p]!.occupancy.rawValue != accepted[p] {
+            } else if let accepted,positive(p),effectiveColor(p).rawValue != accepted[p] {
                 result.challengePoints.insert(p)
                 if weakWhite.contains(p),!quarantined.contains(p) || weakWhiteChallenges.contains(p) {
                     result.weakWhiteChallengePoints.insert(p)
@@ -166,8 +175,8 @@ enum PhysicalBoardTransitionEvidence {
         // Keep the original neighbor rule for every new stone, including wrong
         // colors. Only CURRENT unique geometry plus unchallenged accepted empty
         // neighbors permits retention; a missing fit/offset is never unique.
-        for p in expected.indices where positive(p) && byPoint[p]!.occupancy.stone != nil &&
-            (byPoint[p]!.occupancy.rawValue != expected[p] || p==pendingPoint) {
+        for p in expected.indices where positive(p) && effectiveColor(p).stone != nil &&
+            (effectiveColor(p).rawValue != expected[p] || p==pendingPoint) {
             let row=p/size,col=p%size
             for r in max(0,row-1)...min(size-1,row+1) {
                 for c in max(0,col-1)...min(size-1,col+1) {
@@ -193,7 +202,7 @@ enum PhysicalBoardTransitionEvidence {
         // unknown-neighbor ambiguity, but never aliases, physical displacement,
         // covered crossings or any independently supported competing object.
         if independentlyVerifiedPendingWhite,let p=pendingPoint,expected.indices.contains(p),expected[p]=="white",positive(p),
-           byPoint[p]!.occupancy == .white,!aliases.contains(p),!geometricChallenges.contains(p),
+           effectiveColor(p) == .white,!aliases.contains(p),!geometricChallenges.contains(p),
            (offsets[p] ?? 0)<0.30,result.unresolvedPlacementNeighbors[p]==nil {
             result.ambiguousPoints.remove(p)
         }
@@ -209,7 +218,8 @@ enum PhysicalBoardTransitionEvidence {
             let r=byPoint[p]!
             let fresh=positive(p) && !result.ambiguousPoints.contains(p) && !geometricChallenges.contains(p)
             if fresh {
-                result.values[p]=r.occupancy.rawValue;result.freshPoints.insert(p)
+                result.values[p]=effectiveColor(p).rawValue;result.freshPoints.insert(p)
+                if p==opticalTarget {result.freshOpticalTargetPoints.insert(p)}
             } else if !manual.contains(p),p != pendingPoint,accepted?[p]==expected[p],
                       !result.challengePoints.contains(p),
                       !(result.ambiguousPoints.contains(p) && positive(p) &&

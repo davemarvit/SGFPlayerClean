@@ -486,6 +486,17 @@ struct PhysicalAIGuidanceTarget: Equatable {
         appearanceAnchor = .init(image:image,cells:cells,session:s.id,context:context,epoch:laser.frames.streamEpoch)
         verifiedHistoryReason=reason
     }
+    private func changedEmptyWhiteTarget(_ observation:BoardObservation,image:AppearanceFrame)
+        ->KnownPendingWhiteEvidence.ChangedEmptyTargetWitness? {
+        guard let point=pendingPoint,let anchor=appearanceAnchor,let s=snapshot,
+              anchor.session==s.id,anchor.context==laser.cameraContext,anchor.epoch==laser.frames.streamEpoch,
+              verifiedCameraContext==anchor.context,verifiedCells?.indices.contains(point)==true,
+              verifiedCells?[point]=="empty",anchor.cells.indices.contains(point),anchor.cells[point]=="empty",
+              anchor.image.capturedAt<image.capturedAt else {return nil}
+        return KnownPendingWhiteEvidence.changedEmptyTarget(observation:observation,expected:cells,point:point,
+            frame:image.frame,calibration:image.calibration,priorFrame:anchor.image.frame,
+            priorCalibration:anchor.image.calibration,priorExpected:anchor.cells)
+    }
     private func appearanceRetainedPoints(_ observation:BoardObservation,image:AppearanceFrame)->Set<Int>? {
         guard let anchor=appearanceAnchor,let s=snapshot,s.settings.humanBlack,
               [.human,.checking,.placing,.thinking].contains(phase),anchor.session==s.id,
@@ -890,9 +901,14 @@ struct PhysicalAIGuidanceTarget: Equatable {
             ?? Occupancy(rawValue:human.rawValue)
         let image=validAppearance(appearance,capturedAt:stamp)
         let cameraOnly=manualCameraAuthority(capturedAt:stamp) != nil
-        let naturalWhite=phase == .placing && canManuallyConfirmPendingWhite && cameraOnly
-            ? image.flatMap {image in pendingPoint.flatMap {KnownPendingWhiteEvidence.assess(observation:observation,
-                expected:cells,point:$0,frame:image.frame,calibration:image.calibration)}}:nil
+        let knownWhiteScope=phase == .placing && canManuallyConfirmPendingWhite && cameraOnly
+        let changedTarget=knownWhiteScope ? image.flatMap {changedEmptyWhiteTarget(observation,image:$0)}:nil
+        let naturalWhite: Set<Int>? = knownWhiteScope ? image.flatMap {image in
+            if changedTarget != nil {return KnownPendingWhiteEvidence.unsupportedWhitePoints(observation:observation,
+                expected:cells,frame:image.frame,calibration:image.calibration)}
+            return pendingPoint.flatMap {KnownPendingWhiteEvidence.assess(observation:observation,
+                expected:cells,point:$0,frame:image.frame,calibration:image.calibration)}
+        }:nil
         let proof=cameraOnly ? image.map {opticalHistoryEvidence(observation,image:$0,weak:observationChallenges)}:nil
         let revalidatingHistory=cameraOnly && image != nil && appearanceAnchor==nil && phase == .checking &&
             snapshot?.pendingPlacement == false && snapshot?.captureIndication==nil && !captureCleanupPending &&
@@ -912,7 +928,8 @@ struct PhysicalAIGuidanceTarget: Equatable {
             expectedPlacementColor:placementColor,quarantined:observationChallenges,
             weakWhiteChallenges:observationWeakWhiteChallenges,retainedEmpty:retained,
             independentlyVerifiedPendingWhite:naturalWhite != nil,
-            independentlyOccupied:retained != nil ? proof?.occupied ?? []:[],appearanceLocatedBlack:locatedBlack)
+            independentlyOccupied:retained != nil ? proof?.occupied ?? []:[],appearanceLocatedBlack:locatedBlack,
+            changedEmptyTarget:changedTarget)
         guard transition.valid else {interruptObservation(reason:"invalid_or_stale_frame");return}
         observationChallenges=transition.challengePoints;observationWeakWhiteChallenges=transition.weakWhiteChallengePoints
         let assignmentOffsets=transition.assignmentOffsets
@@ -926,6 +943,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
         detail["retiredWeakWhiteChallenges"]=transition.retiredWeakWhiteChallenges.sorted()
         detail["retainedEmptyEvidenceSource"]=retained?.source.rawValue ?? "none"
         detail["independentPendingWhiteWitness"]=naturalWhite != nil
+        detail["freshOpticalTargetPoints"]=transition.freshOpticalTargetPoints.sorted()
         detail["appearanceLocatedBlackPoints"]=locatedBlack.sorted()
         detail["candidatePoints"]=transition.candidatePoints.sorted()
         detail["expectedPlacementColor"]=placementColor?.rawValue ?? "none"

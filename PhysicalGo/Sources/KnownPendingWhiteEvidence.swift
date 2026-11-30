@@ -131,6 +131,56 @@ enum KnownPendingWhiteEvidence {
         return false
     }
 
+    /// An exact target optical witness, not a replacement color-classifier score.
+    /// The controller supplies a prior accepted same-context empty-target image.
+    struct ChangedEmptyTargetWitness {
+        let point: Int
+        let size: Int
+        let capturedAt: Double
+        fileprivate init(point: Int, size: Int, capturedAt: Double) {
+            self.point=point;self.size=size;self.capturedAt=capturedAt
+        }
+    }
+
+    static func changedEmptyTarget(observation: BoardObservation, expected: [String], point: Int,
+                                   frame: GrayFrame, calibration: BoardCalibration,
+                                   priorFrame: GrayFrame, priorCalibration: BoardCalibration,
+                                   priorExpected: [String]) -> ChangedEmptyTargetWitness? {
+        let size=calibration.size
+        guard size>0,priorCalibration.size==size,observation.size==size,
+              expected.count==size*size,priorExpected.count==expected.count,
+              observation.readings.count==expected.count,expected.indices.contains(point),
+              expected[point]=="white",priorExpected[point]=="empty",
+              let stamp=observation.capturedAt,stamp.isFinite,
+              observation.handObstructed==false,!observation.lightingBlocked,observation.manualPoints.isEmpty else {return nil}
+        var readings=[Int:IntersectionReading]()
+        for reading in observation.readings {
+            guard (0..<size).contains(reading.row),(0..<size).contains(reading.col),reading.confidence.isFinite,
+                  readings.updateValue(reading,forKey:reading.row*size+reading.col)==nil else {return nil}
+        }
+        guard readings[point]?.occupancy == .uncertain,
+              !observation.trackedAssignments.keys.contains(point),!observation.trackedAssignments.values.contains(point),
+              supportsExposedBoard(priorFrame,priorCalibration,at:point),
+              surface(frame,calibration,at:point)?.supportsWhite==true,
+              let before=HistoryAppearancePatch.sample(priorFrame,priorCalibration,point),
+              let after=HistoryAppearancePatch.sample(frame,calibration,point),!before.matches(after) else {return nil}
+        // A localized new dome must differ from the old crossing while nearby
+        // unchanged cells still match. A general exposure change is insufficient.
+        var stable=0,neighbors=0
+        for row in max(0,point/size-1)...min(size-1,point/size+1) {
+            for col in max(0,point%size-1)...min(size-1,point%size+1) {
+                let q=row*size+col
+                guard q != point else {continue};neighbors+=1
+                guard priorExpected[q]==expected[q],
+                      let a=HistoryAppearancePatch.sample(priorFrame,priorCalibration,q),
+                      let b=HistoryAppearancePatch.sample(frame,calibration,q),a.matches(b) else {continue}
+                stable+=1
+            }
+        }
+        guard stable>=min(4,neighbors),stable>=2 else {return nil}
+        return .init(point:point,size:size,capturedAt:stamp)
+    }
+
     static func assess(observation: BoardObservation, expected: [String], point: Int,
                        frame: GrayFrame, calibration: BoardCalibration) -> Set<Int>? {
         let size = calibration.size

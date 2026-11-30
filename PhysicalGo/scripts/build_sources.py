@@ -7,6 +7,8 @@ DEPENDENCIES = {
     'Sources/PhysicalLaserFrameBroker.swift': ('Sources/QualificationLossCapture.swift',),
     'Sources/PhysicalLaserGuidance.swift': ('Sources/PhysicalGuidanceCoordinator.swift','Sources/PhysicalGuidanceContract.swift','Sources/PhysicalGuidanceRecovery.swift','Sources/PhysicalMotorAdmission.swift','Sources/PhysicalLatencyTrace.swift'),
     'Sources/AIRecognitionTrace.swift': ('Sources/HandOutlineTracker.swift','Sources/BoardVision.swift','Sources/PlacementAmbiguityDiagnostic.swift'),
+    'Sources/PhysicalBoardTransitionEvidence.swift': ('Sources/KnownPendingWhiteEvidence.swift',),
+    'Sources/KnownPendingWhiteEvidence.swift': ('Sources/BoardVision.swift','Sources/HistoryAppearancePatch.swift'),
     'Sources/PhysicalAI.swift': ('Sources/HistoryAppearancePatch.swift','Sources/KnownPendingWhiteEvidence.swift','Sources/PhysicalAICheckingProgress.swift','Sources/AIRecognitionTrace.swift','Sources/PhysicalCaptureGuidance.swift','Sources/PhysicalLatencyTrace.swift','Sources/PhysicalIllegalMoveWarning.swift','Sources/PhysicalAIPracticePosition.swift'),
     'Sources/ExperimentModel.swift': ('Sources/PhysicalAIMoveClick.swift','Sources/WoodenBoardPerimeter.swift'),
     'Sources/PhysicalAIMoveClick.swift': ('Sources/StonePlacementAudio.swift','Sources/PhysicalLatencyTrace.swift'),
