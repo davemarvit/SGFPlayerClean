@@ -261,7 +261,8 @@ import AppKit
         let model=ExperimentModel(discoverCameras:false,automaticGridDetection:false,restoreViewSettings:false,
             referenceArchive:nil,recordingStorage:nil,diagnosticRoot:root.appendingPathComponent("diagnostics"),
             moveEvidenceRoot:root.appendingPathComponent("moves"),recoveryAudio:SilentWorkerTestVoice(),
-            stoneSetLibraryURL:root.appendingPathComponent("stones.json"),ai:ai,woodenBoardPerimeterURL:nil)
+            stoneSetLibraryURL:root.appendingPathComponent("stones.json"),ai:ai,woodenBoardPerimeterURL:nil,
+            stoneCalibrationArchiveRoot:root.appendingPathComponent("stone-calibration"))
         model.recoverySpeechEnabled=false;model.playMode = .ai;model.cameraID="synthetic"
         model.running=true;model.cameraState = .live;model.calibration=calibration;model.image=image
         laser.setEnabled(true)

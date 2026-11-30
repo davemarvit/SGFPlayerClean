@@ -216,10 +216,10 @@ enum PhysicalPlayMode: String, CaseIterable {
     @Published var savingStoneCalibration = false
     @Published var stoneCalibrationError = ""
     @Published var stoneCalibrationFolder: URL?
-    @Published var resumableStoneCalibrationFolder = StoneCalibrationArchive.latestIncomplete()
+    @Published var resumableStoneCalibrationFolder:URL?
     @Published var stoneAppearanceProfile: StoneAppearanceModel?
     var stoneAppearanceProfileSession: StoneCalibrationSession?
-    var stoneCalibrationArchiveRoot = StoneCalibrationArchive.directory
+    var stoneCalibrationArchiveRoot:URL
     @Published var inspectingStoneAppearance = false
     @Published private(set) var correctionSnapshot: BoardCorrectionSnapshot?
     @Published private(set) var savingCorrections = false
@@ -594,7 +594,9 @@ enum PhysicalPlayMode: String, CaseIterable {
         let names = ["top-left", "top-right", "bottom-right", "bottom-left"]
         return corners.count < 4 ? "Hover to magnify · Click the \(names[corners.count]) corner intersection" : "Grid aligned"
     }
-    init(discoverCameras: Bool = true, automaticGridDetection: Bool = true, restoreViewSettings: Bool = true, referenceArchive: ReferenceArchive? = .standard, recordingStorage: URL? = GameRecorder.recordingsDirectory, settings:UserDefaults = .standard, diagnosticRoot:URL = CaptureFolders.diagnostics, moveEvidenceRoot:URL = MoveEvidenceCapture.directory, recoveryAudio:(any RecoverySpeechOutput)?=nil, stoneSetLibraryURL:URL = StoneSetProfileStore.defaultLibraryURL, ai suppliedAI:PhysicalAI?=nil, onlineBoard suppliedOnlineBoard:PhysicalOnlineBoard?=nil,woodenBoardPerimeterURL:URL?=WoodenBoardPerimeter.defaultURL) {
+    init(discoverCameras: Bool = true, automaticGridDetection: Bool = true, restoreViewSettings: Bool = true, referenceArchive: ReferenceArchive? = .standard, recordingStorage: URL? = GameRecorder.recordingsDirectory, settings:UserDefaults = .standard, diagnosticRoot:URL = CaptureFolders.diagnostics, moveEvidenceRoot:URL = MoveEvidenceCapture.directory, recoveryAudio:(any RecoverySpeechOutput)?=nil, stoneSetLibraryURL:URL = StoneSetProfileStore.defaultLibraryURL, ai suppliedAI:PhysicalAI?=nil, onlineBoard suppliedOnlineBoard:PhysicalOnlineBoard?=nil,woodenBoardPerimeterURL:URL?=WoodenBoardPerimeter.defaultURL,stoneCalibrationArchiveRoot:URL=StoneCalibrationArchive.directory) {
+        self.stoneCalibrationArchiveRoot=stoneCalibrationArchiveRoot
+        self.resumableStoneCalibrationFolder=StoneCalibrationArchive.latestIncomplete(root:stoneCalibrationArchiveRoot)
         self.woodenBoardPerimeter=WoodenBoardPerimeterStore(url:restoreViewSettings ? woodenBoardPerimeterURL:nil,
             required:restoreViewSettings && settings.bool(forKey:WoodenBoardPerimeter.requiredSettingKey),
             onProfileLoaded:restoreViewSettings ? {settings.set(true,forKey:WoodenBoardPerimeter.requiredSettingKey)}:nil)
@@ -1492,16 +1494,9 @@ enum PhysicalPlayMode: String, CaseIterable {
             // rectifies current pixels using the retained grid even when a hand
             // or a marginal alignment prevents accepting a board observation.
             if self.playMode == .ai {self.ai.laser.noteFrame(laserFrame)}
-            let darkForEvidence=self.playMode != .ai || self.ai.laser.acceptsObservation(
-                capturedAt:alignmentTime,now:ProcessInfo.processInfo.systemUptime)
             self.image=target
             self.rectifiedGeometry=corrected == nil ? nil : geometry
             self.rectifiedImage=corrected
-            if darkForEvidence {
-                if self.stoneTrackingContext==trackingContext && self.stoneTrackingExpected==trackingExpected {
-                    self.emptyLighting=analysis.emptyLighting
-                } else {self.emptyLighting.reset()}
-            }
             defer {
                 self.boardViewFeedback.observe(clear:aligned != nil && analysis.handObstructed != true && result?.lightingBlocked == false && !self.alignmentNeedsRecovery,
                     fresh:freshView,now:alignmentTime,enabled:self.recoverySpeechEnabled && self.recorder.clock.audible,
@@ -1519,10 +1514,19 @@ enum PhysicalPlayMode: String, CaseIterable {
                 self.ai.laser.observeCamera(hand:analysis.handObstructed,valid:valid,
                     capturedAt:alignmentTime,now:ProcessInfo.processInfo.systemUptime,context:context)
             }
-            // observeCamera can synchronously report a hard fault and close the
-            // play session. Do not consume that frame after its epoch is revoked.
+            // Manual dark proof requires this exact frame's clear verdict.
+            // Query only after observeCamera has applied it, not while clearAt
+            // still describes the previous image. Either call can revoke scope.
+            let darkForEvidence=self.playMode != .ai || self.ai.laser.acceptsObservation(
+                capturedAt:alignmentTime,now:ProcessInfo.processInfo.systemUptime)
+            // Do not consume that frame after its epoch is revoked.
             if let laserFrame,laserFrame.streamEpoch != self.ai.laser.frames.streamEpoch {
                 diagnosticOutcome="camera authority changed while applying safety";return
+            }
+            if darkForEvidence {
+                if self.stoneTrackingContext==trackingContext && self.stoneTrackingExpected==trackingExpected {
+                    self.emptyLighting=analysis.emptyLighting
+                } else {self.emptyLighting.reset()}
             }
             let handEstimate:ClockPressEstimate?
             if freshView,self.playMode == .local,self.recorder.state == .recording,

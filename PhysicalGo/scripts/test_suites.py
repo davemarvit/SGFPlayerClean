@@ -44,6 +44,7 @@ SUITES = {
     'edge-placement-guard-test': Suite('EdgePlacementGuardTests','app',('Tests/EdgePlacementGuardTests.swift',),optimized=False),
     'cold-off-transition-test': Suite('PhysicalColdOFFTransitionTests','app',('Tests/PhysicalColdOFFTransitionTests.swift',),optimized=False),
     'motor-admission-test': Suite('PhysicalMotorAdmissionTests','standalone',('Tests/PhysicalMotorAdmissionTests.swift',),extra=('Sources/PhysicalMotorAdmission.swift',),optimized=False),
+    'camera-only-continuation-test': Suite('CameraOnlyContinuationTests','app',('Tests/CameraOnlyContinuationTests.swift',),optimized=True,extra=('Tests/Support/IsolatedExperimentModel.swift',)),
     'camera-safety-test': Suite('PhysicalCameraSafetyTests','app',('Tests/PhysicalCameraSafetyTests.swift',),optimized=False),
     'ephemeral-io-test': Suite('EphemeralAtomicFileTests','standalone',('Tests/EphemeralAtomicFileTests.swift',),extra=('Sources/EphemeralAtomicFile.swift',),optimized=False),
     'bridge-io-test': Suite('LatestFileExchangeTests','standalone',('Tests/LatestFileExchangeTests.swift',),extra=('Sources/LatestFileExchange.swift',),optimized=False),

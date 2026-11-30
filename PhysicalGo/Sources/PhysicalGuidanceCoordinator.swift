@@ -70,7 +70,10 @@ final class PhysicalGuidanceCoordinator {
     var timerRequested:Bool {timerActive}
     var requiresDriverObservation:Bool {enabled || mayHaveIlluminated || mayHaveMotorSession || awaitingFaultResume || timerActive || hasPendingPublication}
     private(set) var readerRequested=false
-    var mayPublishFrames:Bool {enabled || mayHaveIlluminated || mayHaveMotorSession}
+    // A fault recheck followed by Disable still needs new camera metadata so
+    // the host can attach a current-epoch watermark to its actual OFF receipt.
+    // This grants observation publication only; output authority stays disabled.
+    var mayPublishFrames:Bool {enabled || mayHaveIlluminated || mayHaveMotorSession || awaitingFaultResume}
     private var frameAuthorityActive=false
     private(set) var streamEpoch:UUID
     private var clockNow:Double {input.now}
@@ -145,7 +148,12 @@ final class PhysicalGuidanceCoordinator {
     }
     private func requestReconcile() {dirty=true}
     private func resetFrameStream() {
-        streamEpoch=UUID();frameAuthorityActive=false;effects.append(.resetFrames(streamEpoch))
+        streamEpoch=UUID();frameAuthorityActive=false;currentFrame=nil
+        // Manual physical-off confirmation survives a Resume/view authority
+        // change, but its camera proof must restart in the new epoch. Never
+        // carry an old frame counter into the newly reset broker.
+        refreshManualDarkBarrier()
+        effects.append(.resetFrames(streamEpoch))
     }
     private(set) var enabled=false {didSet {
         if oldValue != enabled {revokeWorkerPublication()}
@@ -391,7 +399,7 @@ final class PhysicalGuidanceCoordinator {
     private func resetHandRecoveryEvidence() {handEmptyFirst=nil;handEmptyLast=nil;handEmptyCount=0}
     private func invalidateCamera() {revokeWorkerPublication();cameraAt=nil;cameraHand=nil;clearAt=nil;targetEmptyAt=nil;resetHandRecoveryEvidence();emptyEvidenceAfter=clockNow;requestReconcile()}
     private func cameraStreamChanged() {
-        resetFrameStream();currentFrame=nil;refreshManualDarkBarrier();cameraAt=nil;cameraHand=nil;clearAt=nil;sequence+=1
+        resetFrameStream();cameraAt=nil;cameraHand=nil;clearAt=nil;sequence+=1
         if wireSchema==2 {latchStandby("camera_stream_changed")}
         resetHandRecoveryEvidence()
         targetEmptyAt=nil;emptyEvidenceAfter=clockNow
@@ -452,7 +460,8 @@ final class PhysicalGuidanceCoordinator {
         // disabled. A new game/view must nevertheless earn its own fresh proof.
         guard !enabled,let old=manualDarkBarrier else {return}
         manualDarkBarrier = .init(session:session ?? old.session,context:context ?? cameraContext ?? old.context,
-            epoch:streamEpoch,frameID:currentFrame?.frameID ?? 0,uptime:clockNow,wall:clockWall)
+            epoch:streamEpoch,frameID:currentFrame.flatMap {$0.streamEpoch==streamEpoch ? $0.frameID:nil} ?? 0,
+            uptime:clockNow,wall:clockWall)
     }
     private func manualDarkEvidence(capturedAt:Double,now:Double,session:UUID?=nil)->Bool {
         guard !enabled,let barrier=manualDarkBarrier,session==nil || session==barrier.session.session,
@@ -918,6 +927,11 @@ final class PhysicalGuidanceCoordinator {
         if recoveringCamera {message=reason=="request_lease_expired"
             ? "Laser heartbeat interrupted · checking fresh clear frames to restore the pending move"
             : "Camera delayed · waiting for fresh clear frames to restore the pending move"}
+        if !enabled,manualDarkBarrier != nil {
+            // This is the user's physical switch-off confirmation, never a
+            // substitute controller receipt for shutdown verification.
+            message="Camera-only · laser power-off confirmed by you"
+        }
         updateMotorDisplay(wall:wall)
         if !enabled,!awaitingFaultResume,(!mayHaveIlluminated && !mayHaveMotorSession) || driver.map({fullOff($0,wall:wall)}) == true {
             motorAdmission.reduce(.releasePossibleSession)

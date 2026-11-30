@@ -50,12 +50,8 @@ import Foundation
             settings:settings,diagnosticRoot:diagnosticRoot ?? root.appendingPathComponent("Diagnostics"),
             moveEvidenceRoot:moveEvidenceRoot ?? root.appendingPathComponent("Move Evidence"),
             recoveryAudio:recoveryAudio ?? SilentRecovery(),stoneSetLibraryURL:root.appendingPathComponent("stone-sets.json"),
-            ai:ai,onlineBoard:online,woodenBoardPerimeterURL:nil)
-        // The production initializer currently discovers resumable calibration
-        // metadata before dependency injection. None of these fixtures exercises
-        // that feature; clear the display hint and redirect any later archive.
-        model.resumableStoneCalibrationFolder=nil
-        model.stoneCalibrationArchiveRoot=root.appendingPathComponent("Stone Calibration")
+            ai:ai,onlineBoard:online,woodenBoardPerimeterURL:nil,
+            stoneCalibrationArchiveRoot:root.appendingPathComponent("Stone Calibration"))
         return model
     }
     static func cleanup() {
