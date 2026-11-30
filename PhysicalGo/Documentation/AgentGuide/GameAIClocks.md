@@ -53,6 +53,51 @@ do not override it. These controls are installed in 0.260; see
 [AI clock layout](../AIPlayClockLayout.md) for offline and first-launch evidence.
 Actual AirPod Pro 3 audibility remains to be checked with Dave present.
 
+## Explicit pending White confirmation
+
+`PhysicalAI` also owns a narrow attended fallback for an existing pending AI
+White move, with the human playing Black and no captures. In camera-only mode,
+the user can select **Confirm White placement…** and explicitly assert:
+“White [coordinate] is placed; all other stones are unchanged.” This supplies a
+human-confirmed expected-position baseline when camera occupancy or assignment
+is uncertain. It does not edit history, add a move, replace the original AI
+decision time or ask the engine again.
+
+The action requires current clear, aligned camera-presentation evidence and an
+explicit physical-power-OFF assertion for this same game. Disabled guidance or
+an absent controller is insufficient. The dialog token binds the exact pending
+game/history/decision, phase, orientation, camera context/epoch and OFF assertion;
+final evidence cannot predate the dialog. A newer safety frame awaiting board
+analysis temporarily withholds confirmation without dismissing the dialog.
+Existing `PhysicalBoardTransitionEvidence` changed/challenge sets still reject
+positive contradictions, displaced/spanning stones and independently visible
+objects at expected-empty points. Unresolved assignment alone does not veto an
+explicit human assertion. Ordinary automatic recognition is unchanged.
+
+`Snapshot.manualPlacementReceipts` stores the assertion kind, scoped identities
+and actual confirmation time. `VerifiedPosition.manualOrigins` preserves human
+or mixed provenance through later camera transitions and reload. Raw readings,
+confidence, geometry and reference pixels are not relabeled as camera proof;
+automatic occupied-reference learning still requires independent visual evidence.
+A new camera context invalidates the active baseline while retaining audit
+receipts. Physical-OFF authority itself is runtime-only: a paused restored game
+with a receipt exposes the existing **Continue without laser** control for a new
+explicit assertion, rather than restoring permission from disk.
+
+Paused confirmation leaves clocks paused and unchanged. Active confirmation uses
+the existing placement-completion event, with no additional side switch. The
+next Black move still needs fresh, stable, legal camera evidence, followed by the
+normal board check before the next AI request. `current.json` commits the receipt
+and baseline atomically; a failed derived SGF export cannot erase an already
+committed receipt or permit a duplicate confirmation. This remains a separate
+provenance path from automatic camera acceptance and from controller OFF receipts.
+
+Validate with `--ai-manual-placement-test`, including private model routing,
+next-Black/engine-request counts, reload/OFF reassertion, dialog races, clock and
+save-failure boundaries, independent-object negatives and reference-learning
+negatives. Offline tests do not establish physical acceptance; root owns
+installation and the attended confirmation of the actual pending stone.
+
 ## Clock events in AI practice
 
 - Accepting a human move or receiving/committing the AI answer changes the side
