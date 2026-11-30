@@ -1742,7 +1742,14 @@ enum LocalGameSetup {
         // A frame with more than two unexplained additions exceeds an ordinary
         // move or alternating pair. Keep its local sightings, but do not use
         // unverified empty space to establish their chronological order.
-        let unresolvedCount=(broadEmptyOcclusion || additions>2) ? emptyUnknown.count:unknown.count
+        // The shadow filter may turn a cluster of new dark readings into
+        // UNKNOWN. Those readings cannot become moves, but the cluster is
+        // still evidence that the rest of this view may be disturbed.
+        let competingAdditions=emptyUnknown.count>unclearLimit && rawObservation.readings.indices.lazy.filter {
+            let raw=rawObservation.readings[$0]
+            return expected[$0] == .empty && raw.occupancy.stone != nil && raw.confidence>=0.8
+        }.prefix(3).count>2
+        let unresolvedCount=(broadEmptyOcclusion || competingAdditions) ? emptyUnknown.count:unknown.count
         guard unresolvedCount<=unclearLimit,!broadEmptyOcclusion else {
             reviewHistory.interrupt()
             reject("Waiting for a readable view of \(unresolvedCount) intersections. Clear hands or glare; the saved position is preserved.",kind:.settling)
