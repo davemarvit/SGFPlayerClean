@@ -23,7 +23,8 @@ DEPENDENCIES = {
     'Sources/RecordingRecoveryGuidance.swift': ('Sources/BoardCoordinates.swift', 'Sources/BoardOrientation.swift'),
     'Sources/CameraAnalysisPipeline.swift': ('Sources/BoardHandDetector.swift','Sources/HandOutlineSampling.swift','Sources/BoardAlignmentGate.swift','Sources/KnownEmptyLighting.swift','Sources/WoodenBoardPerimeter.swift','Sources/PhysicalLatencyTrace.swift'),
     'Sources/BoardVision.swift': ('Sources/BoardAppearanceDetector.swift', 'Sources/LightingCompensation.swift', 'Sources/HandMotionTiming.swift'),
-    'Sources/MoveObservationHistory.swift': ('Sources/PlacementAlternatives.swift',),
+    'Sources/HistoricalMoveEvidence.swift': ('Sources/BoardUncertainty.swift',),
+    'Sources/MoveObservationHistory.swift': ('Sources/PlacementAlternatives.swift','Sources/BoardUncertainty.swift'),
     'Sources/BoardRectifier.swift': ('Sources/GridLineAspectEstimator.swift',),
     'Sources/PhysicalOnlineBoard.swift': (
         'Sources/HistoricalMoveEvidence.swift', 'Sources/PhysicalMoveTiming.swift', 'Sources/ManualBoardCorrections.swift',

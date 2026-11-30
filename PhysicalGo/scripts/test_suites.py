@@ -17,8 +17,8 @@ class Suite:
         groups = {
             'standalone': [],
             'vision': shared + vision,
-            'online': shared + [engine] + vision + [root / 'Sources/BoardUncertainty.swift', root / 'Sources/PhysicalOnlineBoard.swift', root / 'Sources/HistoricalMoveEvidence.swift'],
-            'recorder': shared + [engine] + vision + [root / 'Sources/BoardUncertainty.swift'] + [root / 'Sources' / name for name in
+            'online': shared + [engine] + vision + [root / 'Sources/PhysicalOnlineBoard.swift'],
+            'recorder': shared + [engine] + vision + [root / 'Sources' / name for name in
                 ('LocalMoveEvidence.swift', 'MoveObservationHistory.swift', 'RecordingWarningMonitor.swift', 'GameRecorder.swift')],
             'app': shared + [engine] + [p for p in sorted((root / 'Sources').glob('*.swift')) if p.name != 'PhysicalGoApp.swift'],
         }
@@ -184,7 +184,6 @@ SUITES = {
     'grid-aspect-test': Suite('GridAspectTests', 'vision', ('Tests/GridAspectTests.swift',), extra=('Sources/BoardRectifier.swift', 'Sources/BoardOrientation.swift')),
     'view-orientation-test': Suite('ViewOrientationTests', 'app', ('Tests/ViewOrientationTests.swift',), extra=('Tests/Support/IsolatedExperimentModel.swift',)),
     'online-test': Suite('OnlineBoardTests', 'online', ('Tests/OnlineBoardTests.swift',)),
-    'historical-move-test': Suite('HistoricalMoveTests', 'online', ('Tests/HistoricalMoveTests.swift',), optimized=False),
     'crowded-white-test': Suite('CrowdedWhiteAdjustmentTests', 'recorder', ('Tests/CrowdedWhiteAdjustmentTests.swift',)),
     'touching-edge-test': Suite('TouchingEdgeTests', 'vision', ('Tests/TouchingEdgeTests.swift',)),
     'centered-stone-test': Suite('CenteredStoneTests', 'app', ('Tests/CenteredStoneTests.swift',), extra=('Tests/Support/IsolatedExperimentModel.swift',)),

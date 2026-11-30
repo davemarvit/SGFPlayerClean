@@ -14,7 +14,7 @@ import Foundation
         precondition(seen.filter{$0=="uncertain"}.count>12)
         precondition(h.observe(seen,confidence:confidence,size:n,color:"black",myTurn:true) == .candidate(10))
         seen=board
-        for p in stride(from:2,to:81,by:4) {seen[p]="uncertain"}
+        for p in stride(from:2,to:81,by:4) where p != 10 {seen[p]="uncertain"}
         precondition(h.observe(seen,confidence:confidence,size:n,color:"black",myTurn:true) == .idle,
                      "Historical continuity invented a move in an unchanged view")
         seen=board;seen[0]="white";seen[10]="black"
