@@ -100,8 +100,8 @@ retained from game history. It does not create a human confirmation receipt or
 claim every retained cell was freshly observed. Explicit user confirmation uses
 its separate provenance below.
 
-Both acceptance paths may retain one immutable, transient grayscale frame and
-its actual analysis calibration. Later unsupported White readings at expected
+A verified board or move may retain one immutable grayscale frame and its
+analysis calibration for the next physical transition. Later unsupported White readings at expected
 empty cells may retain their historical labels only when registered patches
 match that fixed frame and current object evidence does not contradict them.
 The retained cells are not fresh Empty witnesses. This supports the following
@@ -109,10 +109,10 @@ Black move and board check without teaching glare to the camera/reference model.
 Weak White-only quarantine reasons may retire with scoped empty/appearance
 proof; independently corroborated objects remain sticky through UNKNOWN.
 
-Appearance evidence is bound to exact capture time/frame ID/epoch and current
-manual physical-OFF authority. Controlled Pause/Resume preserves the same
-physical assertion while requiring new camera admission; external stream or
-context changes revoke the appearance anchor. Pixels are never restored from
+Appearance evidence is bound to the admitted frame, camera context and grid
+pose. Manual confirmation also requires physical-OFF authority. Following a
+stream interruption, the app must requalify the same pose and board before it
+can use the earlier image. A changed camera context invalidates that image. Pixels are never restored from
 saved receipt metadata. Restored same-context verified history can re-earn a new
 anchor only through a normal three-witness board check using current positive
 exposed-board evidence and a new explicit physical-OFF assertion. A new Black
