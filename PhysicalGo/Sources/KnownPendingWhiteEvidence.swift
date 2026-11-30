@@ -10,20 +10,30 @@ enum KnownPendingWhiteEvidence {
 
     // Symmetry of this disk makes the six quadratic basis functions orthogonal.
     // They model a shaded stone center without assuming a light direction.
-    private static let disk: [Sample] = {
+    private struct Stencil {
+        let samples: [Sample]
+        let norm: [Double]
+    }
+
+    private static let fullDisk = makeStencil(excludingRails: false)
+    private static let offRailDisk = makeStencil(excludingRails: true)
+
+    private static func makeStencil(excludingRails: Bool) -> Stencil {
         var points = [(Double, Double)]()
         for j in -5...5 {
             for i in -5...5 where i*i + j*j <= 25 {
+                // The cross mask is symmetric on both axes. Centering the radial
+                // term on this subset keeps the six fit components orthogonal.
+                if excludingRails && (abs(i) <= 1 || abs(j) <= 1) { continue }
                 points.append((Double(i)/5, Double(j)/5))
             }
         }
         let meanRadius = points.reduce(0) { $0 + $1.0*$1.0 + $1.1*$1.1 } / Double(points.count)
-        return points.map { x, y in
+        let samples = points.map { x, y in
             Sample(x: x, y: y, basis: [1, x, y, x*x+y*y-meanRadius, x*x-y*y, x*y])
         }
-    }()
-    private static let norm: [Double] = (0..<6).map { i in
-        disk.reduce(0) { $0 + $1.basis[i]*$1.basis[i] }
+        let norm = (0..<6).map { i in samples.reduce(0) { $0 + $1.basis[i]*$1.basis[i] } }
+        return Stencil(samples: samples, norm: norm)
     }
 
     struct Surface {
@@ -39,6 +49,12 @@ enum KnownPendingWhiteEvidence {
         let size = calibration.size
         guard size > 0, (0..<(size*size)).contains(point) else { return nil }
         let col = Double(point % size), row = Double(point / size)
+        return fit(frame, calibration, col: col, row: row, stencil: fullDisk)
+    }
+
+    private static func fit(_ frame: GrayFrame, _ calibration: BoardCalibration,
+                            col: Double, row: Double, stencil: Stencil) -> Surface? {
+        let disk = stencil.samples
         var moments = [Double](repeating: 0, count: 6)
         var levels = [Double]()
         levels.reserveCapacity(disk.count)
@@ -49,7 +65,7 @@ enum KnownPendingWhiteEvidence {
             levels.append(level)
             for i in moments.indices { moments[i] += level*sample.basis[i] }
         }
-        let coefficients = zip(moments, norm).map { $0 / $1 }
+        let coefficients = zip(moments, stencil.norm).map { $0 / $1 }
         var error = 0.0
         for (level, sample) in zip(levels, disk) {
             var estimate = 0.0
@@ -92,7 +108,26 @@ enum KnownPendingWhiteEvidence {
     }
 
     static func supportsExposedBoard(_ frame: GrayFrame, _ calibration: BoardCalibration, at point: Int) -> Bool {
-        surface(frame, calibration, at: point)?.textured == true && hasExposedRail(frame, calibration, at: point)
+        guard surface(frame, calibration, at: point)?.textured == true,
+              hasExposedRail(frame, calibration, at: point) else { return false }
+        return maskedWhiteBody(frame, calibration, at: point) == false
+    }
+
+    static func hasMarkedWhiteBody(_ frame: GrayFrame, _ calibration: BoardCalibration, at point: Int) -> Bool {
+        guard surface(frame, calibration, at: point)?.textured == true,
+              hasExposedRail(frame, calibration, at: point) else { return false }
+        return maskedWhiteBody(frame, calibration, at: point) == true
+    }
+
+    private static func maskedWhiteBody(_ frame: GrayFrame, _ calibration: BoardCalibration, at point: Int) -> Bool? {
+        let col = Double(point % calibration.size), row = Double(point / calibration.size)
+        // A dark marking can imitate a printed rail on a White stone. Inspect
+        // the surface on either side, including slightly displaced stones.
+        for (dx, dy) in [(0.0,0.0), (-0.24,0), (0.24,0), (0,-0.24), (0,0.24), (-0.40,0), (0.40,0), (0,-0.40), (0,0.40)] {
+            guard let side = fit(frame, calibration, col: col+dx, row: row+dy, stencil: offRailDisk) else { return nil }
+            if side.supportsWhite { return true }
+        }
+        return false
     }
 
     static func assess(observation: BoardObservation, expected: [String], point: Int,
