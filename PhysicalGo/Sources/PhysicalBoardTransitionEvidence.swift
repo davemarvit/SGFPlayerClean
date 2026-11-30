@@ -9,6 +9,11 @@ enum PhysicalBoardTransitionEvidence {
         let points:Set<Int>
         let source:Source
     }
+    struct AppearanceComparison {
+        var changedTargets=Set<Int>()
+        var supportedEmpty=Set<Int>()
+        var possibleChanges=Set<Int>()
+    }
     struct Result {
         var valid=false
         var values:[String?]
@@ -38,7 +43,7 @@ enum PhysicalBoardTransitionEvidence {
                           quarantined:Set<Int>=[],weakWhiteChallenges:Set<Int>=[],
                           retainedEmpty:RetainedEmptyEvidence?=nil,
                           independentlyVerifiedPendingWhite:Bool=false,independentlyOccupied:Set<Int>=[],
-                          appearanceLocatedBlack:Set<Int>=[],
+                          appearance:AppearanceComparison?=nil,
                           changedEmptyTarget:KnownPendingWhiteEvidence.ChangedEmptyTargetWitness?=nil)->Result {
         let size=observation.size,count=expected.count
         var result=Result(values:Array(repeating:nil,count:count))
@@ -120,6 +125,21 @@ enum PhysicalBoardTransitionEvidence {
                     (0.36...0.65).contains($0.radiusCol) && (0.36...0.65).contains($0.radiusRow)}) else {continue}
             result.uniquelyLocatedPoints.insert(p)
         }
+        // A new object on a previously verified empty point has two independent
+        // location witnesses: a changed target patch and its current disk outline.
+        // This applies to either color and to pending as well as human placements.
+        for p in result.candidatePoints.intersection(appearance?.changedTargets ?? []) {
+            guard accepted?[p]=="empty",!manual.contains(p),!aliases.contains(p),
+                  !result.ambiguousPoints.contains(p),byPoint[p]!.confidence>=0.94 else {continue}
+            let center=ImagePoint(x:Double(p%size),y:Double(p/size))
+            let own=shapes.filter{$0.row*size+$0.col==p && $0.quality>=0.78}
+            guard !own.isEmpty,own.allSatisfy({shape in
+                (0.36...0.65).contains(shape.radiusCol) && (0.36...0.65).contains(shape.radiusRow) &&
+                max(abs(shape.center.x-center.x),abs(shape.center.y-center.y))<=0.24 &&
+                shape.contains(center,padding:-0.08)
+            }) else {continue}
+            result.uniquelyLocatedPoints.insert(p)
+        }
         var geometricChallenges=independentlyOccupied.filter {expected.indices.contains($0) && expected[$0]=="empty"}
         for p in expected.indices {
             let r=byPoint[p]!,crossing=ImagePoint(x:Double(p%size),y:Double(p/size))
@@ -185,9 +205,8 @@ enum PhysicalBoardTransitionEvidence {
                           neighbor.occupancy == .uncertain || neighbor.confidence<0.8 || retainedWhite.contains(q) else {continue}
                     if neighbor.occupancy == .empty,observation.hasFreshEmptyCrossingEvidence(at:q),!manual.contains(q),!aliases.contains(q) {
                         result.freshEmptyPlacementNeighbors[p,default:[]].append(q)
-                    } else if (result.uniquelyLocatedPoints.contains(p) || (independentlyVerifiedPendingWhite && p==pendingPoint) ||
-                        (appearanceLocatedBlack.contains(p) && byPoint[p]!.occupancy == .black && permitted.contains(q))),accepted?[q]=="empty",
-                              !result.challengePoints.contains(q),!manual.contains(q),!aliases.contains(q),
+                    } else if (result.uniquelyLocatedPoints.contains(p) || (independentlyVerifiedPendingWhite && p==pendingPoint)),accepted?[q]=="empty",
+                              appearance?.possibleChanges.contains(q) != true,!result.challengePoints.contains(q),!manual.contains(q),!aliases.contains(q),
                               !observation.coveredGridPoints.contains(q),
                               !contradictionShapes.contains(where:{$0.row*size+$0.col==q && $0.quality>=0.78}) {
                         result.reusedPlacementNeighbors[p,default:[]].append(q)
@@ -216,6 +235,10 @@ enum PhysicalBoardTransitionEvidence {
         // actual crossing coverage/positive changes still quarantine them here.
         for p in expected.indices {
             let r=byPoint[p]!
+            // A discrepant surface blocks borrowing the prior until the
+            // discrepancy resolves. Fresh opposing labels remain visible.
+            if appearance?.possibleChanges.contains(p)==true &&
+                (!positive(p) || effectiveColor(p).rawValue==accepted?[p]) {continue}
             let fresh=positive(p) && !result.ambiguousPoints.contains(p) && !geometricChallenges.contains(p)
             if fresh {
                 result.values[p]=effectiveColor(p).rawValue;result.freshPoints.insert(p)

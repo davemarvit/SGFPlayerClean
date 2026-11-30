@@ -43,7 +43,7 @@ struct AppearanceAnchorRecovery {
             let same=a.matches(b)
             // A broad majority cannot hide removal or displacement of a known
             // unchanged stone, even when its new raw reading is UNKNOWN.
-            guard currentCells[point]=="empty" || same else {return nil}
+            guard currentCells[point]=="empty" || same || !a.hasCoherentChange(to:b) else {return nil}
             compared+=1;zoneCounts[zone]+=1
             if same {matching+=1;zoneMatches[zone]+=1}
         }

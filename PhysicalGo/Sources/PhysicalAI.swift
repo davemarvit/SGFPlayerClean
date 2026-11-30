@@ -531,101 +531,50 @@ struct PhysicalAIGuidanceTarget: Equatable {
             "comparedPoints":agreement.compared,"maximumGridDisplacementCells":agreement.maximumGridDisplacementCells])
         return true
     }
-    private func appearanceRetainedPoints(_ observation:BoardObservation,image:AppearanceFrame)->Set<Int>? {
-        guard let anchor=appearanceAnchor,let s=snapshot,s.settings.humanBlack,
-              [.human,.checking,.placing,.thinking].contains(phase),anchor.session==s.id,
-              anchor.context==laser.cameraContext,anchor.epoch==laser.frames.streamEpoch,
-              verifiedCameraContext==anchor.context,verifiedHistoryReason != nil,
-              anchor.cells.count==cells.count,verifiedCells?.count==cells.count else {return nil}
-        var points=Set<Int>()
+    /// Compare each crossing with its own last verified physical label. A
+    /// changed patch at one intersection cannot revoke history elsewhere.
+    private func compareVerifiedPosition(_ observation:BoardObservation,image:AppearanceFrame,
+                                         exposed:Set<Int>) -> PhysicalBoardTransitionEvidence.AppearanceComparison? {
+        guard let anchor=appearanceAnchor,anchor.session==snapshot?.id,anchor.context==laser.cameraContext,
+              anchor.epoch==image.epoch,verifiedCameraContext==anchor.context,let verifiedCells,
+              verifiedCells.count==cells.count,anchor.cells.count==cells.count else {return nil}
+        var result=PhysicalBoardTransitionEvidence.AppearanceComparison()
+        let shapes=observation.footprints+observation.placementFits
         for reading in observation.readings {
-            let p=reading.row*size+reading.col
-            guard cells.indices.contains(p),cells[p]=="empty",anchor.cells[p]=="empty",verifiedCells?[p]=="empty",
-                  reading.occupancy == .white || reading.occupancy == .uncertain || reading.confidence<0.8 || observationWeakWhiteChallenges.contains(p),
-                  let original=HistoryAppearancePatch.sample(anchor.image.frame,anchor.image.calibration,p),
-                  let current=HistoryAppearancePatch.sample(image.frame,image.calibration,p),original.matches(current) else {continue}
-            points.insert(p)
-        }
-        return points
-    }
-    private func freshEmptyForHumanBlack(_ observation:BoardObservation,image:AppearanceFrame,points:Set<Int>)->Set<Int> {
-        guard !points.isEmpty,[.human,.checking].contains(phase),human == .black,turn == .black,pendingPoint==nil,
-              snapshot?.pendingPlacement == false,snapshot?.captureIndication==nil,
-              !captureCleanupPending,!captureGuidance.pending,
-              let anchor=appearanceAnchor,anchor.session==snapshot?.id,anchor.context==laser.cameraContext,
-              anchor.epoch==laser.frames.streamEpoch,anchor.cells.count==cells.count,verifiedCells==cells else {return []}
-        let additions=observation.readings.filter {r in
-            let p=r.row*size+r.col
-            return cells.indices.contains(p) && cells[p]=="empty" && r.occupancy == .black && r.confidence>=0.94
-        }
-        guard additions.count==1,let added=additions.first else {return []}
-        let trial=player()
-        guard trial.tryPlayMove(color:.black,x:added.col,y:added.row)==nil else {return []}
-        let after=trial.board.grid.flatMap{$0}.map{$0?.rawValue ?? "empty"}
-        guard after.count==cells.count,cells.indices.allSatisfy({cells[$0]=="empty" || after[$0]==cells[$0]}) else {return []}
-        // The fresh-empty supplement cannot silently refresh a changed known
-        // stone. Require its old patch or a fresh centered positive reading.
-        let shapes=observation.footprints+observation.placementFits
-        let aliases=Set(observation.trackedAssignments.keys).union(observation.trackedAssignments.values)
-        for p in cells.indices where cells[p] != "empty" {
-            guard anchor.cells[p]==cells[p],let old=HistoryAppearancePatch.sample(anchor.image.frame,anchor.image.calibration,p),
-                  let current=HistoryAppearancePatch.sample(image.frame,image.calibration,p) else {return []}
-            if old.matches(current) {continue}
-            // Recorded stones use the normal reliable-label threshold plus
-            // independent centered geometry. The new Black locator stays at0.94.
-            guard !aliases.contains(p),!observation.manualPoints.contains(p),!observation.coveredGridPoints.contains(p),
-                  observation.readings.contains(where:{$0.row*size+$0.col==p && $0.confidence.isFinite &&
-                      $0.confidence>=0.8 && $0.occupancy.rawValue==cells[p]}),
-                  shapes.contains(where:{$0.row*size+$0.col==p && $0.quality.isFinite && $0.quality>=0.78 &&
-                      $0.center.x.isFinite && $0.center.y.isFinite &&
-                      (0.36...0.65).contains($0.radiusCol) && (0.36...0.65).contains($0.radiusRow) &&
-                      max(abs($0.center.x-Double(p%size)),abs($0.center.y-Double(p/size)))<=0.24 &&
-                      $0.contains(.init(x:Double(p%size),y:Double(p/size)),padding:-0.08)}) else {return []}
-        }
-        return points.filter{cells.indices.contains($0) && cells[$0]=="empty" && anchor.cells[$0]=="empty" && verifiedCells?[$0]=="empty"}
-    }
-    private func appearanceLocatedBlack(_ observation:BoardObservation,image:AppearanceFrame,
-                                         matchingEmpty:Set<Int>,occupied:Set<Int>)->Set<Int> {
-        guard [.human,.checking].contains(phase),human == .black,turn == .black,pendingPoint==nil,
-              let anchor=appearanceAnchor,anchor.session==snapshot?.id,anchor.context==laser.cameraContext,
-              anchor.epoch==laser.frames.streamEpoch,anchor.cells.count==cells.count else {return []}
-        let aliases=Set(observation.trackedAssignments.keys).union(observation.trackedAssignments.values)
-        let candidates=observation.readings.filter {r in
-            let p=r.row*size+r.col
-            return cells.indices.contains(p) && cells[p]=="empty" && r.occupancy == .black && r.confidence>=0.94
-        }
-        guard candidates.count==1,let reading=candidates.first else {return []}
-        let p=reading.row*size+reading.col
-        guard anchor.cells[p]=="empty",verifiedCells?[p]=="empty",!aliases.contains(p),
-              !observation.manualPoints.contains(p),player().moveRejection(color:.black,x:p%size,y:p/size)==nil,
-              let before=HistoryAppearancePatch.sample(anchor.image.frame,anchor.image.calibration,p),
-              let after=HistoryAppearancePatch.sample(image.frame,image.calibration,p),!before.matches(after) else {return []}
-        let shapes=observation.footprints+observation.placementFits
-        let point=ImagePoint(x:Double(p%size),y:Double(p/size))
-        guard shapes.contains(where:{shape in
-            guard shape.row==reading.row,shape.col==reading.col,shape.quality.isFinite,shape.quality>=0.78,
-                  shape.center.x.isFinite,shape.center.y.isFinite,
-                  (0.36...0.65).contains(shape.radiusCol),(0.36...0.65).contains(shape.radiusRow),
-                  max(abs(shape.center.x-point.x),abs(shape.center.y-point.y))<=0.24,
-                  shape.contains(point,padding:-0.08) else {return false}
-            for row in max(0,reading.row-1)...min(size-1,reading.row+1) {
-                for col in max(0,reading.col-1)...min(size-1,reading.col+1) where row*size+col != p {
-                    if shape.contains(.init(x:Double(col),y:Double(row)),padding:0.08) {return false}
+            let point=reading.row*size+reading.col
+            guard cells.indices.contains(point),anchor.cells[point]==verifiedCells[point] else {continue}
+            let prior=verifiedCells[point]
+            if prior=="empty",cells[point]=="empty",reading.occupancy == .empty,reading.confidence>=0.8,
+               !observationWeakWhiteChallenges.contains(point) {continue}
+            guard let before=HistoryAppearancePatch.sample(anchor.image.frame,anchor.image.calibration,point),
+                  let after=HistoryAppearancePatch.sample(image.frame,image.calibration,point) else {continue}
+            let matches=before.matches(after)
+            if prior=="empty" {
+                if !matches && reading.occupancy.stone != nil && reading.confidence>=0.94 {
+                    result.changedTargets.insert(point)
                 }
+                guard cells[point]=="empty" else {continue}
+                if matches || exposed.contains(point) {
+                    result.supportedEmpty.insert(point)
+                } else if reading.occupancy == .uncertain || reading.confidence<0.8 {
+                    // A real local surface change can be an unclassified extra
+                    // stone. A noisy label alone gives no such evidence.
+                    if before.hasCoherentChange(to:after) {result.possibleChanges.insert(point)}
+                }
+            } else if prior==cells[point],!matches,before.hasCoherentChange(to:after) {
+                // Check a possible disappearance even if the classifier repeats
+                // the old color. A centered outline at this point corroborates it.
+                let center=ImagePoint(x:Double(reading.col),y:Double(reading.row))
+                let corroborated=reading.occupancy.rawValue==prior && reading.confidence>=0.8 &&
+                    shapes.contains { $0.row==reading.row && $0.col==reading.col &&
+                        $0.quality.isFinite && $0.quality>=0.78 && $0.center.x.isFinite && $0.center.y.isFinite &&
+                        (0.36...0.65).contains($0.radiusCol) && (0.36...0.65).contains($0.radiusRow) &&
+                        max(abs($0.center.x-center.x),abs($0.center.y-center.y))<=0.24 &&
+                        $0.contains(center,padding:-0.08) }
+                if !corroborated {result.possibleChanges.insert(point)}
             }
-            return true
-        }) else {return []}
-        for r in observation.readings where abs(r.row-reading.row)<=1 && abs(r.col-reading.col)<=1 {
-            let q=r.row*size+r.col
-            guard q != p,cells.indices.contains(q),cells[q]=="empty",
-                  r.occupancy == .uncertain || r.confidence<0.8 || r.occupancy == .white else {continue}
-            let crossing=ImagePoint(x:Double(r.col),y:Double(r.row))
-            guard matchingEmpty.contains(q),!occupied.contains(q),!aliases.contains(q),!observation.manualPoints.contains(q),
-                  !observation.coveredGridPoints.contains(q),
-                  !(shapes+observation.centeringEvidence.map(\.shape)).contains(where:{$0.quality>0 &&
-                      ($0.row==r.row && $0.col==r.col || $0.contains(crossing))}) else {return []}
         }
-        return [p]
+        return result
     }
     private func reviewManualPlacement(_ observation:BoardObservation,now:Double,appearance:AppearanceFrame?) {
         manualReview=nil;manualReviewAppearance=nil
@@ -986,7 +935,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
         }
         if let anchor=appearanceAnchor,anchor.epoch != laser.frames.streamEpoch || appearanceNeedsRequalification {
             if appearanceRecovery==nil {interruptObservation(reason:"appearance_authority_changed")}
-            guard cameraOnly,let image else {appearanceRecovery=nil;outcome="appearance_history_waiting_for_fresh_camera";return}
+            guard let image else {appearanceRecovery=nil;outcome="appearance_history_waiting_for_fresh_camera";return}
             guard requalifyAppearance(image,observation:observation) else {
                 outcome="appearance_history_requalifying";return
             }
@@ -999,25 +948,16 @@ struct PhysicalAIGuidanceTarget: Equatable {
             return pendingPoint.flatMap {KnownPendingWhiteEvidence.assess(observation:observation,
                 expected:cells,point:$0,frame:image.frame,calibration:image.calibration)}
         }:nil
-        let proof=cameraOnly ? image.map {opticalHistoryEvidence(observation,image:$0,weak:observationChallenges)}:nil
-        let revalidatingHistory=cameraOnly && image != nil && appearanceAnchor==nil && phase == .checking &&
+        let proof=image.map {opticalHistoryEvidence(observation,image:$0,weak:observationChallenges)}
+        let comparison=image.flatMap {compareVerifiedPosition(observation,image:$0,exposed:proof?.empty ?? [])}
+        let revalidatingHistory=image != nil && appearanceAnchor==nil && phase == .checking &&
             snapshot?.pendingPlacement == false && snapshot?.captureIndication==nil && !captureCleanupPending &&
             verifiedHistoryReason != nil && verifiedCameraContext==laser.cameraContext && verifiedCells==cells
         let retained:PhysicalBoardTransitionEvidence.RetainedEmptyEvidence?
-        var locatedBlack=Set<Int>(),freshEmptyFallback=Set<Int>()
         if let naturalWhite {
             retained = .init(points:naturalWhite.union(proof?.empty ?? []),source:.knownPendingWhiteHistory)
-        } else if cameraOnly,let image,let matching=appearanceRetainedPoints(observation,image:image) {
-            // A new stone can alter glare/shadow beside an otherwise unchanged
-            // crossing. Current exposed printed-board evidence can establish
-            // empty there without pretending the old patch still matches.
-            // Object/coverage/alias and strong-quarantine vetoes remain below.
-            let uncovered=(proof?.empty ?? []).subtracting(matching)
-            let freshEmpty=freshEmptyForHumanBlack(observation,image:image,points:uncovered)
-            locatedBlack=appearanceLocatedBlack(observation,image:image,matchingEmpty:matching.union(freshEmpty),occupied:proof?.occupied ?? [])
-            if !locatedBlack.isEmpty {freshEmptyFallback=freshEmpty}
-            retained = .init(points:matching.union(freshEmptyFallback),source:freshEmptyFallback.isEmpty ? .appearanceMatchedHistory:.appearanceMatchedOrExposedBoard)
-            detail["freshExposedBoardFallbackPoints"]=freshEmptyFallback.sorted()
+        } else if let comparison {
+            retained = .init(points:comparison.supportedEmpty,source:.appearanceMatchedOrExposedBoard)
         } else if revalidatingHistory {
             retained = .init(points:proof?.empty ?? [],source:.revalidatedSavedHistory)
         } else {retained=nil}
@@ -1026,7 +966,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
             expectedPlacementColor:placementColor,quarantined:observationChallenges,
             weakWhiteChallenges:observationWeakWhiteChallenges,retainedEmpty:retained,
             independentlyVerifiedPendingWhite:naturalWhite != nil,
-            independentlyOccupied:retained != nil ? proof?.occupied ?? []:[],appearanceLocatedBlack:locatedBlack,
+            independentlyOccupied:retained != nil ? proof?.occupied ?? []:[],appearance:comparison,
             changedEmptyTarget:changedTarget)
         guard transition.valid else {interruptObservation(reason:"invalid_or_stale_frame");return}
         observationChallenges=transition.challengePoints;observationWeakWhiteChallenges=transition.weakWhiteChallengePoints
@@ -1042,7 +982,8 @@ struct PhysicalAIGuidanceTarget: Equatable {
         detail["retainedEmptyEvidenceSource"]=retained?.source.rawValue ?? "none"
         detail["independentPendingWhiteWitness"]=naturalWhite != nil
         detail["freshOpticalTargetPoints"]=transition.freshOpticalTargetPoints.sorted()
-        detail["appearanceLocatedBlackPoints"]=locatedBlack.sorted()
+        detail["locatedPlacementPoints"]=transition.uniquelyLocatedPoints.sorted()
+        detail["possibleAppearanceChanges"]=comparison?.possibleChanges.sorted() ?? []
         detail["candidatePoints"]=transition.candidatePoints.sorted()
         detail["expectedPlacementColor"]=placementColor?.rawValue ?? "none"
         if !transition.reusedPlacementNeighbors.isEmpty {
@@ -1145,8 +1086,8 @@ struct PhysicalAIGuidanceTarget: Equatable {
             mismatch=nil;lastMatch=now;verifiedCells=cells;verifiedCameraContext=laser.cameraContext
             if naturalWhite != nil,let image {
                 bindAppearance(image,reason:"pending_target_visually_confirmed_unchanged_cells_from_game_history")
-            } else if revalidatingHistory,let image,let reason=verifiedHistoryReason {
-                bindAppearance(image,reason:reason)
+            } else if let image,appearanceAnchor?.cells != cells || pendingPoint != nil {
+                bindAppearance(image,reason:verifiedHistoryReason ?? "camera_verified_position")
             }
             verifiedSource=verifiedHistoryReason ?? (verifiedManualOrigins.isEmpty ? (transition.retainedPoints.isEmpty ? "fresh_board_confirmed":"accepted_board_revalidated"):"camera_revalidated_user_asserted_baseline")
             verifiedAtUptime=stamp;observationChallenges.removeAll();observationWeakWhiteChallenges.removeAll()
@@ -1191,15 +1132,9 @@ struct PhysicalAIGuidanceTarget: Equatable {
             outcome="human_move_accepted";detail["point"]=p;detail["combinedAIPlacement"]=pendingAIPlaced
             let countBefore=snapshot?.moves.count
             commit(p,ai:false,at:now)
-            // Only an actually saved, noncapturing transition earns this image
-            // as its new baseline. Subsequent stationary verification uses the
-            // ordinary patch path; the Black-only supplement is no longer active.
-            if !freshEmptyFallback.isEmpty,locatedBlack.contains(p),let image,let reason=verifiedHistoryReason,
-               let countBefore,snapshot?.moves.count==countBefore+1,snapshot?.moves.last?.point==p,
-               phase == .checking,turn == .white,snapshot?.pendingPlacement == false,
-               snapshot?.captureIndication==nil,!captureCleanupPending,!captureGuidance.pending,
-               cells==values,verifiedCells==values,image.epoch==laser.frames.streamEpoch {
-                bindAppearance(image,reason:reason)
+            if let image,let countBefore,snapshot?.moves.count==countBefore+1,snapshot?.moves.last?.point==p,
+               phase == .checking,cells==values,verifiedCells==values,image.epoch==laser.frames.streamEpoch {
+                bindAppearance(image,reason:verifiedHistoryReason ?? "camera_verified_transition")
             }
         } else {
             outcome="position_mismatch";detail["mismatchPoints"]=values.indices.filter{values[$0] != cells[$0]}
