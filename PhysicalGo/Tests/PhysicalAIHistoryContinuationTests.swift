@@ -61,6 +61,23 @@ import Foundation
    feed(ai,target:.uncertain,glare:.empty);ai.confirmLaserPhysicallyOff()
    feed(ai,target:.uncertain,glare:.empty);feed(ai,target:.uncertain,glare:.empty)
   }
+  // Identical frame pixels may be reviewed with different manual/active challenge sets.
+  // A marked disk has no full smooth dome, but becomes a strong body when disputed.
+  let cacheAI=fixture("cache")
+  var markedPixels=extraWhite.pixels
+  for y in 252...258 {for x in 286...327 {markedPixels[y*512+x]=65}}
+  let marked=GrayFrame(width:512,height:512,pixels:markedPixels)
+  check(KnownPendingWhiteEvidence.surface(marked,cal,at:41)?.supportsWhite != true &&
+        KnownPendingWhiteEvidence.hasMarkedWhiteBody(marked,cal,at:41),"Marked-disk cache fixture needs scoped body evidence")
+  let cacheObservation=BoardObservation(readings:cacheAI.cells.enumerated().map {p,v in
+      .init(row:p/9,col:p%9,occupancy:p==41 ? .uncertain:Occupancy(rawValue:v)!,confidence:1,delta:0)},size:9)
+  let cacheMetadata=cacheAI.laser.frames.frame(capturedAt:now,timestamp:nil,now:now,wall:wall)
+  let cacheImage=PhysicalAI.AppearanceFrame(frame:marked,calibration:cal,metadata:cacheMetadata)
+  let undisputed=cacheAI.opticalHistoryEvidence(cacheObservation,image:cacheImage,weak:[])
+  let disputed=cacheAI.opticalHistoryEvidence(cacheObservation,image:cacheImage,weak:[41])
+  let undisputedAgain=cacheAI.opticalHistoryEvidence(cacheObservation,image:cacheImage,weak:[])
+  check(!undisputed.occupied.contains(41) && disputed.occupied.contains(41) && !undisputedAgain.occupied.contains(41),
+        "Same-frame manual and active challenge sets cannot reuse an inapplicable optical result")
   let natural=fixture("natural");prepare(natural);natural.resume()
   for _ in 0..<5 {feed(natural,image:original,unknown:[30,31,39])}
   check(natural.phase == .human && !natural.snapshot!.pendingPlacement && natural.snapshot!.moves.count==2,"Known target verifies naturally through weak off-target White and UNKNOWN old cells")
@@ -75,12 +92,12 @@ import Foundation
   check(calls==previousCalls+1 && natural.snapshot!.moves.count==3,"Repeated glare and board cannot duplicate Black or engine request")
   natural.pause()
 
-  for mode in ["wrong-center","second-change","missing-anchor"] {
+  for mode in ["wrong-center","second-change","missing-anchor","nonfinite-outline"] {
    let ai=fixture("black-"+mode);prepare(ai);ai.resume()
    for _ in 0..<5 {feed(ai,image:original,unknown:[30,31,39])}
    check(ai.phase == .human,"Negative Black fixture has qualified history anchor")
    if mode=="missing-anchor" {ai.laser.invalidateCamera()}
-   for _ in 0..<5 {feed(ai,image:nextBlack,black:true,unknown:[30,31,32,33,39,50,51],shapeQuality:0.89,
+   for _ in 0..<5 {feed(ai,image:nextBlack,black:true,unknown:[30,31,32,33,39,50,51],shapeQuality:mode=="nonfinite-outline" ? .infinity:0.89,
        shapeOffset:mode=="wrong-center" ? 0.4:0,secondBlack:mode=="second-change")}
    check(ai.snapshot!.moves.count==2,"Anchored Black alternative rejects \(mode)")
    ai.pause()

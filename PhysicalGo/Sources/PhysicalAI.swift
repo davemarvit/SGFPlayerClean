@@ -181,7 +181,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
     private var manualReviewAppearance:AppearanceFrame?
     private var manualReviewWeakWhiteChallenges=Set<Int>()
     private var observationWeakWhiteChallenges=Set<Int>()
-    private var opticalProofCache:(frameID:UInt64,epoch:UUID,cells:[String],empty:Set<Int>,occupied:Set<Int>)?
+    private var opticalProofCache:(frameID:UInt64,epoch:UUID,cells:[String],weak:Set<Int>,empty:Set<Int>,occupied:Set<Int>)?
     @Published private(set) var manualPlacementOffer:ManualPlacementOffer?
     @Published private(set) var manualPlacementAvailable=false
     private var manualReview:PhysicalGuidanceCoordinator.ManualPlacementAuthority?
@@ -463,9 +463,9 @@ struct PhysicalAIGuidanceTarget: Equatable {
               abs(authority.capturedAt-capturedAt)<0.000001 else {return nil}
         return authority
     }
-    private func opticalHistoryEvidence(_ observation:BoardObservation,image:AppearanceFrame,weak:Set<Int>)
+    func opticalHistoryEvidence(_ observation:BoardObservation,image:AppearanceFrame,weak:Set<Int>)
         ->(empty:Set<Int>,occupied:Set<Int>) {
-        if let cached=opticalProofCache,cached.frameID==image.frameID,cached.epoch==image.epoch,cached.cells==cells {
+        if let cached=opticalProofCache,cached.frameID==image.frameID,cached.epoch==image.epoch,cached.cells==cells,cached.weak==weak {
             return (cached.empty,cached.occupied)
         }
         var empty=Set<Int>(),occupied=Set<Int>()
@@ -478,7 +478,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
                 KnownPendingWhiteEvidence.hasMarkedWhiteBody(image.frame,image.calibration,at:p)) {occupied.insert(p)}
             if KnownPendingWhiteEvidence.supportsExposedBoard(image.frame,image.calibration,at:p) {empty.insert(p)}
         }
-        opticalProofCache=(image.frameID,image.epoch,cells,empty,occupied)
+        opticalProofCache=(image.frameID,image.epoch,cells,weak,empty,occupied)
         return (empty,occupied)
     }
     private func bindAppearance(_ image:AppearanceFrame,reason:String) {
@@ -522,7 +522,8 @@ struct PhysicalAIGuidanceTarget: Equatable {
         let shapes=observation.footprints+observation.placementFits
         let point=ImagePoint(x:Double(p%size),y:Double(p/size))
         guard shapes.contains(where:{shape in
-            guard shape.row==reading.row,shape.col==reading.col,shape.quality>=0.78,
+            guard shape.row==reading.row,shape.col==reading.col,shape.quality.isFinite,shape.quality>=0.78,
+                  shape.center.x.isFinite,shape.center.y.isFinite,
                   (0.36...0.65).contains(shape.radiusCol),(0.36...0.65).contains(shape.radiusRow),
                   max(abs(shape.center.x-point.x),abs(shape.center.y-point.y))<=0.24,
                   shape.contains(point,padding:-0.08) else {return false}
