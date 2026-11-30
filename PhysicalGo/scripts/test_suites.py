@@ -67,6 +67,7 @@ SUITES = {
     'ai-empty-evidence-test': Suite('PhysicalAIEmptyEvidenceTests','app',('Tests/PhysicalAIEmptyEvidenceTests.swift',),optimized=False),
     'ai-white-neighbor-evidence-test': Suite('WhiteNeighborControllerTests','app',('Tests/WhiteNeighborControllerTests.swift',),optimized=False),
     'empty-evidence-test': Suite('EmptyCrossingEvidenceTests','vision',('Tests/EmptyCrossingEvidenceTests.swift',),optimized=False),
+    'known-pending-white-evidence-test': Suite('KnownPendingWhiteEvidenceTests', 'app', ('Tests/KnownPendingWhiteEvidenceTests.swift',), optimized=False),
     'board-transition-evidence-test': Suite('PhysicalBoardTransitionEvidenceTests', 'app', ('Tests/PhysicalBoardTransitionEvidenceTests.swift',), optimized=False),
     'ai-ambiguous-placement-test': Suite('PhysicalAIAmbiguousPlacementTests', 'app', ('Tests/PhysicalAIAmbiguousPlacementTests.swift',), optimized=False),
     'marker-scenarios-test': Suite('PhysicalMarkerScenarioTests','app',('Tests/PhysicalMarkerScenarioTests.swift',),optimized=False),
