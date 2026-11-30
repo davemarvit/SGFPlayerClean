@@ -1,5 +1,11 @@
 # Physical Go — current handoff
 
+## Installed checkpoint for the B6 test
+
+**0.282/build283 is installed and independently verified.** The signed app and pinned launcher select native release `6e347a3` from the tested [integration worktree](</Users/Dave/SGFPlayerClean-worktrees/attended-recognition-integration-20261130>) and host `840016b`. The app and driver are closed. The saved game is paused at move 24, White C7 accepted. Black B6 is physically present and has yet to become move 25. Elapsed seconds are Black 6117.195079624886 and White 161.9427562507335. The closed-game snapshot and all 219 protected file hashes matched after installation. On normal quit the previous app updated only the reference plist’s save timestamp. Its board image, camera identity and calibration values matched before and after quit. A rollback copy of 0.281 and both reference snapshots is available. [Installation](</Users/Dave/Documents/SGF PLayer/work/b6-release-0282-20261130/install-receipt.json>) · [Independent verification](</Users/Dave/Documents/SGF PLayer/work/b6-release-0282-20261130/installed-review.json>).
+
+**Next attended action.** Leave B6 in place and laser power disconnected until Dave is watching. Ask him to lift only B6 before opening a fresh camera-only session. Use the existing calibration, verify the full 24-stone position and wait for Black to play. Then ask Dave to replace the same stone at B6. Watch for exactly one Black move 25 and one on-screen White reply. Starting with the unrecorded B6 already visible remains an open recognition issue. The B6 fix passed offline replay from the verified 24-stone position and awaits this physical test.
+
 ## Regression testing workflow
 
 Use low-cost agents such as `gpt-6-luna` with low reasoning effort for scripted regressions. Build the exact candidate once per required compiler configuration. Fan out independent suites, replay cases and receipt checks across as many workers as the Mac can run efficiently. Give each worker a disjoint assignment and private output directory. Run timing-sensitive camera cases with enough CPU headroom to match the recorded conditions.
