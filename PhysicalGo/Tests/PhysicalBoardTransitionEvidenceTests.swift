@@ -19,9 +19,9 @@ import Foundation
         }
         for color in [Occupancy.black,.white] {
             let prior=Array(repeating:"empty",count:81),point=40,neighbor=41
-            func run(_ o:BoardObservation,expected:[String]?=nil,accepted:[String]?=nil,pending:Int?=nil,quarantine:Set<Int>=[])->Policy.Result {
+            func run(_ o:BoardObservation,expected:[String]?=nil,accepted:[String]?=nil,pending:Int?=nil,quarantine:Set<Int>=[],appearance:Policy.AppearanceComparison?=nil)->Policy.Result {
                 Policy.reconcile(observation:o,expected:expected ?? prior,accepted:accepted ?? prior,
-                    pendingPoint:pending,expectedPlacementColor:color,quarantined:quarantine)
+                    pendingPoint:pending,expectedPlacementColor:color,quarantined:quarantine,appearance:appearance)
             }
             var placed=frame(prior);reading(&placed,point,color,0.99);placed.footprints=[shape(point)]
             reading(&placed,neighbor,.uncertain,0.7)
@@ -86,6 +86,65 @@ import Foundation
             check(!run(duplicate).valid,"Duplicate intersection invalidates observation")
             var nonfinite=placed;reading(&nonfinite,point,color,.nan)
             check(!run(nonfinite).valid,"Nonfinite confidence invalidates observation")
+
+            // Appearance is a second, independent location witness for either
+            // a pending placement or an ordinary move. It can admit a strong
+            // .94 reading with a good .86 outline displaced .16 cells, while
+            // unchanged empty neighbors remain safe to reuse.
+            var appearancePlaced=placed
+            appearancePlaced.footprints=[shape(point,dx:0.16,quality:0.86)]
+            let appearance=Policy.AppearanceComparison(changedTargets:[point])
+            let appearanceMove=run(appearancePlaced,appearance:appearance)
+            check(appearanceMove.values[point]==color.rawValue && appearanceMove.uniquelyLocatedPoints.contains(point),
+                  "Changed appearance plus .86 centered outline locates either color despite uncertain neighbors")
+            let appearancePending=run(appearancePlaced,pending:point,appearance:appearance)
+            check(appearancePending.values[point]==color.rawValue && appearancePending.uniquelyLocatedPoints.contains(point),
+                  "Changed appearance plus centered outline locates a known pending placement")
+            check(run(appearancePlaced).values[point]==nil,
+                  "The same .86 outline without verified appearance cannot resolve uncertain neighbors")
+
+            var offTurn=frame(prior);reading(&offTurn,point,color == .black ? .white:.black,0.99)
+            offTurn.footprints=[shape(point,dx:0.16,quality:0.86)]
+            let offTurnResult=run(offTurn,appearance:appearance)
+            check(offTurnResult.candidatePoints.isEmpty && offTurnResult.changedPoints.contains(point) &&
+                  offTurnResult.values[point] != "empty",
+                  "Appearance corroboration preserves an off-turn positive stone for legal rejection")
+
+            // A real changed patch on a known occupied crossing cannot be
+            // silently retained as the old stone until fresh removal evidence.
+            var captureAppearance=Array(repeating:"empty",count:81);captureAppearance[point]=color.rawValue
+            let removalAppearance=Policy.AppearanceComparison(possibleChanges:[point])
+            var uncertainCapture=frame(prior);reading(&uncertainCapture,point,.uncertain,0.6)
+            check(run(uncertainCapture,expected:prior,accepted:captureAppearance,appearance:removalAppearance).values[point]==nil,
+                  "Possible appearance change at a prior stone blocks retained occupancy")
+            reading(&uncertainCapture,point,.empty,1)
+            let freshRemoval=run(uncertainCapture,expected:prior,accepted:captureAppearance,appearance:removalAppearance)
+            check(freshRemoval.values[point]=="empty" && freshRemoval.freshPoints.contains(point),
+                  "Capture removal remains dependent on fresh positive empty evidence")
+
+            // A changed neighbor is not reusable proof for locating the new
+            // object, even when its own target patch and outline are strong.
+            let changedNeighbor=Policy.AppearanceComparison(changedTargets:[point],possibleChanges:[neighbor])
+            let blockedByNeighbor=run(appearancePlaced,appearance:changedNeighbor)
+            check(blockedByNeighbor.values[point]==nil &&
+                  blockedByNeighbor.unresolvedPlacementNeighbors[point]?.contains(neighbor)==true,
+                  "Possible appearance change at a prior empty neighbor blocks neighbor reuse")
+            let withoutVerifiedPrior=run(appearancePlaced,accepted:nil,appearance:appearance)
+            check(withoutVerifiedPrior.values[point]==nil && !withoutVerifiedPrior.uniquelyLocatedPoints.contains(point),
+                  "Appearance changes cannot authorize reuse without an accepted verified prior")
+
+            var twoAppearance=frame(prior)
+            reading(&twoAppearance,point,color,0.99);reading(&twoAppearance,42,color,0.99)
+            twoAppearance.footprints=[shape(point,dx:0.16,quality:0.86),shape(42,dx:0.16,quality:0.86)]
+            let twoAppearanceResult=run(twoAppearance,appearance:.init(changedTargets:[point,42]))
+            check(twoAppearanceResult.candidatePoints==[point,42] && twoAppearanceResult.changedPoints==[point,42],
+                  "Appearance evidence does not rank away either of two credible additions")
+            var aliasedAppearance=appearancePlaced;aliasedAppearance.trackedAssignments=[point:0]
+            check(!run(aliasedAppearance,appearance:appearance).uniquelyLocatedPoints.contains(point),
+                  "Appearance cannot resolve a tracked alias at its target")
+            var manualAppearance=appearancePlaced;manualAppearance.manualPoints=[point]
+            check(!run(manualAppearance,appearance:appearance).uniquelyLocatedPoints.contains(point),
+                  "Appearance cannot resolve a manually controlled target")
         }
         // Retain accepted established occupancy without demanding a new outline
         // each frame, but stop a positively displaced stone crossing a cell.
