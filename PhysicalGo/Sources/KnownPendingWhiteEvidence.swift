@@ -123,7 +123,8 @@ enum KnownPendingWhiteEvidence {
         let col = Double(point % calibration.size), row = Double(point / calibration.size)
         // A dark marking can imitate a printed rail on a White stone. Inspect
         // the surface on either side, including slightly displaced stones.
-        for (dx, dy) in [(0.0,0.0), (-0.24,0), (0.24,0), (0,-0.24), (0,0.24), (-0.40,0), (0.40,0), (0,-0.40), (0,0.40)] {
+        for (dx, dy) in [(0.0,0.0), (-0.24,0), (0.24,0), (0,-0.24), (0,0.24), (-0.40,0), (0.40,0), (0,-0.40), (0,0.40),
+                         (-0.40,-0.40), (-0.40,0.40), (0.40,-0.40), (0.40,0.40)] {
             guard let side = fit(frame, calibration, col: col+dx, row: row+dy, stencil: offRailDisk) else { return nil }
             if side.supportsWhite { return true }
         }
