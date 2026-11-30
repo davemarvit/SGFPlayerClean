@@ -24,9 +24,9 @@ import Foundation
                      restoreViewSettings:Bool=true,referenceArchive:ReferenceArchive?=nil,
                      recordingStorage:URL?=nil,settings suppliedSettings:UserDefaults?=nil,
                      diagnosticRoot:URL?=nil,moveEvidenceRoot:URL?=nil,
-                     recoveryAudio:(any RecoverySpeechOutput)?=nil)->ExperimentModel {
+                     recoveryAudio:(any RecoverySpeechOutput)?=nil,ai suppliedAI:PhysicalAI?=nil)->ExperimentModel {
         precondition(!discoverCameras,"Offline regression cannot discover camera devices")
-        [referenceArchive?.url,recordingStorage,diagnosticRoot,moveEvidenceRoot].forEach(privatePath)
+        [referenceArchive?.url,recordingStorage,diagnosticRoot,moveEvidenceRoot,suppliedAI?.savedURL,suppliedAI?.laser.directory].forEach(privatePath)
         let root=FileManager.default.temporaryDirectory.appendingPathComponent("isolated-model-"+UUID().uuidString)
         try! FileManager.default.createDirectory(at:root,withIntermediateDirectories:true)
         ownedRoots.append(root)
@@ -40,7 +40,7 @@ import Foundation
             ownedDefaults.append((settings,name))
         }
         let laser=PhysicalLaserGuidance(directory:root.appendingPathComponent("LaserBridge"),automatic:false)
-        let ai=PhysicalAI(directory:root.appendingPathComponent("AI Games"),generate:{_,_ in
+        let ai=suppliedAI ?? PhysicalAI(directory:root.appendingPathComponent("AI Games"),generate:{_,_ in
             throw NSError(domain:"IsolatedExperimentModel",code:1,
                           userInfo:[NSLocalizedDescriptionKey:"This UI fixture must not start an AI engine"])
         },laser:laser)
@@ -51,7 +51,8 @@ import Foundation
             moveEvidenceRoot:moveEvidenceRoot ?? root.appendingPathComponent("Move Evidence"),
             recoveryAudio:recoveryAudio ?? SilentRecovery(),stoneSetLibraryURL:root.appendingPathComponent("stone-sets.json"),
             ai:ai,onlineBoard:online,woodenBoardPerimeterURL:nil,
-            stoneCalibrationArchiveRoot:root.appendingPathComponent("Stone Calibration"))
+            stoneCalibrationArchiveRoot:root.appendingPathComponent("Stone Calibration"),
+            occupiedReferenceRoot:root.appendingPathComponent("Occupied References"))
         return model
     }
     static func cleanup() {

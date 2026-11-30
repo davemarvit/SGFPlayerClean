@@ -43,9 +43,42 @@ struct PhysicalAIGuidanceTarget: Equatable {
     enum Phase: String {case idle, checking, human, thinking, placing, paused, finished, failed}
     struct Failure: LocalizedError {let message: String; var errorDescription: String? {message}}
     struct SavedMove: Codable {let point: Int?; var decisionReceivedAtUnix: Double?}
+    struct ManualPlacementReceipt: Codable, Equatable {
+        let id:UUID
+        let assertionKind:String
+        let session:UUID
+        let moveNumber:Int
+        let point:Int
+        let decisionReceivedAtUnix:Double
+        let historyIdentity:String
+        let expectedPositionIdentity:String
+        let confirmedAtUnix:Double
+        let cameraContext:String
+        let streamEpoch:UUID
+        let physicalOffConfirmationID:UUID
+    }
+    struct ManualPlacementOffer: Identifiable, Equatable {
+        let id:UUID
+        let generation:UUID
+        let session:UUID
+        let moveNumber:Int
+        let point:Int
+        let decisionReceivedAtUnix:Double
+        let historyIdentity:String
+        let expectedPositionIdentity:String
+        let phase:String
+        let openingFrameID:UInt64
+        let openingCapturedAt:Double
+        let orientation:Int
+        let cameraContext:String
+        let streamEpoch:UUID
+        let physicalOffConfirmationID:UUID
+    }
     struct VerifiedPosition: Codable {
         let cells:[String]
         let cameraContext:String
+        // Human provenance remains explicit after camera transitions and reload.
+        var manualOrigins:[ManualPlacementReceipt]?
     }
     struct Snapshot: Codable {
         let id: UUID
@@ -60,6 +93,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
         var result: String?
         var timing: PhysicalAITiming?
         var verifiedPosition: VerifiedPosition?
+        var manualPlacementReceipts:[ManualPlacementReceipt]?
         // Recovery must survive relaunch; ordinary manual pauses remain distinct.
         var guidanceInterruption: String?
         // Independent of being paused; survives deliberate camera-only play.
@@ -120,6 +154,13 @@ struct PhysicalAIGuidanceTarget: Equatable {
     private var verifiedCells: [String]?
     private var verifiedCameraContext: String?
     private var verifiedSource="none"
+    private var verifiedManualOrigins=[ManualPlacementReceipt]()
+    @Published private(set) var manualPlacementOffer:ManualPlacementOffer?
+    @Published private(set) var manualPlacementAvailable=false
+    private var manualReview:PhysicalGuidanceCoordinator.ManualPlacementAuthority?
+    private var manualReviewChallenges=Set<Int>()
+    private var manualReviewContext:String?
+    private var manualReviewEpoch:UUID?
     private var verifiedAtUptime:Double?
     // Observed changes cannot disappear into historical labels on a weak frame.
     // This is pending visual evidence, not a second game or board position.
@@ -192,7 +233,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
                 if let reason=saved.laserRecheckReason ?? saved.guidanceInterruption {self.laser.restoreGameFaultRequirement(reason)}
                 if let verified=saved.verifiedPosition,verified.cells.count==cells.count,
                    verified.cells.allSatisfy({["empty","black","white"].contains($0)}),!verified.cameraContext.isEmpty {
-                    verifiedCells=verified.cells;verifiedCameraContext=verified.cameraContext;verifiedSource="restored_saved_position";verifiedAtUptime=nil
+                    verifiedCells=verified.cells;verifiedCameraContext=verified.cameraContext;verifiedManualOrigins=verified.manualOrigins ?? [];verifiedSource=verifiedManualOrigins.isEmpty ? "restored_saved_position":"restored_user_confirmed_position";verifiedAtUptime=nil
                 }
                 timing=saved.timing?.saved ?? PhysicalAITiming(blackToPlay:player.turn == .black)
                 phase=saved.ended ? .finished:.paused
@@ -222,7 +263,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
     private func save(_ value: Snapshot)throws {
         var s=value;s.timing=timing.saved(at:uptime())
         s.laserRecheckReason=laser.gameFaultRecheckReason
-        s.verifiedPosition=verifiedCells.flatMap {cells in verifiedCameraContext.map {VerifiedPosition(cells:cells,cameraContext:$0)}}
+        s.verifiedPosition=verifiedCells.flatMap {cells in verifiedCameraContext.map {VerifiedPosition(cells:cells,cameraContext:$0,manualOrigins:verifiedManualOrigins.isEmpty ? nil:verifiedManualOrigins)}}
         try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
         // current.json is authoritative. SGF is a derived export and can be retried.
         let data=try JSONEncoder().encode(s)
@@ -305,7 +346,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
     }
     private func installPracticeSnapshot(_ saved:Snapshot?,data:Data?,draft restoredDraft:PhysicalAISettings) {
         phase = .paused // Prevent reentrant guidance callbacks during cancellation.
-        cancel();captureGuidance.clear();verifiedCells=nil;verifiedCameraContext=nil;verifiedSource="none";verifiedAtUptime=nil;observationChallenges.removeAll()
+        cancel();captureGuidance.clear();verifiedCells=nil;verifiedCameraContext=nil;verifiedSource="none";verifiedManualOrigins=[];verifiedAtUptime=nil;observationChallenges.removeAll()
         snapshot=saved;currentSnapshotData=data;draft=restoredDraft
         timing=saved?.timing?.saved ?? PhysicalAITiming(blackToPlay:(saved?.moves.count ?? 0)%2==0)
         cells=[];referenceCells=[];lastCapturePoints=[];error=nil;practiceError=nil
@@ -320,7 +361,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
         defer {syncGuidance()}
         guard snapshot?.practiceTest==nil else {status="Return from the test position before starting another game.";return false}
         guard draft.valid,!loadFailed, !hasGame || phase == .finished else {return false}
-        cancel();timing=PhysicalAITiming();verifiedCells=nil;verifiedCameraContext=nil;verifiedSource="none";verifiedAtUptime=nil;observationChallenges.removeAll();error=nil
+        cancel();timing=PhysicalAITiming();verifiedCells=nil;verifiedCameraContext=nil;verifiedSource="none";verifiedManualOrigins=[];verifiedAtUptime=nil;observationChallenges.removeAll();error=nil
         do {try save(Snapshot(id:UUID(),settings:draft));phase = .checking;status="Clear the board. Waiting for a verified empty position.";return true}
         catch {fail(error.localizedDescription);return false}
     }
@@ -347,8 +388,129 @@ struct PhysicalAIGuidanceTarget: Equatable {
         status="AI game paused. Resume when the board is ready."
     }
     func shutdown() {pause();testWorker.stop()}
+    /// This fallback is deliberately limited to one existing non-capturing AI
+    /// White move. It asserts the whole expected position, never edits history.
+    var canManuallyConfirmPendingWhite:Bool {
+        guard let s=snapshot,!s.ended,s.settings.humanBlack,s.pendingPlacement,
+              [.paused,.placing].contains(phase),!s.moves.isEmpty,s.moves.count%2==0,
+              let p=pendingPoint,cells.indices.contains(p),cells[p]=="white",
+              let decision=s.moves.last?.decisionReceivedAtUnix,decision.isFinite,decision>0,
+              lastCapturePoints.isEmpty,s.pendingCaptureCleanup != true,s.captureIndication==nil else {return false}
+        return true
+    }
+    var canConfirmLaserPhysicallyOff:Bool {
+        guard phase == .paused,let saved=snapshot else {return false}
+        return saved.guidanceInterruption != nil || canManuallyConfirmPendingWhite ||
+            saved.manualPlacementReceipts?.contains(where:{$0.session==saved.id})==true
+    }
+    var hasManualPhysicalOff:Bool {
+        guard let s=snapshot else {return false}
+        return laser.hasManualPhysicalOff(session:.init(source:"ai",session:s.id,size:s.settings.size))
+    }
+    private var manualHistoryIdentity:String? {
+        guard let s=snapshot else {return nil}
+        struct History:Encodable {let session:UUID;let settings:PhysicalAISettings;let moves:[SavedMove]}
+        let encoder=JSONEncoder();encoder.outputFormatting=[.sortedKeys]
+        return (try? encoder.encode(History(session:s.id,settings:s.settings,moves:s.moves))).map(PhysicalAIPracticeStore.digest)
+    }
+    private var manualPositionIdentity:String {
+        PhysicalAIPracticeStore.digest(Data((String(size)+":"+cells.joined(separator:",")).utf8))
+    }
+    private var reviewedManualAuthority:PhysicalGuidanceCoordinator.ManualPlacementAuthority? {
+        guard canManuallyConfirmPendingWhite,let s=snapshot,let review=manualReview,
+              let current=laser.manualPlacementAuthority(session:.init(source:"ai",session:s.id,size:s.settings.size)),
+              current==review else {return nil}
+        return current
+    }
+    private func reviewManualPlacement(_ observation:BoardObservation,now:Double) {
+        manualReview=nil
+        defer {
+            let available=manualReview != nil
+            if manualPlacementAvailable != available {manualPlacementAvailable=available}
+        }
+        guard canManuallyConfirmPendingWhite,let s=snapshot,
+              let authority=laser.manualPlacementAuthority(session:.init(source:"ai",session:s.id,size:s.settings.size)),
+              observation.capturedAt.map({abs($0-authority.capturedAt)<0.000001})==true,
+              now.isFinite,(0..<1.5).contains(now-authority.capturedAt),
+              observation.size==size,observation.handObstructed==false,!observation.lightingBlocked,
+              observation.manualPoints.isEmpty else {return}
+        if manualReviewContext != authority.context || manualReviewEpoch != authority.epoch {
+            manualReviewChallenges.removeAll();manualReviewContext=authority.context;manualReviewEpoch=authority.epoch
+        }
+        // Counterfactual reconciliation tests contradictions against what the
+        // user would assert. It does not make these labels camera evidence.
+        let evidence=PhysicalBoardTransitionEvidence.reconcile(observation:observation,expected:cells,
+            accepted:cells,pendingPoint:pendingPoint,expectedPlacementColor:.white,quarantined:manualReviewChallenges)
+        guard evidence.valid else {return}
+        manualReviewChallenges=evidence.challengePoints
+        // UNKNOWN alone is allowed by the explicit unchanged-rest assertion.
+        // Positive contradictions and independently located objects are not.
+        guard evidence.changedPoints.isEmpty,evidence.challengePoints.isEmpty else {return}
+        manualReview=authority
+    }
+    private func manualOfferMatches(_ offer:ManualPlacementOffer,orientation:Int)->Bool {
+        guard canManuallyConfirmPendingWhite,let s=snapshot,
+              let authority=laser.manualPhysicalOffScope(session:.init(source:"ai",session:s.id,size:s.settings.size)) else {return false}
+        return offer.generation==generation && offer.session==s.id && offer.moveNumber==s.moves.count &&
+            offer.point==pendingPoint && offer.decisionReceivedAtUnix==s.moves.last?.decisionReceivedAtUnix &&
+            offer.historyIdentity==manualHistoryIdentity && offer.expectedPositionIdentity==manualPositionIdentity &&
+            offer.phase==phase.rawValue && offer.orientation==orientation &&
+            offer.cameraContext==authority.context && offer.streamEpoch==authority.epoch &&
+            offer.physicalOffConfirmationID==authority.confirmationID
+    }
+    @discardableResult func beginManualPlacement(orientation:Int)->ManualPlacementOffer? {
+        cancelManualPlacement()
+        guard let s=snapshot,let p=pendingPoint,let decision=s.moves.last?.decisionReceivedAtUnix,
+              let history=manualHistoryIdentity,let authority=reviewedManualAuthority else {
+            if canManuallyConfirmPendingWhite {status="Waiting for a fresh clear board view before confirming placement."}
+            return nil
+        }
+        let offer=ManualPlacementOffer(id:UUID(),generation:generation,session:s.id,moveNumber:s.moves.count,
+            point:p,decisionReceivedAtUnix:decision,historyIdentity:history,expectedPositionIdentity:manualPositionIdentity,
+            phase:phase.rawValue,openingFrameID:authority.frameID,openingCapturedAt:authority.capturedAt,orientation:orientation,cameraContext:authority.context,streamEpoch:authority.epoch,
+            physicalOffConfirmationID:authority.confirmationID)
+        manualPlacementOffer=offer;return offer
+    }
+    func cancelManualPlacement() {if manualPlacementOffer != nil {manualPlacementOffer=nil}}
+    @discardableResult func confirmManualPlacement(_ offer:ManualPlacementOffer,orientation:Int)->Bool {
+        defer {syncGuidance()}
+        guard manualPlacementOffer==offer,manualOfferMatches(offer,orientation:orientation),
+              let authority=reviewedManualAuthority,authority.frameID>=offer.openingFrameID,
+              authority.capturedAt>=offer.openingCapturedAt,var saved=snapshot else {
+            cancelManualPlacement()
+            if canManuallyConfirmPendingWhite {status="Placement confirmation was not saved. Review the current clear board view and try again."}
+            return false
+        }
+        cancelManualPlacement() // Consume the one-shot token before any persistence or callback.
+        let receipt=ManualPlacementReceipt(id:offer.id,assertionKind:"pending_white_placed_other_stones_unchanged",
+            session:offer.session,moveNumber:offer.moveNumber,point:offer.point,decisionReceivedAtUnix:offer.decisionReceivedAtUnix,
+            historyIdentity:offer.historyIdentity,expectedPositionIdentity:offer.expectedPositionIdentity,
+            confirmedAtUnix:wallTime(),cameraContext:offer.cameraContext,streamEpoch:offer.streamEpoch,
+            physicalOffConfirmationID:offer.physicalOffConfirmationID)
+        let oldCells=verifiedCells,oldContext=verifiedCameraContext,oldSource=verifiedSource
+        let oldAt=verifiedAtUptime,oldOrigins=verifiedManualOrigins
+        verifiedCells=cells;verifiedCameraContext=offer.cameraContext;verifiedSource="user_asserted_expected_position"
+        verifiedAtUptime=nil;verifiedManualOrigins.append(receipt)
+        saved.manualPlacementReceipts=(saved.manualPlacementReceipts ?? [])+[receipt]
+        saved.pendingPlacement=false
+        do {try save(saved)} catch {
+            // current.json commits before the derived SGF export. Never roll
+            // back a receipt already durably accepted, or retry it as a move.
+            if snapshot?.manualPlacementReceipts?.contains(where:{$0.id==receipt.id}) != true {
+                verifiedCells=oldCells;verifiedCameraContext=oldContext;verifiedSource=oldSource
+                verifiedAtUptime=oldAt;verifiedManualOrigins=oldOrigins
+            }
+            fail(error.localizedDescription);return false
+        }
+        observationChallenges.removeAll();manualReviewChallenges.removeAll();mismatch=nil
+        interruptObservation();manualReview=nil;if manualPlacementAvailable {manualPlacementAvailable=false}
+        if phase == .paused {status="White placement and unchanged board confirmed by you. Game remains paused."}
+        else {advance(at:uptime())}
+        traceRecognition("user_confirmed_pending_white",details:["receiptID":receipt.id.uuidString,"assertionKind":receipt.assertionKind])
+        return true
+    }
     func confirmLaserPhysicallyOff() {
-        guard phase == .paused,let saved=snapshot,saved.guidanceInterruption != nil else {return}
+        guard canConfirmLaserPhysicallyOff,let saved=snapshot else {return}
         laser.setEnabled(false) // User confirmation is distinct from a driver OFF receipt.
         if laser.confirmPhysicalLaserOff(session:.init(source:"ai",session:saved.id,size:saved.settings.size)) {
             status="Laser power-off confirmed by you. Waiting for a new clear camera frame before Resume; driver OFF remains unconfirmed."
@@ -379,6 +541,11 @@ struct PhysicalAIGuidanceTarget: Equatable {
         catch {fail(error.localizedDescription)}
     }
     func interruptObservation(reason:String="state_reset",preserveGuidance:Bool=false) {
+        if ["manual_corrections","camera_hand_obstruction","camera_waiting_for_dark_evidence","camera_alignment_rejected",
+            "hand_or_unknown_hand","lighting_blocked","invalid_or_stale_frame"].contains(reason) {
+            manualReview=nil;if manualPlacementAvailable {manualPlacementAvailable=false}
+            if reason=="manual_corrections" {cancelManualPlacement()}
+        }
         if ["hand_or_unknown_hand","waiting_for_dark_laser_evidence","invalid_or_stale_frame","lighting_blocked","manual_corrections",
             "camera_hand_obstruction","camera_waiting_for_dark_evidence","camera_alignment_rejected"].contains(reason) {clearCheckingProgress()}
         clearIllegalMoveWarning()
@@ -431,6 +598,8 @@ struct PhysicalAIGuidanceTarget: Equatable {
     }
     private func clearCentering() {centeringStone=nil;centeringTarget=nil;centeringWitness=nil}
     private func cancel(preserveIdleTestWorker:Bool=false) {
+        cancelManualPlacement();manualReview=nil;if manualPlacementAvailable {manualPlacementAvailable=false}
+        manualReviewChallenges.removeAll();manualReviewContext=nil;manualReviewEpoch=nil
         clearCheckingProgress()
         laser.setPlaySession(nil);captureGuidance.invalidate(dropPlacement:true,after:uptime());clearCentering()
         generation=UUID();task?.cancel();task=nil
@@ -528,6 +697,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
     }
     func consume(_ observation: BoardObservation, now: Double) {
         defer {syncGuidance()}
+        reviewManualPlacement(observation,now:now)
         guard active else {return}
         let observationGeneration=generation
         if let context=illegalMoveContext,context != currentIllegalMoveContext {clearIllegalMoveWarning()}
@@ -542,7 +712,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
         // Fresh positive contradictions still override this history below;
         // new stones and capture removals cannot borrow an unchanged-cell label.
         if let context=verifiedCameraContext,laser.cameraContext != context {
-            verifiedCells=nil;verifiedCameraContext=nil;verifiedSource="none";verifiedAtUptime=nil;observationChallenges.removeAll()
+            verifiedCells=nil;verifiedCameraContext=nil;verifiedSource="none";verifiedManualOrigins=[];verifiedAtUptime=nil;observationChallenges.removeAll()
             traceRecognition("verified_context_changed")
         }
         var outcome="observation_rejected",detail=[String:Any](),checkingPoints=[Int]()
@@ -691,7 +861,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
         if values == cells {
             outcome="board_confirmed"
             mismatch=nil;lastMatch=now;verifiedCells=cells;verifiedCameraContext=laser.cameraContext
-            verifiedSource=transition.retainedPoints.isEmpty ? "fresh_board_confirmed":"accepted_board_revalidated"
+            verifiedSource=verifiedManualOrigins.isEmpty ? (transition.retainedPoints.isEmpty ? "fresh_board_confirmed":"accepted_board_revalidated"):"camera_revalidated_user_asserted_baseline"
             verifiedAtUptime=stamp;observationChallenges.removeAll()
             if phase == .human {status="Your turn · \(human.rawValue.capitalized) to play."}
             if phase == .checking || phase == .placing {
@@ -729,7 +899,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
             // Persist the actually accepted physical position. Captured stones
             // still present remain here until their expected removal is seen.
             verifiedCells=values;verifiedCameraContext=laser.cameraContext
-            verifiedSource="fresh_accepted_transition";verifiedAtUptime=stamp
+            verifiedSource=verifiedManualOrigins.isEmpty ? "fresh_accepted_transition":"camera_transition_with_user_asserted_baseline";verifiedAtUptime=stamp
             observationChallenges.removeAll()
             outcome="human_move_accepted";detail["point"]=p;detail["combinedAIPlacement"]=pendingAIPlaced
             commit(p,ai:false,at:now)
@@ -817,6 +987,8 @@ struct PhysicalAIGuidanceTarget: Equatable {
         }
     }
     private func syncGuidance() {
+        if let offer=manualPlacementOffer,!manualOfferMatches(offer,orientation:offer.orientation) {cancelManualPlacement()}
+        if !canManuallyConfirmPendingWhite {if manualPlacementAvailable {manualPlacementAvailable=false};manualReview=nil}
         laser.setPlaySession(active ? snapshot.map {.init(source:"ai",session:$0.id,size:$0.settings.size)}:nil)
         if let s=snapshot,phase == .thinking {
             laser.prepareAlignment(session:s.id,moveNumber:s.moves.count+1,size:s.settings.size)
