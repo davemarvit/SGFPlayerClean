@@ -222,3 +222,12 @@ progress requires successful full-manifest persistence and journal sync.
 These changes remove demonstrated redundant work; they do not establish the
 cause of every live freshness fault. Per-frame diagnostic conversion, metadata
 queue bounds and duplicate recording/broker PNG encoding remain separate concerns.
+
+## First qualification-loss evidence
+
+The optional [first-loss capture](../QualificationLossEvidence.md) retains a bounded
+camera-only prior/rejected pair independently of bulk recording. Its entry points
+are `PhysicalLaserFrameBroker.offerWorker` and exact current main alignment/board-
+movement rejections in `ExperimentModel.analyze`. It is diagnostic only, defaults
+off, and preserves original frame/calibration/verdict provenance. Current install
+and validation status remains in the integration checklist.

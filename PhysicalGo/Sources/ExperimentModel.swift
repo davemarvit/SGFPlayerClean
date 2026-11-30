@@ -1347,7 +1347,8 @@ enum PhysicalPlayMode: String, CaseIterable {
                     input.traceFields=CameraStageTiming.enabled ? ["frameID":String(laserFrame.frameID),"streamEpoch":laserFrame.streamEpoch.uuidString,"purpose":"pending-safety"]:[:]
                     cameraAnalysis.submitPendingSafety(input,scope:"\(revision)/\(laserFrame.streamEpoch)",
                         current:{broker.workerTicketIsCurrent(ticket)},
-                        publish:{broker.offerWorker(supplied,ticket:ticket,evidence:$0)})
+                        publish:{broker.offerWorker(supplied,ticket:ticket,evidence:$0,
+                            inputCalibration:input.calibration,caller:"analyze.pendingSafety")})
                 }
             }
             waitingLaserAnalysis.offer(.init(image:supplied,ticket:suppliedTicket,capturedAt:captureUptime,
@@ -1427,7 +1428,8 @@ enum PhysicalPlayMode: String, CaseIterable {
                 safetyTicket.map{safetyBroker.workerTicketIsCurrent($0)} ?? false
             },workerSafety:{ evidence in
                 guard let safetyTicket else {return}
-                safetyBroker.offerWorker(target,ticket:safetyTicket,evidence:evidence)
+                safetyBroker.offerWorker(target,ticket:safetyTicket,evidence:evidence,
+                    inputCalibration:calibration,caller:"analyze.workerSafety")
             }) { [weak self] analysis in
             let frame=analysis.frame
             let exposureFailure=analysis.exposureFailure
@@ -1636,6 +1638,14 @@ enum PhysicalPlayMode: String, CaseIterable {
             }
             guard let aligned else {
                 diagnosticOutcome="grid alignment rejected"
+                if let safetyTicket {
+                    safetyBroker.recordQualificationLoss(target,ticket:safetyTicket,
+                        evidence:.init(aligned:aligned,handObstructed:analysis.handObstructed,
+                            exposureFailure:exposureFailure,lightingBlocked:analysis.result?.lightingBlocked,
+                            alignmentOutcome:alignmentReport["outcome"] as? String,
+                            alignmentRejection:alignmentReport["rejectionReason"] as? String),
+                        inputCalibration:calibration,caller:"analyze.gridAlignmentRejected",possibleBoardShift:false)
+                }
                 self.onlineBoard.recordCameraWait("Grid alignment rejected",details:alignmentReport)
                 self.lastVerifiedLiveFrameAt=nil
                 self.recorder.suspendVision("Grid alignment lost. The recorded game is preserved.",preserveObservations:true)
@@ -1695,6 +1705,14 @@ enum PhysicalPlayMode: String, CaseIterable {
                 recorderTime=now;diagnosticOutcome="delivered to recorder"
                 if trackingCurrent && trackingResult.report.possibleBoardShift && self.tracksCameraMotion {
                     diagnosticOutcome="established stones suggest board movement"
+                    if let safetyTicket {
+                        safetyBroker.recordQualificationLoss(target,ticket:safetyTicket,
+                            evidence:.init(aligned:aligned,handObstructed:analysis.handObstructed,
+                                exposureFailure:exposureFailure,lightingBlocked:analysis.result?.lightingBlocked,
+                                alignmentOutcome:alignmentReport["outcome"] as? String,
+                                alignmentRejection:alignmentReport["rejectionReason"] as? String),
+                            inputCalibration:calibration,caller:"analyze.possibleBoardShift",possibleBoardShift:true)
+                    }
                     self.alignmentNeedsRecovery=true
                     self.detectGrid(recovering:true)
                     return

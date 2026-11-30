@@ -539,3 +539,22 @@ recordings. Diagnostic image saving and warning sounds are currently off; no
 repetitive recording tail was removed in this session. Keep independent hand,
 lease, thermal and actual-pose safeguards. Three-pixel aiming is optional, not a
 universal requirement; geometry checks have different meanings and units.
+
+### PG46 first qualification-loss image evidence — November 30, offline candidate
+
+A new opt-in, independent first-loss capture retains one bounded camera-only
+previous/rejected pair with original frame/epoch/timestamps, calibration, verdict,
+caller and PNG hashes. Hand-clear alignment loss follows a prior fully qualified
+frame; unknown lighting is preserved, not promoted to clearance. Exact current
+main board-shift rejection is also covered; superseded main completions are skipped
+rather than assigning false chronology. This closes a demonstrated ephemeral-image
+retention gap, not the unresolved qualification-loop root cause.
+
+48 focused production-broker checks passed, including baseline image disappearance,
+exact candidate provenance, old/foreign/hand negatives, encoder/ENOSPC/partial-write/
+byte-budget failures and safety publication while the capture writer is blocked.
+Independent source review and the same 48 checks passed. The standalone runner
+stubs unrelated vision type definitions; full-runtime integration compilation is
+still required in the root agent's combined build. Default remains off; no live
+flag, preference, recording, game, calibration, app or hardware was changed.
+See [bounded evidence contract and reproduction](QualificationLossEvidence.md).

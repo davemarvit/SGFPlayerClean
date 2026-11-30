@@ -79,6 +79,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     private var safetyPending: SafetyManifest?
     private var safetyWorking=false
     private var lastOffered: Frame? // lock-owned; immutable, advancing observations
+    private let qualificationLoss:QualificationLossCapture?
     private let encodeImage: ((CGImage)->Data?)?
     private let writeFile:(Data,URL)throws->Void
     private var directoryPrepared=false // queue-owned; orphan scan is once per broker
@@ -86,8 +87,10 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     private var preparedPixels:[FrameIdentity:Data]=[:] // queue-owned, at most two analyzed frames
     private var retained=[URL]() // queue-owned; at most four published PNGs
     init(directory: URL,encodeImage:((CGImage)->Data?)?=nil,
+         qualificationLoss:QualificationLossCapture?=QualificationLossCapture.shared,
          writeFile:@escaping (Data,URL)throws->Void = {try EphemeralAtomicFile.write($0,to:$1)}) {
         self.directory=directory;self.encodeImage=encodeImage;self.writeFile=writeFile
+        self.qualificationLoss=qualificationLoss
     }
     var streamEpoch: UUID {lock.lock();defer {lock.unlock()};return epoch}
     var hasRevocableFrames:Bool {lock.lock();defer {lock.unlock()};return workerAuthorityIssued || nextID>0}
@@ -134,13 +137,42 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     /// The same frame's completed safety verdict admits BOTH metadata and pixels.
     /// offer() checks the epoch and duplicate counter atomically; both writers
     /// additionally fence queued work. Original capture/arrival times survive.
-    func offerWorker(_ image:CGImage,ticket:WorkerTicket,evidence:CameraAnalysisPipeline.CameraSafety) {
+    func offerWorker(_ image:CGImage,ticket:WorkerTicket,evidence:CameraAnalysisPipeline.CameraSafety,
+                     inputCalibration:BoardCalibration?=nil,caller:String="offerWorker") {
         let age=ProcessInfo.processInfo.systemUptime-ticket.frame.capturedAtUptime
         guard age.isFinite,age>=0,age<=1.5 else {return}
         offer(image,frame:ticket.frame,cameraID:ticket.cameraID,context:ticket.context,
               reference:ticket.reference,current:evidence.aligned,hand:evidence.handObstructed,
               aligned:evidence.aligned != nil && !evidence.exposureFailure &&
-                !ticket.alignmentNeedsRecovery && evidence.lightingBlocked == false)
+                !ticket.alignmentNeedsRecovery && evidence.lightingBlocked == false,
+              qualification:qualificationObservation(image,ticket:ticket,evidence:evidence,
+                  inputCalibration:inputCalibration,caller:caller,possibleBoardShift:false))
+    }
+    private func qualificationObservation(_ image:CGImage,ticket:WorkerTicket,
+            evidence:CameraAnalysisPipeline.CameraSafety,inputCalibration:BoardCalibration?,
+            caller:String,possibleBoardShift:Bool)->QualificationLossCapture.Observation? {
+        guard qualificationLoss != nil else {return nil}
+        return .init(frame:ticket.frame,cameraID:ticket.cameraID,cameraContext:ticket.context,
+            referenceCalibration:ticket.reference,inputCalibration:inputCalibration,currentCalibration:evidence.aligned,
+            width:image.width,height:image.height,verdict:.init(aligned:evidence.aligned != nil,
+                handObstructed:evidence.handObstructed,exposureFailure:evidence.exposureFailure,
+                lightingBlocked:evidence.lightingBlocked,alignmentNeedsRecovery:ticket.alignmentNeedsRecovery,
+                possibleBoardShift:possibleBoardShift,caller:caller,
+                reason:possibleBoardShift ? "established stones suggest board movement":"worker alignment verdict",
+                alignmentOutcome:evidence.alignmentOutcome.map {String(String.UnicodeScalarView($0.unicodeScalars.prefix(256)))},
+                alignmentRejection:evidence.alignmentRejection.map {String(String.UnicodeScalarView($0.unicodeScalars.prefix(512)))}))
+    }
+    /// Exact main completion evidence, before its recovery setter revokes the epoch.
+    /// This records diagnostics only and cannot publish or admit a camera frame.
+    func recordQualificationLoss(_ image:CGImage,ticket:WorkerTicket,
+            evidence:CameraAnalysisPipeline.CameraSafety,inputCalibration:BoardCalibration,
+            caller:String,possibleBoardShift:Bool) {
+        guard let observation=qualificationObservation(image,ticket:ticket,evidence:evidence,
+            inputCalibration:inputCalibration,caller:caller,possibleBoardShift:possibleBoardShift) else {return}
+        lock.lock();defer {lock.unlock()}
+        guard ticket.frame.streamEpoch==epoch,
+              lastOffered?.frameID == ticket.frame.frameID else {return}
+        qualificationLoss?.observe(image,observation)
     }
     func frame(capturedAt: Double, timestamp: CameraFrameTimestamp?, now: Double, wall: Double)->Frame {
         lock.lock();defer {lock.unlock()};nextID+=1
@@ -166,7 +198,8 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         return pixels as Data
     }
     func offer(_ image: CGImage, frame: Frame, cameraID: String, context: String,
-               reference: BoardCalibration?, current: BoardCalibration?, hand: Bool?, aligned: Bool) {
+               reference: BoardCalibration?, current: BoardCalibration?, hand: Bool?, aligned: Bool,
+               qualification:QualificationLossCapture.Observation?=nil) {
         let manifest=Manifest(schemaVersion:1,frame:frame,publishedAtUnix:0,
                               imageFile:"\(frame.streamEpoch)-\(frame.frameID).png",encoding:"PNG",
                               width:image.width,height:image.height,cameraID:cameraID,cameraContext:context,
@@ -177,6 +210,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
             lock.unlock();return
         }
         lastOffered=frame
+        if let qualification {qualificationLoss?.observe(image,qualification)}
         pending=Item(image:image,manifest:manifest)
         safetyPending=SafetyManifest(schemaVersion:2,kind:"cameraSafety",frame:frame,publishedAtUnix:0,
             width:image.width,height:image.height,cameraID:cameraID,cameraContext:context,

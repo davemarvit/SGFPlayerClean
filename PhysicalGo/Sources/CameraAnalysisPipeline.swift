@@ -40,6 +40,8 @@ final class CameraAnalysisPipeline {
         let handObstructed:Bool?
         let exposureFailure:Bool
         let lightingBlocked:Bool?
+        var alignmentOutcome:String?=nil
+        var alignmentRejection:String?=nil
     }
     struct Output {
         let handPose:HandMotionPose?
@@ -249,7 +251,9 @@ final class CameraAnalysisPipeline {
         // verdict. Stone tracking and display rendering cannot improve these
         // checks and should not delay the laser's camera stream.
         safety?(.init(aligned:aligned,handObstructed:handObstructed,
-                      exposureFailure:exposureFailure,lightingBlocked:result?.lightingBlocked))
+                      exposureFailure:exposureFailure,lightingBlocked:result?.lightingBlocked,
+                      alignmentOutcome:alignmentReport["outcome"] as? String,
+                      alignmentRejection:alignmentReport["rejectionReason"] as? String))
         timing?.mark("safetyDispatch");timing?.finish()
         // A pending safety job must not spend its capture budget on display or
         // stone tracking work whose result has no main-owner application.
