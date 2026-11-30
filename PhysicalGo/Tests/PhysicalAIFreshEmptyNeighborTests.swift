@@ -38,6 +38,7 @@ import ImageIO
   struct Scenario {let name:String;let image:GrayFrame;let info:Sample;let accept:Bool;var extraPoint:Int?=nil;var weak299=false;var strong299=false;var falseKnownBlack=false}
   var scenarios=[Scenario(name:"actual-present",image:present,info:presentInfo,accept:true),
    Scenario(name:"actual-replaced",image:replaced,info:replacedInfo,accept:true),
+   Scenario(name:"attended-replacement",image:load("attended"),info:metadata.samples["attended"]!,accept:true),
    Scenario(name:"unchanged-lifted",image:lifted,info:liftedInfo,accept:false),
    Scenario(name:"weak299-restoration",image:replaced,info:replacedInfo,accept:true,weak299:true),
    Scenario(name:"strong299-remains",image:replaced,info:replacedInfo,accept:false,strong299:true),
@@ -98,7 +99,7 @@ import ImageIO
    check(engineCalls==(scenario.accept ? 1:0),"\(scenario.name): exactly one fake engine request only after accepted move and board verification")
    ai.pause()
   }
-  print("Fresh empty neighbors: \(checks) checks, \(failures) failures; actual three photos, synthetic repeated transport and projected-object controls.")
+  print("Fresh empty neighbors: \(checks) checks, \(failures) failures; actual saved photos, synthetic repeated transport and projected-object controls.")
   if failures>0 {exit(1)}
  }
 }

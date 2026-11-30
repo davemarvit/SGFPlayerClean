@@ -203,6 +203,74 @@
       },
       "threshold": 0.13,
       "savedAt": "2026-11-30T21:33:13Z"
+    },
+    "attended": {
+      "calibration": {
+        "corners": [
+          {
+            "x": 0.26342286837743106,
+            "y": 0.23821358757770228
+          },
+          {
+            "x": 0.672594837151328,
+            "y": 0.11062273818447008
+          },
+          {
+            "x": 0.7538237887892789,
+            "y": 0.8406428822484924
+          },
+          {
+            "x": 0.21871588734118766,
+            "y": 0.9210874522894777
+          }
+        ],
+        "h": [
+          0.3492928664210446,
+          -0.09322528906893456,
+          0.26342286837743106,
+          -0.13743926019929126,
+          0.47854666526369116,
+          0.23821358757770228,
+          -0.08902700265506204,
+          -0.22183257294429926
+        ],
+        "size": 19
+      },
+      "referenceCalibration": {
+        "corners": [
+          {
+            "x": 0.3161017496850615,
+            "y": 0.16597979330729695
+          },
+          {
+            "x": 0.7301250754388452,
+            "y": 0.059182941868207516
+          },
+          {
+            "x": 0.8030506610818383,
+            "y": 0.7803050558570271
+          },
+          {
+            "x": 0.26597619014306934,
+            "y": 0.8252157919393087
+          }
+        ],
+        "h": [
+          0.34155924056886705,
+          -0.10747998406943969,
+          0.3161017496850615,
+          -0.11267069125818352,
+          0.48128857848067375,
+          0.16597979330729695,
+          -0.09924886519116158,
+          -0.21563743918805825
+        ],
+        "size": 19
+      },
+      "threshold": 0.13,
+      "source": "/Users/Dave/SGFPlayerClean-worktrees/attended-recognition-integration-20261130/PhysicalGo/Captures/Samples/Physical Go Sample 2026-11-30 14-53-07",
+      "frameSHA256": "6b6b87eba86ad345ad4974f02cb0c2c9fbc68daacf40c038fff9ae1290ab82fd",
+      "priorFrame": "Earlier lifted sample; the original live comparison frame was not archived."
     }
   },
   "scope": "Actual saved photos; lifted was captured after present. Test reorders lifted\u2192present as a reconstruction, not original chronology; repeated frames use synthetic fresh broker identities.",
