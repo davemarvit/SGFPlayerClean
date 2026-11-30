@@ -54,6 +54,14 @@ import Foundation
             check(single.moveCount == 0,"Clean move accepted on two views")
             time += 0.21; single.consume(clear,now:time)
             check(single.moveCount == 1,"Clean centered move did not confirm on the third clear view")
+
+            let ordinary=GameRecorder(storage:nil)
+            ordinary.start(size:9);feed(ordinary,ordinary.positions[0])
+            let ordinaryBoard=nextBoard(ordinary,BoardPosition(4,4))
+            var marked=observation(ordinaryBoard,overrides:[41:.uncertain])
+            marked.footprints=[.init(row:4,col:4,center:.init(x:4,y:4),radiusCol:0.46,radiusRow:0.46,quality:1)]
+            for _ in 0..<8 {time += 0.21;ordinary.consume(marked,now:time)}
+            check(ordinary.moveCount==1,"Independent target evidence with one ambiguous neighbor did not settle after the ordinary wait")
         }
         do {
             let startup=GameRecorder(storage:nil)

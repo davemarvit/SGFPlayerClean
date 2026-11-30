@@ -519,9 +519,12 @@ import Foundation
             return expected.indices.allSatisfy { index in
                 if index == point { return expected[index] == .empty && readings[index] == after[index] }
                 guard after[index] == expected[index] else { return false } // A capture needs full confirmation.
-                if readings[index] == expected[index] || retained.contains(index) { return true }
                 let distance = max(abs(index / size - point / size), abs(index % size - point % size))
-                return distance > 1 && readings[index] == .uncertain && (expected[index] == .empty || retained.contains(index))
+                if readings[index] == expected[index] ||
+                    retained.contains(index) && expected[index].stone != nil { return true }
+                // Old empty-point uncertainty can be retained for ordinary
+                // candidates, but local placement clearance stays fresh.
+                return distance>1 && readings[index] == .uncertain && expected[index] == .empty
             }
         }
         func witness(_ candidate:inout Candidate)->Witness {
