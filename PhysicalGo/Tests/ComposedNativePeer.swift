@@ -25,6 +25,7 @@ import CryptoKit
         var context="composed-board",lastFrame:PhysicalLaserFrameBroker.Frame?
         var held:(frame:PhysicalLaserFrameBroker.Frame,context:String,hand:Bool?,aligned:Bool)?
         var cueTargets=[String](),cueEvents=[[String:Any]](),publishedRequests=0
+        private var requestPublications=[[String:Any]]()
         static func object<T:Encodable>(_ value:T)throws->Any {try JSONSerialization.jsonObject(with:JSONEncoder().encode(value),options:.fragmentsAllowed)}
         static func text(_ url:URL)->String? {try? String(contentsOf:url,encoding:.utf8)}
         /// Narrow read-only test reflection. Disk snapshots can race a writer;
@@ -99,7 +100,14 @@ import CryptoKit
                     "statusJSON":Self.consumedStatus(self.ai.laser) as Any? ?? NSNull(),
                     "now":self.clock.now,"wall":self.clock.wall])
             }
-            laser.onRequestPublished={ [weak self] _ in self?.publishedRequests+=1 }
+            laser.onRequestPublished={ [weak self] request in
+                guard let self else {return}
+                self.publishedRequests+=1
+                guard let object=(try? Self.object(request)) as? [String:Any] else {
+                    preconditionFailure("Published native request could not be encoded")
+                }
+                self.requestPublications.append(object)
+            }
             // Start paused. The orchestrator's enable command begins native
             // OFF/capability negotiation before it resumes this temporary game.
             laser.tick()
@@ -120,12 +128,14 @@ import CryptoKit
             lastFrame=frame
             if !publish {held=(frame,context,hand,aligned);return}
             ai.laser.noteFrame(frame)
-            ai.laser.observeCamera(hand:hand,valid:aligned,capturedAt:frame.capturedAtUptime,now:clock.now,context:context)
             // Explicit synthetic camera verdict; this exercises the production
             // broker's identity/order fence, publication and PNG transport.
             ai.laser.frames.offer(image,frame:frame,cameraID:"composed-camera",context:context,
                 reference:calibration,current:aligned ? calibration:nil,hand:hand,aligned:aligned)
             ai.laser.frames.flushForTesting()
+            // Match the worker path: same-frame safety reaches transport before
+            // main-owner camera clearance can authorize a new point request.
+            ai.laser.observeCamera(hand:hand,valid:aligned,capturedAt:frame.capturedAtUptime,now:clock.now,context:context)
         }
         func observe(_ command:[String:Any])throws {
             if command["newFrame"] as? Bool != false {try camera(command)}
@@ -192,7 +202,9 @@ import CryptoKit
             state["session"]=ai.snapshot?.id.uuidString ?? ""
             state["gameID"]=ai.snapshot?.id.uuidString ?? ""
             state["moves"]=ai.snapshot?.moves.map{$0.point as Any? ?? NSNull()} ?? []
+            let publications=requestPublications;requestPublications=[]
             return ["id":command["id"] ?? NSNull(),"ok":true,"protocolVersion":1,"command":command,"state":state,
+                "requestPublications":publications,
                 "root":root.path,"bridge":bridge.path,"game":game.path,"cameraID":"composed-camera","width":2,"height":2,
                 "calibration":try Self.object(calibration),"request":request ?? NSNull(),"requestJSON":requestJSON as Any? ?? NSNull(),
                 "statusJSON":statusBefore as Any? ?? NSNull(),"statusAfterJSON":statusAfter as Any? ?? NSNull(),
