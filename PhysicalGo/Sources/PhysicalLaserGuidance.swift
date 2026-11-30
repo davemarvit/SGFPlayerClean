@@ -255,6 +255,13 @@ import CoreGraphics
     func suppress(_ why:String) {send(.suppress(why))}
     func showAgain() {send(.showAgain)}
     func confirmPhysicalLaserOff(session:PlaySession)->Bool {send(.confirmPhysicalOFF(session))}
+    func hasManualPhysicalOff(session:PlaySession)->Bool {coordinator.hasManualPhysicalOff(session:session)}
+    func manualPhysicalOffScope(session:PlaySession)->PhysicalGuidanceCoordinator.ManualPhysicalOffScope? {
+        coordinator.manualPhysicalOffScope(session:session)
+    }
+    func manualPlacementAuthority(session:PlaySession)->PhysicalGuidanceCoordinator.ManualPlacementAuthority? {
+        coordinator.manualPlacementAuthority(session:session,now:uptime())
+    }
     func readyToResumeFaultPausedGame(session:UUID)->Bool {coordinator.readyToResumeFaultPausedGame(session:session,now:uptime(),wall:wallTime())}
     func acceptsObservation(capturedAt:Double,now:Double,requireDarkEvidence:Bool=false)->Bool {
         let accepted=coordinator.acceptsObservation(capturedAt:capturedAt,now:now,requireDarkEvidence:requireDarkEvidence,wall:wallTime())

@@ -193,7 +193,24 @@ final class PhysicalGuidanceCoordinator {
               let activeHardFault,hardFaultIdentity(activeHardFault)==hardFaultIdentity(event) else {return false}
         return notifiedHardFault != hardFaultIdentity(event)
     }
+    /// A user assertion of physical switch-off, never a controller OFF receipt.
+    struct ManualPhysicalOffScope:Equatable {
+        let confirmationID:UUID
+        let session:PlaySession
+        let context:String
+        let epoch:UUID
+    }
+    struct ManualPlacementAuthority: Equatable {
+        let confirmationID:UUID
+        let session:PlaySession
+        let context:String
+        let epoch:UUID
+        let frameID:UInt64
+        let capturedAt:Double
+    }
     private struct ManualDarkBarrier {
+        let confirmationID:UUID
+        let assertedSession:PlaySession
         let session: PlaySession
         let context: String
         let epoch: UUID
@@ -466,7 +483,7 @@ final class PhysicalGuidanceCoordinator {
     private func confirmPhysicalLaserOff(session:PlaySession)->Bool {
         guard !enabled,session.valid,let cameraContext else {return false}
         awaitingFaultResume=false
-        manualDarkBarrier = .init(session:session,context:cameraContext,epoch:streamEpoch,
+        manualDarkBarrier = .init(confirmationID:UUID(),assertedSession:session,session:session,context:cameraContext,epoch:streamEpoch,
             frameID:currentFrame?.frameID ?? 0,uptime:clockNow,wall:clockWall)
         return true
     }
@@ -474,7 +491,7 @@ final class PhysicalGuidanceCoordinator {
         // The user's physical switch-off remains in force while guidance is
         // disabled. A new game/view must nevertheless earn its own fresh proof.
         guard !enabled,let old=manualDarkBarrier else {return}
-        manualDarkBarrier = .init(session:session ?? old.session,context:context ?? cameraContext ?? old.context,
+        manualDarkBarrier = .init(confirmationID:old.confirmationID,assertedSession:old.assertedSession,session:session ?? old.session,context:context ?? cameraContext ?? old.context,
             epoch:streamEpoch,frameID:currentFrame.flatMap {$0.streamEpoch==streamEpoch ? $0.frameID:nil} ?? 0,
             uptime:clockNow,wall:clockWall)
     }
@@ -486,6 +503,20 @@ final class PhysicalGuidanceCoordinator {
               (0..<1.5).contains(now-capturedAt),clearAt.map({abs($0-capturedAt)<0.000001})==true,
               frame.capturedAtUptime>=barrier.uptime+0.3,frame.capturedAtUnix>=barrier.wall+0.3 else {return false}
         return true
+    }
+    func hasManualPhysicalOff(session:PlaySession)->Bool {
+        !enabled && manualDarkBarrier?.session == session && manualDarkBarrier?.assertedSession == session
+    }
+    func manualPhysicalOffScope(session:PlaySession)->ManualPhysicalOffScope? {
+        guard hasManualPhysicalOff(session:session),let barrier=manualDarkBarrier,
+              barrier.context==cameraContext,barrier.epoch==streamEpoch else {return nil}
+        return .init(confirmationID:barrier.confirmationID,session:session,context:barrier.context,epoch:barrier.epoch)
+    }
+    func manualPlacementAuthority(session:PlaySession,now:Double)->ManualPlacementAuthority? {
+        guard hasManualPhysicalOff(session:session),let barrier=manualDarkBarrier,let frame=currentFrame,
+              manualDarkEvidence(capturedAt:frame.capturedAtUptime,now:now,session:session.session) else {return nil}
+        return .init(confirmationID:barrier.confirmationID,session:session,context:barrier.context,
+                     epoch:barrier.epoch,frameID:frame.frameID,capturedAt:frame.capturedAtUptime)
     }
     func readyToResumeFaultPausedGame(session:UUID,now:Double,wall:Double)->Bool {
         if !enabled,manualDarkBarrier != nil,let frame=currentFrame {

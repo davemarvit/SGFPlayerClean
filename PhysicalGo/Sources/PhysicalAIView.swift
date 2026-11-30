@@ -117,8 +117,12 @@ struct PhysicalAIPlayView: View {
             if let error=ai.error {Text(error).foregroundStyle(.red).textSelection(.enabled)}
             if ai.hasGame {
                 HStack {
-                    if ai.phase == .paused,ai.snapshot?.guidanceInterruption != nil {
+                    if ai.canConfirmLaserPhysicallyOff,!ai.hasManualPhysicalOff {
                         Button("Continue without laser") {confirmingLaserOff=true}
+                    }
+                    if ai.canManuallyConfirmPendingWhite,!ai.laser.enabled,ai.hasManualPhysicalOff {
+                        Button("Confirm White placement…") {ai.beginManualPlacement(orientation:orientation.turns)}
+                            .disabled(!ai.manualPlacementAvailable)
                     }
                     Button("Pass") {ai.pass()}.disabled(!ai.canPass)
                     Button("End game…") {ending=true}.disabled(ai.phase == .finished)
@@ -149,6 +153,17 @@ struct PhysicalAIPlayView: View {
             Button("Cancel",role:.cancel) {}
         } message: {
             Text("Keep the stones in place. A fresh clear camera view is required before Resume. This confirmation does not claim the driver acknowledged OFF or clear its fault.")
+        }
+        .onChange(of:orientation.turns) {ai.cancelManualPlacement()}
+        .confirmationDialog("Confirm White placement",isPresented:Binding(
+            get:{ai.manualPlacementOffer != nil},set:{if !$0 {ai.cancelManualPlacement()}}),
+            titleVisibility:.visible,presenting:ai.manualPlacementOffer) {offer in
+            Button("White \(coordinate(offer.point)) is placed; all other stones are unchanged") {
+                ai.confirmManualPlacement(offer,orientation:orientation.turns)
+            }
+            Button("Cancel",role:.cancel) {ai.cancelManualPlacement()}
+        } message: {_ in
+            Text("Your confirmation will be saved as a human observation. The camera will continue checking subsequent moves.")
         }
         .confirmationDialog("End this AI game?",isPresented:$ending,titleVisibility:.visible) {
             Button("Resign") {ai.finish(resign:true)}

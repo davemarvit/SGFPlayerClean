@@ -20,8 +20,10 @@ enum PhysicalPlayMode: String, CaseIterable {
     @Published var refreshOccupiedReference=true {
         didSet {if persistViewSettings {settings.set(refreshOccupiedReference,forKey:"PhysicalGo.refreshOccupiedReference")}}
     }
+    private let occupiedReferenceRoot:URL?
     private var occupiedReferenceDirectory:URL {
-        FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0]
+        if let occupiedReferenceRoot {return occupiedReferenceRoot}
+        return FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0]
             .appendingPathComponent("Physical Go/Occupied References",isDirectory:true)
     }
     private var occupiedReferenceIdentity:String {
@@ -594,7 +596,8 @@ enum PhysicalPlayMode: String, CaseIterable {
         let names = ["top-left", "top-right", "bottom-right", "bottom-left"]
         return corners.count < 4 ? "Hover to magnify · Click the \(names[corners.count]) corner intersection" : "Grid aligned"
     }
-    init(discoverCameras: Bool = true, automaticGridDetection: Bool = true, restoreViewSettings: Bool = true, referenceArchive: ReferenceArchive? = .standard, recordingStorage: URL? = GameRecorder.recordingsDirectory, settings:UserDefaults = .standard, diagnosticRoot:URL = CaptureFolders.diagnostics, moveEvidenceRoot:URL = MoveEvidenceCapture.directory, recoveryAudio:(any RecoverySpeechOutput)?=nil, stoneSetLibraryURL:URL = StoneSetProfileStore.defaultLibraryURL, ai suppliedAI:PhysicalAI?=nil, onlineBoard suppliedOnlineBoard:PhysicalOnlineBoard?=nil,woodenBoardPerimeterURL:URL?=WoodenBoardPerimeter.defaultURL,stoneCalibrationArchiveRoot:URL=StoneCalibrationArchive.directory) {
+    init(discoverCameras: Bool = true, automaticGridDetection: Bool = true, restoreViewSettings: Bool = true, referenceArchive: ReferenceArchive? = .standard, recordingStorage: URL? = GameRecorder.recordingsDirectory, settings:UserDefaults = .standard, diagnosticRoot:URL = CaptureFolders.diagnostics, moveEvidenceRoot:URL = MoveEvidenceCapture.directory, recoveryAudio:(any RecoverySpeechOutput)?=nil, stoneSetLibraryURL:URL = StoneSetProfileStore.defaultLibraryURL, ai suppliedAI:PhysicalAI?=nil, onlineBoard suppliedOnlineBoard:PhysicalOnlineBoard?=nil,woodenBoardPerimeterURL:URL?=WoodenBoardPerimeter.defaultURL,stoneCalibrationArchiveRoot:URL=StoneCalibrationArchive.directory,occupiedReferenceRoot:URL?=nil) {
+        self.occupiedReferenceRoot=occupiedReferenceRoot
         self.stoneCalibrationArchiveRoot=stoneCalibrationArchiveRoot
         self.resumableStoneCalibrationFolder=StoneCalibrationArchive.latestIncomplete(root:stoneCalibrationArchiveRoot)
         self.woodenBoardPerimeter=WoodenBoardPerimeterStore(url:restoreViewSettings ? woodenBoardPerimeterURL:nil,
