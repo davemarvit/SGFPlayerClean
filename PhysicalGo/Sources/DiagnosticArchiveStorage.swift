@@ -20,15 +20,24 @@ final class DiagnosticArchiveLock {
 /// One budget for automatic evidence and continuous diagnostic camera captures.
 /// Only recognized archive directories are eligible; recordings and photo labels
 /// live elsewhere. KEEP files pin important captures without changing their data.
-final class DiagnosticArchiveStorage {
+// Mutable configuration/counts are lock-protected; filesystem allocation is serialized.
+final class DiagnosticArchiveStorage:@unchecked Sendable {
     nonisolated static let defaultLimit:Int64=20_000_000_000
     nonisolated static let metadataAllowance:Int64=1_000_000
     let roots:[URL]
-    let limit:Int64
+    private var configuredLimit:Int64
+    private let configurationLock=NSLock()
+    var limit:Int64 {configurationLock.lock();defer {configurationLock.unlock()};return configuredLimit}
+    /// A change affects future allocations only. Existing writer reservations
+    /// still block new allocation when their allowance exceeds a smaller cap.
+    func setLimit(_ value:Int64) {
+        guard value>Self.metadataAllowance else {return}
+        configurationLock.lock();configuredLimit=value;configurationLock.unlock()
+    }
     private let allocationLock=NSLock()
     private var rotations=0
     var rotatedCount:Int {allocationLock.lock();defer {allocationLock.unlock()};return rotations}
-    init(roots:[URL],limit:Int64=defaultLimit) {self.roots=roots;self.limit=limit}
+    init(roots:[URL],limit:Int64=defaultLimit) {self.roots=roots;self.configuredLimit=limit}
     struct ClearResult:Sendable {
         var removed=0,kept=0,active=0,unrecognized=0
         var failures=[String]()
@@ -94,8 +103,10 @@ final class DiagnosticArchiveStorage {
     }
     /// Keep this lock through writer creation: its manifest reserves its maximum
     /// size before a second process can start a competing capture.
-    func allocate<T>(payload:Int64,minimumPayload:Int64?=nil,create:(Int64,Int)->T)throws->T {
+    func allocate<T>(payload:Int64,minimumPayload:Int64?=nil,allocationObserved:((Int64)->Void)?=nil,create:(Int64,Int)->T)throws->T {
         allocationLock.lock();defer {allocationLock.unlock()}
+        let limit=self.limit
+        allocationObserved?(limit)
         var required=payload+Self.metadataAllowance
         guard payload>0,required<=limit else {
             throw NSError(domain:"PhysicalGo.Diagnostics",code:2,userInfo:[NSLocalizedDescriptionKey:"Diagnostic storage allowance is too small for this capture."])
@@ -145,4 +156,42 @@ final class DiagnosticArchiveStorage {
         rotations+=removed
         return create(granted,removed)
     }
+}
+
+
+/// Disk capacity and software allowance are different quantities. Important-use
+/// capacity can include OS-reclaimable space and is never added to immediate free
+/// bytes or treated as a promise that an atomic write will succeed.
+struct DiagnosticStorageCapacity:Sendable {
+    let immediateBytes:Int64?
+    let importantBytes:Int64?
+    let checkedAt:Double
+    static func read(_ url:URL,includeImportant:Bool=true)throws->Self {
+        var existing=url
+        while !FileManager.default.fileExists(atPath:existing.path) && existing.path != "/" {
+            existing.deleteLastPathComponent()
+        }
+        let attributes=try FileManager.default.attributesOfFileSystem(forPath:existing.path)
+        let immediate=(attributes[.systemFreeSize] as? NSNumber)?.int64Value
+        let important=includeImportant ? (try? existing.resourceValues(forKeys:[.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage:nil
+        return .init(immediateBytes:immediate,importantBytes:important,checkedAt:Date().timeIntervalSince1970)
+    }
+    var evidence:[String:Any] {
+        var result:[String:Any]=["checkedAtUnix":checkedAt,"policy":"immediate_free_reserve_v1","importantCapacityIsAdvisory":true]
+        if let immediateBytes {result["immediateFreeBytes"]=immediateBytes}
+        if let importantBytes {result["importantUsageAvailableBytes"]=importantBytes}
+        return result
+    }
+    func requireImmediateSpace(amount:Int64,reserve:Int64)throws {
+        if let immediateBytes,immediateBytes<reserve || amount>immediateBytes-reserve {
+            throw NSError(domain:"PhysicalGo.Diagnostics",code:5,userInfo:[NSLocalizedDescriptionKey:
+                "immediate free disk space is below the \(DiagnosticRecordingLimits.format(reserve)) reserve (\(DiagnosticRecordingLimits.format(immediateBytes)) free). The OS reclaimable-space estimate is advisory"])
+        }
+    }
+}
+
+enum DiagnosticRecordingLimits {
+    static let recordingGB=[1,5,10,20,50,100,200]
+    static let archiveGB=[20,50,100,200,500]
+    static func format(_ bytes:Int64)->String {ByteCountFormatter.string(fromByteCount:bytes,countStyle:.decimal)}
 }

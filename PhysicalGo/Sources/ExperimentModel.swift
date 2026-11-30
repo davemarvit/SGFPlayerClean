@@ -659,7 +659,9 @@ enum PhysicalPlayMode: String, CaseIterable {
         if restoreViewSettings {
             diagnosticSettings=DiagnosticSettings.load(settings)
             let limit=settings.integer(forKey:"PhysicalGo.diagnosticLimitGB")
-            if [1,5,10].contains(limit) {diagnostics.limitGB=limit}
+            if DiagnosticRecordingLimits.recordingGB.contains(limit) {diagnostics.limitGB=limit}
+            let archiveLimit=settings.integer(forKey:"PhysicalGo.diagnosticArchiveLimitGB")
+            if DiagnosticRecordingLimits.archiveGB.contains(archiveLimit) {diagnostics.archiveLimitGB=archiveLimit}
         }
         ai.laser.onTargetIndicated = { [weak self] _ in
             guard let self else {return}
@@ -667,6 +669,10 @@ enum PhysicalPlayMode: String, CaseIterable {
         }
         configureDiagnosticCollection()
         recorder.clock.onByoyomiPeriodChange = { [weak self] change in self?.capturePeriodChange(change) }
+        diagnostics.$archiveLimitGB.dropFirst().sink { [weak self] value in
+            guard let self,self.persistViewSettings else {return}
+            self.settings.set(value,forKey:"PhysicalGo.diagnosticArchiveLimitGB")
+        }.store(in:&clockSubscriptions)
         diagnostics.$limitGB.dropFirst().sink { [weak self] value in
             guard let self,self.persistViewSettings else {return}
             self.settings.set(value,forKey:"PhysicalGo.diagnosticLimitGB")

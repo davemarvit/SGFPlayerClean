@@ -27,6 +27,20 @@ enum CaptureFolders {
     @Published private(set) var savedBytes:Int64=0
     @Published private(set) var omittedImages=0
     @Published var limitGB=10
+    @Published var archiveLimitGB=20 {didSet {
+        if DiagnosticRecordingLimits.archiveGB.contains(archiveLimitGB) {archiveStorage?.setLimit(Int64(archiveLimitGB)*1_000_000_000)}
+    }}
+    @Published private(set) var requestedRecordingBytes:Int64?
+    @Published private(set) var grantedRecordingBytes:Int64?
+    @Published private(set) var storageCapacity:DiagnosticStorageCapacity?
+    @Published private(set) var storageCheckError:String?
+    func refreshStorageCapacity() {
+        let root=self.root,probe=self.capacityProbe
+        Task { @MainActor in
+            do {storageCapacity=try await Task.detached(priority:.utility) {try probe(root,true)}.value;storageCheckError=nil}
+            catch {storageCheckError=error.localizedDescription}
+        }
+    }
     /// Explicit, session-only opt-in. Arming does not open a writer or save images.
     @Published var startWithNextGame=false
     private let archiveStorage:DiagnosticArchiveStorage?
@@ -47,13 +61,15 @@ enum CaptureFolders {
     private var anchorPath:String?
     private var anchorInfo:[String:Any]?
     private let maximumPendingFrames:Int
+    private let capacityProbe:(URL,Bool)throws->DiagnosticStorageCapacity
     private let writeFile:(Data,URL)throws->Void
     private let synchronizeJournal:(FileHandle)throws->Void
     init(root:URL=CaptureFolders.diagnostics,maximumPendingFrames:Int=12,archiveStorage:DiagnosticArchiveStorage?=nil,
+         capacityProbe:@escaping(URL,Bool)throws->DiagnosticStorageCapacity = {try DiagnosticStorageCapacity.read($0,includeImportant:$1)},
          writeFile:@escaping(Data,URL)throws->Void = {try $0.write(to:$1,options:.atomic)},
          synchronizeJournal:@escaping(FileHandle)throws->Void = {try $0.synchronize()}) {
         self.root=root;self.maximumPendingFrames=max(1,maximumPendingFrames);self.writeFile=writeFile
-        self.synchronizeJournal=synchronizeJournal
+        self.synchronizeJournal=synchronizeJournal;self.capacityProbe=capacityProbe
         self.archiveStorage=archiveStorage ?? (root==CaptureFolders.diagnostics ? .shared:nil)
     }
     nonisolated static func value<T:Encodable>(_ value:T?)->Any {
@@ -66,19 +82,29 @@ enum CaptureFolders {
     func start(context:[String:Any],handOutlineCheckpoint:HandOutlineTracker.Checkpoint?=nil,
                recordStartEvent:Bool=false,byteLimit:Int64?=nil,reserveBytes:Int64=2_000_000_000) throws {
         guard canStart else {return}
+        guard reserveBytes>=0,(byteLimit != nil || DiagnosticRecordingLimits.recordingGB.contains(limitGB)),
+              byteLimit.map({$0>0 && $0<Int64.max-DiagnosticArchiveStorage.metadataAllowance}) ?? true else {
+            throw NSError(domain:"PhysicalGo.Diagnostics",code:2,userInfo:[NSLocalizedDescriptionKey:"Invalid recording storage allowance."])
+        }
         let id=UUID(),formatter=DateFormatter();formatter.dateFormat="yyyy-MM-dd HH-mm-ss"
         let url=root.appendingPathComponent("Diagnostic \(formatter.string(from:Date())) \(id.uuidString.prefix(8))",isDirectory:true)
-        let requested=byteLimit ?? min(Int64(limitGB)*1_000_000_000,DiagnosticArchiveStorage.defaultLimit-DiagnosticArchiveStorage.metadataAllowance)
+        let requested=byteLimit ?? Int64(limitGB)*1_000_000_000
+        let allocationRequest=byteLimit == nil ? min(requested,(archiveStorage?.limit ?? requested+DiagnosticArchiveStorage.metadataAllowance)-DiagnosticArchiveStorage.metadataAllowance):requested
         // Cheap validation stays synchronous; directory scans, rotation and
         // opening the archive run before writes on the writer's serial queue.
-        if let archiveStorage,requested<=0 || requested+DiagnosticArchiveStorage.metadataAllowance>archiveStorage.limit {
+        if let archiveStorage,allocationRequest<=0 || allocationRequest+DiagnosticArchiveStorage.metadataAllowance>archiveStorage.limit {
             throw NSError(domain:"PhysicalGo.Diagnostics",code:2,userInfo:[NSLocalizedDescriptionKey:"Diagnostic storage allowance is too small for this recording."])
         }
         let startEvent:[String:Any]?=recordStartEvent ? ["event":"capture started",
             "time":Date().timeIntervalSince1970,"uptime":ProcessInfo.processInfo.systemUptime]:nil
-        let writer=DiagnosticWriter(folder:url,limit:requested,reserve:reserveBytes,context:context,
+        let writer=DiagnosticWriter(folder:url,limit:allocationRequest,requested:requested,reserve:reserveBytes,context:context,capacityProbe:capacityProbe,
             handOutlineCheckpoint:handOutlineCheckpoint,startEvent:startEvent,
             archiveStorage:archiveStorage,minimumPayload:byteLimit==nil ? 64_000_000:nil,writeFile:writeFile,synchronizeJournal:synchronizeJournal)
+        requestedRecordingBytes=requested;grantedRecordingBytes=nil
+        writer.onAllocation={ [weak self] granted,capacity in
+            guard let self,self.sessionID==id else {return}
+            self.grantedRecordingBytes=granted;self.storageCapacity=capacity;self.storageCheckError=nil
+        }
         worker=writer;sessionID=id;folder=url;nextFrame=0;nextOperation=0;nextAsset=0;writingGap=nil
         operations=[:];finishing=false;endReason="Stopped by user";lastReference=nil;referencePath=nil;lastAnchorRevision=nil;anchorPath=nil;anchorInfo=nil
         savedFrames=0;savedBytes=0;omittedImages=0;state = .capturing;status="Saving camera recording · game recording is separate."
@@ -214,6 +240,9 @@ private final class DiagnosticWriter {
         pendingFrames -= 1
     }
     private var limit:Int64
+    private let requested:Int64
+    private let capacityProbe:(URL,Bool)throws->DiagnosticStorageCapacity
+    private var latestStorageCheck:DiagnosticStorageCapacity?
     private let reserve:Int64
     private var lease:DiagnosticArchiveLock?
     private var handle:FileHandle?
@@ -225,11 +254,12 @@ private final class DiagnosticWriter {
     private let writeFile:(Data,URL)throws->Void
     private let synchronizeJournal:(FileHandle)throws->Void
     var onFailure:((String)->Void)?
-    init(folder:URL,limit:Int64,reserve:Int64,context:[String:Any],
+    var onAllocation:((Int64,DiagnosticStorageCapacity)->Void)?
+    init(folder:URL,limit:Int64,requested:Int64,reserve:Int64,context:[String:Any],capacityProbe:@escaping(URL,Bool)throws->DiagnosticStorageCapacity,
          handOutlineCheckpoint:HandOutlineTracker.Checkpoint?,startEvent:[String:Any]?,
          archiveStorage:DiagnosticArchiveStorage?,minimumPayload:Int64?,
          writeFile:@escaping(Data,URL)throws->Void,synchronizeJournal:@escaping(FileHandle)throws->Void) {
-        self.folder=folder;self.limit=limit;self.reserve=reserve;self.context=context;self.writeFile=writeFile
+        self.folder=folder;self.limit=limit;self.requested=requested;self.reserve=reserve;self.context=context;self.writeFile=writeFile;self.capacityProbe=capacityProbe
         self.synchronizeJournal=synchronizeJournal
         queue.async {
             do {
@@ -238,11 +268,17 @@ private final class DiagnosticWriter {
                 }
                 // Keep the original event context, before open adds archive metadata
                 // and releases its large dictionary into the encoded manifest cache.
-                let initialEvent=startEvent.map {event in self.context.merging(event) {_,new in new}}
+                var initialEvent=startEvent.map {event in self.context.merging(event) {_,new in new}}
                 if let archiveStorage {
-                    try archiveStorage.allocate(payload:limit,minimumPayload:minimumPayload) { granted,removed in
+                    try archiveStorage.allocate(payload:limit,minimumPayload:minimumPayload,allocationObserved:{ budget in
+                        self.context["archiveByteLimit"]=budget
+                        // Older automatic-clip context used this alias for a
+                        // fixed cap. Both records must report the actual grant's cap.
+                        if self.context["totalArchiveByteLimit"] != nil {self.context["totalArchiveByteLimit"]=budget}
+                        if initialEvent?["totalArchiveByteLimit"] != nil {initialEvent?["totalArchiveByteLimit"]=budget}
+                    }) { granted,removed in
                         self.limit=granted
-                        self.context["archiveByteLimit"]=archiveStorage.limit;self.context["rotatedArchives"]=removed
+                        self.context["rotatedArchives"]=removed
                         self.context["retentionPolicy"]="Oldest unpinned, inactive camera archives rotate automatically. KEEP files preserve selected archives."
                         return Result {try self.open()}
                     }.get()
@@ -260,7 +296,11 @@ private final class DiagnosticWriter {
         self.context["schemaVersion"]=1;self.context["startedAt"]=Date().timeIntervalSince1970
         self.context["recordingID"]=recordingID
         self.context["progressFile"]="progress.json"
-        self.context["byteLimit"]=limit;self.context["reserveBytes"]=reserve
+        self.context["byteLimit"]=limit;self.context["requestedByteLimit"]=requested;self.context["reserveBytes"]=reserve
+        let capacity=try capacityProbe(folder,true);latestStorageCheck=capacity
+        self.context["storageAtStart"]=capacity.evidence
+        let granted=limit
+        DispatchQueue.main.async {self.onAllocation?(granted,capacity)}
         if self.context["capturePolicy"] == nil {
             self.context["capturePolicy"]="Lossless PNG for camera images delivered to the app (~5 fps), including skipped, frozen and rejected analysis. A bounded writer backlog can omit images; image writing gap events record their count and capture uptime range. Recording resumes automatically. Native camera frames between app deliveries are not captured."
         }
@@ -276,6 +316,8 @@ private final class DiagnosticWriter {
         var entry:[String:Any]=["schemaVersion":1,"kind":"diagnosticProgress","recordingID":recordingID,
             "status":status,"framesSaved":frames,"bytesWritten":bytes,"omittedImages":omittedImages,
             "updatedAt":Date().timeIntervalSince1970]
+        entry["requestedByteLimit"]=requested;entry["grantedByteLimit"]=limit;entry["reserveBytes"]=reserve
+        if let latestStorageCheck {entry["lastStorageCheck"]=latestStorageCheck.evidence}
         if let reason {entry["reason"]=reason}
         try writeFile(JSONSerialization.data(withJSONObject:entry,options:.sortedKeys),folder.appendingPathComponent("progress.json"))
     }
@@ -299,9 +341,9 @@ private final class DiagnosticWriter {
     }
     private func failure(_ text:String)->NSError {NSError(domain:"PhysicalGo.Diagnostics",code:1,userInfo:[NSLocalizedDescriptionKey:text])}
     private func checkSpace(_ amount:Int) throws {
-        guard bytes+Int64(amount)<=limit else {throw failure("storage limit reached")}
-        let attributes=try FileManager.default.attributesOfFileSystem(forPath:folder.path)
-        if let free=attributes[.systemFreeSize] as? NSNumber,free.int64Value-Int64(amount)<reserve {throw failure("low free disk space")}
+        guard bytes+Int64(amount)<=limit else {throw failure("recording storage limit reached: granted allowance (\(DiagnosticRecordingLimits.format(limit))); selected maximum was \(DiagnosticRecordingLimits.format(requested))")}
+        let capacity=try capacityProbe(folder,false);latestStorageCheck=capacity
+        try capacity.requireImmediateSpace(amount:Int64(amount),reserve:reserve)
     }
     private func synchronize()throws {
         guard let handle else {throw failure("Diagnostic journal unavailable")}

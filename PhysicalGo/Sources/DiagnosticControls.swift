@@ -45,7 +45,7 @@ struct DiagnosticControls:View {
                         .toggleStyle(.switch)
                         .disabled(!model.diagnosticSettings.enabled || !diagnostics.canStart || model.playMode != .local)
                     Picker("Maximum continuous recording",selection:$diagnostics.limitGB) {
-                        ForEach([1,5,10],id:\.self) {Text("\($0) GB").tag($0)}
+                        ForEach(DiagnosticRecordingLimits.recordingGB,id:\.self) {Text("\($0) GB").tag($0)}
                     }.disabled(!diagnostics.canStart)
                     Text("Start recording now, or arm it for the next game's Start button. Saving game setup does not start an armed recording. Once started, recording continues while play is paused. Arming resets when the app closes.").font(.caption).foregroundStyle(.secondary)
                     Text(diagnostics.startWithNextGame ? "Recording is ready. No continuous images are saved until you press Start for the new game." : diagnostics.status)
@@ -58,7 +58,19 @@ struct DiagnosticControls:View {
                     }
                 }.padding(6)
             }
-            Text("Camera archives share a 20 GB allowance. Oldest inactive clips rotate automatically. Keep a recording to exclude it from rotation. If image writing falls behind, recording resumes after a logged gap; play and clocks are unaffected.")
+            Picker("Shared camera archive allowance",selection:$diagnostics.archiveLimitGB) {
+                ForEach(DiagnosticRecordingLimits.archiveGB,id:\.self) {Text("\($0) GB").tag($0)}
+            }.disabled(!diagnostics.canStart || !model.moveEvidenceCapture.recorder.canStart)
+            if let requested=diagnostics.requestedRecordingBytes,let granted=diagnostics.grantedRecordingBytes {
+                Text("Recording budget: selected maximum \(DiagnosticRecordingLimits.format(requested)); granted allowance \(DiagnosticRecordingLimits.format(granted)).").font(.caption)
+            }
+            if let capacity=diagnostics.storageCapacity {
+                Text("Storage checked \(Date(timeIntervalSince1970:capacity.checkedAt).formatted(date:.omitted,time:.standard)): immediate free \(capacity.immediateBytes.map(DiagnosticRecordingLimits.format) ?? "unknown"); OS important-use estimate \(capacity.importantBytes.map(DiagnosticRecordingLimits.format) ?? "unavailable").").font(.caption).textSelection(.enabled)
+            }
+            if let error=diagnostics.storageCheckError {Text("Storage check unavailable: \(error)").font(.caption)}
+            Button("Refresh storage available") {diagnostics.refreshStorageCapacity()}
+            Text("Selected maxima are software allowances, not disk reservations. Active or kept archives can reduce a new recording’s grant. Recording keeps a 2 GB reserve of immediate free disk space; the OS estimate can include reclaimable space and does not guarantee a write will succeed. Changes apply to future recordings.").font(.caption).foregroundStyle(.secondary)
+            Text("Camera archives share the selected allowance. Oldest inactive clips rotate automatically. Keep a recording to exclude it from rotation. If image writing falls behind, recording resumes after a logged gap; play and clocks are unaffected.")
                 .font(.caption).foregroundStyle(.secondary)
             Button(clearing ? "Clearing diagnostic data…":"Clear diagnostic data…",role:.destructive) {confirmClear=true}
                 .disabled(clearing)
@@ -70,7 +82,7 @@ struct DiagnosticControls:View {
                 }
             if let clearMessage {Text(clearMessage).font(.callout).textSelection(.enabled)}
             Toggle("Show diagnostic data and detection tools in the main window",isOn:$model.showDiagnostics)
-        }.frame(maxWidth:.infinity,alignment:.leading)
+        }.frame(maxWidth:.infinity,alignment:.leading).onAppear {diagnostics.refreshStorageCapacity()}
     }
     private func clearArchives() {
         clearing=true;clearMessage=nil
