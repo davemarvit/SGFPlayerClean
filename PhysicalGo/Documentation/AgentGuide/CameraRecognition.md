@@ -22,7 +22,10 @@ Dave because confidential information may be visible.
    calibration, reference, expected position and revision to the analysis worker.
 4. [CameraAnalysisPipeline.swift](../../Sources/CameraAnalysisPipeline.swift)
    evaluates alignment, exposure, hand evidence, occupancy and tracking. Its early
-   safety callback and final result must belong to the same current revision.
+   safety callback and final result must belong to the same current authority.
+   The worker publishes paired broker evidence through an immutable frame ticket;
+   model/reference/session changes revoke its consumer-visible stream epoch.
+   Final main completion also checks that epoch before applying game evidence.
 5. The selected game controller consumes admitted observations. AI evidence is
    additionally gated by the laser's verified darkness and camera watermark.
 
@@ -65,6 +68,40 @@ guarantee a fresh frame within 600 ms. [Current timing evidence and next steps](
 separate analysis, IO and handoff failures. Regional/frame-difference work remains
 an offline optimization candidate; unchanged appearance cannot create fresh hand
 clearance, new stone witnesses or optical target measurements.
+
+The [worker publication candidate](../../Experiments/WorkerSafetyPublication/README.md)
+removes the main callback from same-frame safety publication. Its transition table
+and real-host late-write tests describe revocation. Capture delivery, latest-slot
+draining and request heartbeat remain main-owned; this does not guarantee 600 ms
+freshness during a sustained main stall. Check the integration register for release status.
+
+## Optional native stage profiling
+
+`CameraStageTiming` in [PhysicalLatencyTrace.swift](../../Sources/PhysicalLatencyTrace.swift)
+adds bounded stage wall/thread-CPU records only with the stage flag and trace
+output configured. It separates capture preparation, latest-input residence,
+recognition and post-safety completion without changing clearance semantics.
+[Activation, event identities and interpretation limits](../../Experiments/CameraStageTiming/README.md)
+explain why wall-minus-thread-CPU is not automatically scheduler delay. Root owns
+any app installation or live collection; offline test timings do not prove a fix.
+
+## Fresh empty-crossing proof
+
+The PG23 candidate preserves the detector's existing unmasked reference-wood and
+both-rail proof in `BoardObservation.emptyCrossingEvidence`. A heuristic score
+below0.8 is not by itself a competing stone when that exact current-image proof
+survives. Only the AI expected-empty neighbor veto consumes this receipt; it does
+not authorize a move, capture, hand clearance or laser target.
+
+`CameraAnalysisPipeline.Input.originalCaptureUptime` comes directly from the
+capture, never the worker's tracking/processing-time fallback. Receipts bind the
+immutable image/reference UUIDs, time, point and exact reading. Label replacement,
+manual correction and tracker reassignment invalidate them. Geometry conflicts
+and hand/lighting gates still prohibit their use. The trace key
+`freshEmptyPlacementNeighbors` identifies the narrow exemption.
+
+See [the candidate, negative controls and verification limits](../FreshEmptyEvidenceInvestigation.md).
+Installation/physical validation status remains in the integration checklist.
 
 ## Expected position is useful context, not fresh evidence
 
@@ -171,3 +208,26 @@ board → Stone set. [StoneSetProfileStore.swift](../../Sources/StoneSetProfileS
 uses a separate `Physical Go/Stone Sets/library.json`; per-color measured thickness
 may remain unknown. Saving/selecting a profile still does not apply optical or
 parallax correction. The studied geometry candidates remain separate offline work.
+
+## Recording manifest cost
+
+The [manifest cache repair](../../Experiments/DiagnosticManifestCache/README.md)
+retains the complete initial checkpoint inline but serializes static context only
+once. Writing gaps remain in the journal without triggering another full
+manifest rewrite. The [small progress snapshot follow-up](../../Experiments/RecordingProgressSidecar/README.md)
+keeps the full initial/final/abort session manifest, while periodic counters go to
+an identity-bound, advisory `progress.json`. Replay still enumerates the event
+journal, and active archive protection still uses the writer lock. Terminal
+progress requires successful full-manifest persistence and journal sync.
+These changes remove demonstrated redundant work; they do not establish the
+cause of every live freshness fault. Per-frame diagnostic conversion, metadata
+queue bounds and duplicate recording/broker PNG encoding remain separate concerns.
+
+## First qualification-loss evidence
+
+The optional [first-loss capture](../QualificationLossEvidence.md) retains a bounded
+camera-only prior/rejected pair independently of bulk recording. Its entry points
+are `PhysicalLaserFrameBroker.offerWorker` and exact current main alignment/board-
+movement rejections in `ExperimentModel.analyze`. It is diagnostic only, defaults
+off, and preserves original frame/calibration/verdict provenance. Current install
+and validation status remains in the integration checklist.
