@@ -5,7 +5,7 @@ import Foundation
 /// live here. The caller owns context resets and the returned challenge set.
 enum PhysicalBoardTransitionEvidence {
     struct RetainedEmptyEvidence {
-        enum Source:String {case explicitUserReview,appearanceMatchedHistory,knownPendingWhiteHistory,revalidatedSavedHistory}
+        enum Source:String {case explicitUserReview,appearanceMatchedHistory,appearanceMatchedOrExposedBoard,knownPendingWhiteHistory,revalidatedSavedHistory}
         let points:Set<Int>
         let source:Source
     }

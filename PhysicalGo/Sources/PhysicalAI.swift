@@ -548,6 +548,42 @@ struct PhysicalAIGuidanceTarget: Equatable {
         }
         return points
     }
+    private func freshEmptyForHumanBlack(_ observation:BoardObservation,image:AppearanceFrame,points:Set<Int>)->Set<Int> {
+        guard !points.isEmpty,[.human,.checking].contains(phase),human == .black,turn == .black,pendingPoint==nil,
+              snapshot?.pendingPlacement == false,snapshot?.captureIndication==nil,
+              !captureCleanupPending,!captureGuidance.pending,
+              let anchor=appearanceAnchor,anchor.session==snapshot?.id,anchor.context==laser.cameraContext,
+              anchor.epoch==laser.frames.streamEpoch,anchor.cells.count==cells.count,verifiedCells==cells else {return []}
+        let additions=observation.readings.filter {r in
+            let p=r.row*size+r.col
+            return cells.indices.contains(p) && cells[p]=="empty" && r.occupancy == .black && r.confidence>=0.94
+        }
+        guard additions.count==1,let added=additions.first else {return []}
+        let trial=player()
+        guard trial.tryPlayMove(color:.black,x:added.col,y:added.row)==nil else {return []}
+        let after=trial.board.grid.flatMap{$0}.map{$0?.rawValue ?? "empty"}
+        guard after.count==cells.count,cells.indices.allSatisfy({cells[$0]=="empty" || after[$0]==cells[$0]}) else {return []}
+        // The fresh-empty supplement cannot silently refresh a changed known
+        // stone. Require its old patch or a fresh centered positive reading.
+        let shapes=observation.footprints+observation.placementFits
+        let aliases=Set(observation.trackedAssignments.keys).union(observation.trackedAssignments.values)
+        for p in cells.indices where cells[p] != "empty" {
+            guard anchor.cells[p]==cells[p],let old=HistoryAppearancePatch.sample(anchor.image.frame,anchor.image.calibration,p),
+                  let current=HistoryAppearancePatch.sample(image.frame,image.calibration,p) else {return []}
+            if old.matches(current) {continue}
+            // Recorded stones use the normal reliable-label threshold plus
+            // independent centered geometry. The new Black locator stays at0.94.
+            guard !aliases.contains(p),!observation.manualPoints.contains(p),!observation.coveredGridPoints.contains(p),
+                  observation.readings.contains(where:{$0.row*size+$0.col==p && $0.confidence.isFinite &&
+                      $0.confidence>=0.8 && $0.occupancy.rawValue==cells[p]}),
+                  shapes.contains(where:{$0.row*size+$0.col==p && $0.quality.isFinite && $0.quality>=0.78 &&
+                      $0.center.x.isFinite && $0.center.y.isFinite &&
+                      (0.36...0.65).contains($0.radiusCol) && (0.36...0.65).contains($0.radiusRow) &&
+                      max(abs($0.center.x-Double(p%size)),abs($0.center.y-Double(p/size)))<=0.24 &&
+                      $0.contains(.init(x:Double(p%size),y:Double(p/size)),padding:-0.08)}) else {return []}
+        }
+        return points.filter{cells.indices.contains($0) && cells[$0]=="empty" && anchor.cells[$0]=="empty" && verifiedCells?[$0]=="empty"}
+    }
     private func appearanceLocatedBlack(_ observation:BoardObservation,image:AppearanceFrame,
                                          matchingEmpty:Set<Int>,occupied:Set<Int>)->Set<Int> {
         guard [.human,.checking].contains(phase),human == .black,turn == .black,pendingPoint==nil,
@@ -968,12 +1004,20 @@ struct PhysicalAIGuidanceTarget: Equatable {
             snapshot?.pendingPlacement == false && snapshot?.captureIndication==nil && !captureCleanupPending &&
             verifiedHistoryReason != nil && verifiedCameraContext==laser.cameraContext && verifiedCells==cells
         let retained:PhysicalBoardTransitionEvidence.RetainedEmptyEvidence?
-        var locatedBlack=Set<Int>()
+        var locatedBlack=Set<Int>(),freshEmptyFallback=Set<Int>()
         if let naturalWhite {
             retained = .init(points:naturalWhite.union(proof?.empty ?? []),source:.knownPendingWhiteHistory)
-        } else if cameraOnly,let image,let points=appearanceRetainedPoints(observation,image:image) {
-            retained = .init(points:points,source:.appearanceMatchedHistory)
-            locatedBlack=appearanceLocatedBlack(observation,image:image,matchingEmpty:points,occupied:proof?.occupied ?? [])
+        } else if cameraOnly,let image,let matching=appearanceRetainedPoints(observation,image:image) {
+            // A new stone can alter glare/shadow beside an otherwise unchanged
+            // crossing. Current exposed printed-board evidence can establish
+            // empty there without pretending the old patch still matches.
+            // Object/coverage/alias and strong-quarantine vetoes remain below.
+            let uncovered=(proof?.empty ?? []).subtracting(matching)
+            let freshEmpty=freshEmptyForHumanBlack(observation,image:image,points:uncovered)
+            locatedBlack=appearanceLocatedBlack(observation,image:image,matchingEmpty:matching.union(freshEmpty),occupied:proof?.occupied ?? [])
+            if !locatedBlack.isEmpty {freshEmptyFallback=freshEmpty}
+            retained = .init(points:matching.union(freshEmptyFallback),source:freshEmptyFallback.isEmpty ? .appearanceMatchedHistory:.appearanceMatchedOrExposedBoard)
+            detail["freshExposedBoardFallbackPoints"]=freshEmptyFallback.sorted()
         } else if revalidatingHistory {
             retained = .init(points:proof?.empty ?? [],source:.revalidatedSavedHistory)
         } else {retained=nil}
@@ -1145,7 +1189,18 @@ struct PhysicalAIGuidanceTarget: Equatable {
             verifiedSource=verifiedHistoryReason != nil ? "camera_transition_with_retained_history":verifiedManualOrigins.isEmpty ? "fresh_accepted_transition":"camera_transition_with_user_asserted_baseline";verifiedAtUptime=stamp
             observationChallenges.removeAll();observationWeakWhiteChallenges.removeAll()
             outcome="human_move_accepted";detail["point"]=p;detail["combinedAIPlacement"]=pendingAIPlaced
+            let countBefore=snapshot?.moves.count
             commit(p,ai:false,at:now)
+            // Only an actually saved, noncapturing transition earns this image
+            // as its new baseline. Subsequent stationary verification uses the
+            // ordinary patch path; the Black-only supplement is no longer active.
+            if !freshEmptyFallback.isEmpty,locatedBlack.contains(p),let image,let reason=verifiedHistoryReason,
+               let countBefore,snapshot?.moves.count==countBefore+1,snapshot?.moves.last?.point==p,
+               phase == .checking,turn == .white,snapshot?.pendingPlacement == false,
+               snapshot?.captureIndication==nil,!captureCleanupPending,!captureGuidance.pending,
+               cells==values,verifiedCells==values,image.epoch==laser.frames.streamEpoch {
+                bindAppearance(image,reason:reason)
+            }
         } else {
             outcome="position_mismatch";detail["mismatchPoints"]=values.indices.filter{values[$0] != cells[$0]}
             checkingPoints=values.indices.filter{values[$0] != cells[$0]}
