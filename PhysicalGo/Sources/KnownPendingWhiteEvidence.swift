@@ -1,0 +1,90 @@
+// Evidence for the one noncapturing White move already named by the engine.
+// Returning a crossing here only permits reconciliation to consider its saved
+// empty label. Independent objects, quarantine and frame admission still apply.
+enum KnownPendingWhiteEvidence {
+    private struct Sample {
+        let x: Double
+        let y: Double
+        let basis: [Double]
+    }
+
+    // Symmetry of this disk makes the six quadratic basis functions orthogonal.
+    // They model a shaded stone center without assuming a light direction.
+    private static let disk: [Sample] = {
+        var points = [(Double, Double)]()
+        for j in -5...5 {
+            for i in -5...5 where i*i + j*j <= 25 {
+                points.append((Double(i)/5, Double(j)/5))
+            }
+        }
+        let meanRadius = points.reduce(0) { $0 + $1.0*$1.0 + $1.1*$1.1 } / Double(points.count)
+        return points.map { x, y in
+            Sample(x: x, y: y, basis: [1, x, y, x*x+y*y-meanRadius, x*x-y*y, x*y])
+        }
+    }()
+    private static let norm: [Double] = (0..<6).map { i in
+        disk.reduce(0) { $0 + $1.basis[i]*$1.basis[i] }
+    }
+
+    struct Surface {
+        let mean: Double
+        let curvature: Double
+        let residual: Double
+        var supportsWhite: Bool { mean >= 191 && curvature <= -5 && residual <= 3.8 }
+        // Textured pixels offer positive evidence that the printed or grainy
+        // surface remains visible. An uninformative flat patch provides neither verdict.
+        var textured: Bool { residual >= 7 }
+    }
+
+    static func surface(_ frame: GrayFrame, _ calibration: BoardCalibration, at point: Int) -> Surface? {
+        let size = calibration.size
+        guard size > 0, (0..<(size*size)).contains(point) else { return nil }
+        let col = Double(point % size), row = Double(point / size)
+        var moments = [Double](repeating: 0, count: 6)
+        var levels = [Double]()
+        levels.reserveCapacity(disk.count)
+        for sample in disk {
+            let position = calibration.point(col: col + 0.30*sample.x, row: row + 0.30*sample.y)
+            guard let gray = frame.sample(position) else { return nil }
+            let level = 255*gray
+            levels.append(level)
+            for i in moments.indices { moments[i] += level*sample.basis[i] }
+        }
+        let coefficients = zip(moments, norm).map { $0 / $1 }
+        var error = 0.0
+        for (level, sample) in zip(levels, disk) {
+            var estimate = 0.0
+            for i in coefficients.indices { estimate += coefficients[i]*sample.basis[i] }
+            error += abs(level-estimate)
+        }
+        return Surface(mean: coefficients[0], curvature: 2*coefficients[3], residual: error/Double(disk.count))
+    }
+
+    static func assess(observation: BoardObservation, expected: [String], point: Int,
+                       frame: GrayFrame, calibration: BoardCalibration) -> Set<Int>? {
+        let size = calibration.size
+        guard size > 0, observation.size == size, expected.count == size*size,
+              observation.readings.count == expected.count, expected.indices.contains(point),
+              expected[point] == "white", observation.manualPoints.isEmpty,
+              observation.handObstructed == false, !observation.lightingBlocked,
+              let target = observation.readings.first(where: { $0.row == point/size && $0.col == point%size }),
+              target.occupancy == .white, target.confidence >= 0.94,
+              surface(frame, calibration, at: point)?.supportsWhite == true else { return nil }
+        return unsupportedWhitePoints(observation: observation, expected: expected, frame: frame, calibration: calibration)
+    }
+
+    static func unsupportedWhitePoints(observation: BoardObservation, expected: [String],
+                                       frame: GrayFrame, calibration: BoardCalibration) -> Set<Int> {
+        let size = calibration.size
+        guard size > 0, observation.size == size, expected.count == size*size else { return [] }
+        var retained = Set<Int>()
+        for reading in observation.readings where reading.occupancy == .white && reading.confidence >= 0.8 {
+            guard (0..<size).contains(reading.row), (0..<size).contains(reading.col) else { return [] }
+            let p = reading.row*size + reading.col
+            if expected[p] == "empty", surface(frame, calibration, at: p)?.textured == true {
+                retained.insert(p)
+            }
+        }
+        return retained
+    }
+}
