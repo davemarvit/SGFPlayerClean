@@ -28,7 +28,14 @@ a hand transition, stone cleanup or camera gap. Leave saving/warnings off during
 investigation; re-enable them when testing is requested. Prefer next-game arming
 to recording irrelevant setup time.
 
-## Current reliability findings — November 24
+## Current investigation route
+
+Read [the overnight fault and historical-architecture review](../OrdinaryPlayOvernightReview.md)
+for the November29–30 lifecycle repairs,267-move baseline, timing decomposition,
+synthetic coverage and remaining evidence gaps. Use the checklist for installation
+and current board state; the findings below are historical.
+
+## Historical reliability findings — November 24
 
 - The 600 ms camera-evidence expiry is still open. Read
   [the measured pipeline and proposed fixes](../CameraFreshnessReliability.md).

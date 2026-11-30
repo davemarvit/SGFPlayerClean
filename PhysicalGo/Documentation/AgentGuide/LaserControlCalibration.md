@@ -17,7 +17,8 @@ not an arbitrary similarly named `laser_bridge.py`.
 
 | Component | Responsibility |
 |---|---|
-| [PhysicalLaserGuidance.swift](../../Sources/PhysicalLaserGuidance.swift) | App request/status schema, short renewable lease, target evidence, generation/recovery and dark-frame admission. |
+| [PhysicalLaserGuidance.swift](../../Sources/PhysicalLaserGuidance.swift) / [PhysicalGuidanceCoordinator.swift](../../Sources/PhysicalGuidanceCoordinator.swift) | App transport/schema facade and coordinator-owned intent, recovery, request identity, settled indication and dark-frame admission. |
+| [PhysicalLaserFrameBroker.swift](../../Sources/PhysicalLaserFrameBroker.swift) | Actual stream epoch and immutable camera metadata; Resume/manual-dark admission must follow the live broker epoch. |
 | [LatestFileExchange.swift](../../Sources/LatestFileExchange.swift) | Live app background status reads and latest-only request writes; original request deadlines and status timestamps stay authoritative. |
 | [bridge_lease.py](</Users/dave/Personal/Fab Files/DYNAMIXEL Go Pointer/Firmware/bridge_lease.py>) | Strict request parsing, immutable revisions, expiry, cancellation and worker generation gate. |
 | [bridge_runtime.py](</Users/dave/Personal/Fab Files/DYNAMIXEL Go Pointer/Firmware/bridge_runtime.py>) | Request/status file loop, independent supervision, worker lifecycle, OFF/standby barriers. |
@@ -75,9 +76,9 @@ The exact agreement lives in the laser repository's
 It is more authoritative than a paraphrase here. v39 lacks this monitored
 standby capability; private v43 thermal firmware cannot illuminate or play.
 Installed gameplay firmware v44 provides this contract. The current paired
-software is Physical Go 0.261 with host `04b76c7`. A short dark check and earlier
-interrupted gameplay were exercised; the latest recovery changes remain physically
-unverified. The completed prior calibration needs requalification after movement.
+software identity is recorded in the [current checklist](../IntegrationChecklist.md).
+Keep installed, offline-tested and physically accepted milestones separate.
+Camera grid reacquisition after movement does not by itself qualify laser geometry.
 
 The new capability is `darkMotorStandbyV1`. Discovery uses schema-1 full OFF,
 then a new schema-2 OFF revision and matching confirmation before active use.
@@ -147,8 +148,9 @@ geometry/attended optical review. See [the calibration checkpoint](../LaserMovem
 
 Measure AI decision receipt, command dispatch/acknowledgement, first visible
 light and final pointing accuracy separately. Calibration attention beeps and the
-native AI stone click are different cues. Native click uses first confirmed
-illumination once per move; retries and centering stay silent. Dispatch/playback
+native AI stone click are different cues. Current native click uses a fresh accepted `adequate` result once per move;
+first illumination alone is insufficient. The older267-move game used an earlier
+cue contract, so its click timings cannot stand in for settled-position latency. Dispatch/playback
 acknowledgement does not prove acoustic/optical simultaneity or audibility. Warm holding can avoid repeated cold ARM/HOLD work,
 but no historical timing is a measured speedup of the new implementation.
 
@@ -223,3 +225,27 @@ source change fixed the observed interruption.
 ### Search presentation candidate — November29
 
 The separate `o15-search-blink-20261129` host worktree contains actual v45 firmware and host promotion/recovery code (`11cb6ed`), not just the earlier timing model. [Protocol, source entry points and camera qualification gate](</Users/Dave/DYNAMIXEL-Go-Pointer-worktrees/o15-search-blink-20261129/Firmware/SearchBlinkProtocol.md>). Searching uses a local bounded shutter phase; steady acknowledgement and optically accepted adequate status are distinct authorities. Exposure-qualified batches precede optical interpretation; motor/hand/geometry/freshness and fully-OFF rules remain. Current native webcam metadata has no qualified integration envelope, so this candidate is disabled and uninstalled. Installed0.277/v44 behavior is unchanged. Follow the checklist for current evidence and activation gates.
+
+## Recovery ownership lessons
+
+[Ordinary-play overnight review](../OrdinaryPlayOvernightReview.md) records the
+actual recent faults and comparison with the older267-move game. In the tested
+host tree, `bridge_feedback.py` owns optical recovery, `feedback_dark_transit.py`
+owns process-local provenance of interrupted sent commands, and
+`feedback_work_budget.py` owns finite work allowances. A historical observation,
+an unfinished motor command, current permission, and fresh optical acceptance
+are separate facts. Cancellation must retire the old deadline without inventing
+an observation or renewing authority. Any replacement operation must pass current
+identity, geometry, hand, motor and timing checks.
+
+In native camera-only mode, manual physical-OFF confirmation is distinct from a
+serial OFF receipt. Resume changes the actual broker epoch; current-frame safety
+must be applied before asking whether that same frame is eligible. Disabling
+guidance must still permit publication needed for a real OFF watermark. Tests
+that fabricate metadata or reverse production callback ordering can miss all
+three defects. Exercise the real broker/model sequence and retain stale, hand,
+cross-epoch and callback-time negative controls.
+
+Synthetic evidence can validate these lifecycles and modelled geometry; it cannot
+prove a moved stand's optical fit, motor settlement time, real exposure bounds or
+user-visible recovery. See the checklist for installed versus candidate status.
