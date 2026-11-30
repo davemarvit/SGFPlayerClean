@@ -428,7 +428,8 @@ struct PhysicalAIGuidanceTarget: Equatable {
     var canConfirmLaserPhysicallyOff:Bool {
         guard phase == .paused,let saved=snapshot else {return false}
         return saved.guidanceInterruption != nil || canManuallyConfirmPendingWhite ||
-            saved.manualPlacementReceipts?.contains(where:{$0.session==saved.id})==true
+            saved.manualPlacementReceipts?.contains(where:{$0.session==saved.id})==true ||
+            saved.verifiedPosition?.historyReason=="pending_target_visually_confirmed_unchanged_cells_from_game_history"
     }
     var hasManualPhysicalOff:Bool {
         guard let s=snapshot else {return false}
@@ -473,7 +474,8 @@ struct PhysicalAIGuidanceTarget: Equatable {
             guard cells.indices.contains(p),cells[p]=="empty",
                   reading.occupancy == .white || reading.occupancy == .uncertain || reading.confidence<0.8 else {continue}
             guard let surface=KnownPendingWhiteEvidence.surface(image.frame,image.calibration,at:p) else {continue}
-            if surface.supportsWhite {occupied.insert(p)}
+            if surface.supportsWhite || ((reading.occupancy == .white && reading.confidence>=0.8 || weak.contains(p)) &&
+                KnownPendingWhiteEvidence.hasMarkedWhiteBody(image.frame,image.calibration,at:p)) {occupied.insert(p)}
             if KnownPendingWhiteEvidence.supportsExposedBoard(image.frame,image.calibration,at:p) {empty.insert(p)}
         }
         opticalProofCache=(image.frameID,image.epoch,cells,empty,occupied)
@@ -494,12 +496,54 @@ struct PhysicalAIGuidanceTarget: Equatable {
         for reading in observation.readings {
             let p=reading.row*size+reading.col
             guard cells.indices.contains(p),cells[p]=="empty",anchor.cells[p]=="empty",verifiedCells?[p]=="empty",
-                  reading.occupancy == .white || observationWeakWhiteChallenges.contains(p),
+                  reading.occupancy == .white || reading.occupancy == .uncertain || reading.confidence<0.8 || observationWeakWhiteChallenges.contains(p),
                   let original=HistoryAppearancePatch.sample(anchor.image.frame,anchor.image.calibration,p),
                   let current=HistoryAppearancePatch.sample(image.frame,image.calibration,p),original.matches(current) else {continue}
             points.insert(p)
         }
         return points
+    }
+    private func appearanceLocatedBlack(_ observation:BoardObservation,image:AppearanceFrame,
+                                         matchingEmpty:Set<Int>,occupied:Set<Int>)->Set<Int> {
+        guard [.human,.checking].contains(phase),human == .black,turn == .black,pendingPoint==nil,
+              let anchor=appearanceAnchor,anchor.session==snapshot?.id,anchor.context==laser.cameraContext,
+              anchor.epoch==laser.frames.streamEpoch,anchor.cells.count==cells.count else {return []}
+        let aliases=Set(observation.trackedAssignments.keys).union(observation.trackedAssignments.values)
+        let candidates=observation.readings.filter {r in
+            let p=r.row*size+r.col
+            return cells.indices.contains(p) && cells[p]=="empty" && r.occupancy == .black && r.confidence>=0.94
+        }
+        guard candidates.count==1,let reading=candidates.first else {return []}
+        let p=reading.row*size+reading.col
+        guard anchor.cells[p]=="empty",verifiedCells?[p]=="empty",!aliases.contains(p),
+              !observation.manualPoints.contains(p),player().moveRejection(color:.black,x:p%size,y:p/size)==nil,
+              let before=HistoryAppearancePatch.sample(anchor.image.frame,anchor.image.calibration,p),
+              let after=HistoryAppearancePatch.sample(image.frame,image.calibration,p),!before.matches(after) else {return []}
+        let shapes=observation.footprints+observation.placementFits
+        let point=ImagePoint(x:Double(p%size),y:Double(p/size))
+        guard shapes.contains(where:{shape in
+            guard shape.row==reading.row,shape.col==reading.col,shape.quality>=0.78,
+                  (0.36...0.65).contains(shape.radiusCol),(0.36...0.65).contains(shape.radiusRow),
+                  max(abs(shape.center.x-point.x),abs(shape.center.y-point.y))<=0.24,
+                  shape.contains(point,padding:-0.08) else {return false}
+            for row in max(0,reading.row-1)...min(size-1,reading.row+1) {
+                for col in max(0,reading.col-1)...min(size-1,reading.col+1) where row*size+col != p {
+                    if shape.contains(.init(x:Double(col),y:Double(row)),padding:0.08) {return false}
+                }
+            }
+            return true
+        }) else {return []}
+        for r in observation.readings where abs(r.row-reading.row)<=1 && abs(r.col-reading.col)<=1 {
+            let q=r.row*size+r.col
+            guard q != p,cells.indices.contains(q),cells[q]=="empty",
+                  r.occupancy == .uncertain || r.confidence<0.8 || r.occupancy == .white else {continue}
+            let crossing=ImagePoint(x:Double(r.col),y:Double(r.row))
+            guard matchingEmpty.contains(q),!occupied.contains(q),!aliases.contains(q),!observation.manualPoints.contains(q),
+                  !observation.coveredGridPoints.contains(q),
+                  !(shapes+observation.centeringEvidence.map(\.shape)).contains(where:{$0.quality>0 &&
+                      ($0.row==r.row && $0.col==r.col || $0.contains(crossing))}) else {return []}
+        }
+        return [p]
     }
     private func reviewManualPlacement(_ observation:BoardObservation,now:Double,appearance:AppearanceFrame?) {
         manualReview=nil;manualReviewAppearance=nil
@@ -519,7 +563,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
         // Counterfactual reconciliation tests contradictions against what the
         // user would assert. It does not make these labels camera evidence.
         let image=validAppearance(appearance,capturedAt:authority.capturedAt)
-        let proof=image.map {opticalHistoryEvidence(observation,image:$0,weak:manualReviewWeakWhiteChallenges)}
+        let proof=image.map {opticalHistoryEvidence(observation,image:$0,weak:manualReviewChallenges)}
         let evidence=PhysicalBoardTransitionEvidence.reconcile(observation:observation,expected:cells,
             accepted:cells,pendingPoint:pendingPoint,expectedPlacementColor:.white,quarantined:manualReviewChallenges,
             weakWhiteChallenges:manualReviewWeakWhiteChallenges,
@@ -848,19 +892,26 @@ struct PhysicalAIGuidanceTarget: Equatable {
         let naturalWhite=phase == .placing && canManuallyConfirmPendingWhite && cameraOnly
             ? image.flatMap {image in pendingPoint.flatMap {KnownPendingWhiteEvidence.assess(observation:observation,
                 expected:cells,point:$0,frame:image.frame,calibration:image.calibration)}}:nil
-        let proof=cameraOnly ? image.map {opticalHistoryEvidence(observation,image:$0,weak:observationWeakWhiteChallenges)}:nil
+        let proof=cameraOnly ? image.map {opticalHistoryEvidence(observation,image:$0,weak:observationChallenges)}:nil
+        let revalidatingHistory=cameraOnly && image != nil && appearanceAnchor==nil && phase == .checking &&
+            snapshot?.pendingPlacement == false && snapshot?.captureIndication==nil && !captureCleanupPending &&
+            verifiedHistoryReason != nil && verifiedCameraContext==laser.cameraContext && verifiedCells==cells
         let retained:PhysicalBoardTransitionEvidence.RetainedEmptyEvidence?
+        var locatedBlack=Set<Int>()
         if let naturalWhite {
             retained = .init(points:naturalWhite.union(proof?.empty ?? []),source:.knownPendingWhiteHistory)
         } else if cameraOnly,let image,let points=appearanceRetainedPoints(observation,image:image) {
             retained = .init(points:points,source:.appearanceMatchedHistory)
+            locatedBlack=appearanceLocatedBlack(observation,image:image,matchingEmpty:points,occupied:proof?.occupied ?? [])
+        } else if revalidatingHistory {
+            retained = .init(points:proof?.empty ?? [],source:.revalidatedSavedHistory)
         } else {retained=nil}
         let transition=PhysicalBoardTransitionEvidence.reconcile(observation:observation,
             expected:cells,accepted:naturalWhite != nil ? cells:verifiedCells,pendingPoint:pendingPoint,
             expectedPlacementColor:placementColor,quarantined:observationChallenges,
             weakWhiteChallenges:observationWeakWhiteChallenges,retainedEmpty:retained,
             independentlyVerifiedPendingWhite:naturalWhite != nil,
-            independentlyOccupied:retained != nil ? proof?.occupied ?? []:[])
+            independentlyOccupied:retained != nil ? proof?.occupied ?? []:[],appearanceLocatedBlack:locatedBlack)
         guard transition.valid else {interruptObservation(reason:"invalid_or_stale_frame");return}
         observationChallenges=transition.challengePoints;observationWeakWhiteChallenges=transition.weakWhiteChallengePoints
         let assignmentOffsets=transition.assignmentOffsets
@@ -874,6 +925,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
         detail["retiredWeakWhiteChallenges"]=transition.retiredWeakWhiteChallenges.sorted()
         detail["retainedEmptyEvidenceSource"]=retained?.source.rawValue ?? "none"
         detail["independentPendingWhiteWitness"]=naturalWhite != nil
+        detail["appearanceLocatedBlackPoints"]=locatedBlack.sorted()
         detail["candidatePoints"]=transition.candidatePoints.sorted()
         detail["expectedPlacementColor"]=placementColor?.rawValue ?? "none"
         if !transition.reusedPlacementNeighbors.isEmpty {
@@ -976,6 +1028,8 @@ struct PhysicalAIGuidanceTarget: Equatable {
             mismatch=nil;lastMatch=now;verifiedCells=cells;verifiedCameraContext=laser.cameraContext
             if naturalWhite != nil,let image {
                 bindAppearance(image,reason:"pending_target_visually_confirmed_unchanged_cells_from_game_history")
+            } else if revalidatingHistory,let image,let reason=verifiedHistoryReason {
+                bindAppearance(image,reason:reason)
             }
             verifiedSource=verifiedHistoryReason ?? (verifiedManualOrigins.isEmpty ? (transition.retainedPoints.isEmpty ? "fresh_board_confirmed":"accepted_board_revalidated"):"camera_revalidated_user_asserted_baseline")
             verifiedAtUptime=stamp;observationChallenges.removeAll();observationWeakWhiteChallenges.removeAll()

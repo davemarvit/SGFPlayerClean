@@ -5,7 +5,7 @@ import Foundation
 /// live here. The caller owns context resets and the returned challenge set.
 enum PhysicalBoardTransitionEvidence {
     struct RetainedEmptyEvidence {
-        enum Source:String {case explicitUserReview,appearanceMatchedHistory,knownPendingWhiteHistory}
+        enum Source:String {case explicitUserReview,appearanceMatchedHistory,knownPendingWhiteHistory,revalidatedSavedHistory}
         let points:Set<Int>
         let source:Source
     }
@@ -36,7 +36,8 @@ enum PhysicalBoardTransitionEvidence {
                           pendingPoint:Int?,expectedPlacementColor:Occupancy?,
                           quarantined:Set<Int>=[],weakWhiteChallenges:Set<Int>=[],
                           retainedEmpty:RetainedEmptyEvidence?=nil,
-                          independentlyVerifiedPendingWhite:Bool=false,independentlyOccupied:Set<Int>=[])->Result {
+                          independentlyVerifiedPendingWhite:Bool=false,independentlyOccupied:Set<Int>=[],
+                          appearanceLocatedBlack:Set<Int>=[])->Result {
         let size=observation.size,count=expected.count
         var result=Result(values:Array(repeating:nil,count:count))
         result.unresolvedPoints=Set(expected.indices)
@@ -175,7 +176,8 @@ enum PhysicalBoardTransitionEvidence {
                           neighbor.occupancy == .uncertain || neighbor.confidence<0.8 || retainedWhite.contains(q) else {continue}
                     if neighbor.occupancy == .empty,observation.hasFreshEmptyCrossingEvidence(at:q),!manual.contains(q),!aliases.contains(q) {
                         result.freshEmptyPlacementNeighbors[p,default:[]].append(q)
-                    } else if (result.uniquelyLocatedPoints.contains(p) || (independentlyVerifiedPendingWhite && p==pendingPoint)),accepted?[q]=="empty",
+                    } else if (result.uniquelyLocatedPoints.contains(p) || (independentlyVerifiedPendingWhite && p==pendingPoint) ||
+                        (appearanceLocatedBlack.contains(p) && byPoint[p]!.occupancy == .black && permitted.contains(q))),accepted?[q]=="empty",
                               !result.challengePoints.contains(q),!manual.contains(q),!aliases.contains(q),
                               !observation.coveredGridPoints.contains(q),
                               !contradictionShapes.contains(where:{$0.row*size+$0.col==q && $0.quality>=0.78}) {

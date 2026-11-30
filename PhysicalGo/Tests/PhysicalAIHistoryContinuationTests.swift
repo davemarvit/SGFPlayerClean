@@ -30,27 +30,27 @@ import Foundation
   check(KnownPendingWhiteEvidence.surface(original,cal,at:40)?.supportsWhite==true,"Synthetic target supplies actual optical White evidence")
   check(KnownPendingWhiteEvidence.supportsExposedBoard(original,cal,at:41),"Synthetic glare crossing has printed board evidence")
   check(!HistoryAppearancePatch.sample(original,cal,41)!.matches(HistoryAppearancePatch.sample(extraWhite,cal,41)!),"New disk changes fixed empty appearance")
-  func fixture(_ name:String)->PhysicalAI {
+  func fixture(_ name:String,restoring:Bool=false)->PhysicalAI {
    let dir=root.appendingPathComponent(name);try! FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
    var settings=PhysicalAISettings();settings.size=9
    let saved=PhysicalAI.Snapshot(id:UUID(),settings:settings,moves:[.init(point:10),.init(point:40,decisionReceivedAtUnix:999)],pendingPlacement:true,
       timing:PhysicalAITiming(blackSeconds:2602.56209045765,whiteSeconds:95.67349762585945))
-   try! JSONEncoder().encode(saved).write(to:dir.appendingPathComponent("current.json"))
+   if !restoring {try! JSONEncoder().encode(saved).write(to:dir.appendingPathComponent("current.json"))}
    let laser=PhysicalLaserGuidance(directory:dir.appendingPathComponent("bridge"),automatic:false,wallTime:{wall},uptime:{now})
    return PhysicalAI(directory:dir,generate:{_,_ in calls+=1;try await Task.sleep(nanoseconds:60_000_000_000);return "pass"},laser:laser,uptime:{now},wallTime:{wall})
   }
   @discardableResult func feed(_ ai:PhysicalAI,image:GrayFrame?=nil,target:Occupancy = .white,glare:Occupancy = .white,
-       black:Bool=false,unknown:Set<Int>=[],shape:Bool=true,context:String="grid",hand:Bool?=false,
+       black:Bool=false,unknown:Set<Int>=[],shape:Bool=true,shapeQuality:Double=0.99,shapeOffset:Double=0,secondBlack:Bool=false,context:String="grid",hand:Bool?=false,
        metadataMode:String="current")->BoardObservation {
    now+=0.25;wall+=0.25
    let l=ai.laser
    let f=l.frames.frame(capturedAt:now,timestamp:.init(capturedAt:now,arrivedAt:now,source:"cameraPresentation",presentationSeconds:now),now:now,wall:wall)
    l.noteFrame(f);l.observeCamera(hand:hand,valid:true,capturedAt:now,now:now,context:context)
-   var values=ai.cells;values[40]=target.rawValue;values[41]=glare.rawValue;if black {values[42]="black"}
+   var values=ai.cells;values[40]=target.rawValue;values[41]=glare.rawValue;if black {values[42]="black"};if secondBlack {values[43]="black"}
    var o=BoardObservation(readings:values.enumerated().map {p,v in
     .init(row:p/9,col:p%9,occupancy:unknown.contains(p) ? .uncertain:Occupancy(rawValue:v)!,confidence:unknown.contains(p) ? 0.5:1,delta:0)
    },size:9,capturedAt:now,handObstructed:hand)
-   if black && shape {o.footprints=[.init(row:4,col:6,center:.init(x:6,y:4),radiusCol:0.43,radiusRow:0.43,quality:0.99)]}
+   if black && shape {o.footprints=[.init(row:4,col:6,center:.init(x:6+shapeOffset,y:4),radiusCol:0.43,radiusRow:0.43,quality:shapeQuality)]}
    var metadata=f
    if metadataMode=="foreign" {metadata = .init(streamEpoch:UUID(),frameID:f.frameID,capturedAtUptime:now,arrivedAtUptime:now,capturedAtUnix:wall,timestampSource:"cameraPresentation",presentationSeconds:now)}
    if metadataMode=="old" {metadata = .init(streamEpoch:f.streamEpoch,frameID:f.frameID-1,capturedAtUptime:now-0.25,arrivedAtUptime:now,capturedAtUnix:wall-0.25,timestampSource:"cameraPresentation",presentationSeconds:now-0.25)}
@@ -66,14 +66,37 @@ import Foundation
   check(natural.phase == .human && !natural.snapshot!.pendingPlacement && natural.snapshot!.moves.count==2,"Known target verifies naturally through weak off-target White and UNKNOWN old cells")
   check(natural.snapshot!.manualPlacementReceipts==nil && natural.snapshot!.verifiedPosition?.historyReason=="pending_target_visually_confirmed_unchanged_cells_from_game_history","Natural acceptance has honest distinct provenance, no fabricated human receipt")
   let previousCalls=calls
-  for _ in 0..<3 {feed(natural,image:nextBlack,black:true,unknown:[30,31,39])}
+  for _ in 0..<3 {feed(natural,image:nextBlack,black:true,unknown:[30,31,32,33,39,50,51],shapeQuality:0.89)}
   check(natural.snapshot!.moves.count==3 && natural.snapshot!.moves.last!.point==42,"Fresh Black beside unchanged glare is accepted")
-  for _ in 0..<3 {feed(natural,image:nextBlack,black:true,unknown:[30,31,39])}
+  for _ in 0..<3 {feed(natural,image:nextBlack,black:true,unknown:[30,31,32,33,39,50,51],shapeQuality:0.89)}
   for _ in 0..<10 where calls==previousCalls {await Task.yield()}
   check(calls==previousCalls+1 && natural.phase == .thinking,"Following board check starts exactly one AI request")
-  for _ in 0..<3 {feed(natural,image:nextBlack,black:true,unknown:[30,31,39])};await Task.yield()
+  for _ in 0..<3 {feed(natural,image:nextBlack,black:true,unknown:[30,31,32,33,39,50,51],shapeQuality:0.89)};await Task.yield()
   check(calls==previousCalls+1 && natural.snapshot!.moves.count==3,"Repeated glare and board cannot duplicate Black or engine request")
   natural.pause()
+
+  for mode in ["wrong-center","second-change","missing-anchor"] {
+   let ai=fixture("black-"+mode);prepare(ai);ai.resume()
+   for _ in 0..<5 {feed(ai,image:original,unknown:[30,31,39])}
+   check(ai.phase == .human,"Negative Black fixture has qualified history anchor")
+   if mode=="missing-anchor" {ai.laser.invalidateCamera()}
+   for _ in 0..<5 {feed(ai,image:nextBlack,black:true,unknown:[30,31,32,33,39,50,51],shapeQuality:0.89,
+       shapeOffset:mode=="wrong-center" ? 0.4:0,secondBlack:mode=="second-change")}
+   check(ai.snapshot!.moves.count==2,"Anchored Black alternative rejects \(mode)")
+   ai.pause()
+  }
+  let restartSource=fixture("reload");prepare(restartSource);restartSource.resume()
+  for _ in 0..<5 {feed(restartSource,image:original,unknown:[30,31,39])};restartSource.pause()
+  let restarted=fixture("reload",restoring:true)
+  check(restarted.snapshot!.pendingPlacement==false && restarted.canConfirmLaserPhysicallyOff && !restarted.hasManualPhysicalOff,
+        "Reloaded natural history permits a new explicit OFF assertion without restoring authority")
+  prepare(restarted);restarted.resume()
+  for _ in 0..<5 {feed(restarted,image:original,unknown:[30,31,39])}
+  check(restarted.phase == .human && restarted.snapshot!.manualPlacementReceipts==nil,
+        "Same-context saved history plus current exposed-board evidence re-earns transient anchor")
+  for _ in 0..<3 {feed(restarted,image:nextBlack,black:true,unknown:[30,31,32,33,39,50,51],shapeQuality:0.89)}
+  check(restarted.snapshot!.moves.count==3 && restarted.snapshot!.moves.last!.point==42,"Re-earned anchor permits fresh Black after reload")
+  restarted.pause()
 
   for mode in ["uncertain-target","empty-target","off-target-only","no-image","foreign","old","extra-white"] {
    let ai=fixture(mode);prepare(ai);ai.resume()

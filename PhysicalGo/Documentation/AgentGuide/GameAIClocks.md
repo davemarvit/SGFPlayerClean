@@ -84,7 +84,12 @@ Appearance evidence is bound to exact capture time/frame ID/epoch and current
 manual physical-OFF authority. Controlled Pause/Resume preserves the same
 physical assertion while requiring new camera admission; external stream or
 context changes revoke the appearance anchor. Pixels are never restored from
-saved receipt metadata. The model supplies them only from the admitted worker
+saved receipt metadata. Restored same-context verified history can re-earn a new
+anchor only through a normal three-witness board check using current positive
+exposed-board evidence and a new explicit physical-OFF assertion. A new Black
+beside unreadable old empty cells may additionally use a centered, independently
+visible current outline, changed candidate appearance and individually matching
+neighbor patches; this leaves the generic outline threshold unchanged. The model supplies them only from the admitted worker
 analysis, not from a stale preview or the illuminated raw fallback. Validate via
 `--ai-history-continuation-test` and `--known-pending-white-evidence-test`, plus
 actual saved-image composed and adversarial review before release.
