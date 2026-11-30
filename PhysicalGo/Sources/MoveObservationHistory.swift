@@ -236,10 +236,12 @@ import Foundation
     /// An unreadable, unchanged recorded stone retains its identity. A clear
     /// contradiction, new placement, or capture removal still needs fresh evidence.
     /// Camera alignment and broad loss of empty-board visibility are separate gates.
-    static func confirmedOcclusions(_ readings:[Occupancy],base:[Occupancy],after:[Occupancy])->Set<Int> {
+    static func confirmedOcclusions(_ readings:[Occupancy],base:[Occupancy],after:[Occupancy],
+                                    retainVerifiedEmpty:Bool=false)->Set<Int> {
         guard readings.count==base.count,after.count==base.count else {return []}
         return Set(readings.indices.filter {
-            readings[$0] == .uncertain && base[$0].stone != nil && after[$0]==base[$0]
+            readings[$0] == .uncertain && after[$0]==base[$0] &&
+                (retainVerifiedEmpty || base[$0].stone != nil)
         })
     }
     private static func unchangedDisappearances(_ readings:[Occupancy],base:[Occupancy],after:[Occupancy],moves:[Int])->Set<Int> {
@@ -438,7 +440,8 @@ import Foundation
     }
 
     mutating func observe(readings:[Occupancy],game:SGFGame,base:BoardSnapshot,
-                          now:Double,recovering:Bool,unclearLimit:Int,observation:BoardObservation)->Result {
+                          now:Double,recovering:Bool,unclearLimit:Int,observation:BoardObservation,
+                          retainVerifiedEmpty:Bool=false)->Result {
         let placementOffsets = observation.placementOffsets
         guard !expiredChronology else {
             return .blocked("Earlier unconfirmed moves are too old to order reliably. Pause and review the missed moves.",settling:false)
@@ -467,6 +470,10 @@ import Foundation
             return values
         }
         let unknown=Set(readings.indices.filter{readings[$0] == .uncertain})
+        let unknownEmpty=Set(unknown.filter{expected[$0] == .empty})
+        guard !BoardUncertainty.blocks(unknownEmpty,size:size) else {
+            return .blocked("Too much of the previously empty board is obscured. Keep hands out of view.",settling:true)
+        }
         // Even without a whole-board hypothesis, a previously seen stone under
         // uncertainty may precede today's visible additions. Never silently
         // replace it with a later same-color stone. Clear empty evidence resolves
@@ -505,10 +512,10 @@ import Foundation
                   candidate.requiredFrames == [5], candidate.placementConcerns.isEmpty,
                   let point = candidate.moves.first, let offset = placementOffsets[point],
                   offset <= 0.20, observation.readings[point].confidence >= 0.95,
-                  unknown.subtracting(Self.confirmedOcclusions(readings,base:expected,after:states(candidate.boards[0]))).count <= min(9, unclearLimit) else { return false }
+                  unknown.subtracting(Self.confirmedOcclusions(readings,base:expected,after:states(candidate.boards[0]),retainVerifiedEmpty:retainVerifiedEmpty)).count <= min(9, unclearLimit) else { return false }
 
             let after = states(candidate.boards[0])
-            let retained=Self.confirmedOcclusions(readings,base:expected,after:after)
+            let retained=Self.confirmedOcclusions(readings,base:expected,after:after,retainVerifiedEmpty:retainVerifiedEmpty)
             return expected.indices.allSatisfy { index in
                 if index == point { return expected[index] == .empty && readings[index] == after[index] }
                 guard after[index] == expected[index] else { return false } // A capture needs full confirmation.
@@ -535,7 +542,7 @@ import Foundation
             // Only unresolved intersections count against this candidate. Keep
             // every played point unknown until directly seen, even if it returns
             // to the same color as the base after a capture/replay.
-            let retained=Self.confirmedOcclusions(readings,base:expected,after:states(candidate.boards.last!)).subtracting(candidate.moves)
+            let retained=Self.confirmedOcclusions(readings,base:expected,after:states(candidate.boards.last!),retainVerifiedEmpty:retainVerifiedEmpty).subtracting(candidate.moves)
             return Witness(time:now,depth:candidate.moves.count,unknown:unknown.subtracting(retained),clearSingle:isClearSingle(candidate),
                 complete:matches(readings,candidate.boards.last!,base:expected,moves:candidate.moves),placementUncertain:uncertain)
         }

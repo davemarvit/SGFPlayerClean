@@ -35,8 +35,8 @@ struct HistoricalMoveEvidence {
         // Only for discrepancy presentation. This is NOT a reconstructed camera
         // observation and must never enter training data or recognition evidence.
         comparison=board
-        let unknown=readings.filter{$0=="uncertain"}.count
-        guard unknown<=max(12,board.count/5) else {return .obscured}
+        let unknown=Set(readings.indices.filter{readings[$0]=="uncertain" && board[$0]=="empty"})
+        guard !BoardUncertainty.blocks(unknown,size:size) else {return .obscured}
         for (p,value) in placements where readings[p]==value && confidence[p]>=0.8 && !ambiguous.contains(p) {
             placements[p]=nil
         }

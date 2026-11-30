@@ -7,6 +7,25 @@ import Foundation
         board[0]="black";h.anchor(board)
         var seen=board;seen[0]="uncertain";seen[10]="black";seen[80]="uncertain"
         precondition(h.observe(seen,confidence:confidence,size:n,color:"black",myTurn:true) == .candidate(10))
+        // Many scattered UNKNOWN points on historically verified empty cells
+        // do not erase the baseline or weaken fresh target evidence.
+        seen=board;seen[10]="black"
+        for p in stride(from:2,to:81,by:4) where p != 10 {seen[p]="uncertain"}
+        precondition(seen.filter{$0=="uncertain"}.count>12)
+        precondition(h.observe(seen,confidence:confidence,size:n,color:"black",myTurn:true) == .candidate(10))
+        seen=board
+        for p in stride(from:2,to:81,by:4) {seen[p]="uncertain"}
+        precondition(h.observe(seen,confidence:confidence,size:n,color:"black",myTurn:true) == .idle,
+                     "Historical continuity invented a move in an unchanged view")
+        seen=board;seen[0]="white";seen[10]="black"
+        precondition(h.observe(seen,confidence:confidence,size:n,color:"black",myTurn:true) == .contradiction,
+                     "Historical continuity hid a positive color contradiction")
+        // A large contiguous occlusion remains a visibility failure even though
+        // every covered crossing had a prior accepted label.
+        seen=board;seen[10]="black"
+        for p in 27..<57 {seen[p]="uncertain"}
+        precondition(h.observe(seen,confidence:confidence,size:n,color:"black",myTurn:true) == .obscured)
+        seen=board;seen[10]="black";seen[80]="uncertain"
         h.didSubmit(10,color:"black")
         h.advance(board,submitted:nil) // Turn-only update must not forget accepted evidence.
         board[10]="black";h.advance(board,submitted:nil)
@@ -64,6 +83,38 @@ import Foundation
         try FileManager.default.removeItem(at:move)
         for i in 0..<10 {bridge.consume(observation(seen),now:5+Double(i)*0.2)}
         precondition(!FileManager.default.fileExists(atPath:move.path))
+        // Exercise the bridge entry point with more old UNKNOWN cells than its
+        // previous fixed cutoff, then a genuinely broad occlusion.
+        let continuity=directory.appendingPathComponent("continuity")
+        try FileManager.default.createDirectory(at:continuity,withIntermediateDirectories:true)
+        func publishContinuity(_ cells:[String]) throws {
+            let state:[String:Any]=["token":"offline-continuity","game":124,"version":1,"size":n,
+                "cells":cells,"ready":true,"myTurn":true,"color":"black","time":Date().timeIntervalSince1970]
+            try JSONSerialization.data(withJSONObject:state).write(to:continuity.appendingPathComponent("state.json"))
+        }
+        let continuityMove=continuity.appendingPathComponent("move.json")
+        let continuityBridge=PhysicalOnlineBoard(directory:continuity,announceOpponent:{},announceCorrection:{})
+        continuityBridge.enabled=true;try publishContinuity(empty);continuityBridge.consume(observation(empty),now:10)
+        var covered=empty;covered[10]="black"
+        for p in stride(from:2,to:81,by:4) where p != 10 {covered[p]="uncertain"}
+        for i in 0..<6 {continuityBridge.consume(observation(covered),now:10.1+Double(i)*0.2)}
+        precondition(FileManager.default.fileExists(atPath:continuityMove.path),
+                     "Online bridge demanded whole-board reproof for scattered historical uncertainty")
+        try FileManager.default.removeItem(at:continuityMove)
+        let broad=Array(27..<57)
+        var hidden=covered
+        for p in broad {hidden[p]="uncertain"}
+        let broadDirectory=directory.appendingPathComponent("broad")
+        try FileManager.default.createDirectory(at:broadDirectory,withIntermediateDirectories:true)
+        let broadState:[String:Any]=["token":"offline-broad","game":125,"version":1,"size":n,
+            "cells":empty,"ready":true,"myTurn":true,"color":"black","time":Date().timeIntervalSince1970]
+        try JSONSerialization.data(withJSONObject:broadState).write(to:broadDirectory.appendingPathComponent("state.json"))
+        let retry=PhysicalOnlineBoard(directory:broadDirectory,announceOpponent:{},announceCorrection:{})
+        retry.enabled=true;retry.consume(observation(empty),now:20)
+        let broadObservation=observation(hidden)
+        for i in 0..<8 {retry.consume(broadObservation,now:20.1+Double(i)*0.2)}
+        precondition(!FileManager.default.fileExists(atPath:broadDirectory.appendingPathComponent("move.json").path),
+                     "Online bridge submitted under a broad occlusion")
         print("PASS: historical state, split acknowledgment, opponent placement, captured remnants and reuse, weak/ambiguous candidates, broad occlusion, competing moves, single local-evidence dispatch.")
     }
 }

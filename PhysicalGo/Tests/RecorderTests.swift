@@ -113,8 +113,11 @@ import Foundation
         check(parsed.info.result==nil && parsed.info.komi==nil,"Invented a result or komi")
         // History retains unchanged recorded identities; definite contradictions still block.
         let uncertain=GameRecorder(storage:nil); uncertain.start(size:9); feed(uncertain,empty)
-        feed(uncertain,empty,overrides:[80:.uncertain])
-        feed(uncertain,first,overrides:[80:.uncertain]); check(uncertain.moveCount==1,"Persistent empty uncertainty blocked an otherwise verified move")
+        var scatteredEmpty=[Int:Occupancy]()
+        for point in stride(from:2,to:81,by:4) where point != 1 {scatteredEmpty[point] = .uncertain}
+        check(scatteredEmpty.count>12,"Fixture must exceed the prior whole-board uncertainty cap")
+        feed(uncertain,first,overrides:scatteredEmpty,frames:7)
+        check(uncertain.moveCount==1,"Synchronized recorder did not accept one unique Black move with scattered verified-empty uncertainty")
         feed(uncertain,nextBoard(uncertain,BoardPosition(1,1)),overrides:[1:.uncertain,80:.uncertain])
         check(uncertain.moveCount==2,"Uncertain established stone blocked a clear legal reply")
         uncertain.suspendVision("Camera moved")

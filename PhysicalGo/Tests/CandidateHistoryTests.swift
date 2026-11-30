@@ -13,6 +13,36 @@ import Foundation
         func check(_ value:Bool,_ message:String) {checks+=1;precondition(value,message)}
         func compare(_ value:Bool,_ message:String) {comparisons+=1;if !value {mismatches+=1;print("MISMATCH: "+message)}}
         let empty=Array(repeating:Occupancy.empty,count:81)
+        var historicalEmpty=empty;historicalEmpty[2] = .uncertain;historicalEmpty[8] = .uncertain
+        check(MoveObservationHistory.confirmedOcclusions(historicalEmpty,base:empty,after:empty,retainVerifiedEmpty:true)==[2,8],
+              "Recorder discarded accepted empty labels under isolated uncertainty")
+        check(MoveObservationHistory.confirmedOcclusions(historicalEmpty,base:empty,after:empty).isEmpty,
+              "Startup treated unverified empty labels as history")
+        var changedEmpty=empty;changedEmpty[2] = .black
+        check(!MoveObservationHistory.confirmedOcclusions(historicalEmpty,base:empty,after:changedEmpty).contains(2),
+              "History hid a changed point")
+        check(!BoardUncertainty.blocks(Set(stride(from:0,to:81,by:4)),size:9),
+              "Scattered uncertainty was mistaken for broad visibility failure")
+        check(BoardUncertainty.blocks(Set(27..<57),size:9),
+              "Contiguous hand-sized occlusion was treated as historical continuity")
+        var moveGame=SGFGame();moveGame.boardSize=9
+        let moveEngine=SGFPlayer();moveEngine.load(game:moveGame)
+        var scattered=empty;scattered[10] = .black
+        for p in stride(from:2,to:81,by:4) where p != 10 {scattered[p] = .uncertain}
+        let candidateObservation=view(scattered,20)
+        var moveHistory=MoveObservationHistory()
+        switch moveHistory.observe(readings:scattered,game:moveGame,base:moveEngine.board,now:20,
+                                   recovering:false,unclearLimit:4,observation:candidateObservation,retainVerifiedEmpty:true) {
+        case .blocked: check(false,"Recorder candidate path still vetoes a fresh legal point on scattered old uncertainty")
+        case .tracking(_),.confirmed(_): check(true,"Recorder accepts a fresh legal candidate with scattered old uncertainty")
+        }
+        var obscured=empty;obscured[10] = .black
+        for p in 27..<57 {obscured[p] = .uncertain}
+        switch moveHistory.observe(readings:obscured,game:moveGame,base:moveEngine.board,now:21,
+                                   recovering:false,unclearLimit:4,observation:view(obscured,21),retainVerifiedEmpty:true) {
+        case .blocked: check(true,"Recorder blocks broad current occlusion")
+        case .tracking(_),.confirmed(_): check(false,"Recorder submitted a candidate under broad occlusion")
+        }
         func view(_ values:[Occupancy],_ t:Double,score:Double=1,hand:ClockPressEstimate?=nil)->BoardObservation {
             let size=Int(Double(values.count).squareRoot())
             return .init(readings:values.enumerated().map{.init(row:$0.offset/size,col:$0.offset%size,occupancy:$0.element,confidence:score,delta:0)},size:size,capturedAt:t,handObstructed:false,clockPressEstimate:hand)
