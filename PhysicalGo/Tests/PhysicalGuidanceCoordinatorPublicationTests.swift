@@ -90,6 +90,31 @@ import Foundation
                   "A settled disabled target change creates no IO while committing idle phase")
             check(send(.tick).effects.isEmpty,"Settled disabled heartbeat produces no effects")
         }
+        do {
+            let c=C(producer:UUID(),streamEpoch:UUID(),automatic:false)
+            func send(_ event:C.Event,active:Bool=true,tracing:Bool=true)->C.Transition {
+                c.reduce(event,input:.init(now:100,wall:1000,driver:nil,streamEpoch:c.streamEpoch,
+                    frameAuthorityActive:active,statusBytes:nil,provenance:nil,tracing:tracing))
+            }
+            func epochs(_ t:C.Transition)->[[String:String]] {
+                t.effects.compactMap {if case let .trace(name,fields,_ )=$0,name=="camera_authority_epoch_changed" {return fields};return nil}
+            }
+            let old=c.streamEpoch
+            let transition=send(.invalidateCamera("alignmentNeedsRecovery"))
+            let event=epochs(transition)
+            check(event.count==1 && event[0]["cause"]=="alignmentNeedsRecovery" &&
+                  event[0]["oldEpoch"]==old.uuidString && event[0]["newEpoch"]==c.streamEpoch.uuidString,
+                  "Actual revocation retains its caller and exact epoch boundary")
+            check(c.phase == .disabled && !c.enabled && c.target==nil,
+                  "Diagnostic revocation must not grant actuator or game authority")
+            check(epochs(send(.invalidateCamera("idle"),active:false)).isEmpty,
+                  "No epoch event is invented when no broker authority exists")
+            check(epochs(send(.invalidateCamera("disabled trace"),tracing:false)).isEmpty,
+                  "Disabled tracing produces no diagnostic effect")
+            let bounded=epochs(send(.invalidateCamera("a"+String(repeating:"\u{301}",count:1000))))
+            check(bounded.count==1 && bounded[0].values.allSatisfy{$0.utf8.count<=512},
+                  "Caller diagnostics must remain within bounded trace payload limits")
+        }
         print("PASS \(checks) coordinator publication completion checks; no IO or devices")
     }
 }

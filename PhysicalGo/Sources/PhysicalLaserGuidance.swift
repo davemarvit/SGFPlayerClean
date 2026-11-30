@@ -248,7 +248,7 @@ import CoreGraphics
     func verifyCenteringTarget(capturedAt:Double,now:Double) {send(.verify(.centering,capturedAt:capturedAt,now:now))}
     func verifyCaptureTarget(capturedAt:Double,now:Double) {send(.verify(.capture,capturedAt:capturedAt,now:now))}
     func resetHandRecoveryEvidence() {send(.resetHandEvidence)}
-    func invalidateCamera() {send(.invalidateCamera)}
+    func invalidateCamera(cause:String = #function) {send(.invalidateCamera(cause))}
     func cameraStreamChanged() {send(.streamChanged)}
     func diagnosticFrame(capturedAt:Double)->PhysicalLaserFrameBroker.Frame? {coordinator.diagnosticFrame(capturedAt:capturedAt)}
     func noteFrame(_ frame:PhysicalLaserFrameBroker.Frame?) {send(.frame(frame))}

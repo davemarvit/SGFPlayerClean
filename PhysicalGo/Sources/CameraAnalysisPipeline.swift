@@ -144,7 +144,18 @@ final class CameraAnalysisPipeline {
                 if let completed,timing != nil {
                     var metrics=["mainDeliverySeconds":ProcessInfo.processInfo.systemUptime-completed]
                     if let captured=input.originalCaptureUptime {metrics["captureUptime"]=captured}
-                    PhysicalLatencyTrace.shared?.record("camera_completion_delivery",fields:input.traceFields,metrics:metrics)
+                    // Keep the verdict that precedes a possible main-actor scope reset.
+                    // Bounded text only: no image, readings, checkpoint or new IO.
+                    let fields=input.traceFields.merging([
+                        "aligned":String(output.aligned != nil),
+                        "handObstructed":output.handObstructed.map {String($0)} ?? "unknown",
+                        "exposureFailure":String(output.exposureFailure),
+                        "lightingBlocked":output.result.map {String($0.lightingBlocked)} ?? "unknown",
+                        "possibleBoardShift":String(output.trackingResult.report.possibleBoardShift),
+                        "alignmentOutcome":String(String.UnicodeScalarView((output.alignmentReport["outcome"] as? String ?? "unknown").unicodeScalars.prefix(96))),
+                        "alignmentRejection":String(String.UnicodeScalarView((output.alignmentReport["rejectionReason"] as? String ?? "none").unicodeScalars.prefix(96)))
+                    ],uniquingKeysWith:{$1})
+                    PhysicalLatencyTrace.shared?.record("camera_completion_delivery",fields:fields,metrics:metrics)
                 }
                 completion(output)
                 timing?.mark("apply");timing?.finish()

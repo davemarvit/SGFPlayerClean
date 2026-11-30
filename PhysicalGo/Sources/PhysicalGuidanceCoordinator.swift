@@ -34,7 +34,7 @@ final class PhysicalGuidanceCoordinator {
         case prepareAlignment(session:UUID,moveNumber:Int,size:Int),clearAlignment
         case camera(hand:Bool?,valid:Bool,capturedAt:Double,now:Double,context:String)
         case verify(Verification,capturedAt:Double,now:Double)
-        case resetHandEvidence,invalidateCamera,streamChanged,frame(PhysicalLaserFrameBroker.Frame?)
+        case resetHandEvidence,invalidateCamera(String),streamChanged,frame(PhysicalLaserFrameBroker.Frame?)
         case suppress(String),showAgain,confirmPhysicalOFF(PlaySession),tick
         case publicationCompleted(Request,error:String?)
         case consumedDarkObservation(capturedAt:Double,now:Double)
@@ -84,6 +84,7 @@ final class PhysicalGuidanceCoordinator {
         input=Input(now:0,wall:0,driver:nil,streamEpoch:streamEpoch,frameAuthorityActive:false,statusBytes:nil,provenance:nil)
     }
     func reduce(_ event:Event,input:Input)->Transition {
+        let priorEpoch=streamEpoch
         self.input=input;effects=[];dirty=false;transitionSerial &+= 1
         let previousSequence=sequence
         if streamEpoch != input.streamEpoch {
@@ -144,6 +145,20 @@ final class PhysicalGuidanceCoordinator {
         // effect runs. Even without possible light or an active timer, its newer
         // OFF must be emitted; otherwise the adapter only drops the old request.
         if dirty {reconcile(force:hasPendingPublication && sequence != previousSequence)}
+        if input.tracing,priorEpoch != streamEpoch {
+            let trigger:String,cause:String
+            switch event {
+            case let .invalidateCamera(value):trigger="invalidateCamera";cause=String(String.UnicodeScalarView(value.unicodeScalars.prefix(96)))
+            case .streamChanged:trigger="streamChanged";cause="camera stream"
+            case .enabled:trigger="enabled";cause="guidance permission"
+            case .playSession:trigger="playSession";cause="play session"
+            case .consumedDarkObservation:trigger="consumedDarkObservation";cause="possible output cleared"
+            default:trigger="coordinator";cause="lifecycle transition"
+            }
+            effects.append(.trace("camera_authority_epoch_changed",fields:[
+                "oldEpoch":priorEpoch.uuidString,"newEpoch":streamEpoch.uuidString,
+                "trigger":trigger,"cause":cause,"sequence":String(sequence)],metrics:[:]))
+        }
         return Transition(serial:transitionSerial,sequence:sequence,effects:effects,confirmedPhysicalOFF:confirmed)
     }
     private func requestReconcile() {dirty=true}
