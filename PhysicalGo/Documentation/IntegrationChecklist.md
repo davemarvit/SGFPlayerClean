@@ -1,5 +1,22 @@
 # Physical Go issue register
 
+**Native recording-start candidate (November 29; not installed):** the retained
+O15 recording exposes a synchronous MainActor checkpoint JSON conversion before
+the asynchronous writer. Its 48,841-pixel background plus six temporal reference
+frames reproduce 760–812 ms of blocked main heartbeat, while the saved capture-start
+event lies inside the observed 907.555 ms publication gap. The candidate captures
+an immutable typed checkpoint and converts/writes its complete initial context on
+the serial writer before queued frames/Stop. It does not extend any safety
+lease. The historical gap has no stack sample, so exact OS/CPU attribution remains
+qualified; this is a reproduced source-level cause, not physical acceptance.
+[Evidence, architecture lesson and validation](DiagnosticStartupStall.md).
+Five focused offline native suites pass 285 checks. The new full-size case measured
+770.5 ms old main conversion versus 1.81 ms candidate start and 24.0 ms maximum main
+timer gap; exact complete checkpoint/event data, ordering and failure/backpressure
+checks pass. PG06a/PG16 remain OPEN; installed 0.277/build278 and preserved O15
+game unchanged.
+
+
 <!-- o15-attended-0277:start -->
 **Latest physical result — November29, installed0.277/build278: attempt failed before illumination; app/camera/driver CLOSED, no active READY.** Fresh chat READY was accepted by the pinned launcher in a PTY. Actual board-webcam alignment passed all six checks (before2.958/2.493/2.011px; after2.119/1.938/2.040px). The camera showed13stones and O15empty.
 

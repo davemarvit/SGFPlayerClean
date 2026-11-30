@@ -844,10 +844,10 @@ enum PhysicalPlayMode: String, CaseIterable {
         context["appBuild"]=Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "development"
         context["sourceHash"]=Bundle.main.object(forInfoDictionaryKey:"PhysicalGoSourceHash") as? String ?? "development"
         context["initialSGF"]=recorder.sgf();context["timezone"]=TimeZone.current.identifier
-        context["handOutlineCheckpoint"]=DiagnosticRecorder.value(handOutlineTracking.checkpoint)
+        let checkpoint=handOutlineTracking.checkpoint
         do {
-            try diagnostics.start(context:context);lastDiagnosticSGF=recorder.sgf()
-            diagnostics.event("capture started",details:context)
+            try diagnostics.start(context:context,handOutlineCheckpoint:checkpoint,recordStartEvent:true)
+            lastDiagnosticSGF=recorder.sgf()
         }catch {message="Could not start diagnostic capture: \(error.localizedDescription)"}
     }
     @discardableResult private func diagnosticFrame(_ image:CGImage,at time:Double = ProcessInfo.processInfo.systemUptime,source:String)->DiagnosticRecorder.Ticket? {

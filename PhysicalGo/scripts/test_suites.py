@@ -36,6 +36,7 @@ SUITES = {
     'o15-synthetic-observation-test': Suite('O15SyntheticObservationTests','app',('Tests/O15SyntheticObservationTests.swift',)),
     'worker-safety-test': Suite('WorkerSafetyPublicationTests','app',('Tests/WorkerSafetyPublicationTests.swift',)),
     'diagnostic-manifest-test': Suite('DiagnosticManifestTests','standalone',('Tests/DiagnosticManifestTests.swift',),extra=('Sources/DiagnosticManifest.swift',),optimized=False),
+    'diagnostic-startup-test': Suite('DiagnosticStartupTests','app',('Tests/DiagnosticStartupTests.swift',),optimized=False),
     'diagnostic-manifest-writer-test': Suite('DiagnosticManifestWriterTests','app',('Tests/DiagnosticManifestWriterTests.swift',),optimized=False),
     'camera-stage-timing-test': Suite('CameraStageTimingPipelineTests','app',('Tests/CameraStageTimingPipelineTests.swift',),optimized=False),
     'wood-boundary-test': Suite('HandBoardBoundaryTests','standalone',('Tests/HandBoardBoundaryTests.swift',),extra=('Sources/HandBoardBoundary.swift','Sources/HandOutlineTracker.swift','Sources/HandMotionTiming.swift'),optimized=False),

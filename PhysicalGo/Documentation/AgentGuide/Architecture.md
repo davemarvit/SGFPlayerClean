@@ -216,6 +216,15 @@ the facade and AI controller, with coordinated host support.
 Live request writes and status reads use separate queues in
 [LatestFileExchange.swift](/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/LatestFileExchange.swift). The live status reader polls every100ms independently of UI/recognition ticks, with one in-flight read and coalesced firings, not a catch-up queue. Consumer calls cannot force extra reads. Stop clears cached bytes and advances a read epoch; late old reads cannot republish after stop/resume, resume waits for an old read, and close is terminal. Disabled guidance continues reading until actual full OFF. Original payload timestamps and thermal/lease limits remain authority; acquisition/read clocks are diagnostic. Request heartbeat remains main-owned. See [thermal rejection and acquisition evidence](</Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Documentation/NativeThermalFirstFault.md>). The lost live native snapshot is not reconstructed and automatic thermal recovery is not implemented by this change.
 
+The November 29 native recording-start candidate also moves the initial full
+hand-outline checkpoint conversion onto that writer queue. MainActor captures
+only its immutable value snapshot. The initial event retains request-time clocks
+and complete replay context and is queued before frames/Stop. This closes a
+preparation gap outside the existing asynchronous writer: the retained checkpoint
+blocked MainActor for 760–812 ms in offline reproduction. Guidance state-machine
+ownership did not itself isolate unrelated main work. Candidate evidence and
+limits: [diagnostic startup stall](../DiagnosticStartupStall.md).
+
 Recording PNGs and exact frame/gap events use the existing asynchronous diagnostic writer. It publishes small atomic `progress.json` every25 saved frames. Full schema1 `session.json` with inline replay context remains initial/final/abort. Progress is advisory and identity-bound; replay/recovery enumerate `events.jsonl`. A `finishing` sidecar may appear before slow final work, but terminal `complete`/`failed` requires the full terminal manifest and journal sync. Interrupted snapshots may lag; sidecar presence alone is not clean-close proof. Active writer locks/KEEP and actual-byte directory accounting remain unchanged. Image admission is bounded; metadata queue and duplicate broker/recording PNG work remain. See [recording-progress contract](</Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Experiments/RecordingProgressSidecar/README.md>).
 
 Ephemeral publication uses [EphemeralAtomicFile.swift](/Users/Dave/SGFPlayerClean-worktrees/requirements-integration-20261126/PhysicalGo/Sources/EphemeralAtomicFile.swift). PNG preparation overlaps analysis, and checked safety publication has its own queue; optical evidence still requires its exact PNG. Independent queues reduce specific coupling but do not guarantee freshness under blocked storage/global scheduling stalls. No deadline, timestamp, recovery or physical acceptance change follows from the timing repairs.

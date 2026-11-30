@@ -56,11 +56,15 @@ enum CaptureFolders {
         self.synchronizeJournal=synchronizeJournal
         self.archiveStorage=archiveStorage ?? (root==CaptureFolders.diagnostics ? .shared:nil)
     }
-    static func value<T:Encodable>(_ value:T?)->Any {
+    nonisolated static func value<T:Encodable>(_ value:T?)->Any {
         guard let value,let data=try? JSONEncoder().encode(value),let json=try? JSONSerialization.jsonObject(with:data,options:.fragmentsAllowed) else {return NSNull()}
         return json
     }
-    func start(context:[String:Any],byteLimit:Int64?=nil,reserveBytes:Int64=2_000_000_000) throws {
+    /// Snapshot value types on the caller; convert large checkpoints only on the
+    /// serial writer queue. The optional start event uses that same snapshot and
+    /// precedes every frame, including frames accepted before the archive opens.
+    func start(context:[String:Any],handOutlineCheckpoint:HandOutlineTracker.Checkpoint?=nil,
+               recordStartEvent:Bool=false,byteLimit:Int64?=nil,reserveBytes:Int64=2_000_000_000) throws {
         guard canStart else {return}
         let id=UUID(),formatter=DateFormatter();formatter.dateFormat="yyyy-MM-dd HH-mm-ss"
         let url=root.appendingPathComponent("Diagnostic \(formatter.string(from:Date())) \(id.uuidString.prefix(8))",isDirectory:true)
@@ -70,7 +74,10 @@ enum CaptureFolders {
         if let archiveStorage,requested<=0 || requested+DiagnosticArchiveStorage.metadataAllowance>archiveStorage.limit {
             throw NSError(domain:"PhysicalGo.Diagnostics",code:2,userInfo:[NSLocalizedDescriptionKey:"Diagnostic storage allowance is too small for this recording."])
         }
+        let startEvent:[String:Any]?=recordStartEvent ? ["event":"capture started",
+            "time":Date().timeIntervalSince1970,"uptime":ProcessInfo.processInfo.systemUptime]:nil
         let writer=DiagnosticWriter(folder:url,limit:requested,reserve:reserveBytes,context:context,
+            handOutlineCheckpoint:handOutlineCheckpoint,startEvent:startEvent,
             archiveStorage:archiveStorage,minimumPayload:byteLimit==nil ? 64_000_000:nil,writeFile:writeFile,synchronizeJournal:synchronizeJournal)
         worker=writer;sessionID=id;folder=url;nextFrame=0;nextOperation=0;nextAsset=0;writingGap=nil
         operations=[:];finishing=false;endReason="Stopped by user";lastReference=nil;referencePath=nil;lastAnchorRevision=nil;anchorPath=nil;anchorInfo=nil
@@ -218,12 +225,20 @@ private final class DiagnosticWriter {
     private let writeFile:(Data,URL)throws->Void
     private let synchronizeJournal:(FileHandle)throws->Void
     var onFailure:((String)->Void)?
-    init(folder:URL,limit:Int64,reserve:Int64,context:[String:Any],archiveStorage:DiagnosticArchiveStorage?,minimumPayload:Int64?,
+    init(folder:URL,limit:Int64,reserve:Int64,context:[String:Any],
+         handOutlineCheckpoint:HandOutlineTracker.Checkpoint?,startEvent:[String:Any]?,
+         archiveStorage:DiagnosticArchiveStorage?,minimumPayload:Int64?,
          writeFile:@escaping(Data,URL)throws->Void,synchronizeJournal:@escaping(FileHandle)throws->Void) {
         self.folder=folder;self.limit=limit;self.reserve=reserve;self.context=context;self.writeFile=writeFile
         self.synchronizeJournal=synchronizeJournal
         queue.async {
             do {
+                if let handOutlineCheckpoint {
+                    self.context["handOutlineCheckpoint"]=DiagnosticRecorder.value(handOutlineCheckpoint)
+                }
+                // Keep the original event context, before open adds archive metadata
+                // and releases its large dictionary into the encoded manifest cache.
+                let initialEvent=startEvent.map {event in self.context.merging(event) {_,new in new}}
                 if let archiveStorage {
                     try archiveStorage.allocate(payload:limit,minimumPayload:minimumPayload) { granted,removed in
                         self.limit=granted
@@ -232,6 +247,7 @@ private final class DiagnosticWriter {
                         return Result {try self.open()}
                     }.get()
                 } else {try self.open()}
+                if let initialEvent {try self.append(initialEvent)}
             } catch {self.abort(error)}
         }
     }
