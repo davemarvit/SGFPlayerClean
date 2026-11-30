@@ -218,3 +218,8 @@ scan. Optional bounded trace events separate encode, pixel write, manifest and
 pruning costs. Private benchmarks did not establish a speedup; consult the current
 checklist for installation/physical-validation status rather than assuming this
 source change fixed the observed interruption.
+
+
+### Search presentation candidate — November29
+
+The separate `o15-search-blink-20261129` host worktree contains actual v45 firmware and host promotion/recovery code (`11cb6ed`), not just the earlier timing model. [Protocol, source entry points and camera qualification gate](</Users/Dave/DYNAMIXEL-Go-Pointer-worktrees/o15-search-blink-20261129/Firmware/SearchBlinkProtocol.md>). Searching uses a local bounded shutter phase; steady acknowledgement and optically accepted adequate status are distinct authorities. Exposure-qualified batches precede optical interpretation; motor/hand/geometry/freshness and fully-OFF rules remain. Current native webcam metadata has no qualified integration envelope, so this candidate is disabled and uninstalled. Installed0.277/v44 behavior is unchanged. Follow the checklist for current evidence and activation gates.
