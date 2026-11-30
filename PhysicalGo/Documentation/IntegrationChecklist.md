@@ -1,5 +1,37 @@
 # Physical Go issue register
 
+<!-- o15-stop-recovery-current:start -->
+**Latest offline checkpoint — November29; NOT installed or physically validated.** Native `3666f73` in the tested `/Users/Dave/SGFPlayerClean-worktrees/o15-native-latest-safety-20261129` and host `b79cd0a` (runtime `6b22094`) in `/Users/Dave/DYNAMIXEL-Go-Pointer-worktrees/o15-stop-recovery-20261129` repair the latest unnecessary OFF-state interruption, add bounded fresh-image initial geometry rechecks, and move large recording-start checkpoint conversion off MainActor. Canonical runtime sources remain older. Installed0.277/build278/v44 and pinned launcher are unchanged; no build/install is claimed here.
+
+**Evidence:** host full1,409tests/57skips PASS; five native recording suites285checks and three native contracts718checks PASS; independent actual-checkpoint replay17checks PASS; fresh paired acceptance8/8PASS. All183 compiled native runtime sources match the integrated tested tree. Old recording-start conversion blocked MainActor760–812ms; independent candidate replay782.2→3.64ms, max main timer gap23.4ms. This strongly explains the latest907.555ms gap but does not prove every historical stall. Host investigation found no comparable latest read delay; earlier cached-frame refresh hiatus remains unresolved. Geometry replay21/23single frames pass unchanged gates; adjacent-frame recovery passes, exact physical consumed image remains likely rather than proven. No deadline or tolerance relaxed.
+
+**Stop policy:** achieved healthy fullOFF needs no expiring output authority. Transient rejected geometry can be rechecked before motor admission instead of immediately pausing the game. Active loss of current control/evidence still revokes output; fresh recovery is distinct from manual whole-game intervention. Dave's concern about excessive stops is explicitly retained:600ms is an engineering deadline, not a proven hazard boundary; enforcement tests do not validate threshold choice. Broader policy evaluation remains open. PG06a/PG16/PG37 physical reliability and PG21 broader evidence coverage remain OPEN; narrow repairs above have offline proof only.
+
+**Preserved:** app/camera/driver CLOSED, no READY;211 protected files unchanged during repair.13physical stones/14logical moves, WhiteO15pending/unplaced; paused clocks Black2136.2986854158808/White67.45629591704346. Game, reference/calibration and recording evidence retained; no new Black move. Last actual fullOFF remains1796019515.0447516; no device access during offline work. Blink candidate remains separate/uninstalled/unqualified.
+
+**Next:** package and verify the reviewed native/host pair before testing these repairs. Then actual webcam alignment, pinned launcher in fresh PTY, fresh attended READY, acquisition/dot/click and holding/recovery evidence; no calibration tour without contrary alignment evidence. Leave White unplaced until invited, stop before another Black move, and verify a fresh actual controller fullOFF. Earlier preparation text below is historical where it conflicts.
+
+[Stop-policy diagnosis and rationale](O15StopPolicyReview.md) · [Recording-start architecture lesson](DiagnosticStartupStall.md) · [Combined offline validation](</Users/Dave/Documents/SGF PLayer/work/o15-stop-recovery-20261129/validation.json>)
+<!-- o15-stop-recovery-current:end -->
+
+
+**Native recording-start candidate (November 29; not installed):** the retained
+O15 recording exposes a synchronous MainActor checkpoint JSON conversion before
+the asynchronous writer. Its 48,841-pixel background plus six temporal reference
+frames reproduce 760–812 ms of blocked main heartbeat, while the saved capture-start
+event lies inside the observed 907.555 ms publication gap. The candidate captures
+an immutable typed checkpoint and converts/writes its complete initial context on
+the serial writer before queued frames/Stop. It does not extend any safety
+lease. The historical gap has no stack sample, so exact OS/CPU attribution remains
+qualified; this is a reproduced source-level cause, not physical acceptance.
+[Evidence, architecture lesson and validation](DiagnosticStartupStall.md).
+Five focused offline native suites pass 285 checks. The new full-size case measured
+770.5 ms old main conversion versus 1.81 ms candidate start and 24.0 ms maximum main
+timer gap; exact complete checkpoint/event data, ordering and failure/backpressure
+checks pass. PG06a/PG16 remain OPEN; installed 0.277/build278 and preserved O15
+game unchanged.
+
+
 <!-- o15-attended-0277:start -->
 **Latest physical result — November29, installed0.277/build278: attempt failed before illumination; app/camera/driver CLOSED, no active READY.** Fresh chat READY was accepted by the pinned launcher in a PTY. Actual board-webcam alignment passed all six checks (before2.958/2.493/2.011px; after2.119/1.938/2.040px). The camera showed13stones and O15empty.
 
