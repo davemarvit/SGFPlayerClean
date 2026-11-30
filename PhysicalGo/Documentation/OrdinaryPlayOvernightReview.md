@@ -1,6 +1,6 @@
 # Ordinary play: evidence and overnight repair review
 
-Current checkpoint: November 29–30, 2026. Installed0.278/build279/v44 unchanged. Candidate0.279/build280 is being packaged after successful offline validation. This report distinguishes collected physical observations, offline reproduction, and uninstalled candidates.
+Current checkpoint: November 29–30, 2026. Installed0.278/build279/v44 unchanged. Candidate0.279/build280 is signed, packaged, independently verified and backed up after successful offline validation; it remains uninstalled. This report distinguishes collected physical observations, offline reproduction, and uninstalled candidates.
 
 ## Preserved position
 
@@ -29,3 +29,5 @@ Synthetic variation is useful when it runs the real implementation and retains t
 Completed:13 combined native suites,8 final diagnostic suites,1,447 host tests/57skips and8 paired acceptance stages. All repairs have independent scoped reviews. Configurable budgets retain the2GB immediate-space reserve; obsolete cancelled lease deadlines no longer rearm; weak-persistence retries consume fresh independent frames once within original authority budgets. Keep current binaries and firmware installed until a separately validated installation. The next useful attended test is camera-only acceptance of already-placedD6, followed by normal play. Laser recovery and occupied-anchor reacquisition need their own physical evidence later.
 
 Final validation and provenance: `/Users/Dave/Documents/SGF PLayer/work/ordinary-play-overnight-20261130/validation.json`. All211 protected closed-state files remain unchanged. The original qualification-loop cause and underlying filesystem delivery delay still need new physical evidence; bounded diagnostics are included, no speculative alignment or freshness threshold change.
+
+Prepared candidate/rollback: `/Users/Dave/Documents/SGF PLayer/work/ordinary-play-candidate-0279-20261130/candidate-ready.json`. Verified26,877files/40.93GB logical clone-backed backup, with originals retained. The FFV1 bounded archive prototype and usage are preserved in the tested native repository under `PhysicalGo/Experiments/TemporalFrameStorage`; it is not part of0.279.
