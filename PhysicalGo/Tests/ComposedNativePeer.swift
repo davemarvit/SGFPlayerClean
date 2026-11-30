@@ -18,7 +18,9 @@ import CryptoKit
         func takePublications()->[[String:Any]] {lock.lock();defer{lock.unlock()};let result=publications;publications=[];return result}
     }
     @MainActor final class Peer {
+        final class Activity {var engineRequests=0}
         let root:URL,game:URL,bridge:URL,clock:Clock,ai:PhysicalAI
+        let activity:Activity
         let image:CGImage,calibration:BoardCalibration
         var context="composed-board",lastFrame:PhysicalLaserFrameBroker.Frame?
         var held:(frame:PhysicalLaserFrameBroker.Frame,context:String,hand:Bool?,aligned:Bool)?
@@ -85,7 +87,11 @@ import CryptoKit
                 try EphemeralAtomicFile.write(output,to:url)
             })
             let laser=PhysicalLaserGuidance(directory:bridge,automatic:false,frameBroker:frames,wallTime:{c.wall},uptime:{c.now})
-            ai=PhysicalAI(directory:game,generate:{_,_ in throw Failure("Synthetic peer does not start another AI move")},laser:laser,uptime:{c.now},wallTime:{c.wall})
+            let activity=Activity();self.activity=activity
+            ai=PhysicalAI(directory:game,generate:{_,_ in
+                activity.engineRequests+=1
+                throw Failure("Synthetic peer does not start another AI move")
+            },laser:laser,uptime:{c.now},wallTime:{c.wall})
             laser.onTargetIndicated={ [weak self] target in
                 guard let self else {return}
                 self.cueTargets.append(target.id)
@@ -165,6 +171,7 @@ import CryptoKit
         func reply(_ command:[String:Any],statusBefore:String?)throws->[String:Any] {
             let laser=ai.laser,requestJSON=Self.text(bridge.appendingPathComponent("request.json"))
             let statusAfter=Self.text(bridge.appendingPathComponent("status.json"))
+            let brokerSafetyJSON=Self.text(laser.frames.directory.appendingPathComponent("safety.json"))
             let request=requestJSON.flatMap{$0.data(using:.utf8)}.flatMap{try? JSONSerialization.jsonObject(with:$0)}
             var state:[String:Any] = ["producer":laser.producer.uuidString,"sequence":laser.sequence,
                 "streamEpoch":laser.frames.streamEpoch.uuidString,"phase":ai.phase.rawValue,"active":ai.active,
@@ -178,6 +185,7 @@ import CryptoKit
                 "controllerResetRequired":laser.controllerResetRequired,"guidanceInterruption":ai.snapshot?.guidanceInterruption as Any? ?? NSNull(),
                 "status":ai.status,"laserMessage":laser.message,"cueCount":cueTargets.count,"cueTargets":cueTargets,
                 "cueEvents":cueEvents,
+                "engineRequests":activity.engineRequests,
                 "publishedRequests":publishedRequests,"now":clock.now,"wall":clock.wall]
             state["frame"]=try lastFrame.map{try Self.object($0)} ?? NSNull()
             state["target"]=try laser.target.map{try Self.object($0)} ?? NSNull()
@@ -189,6 +197,8 @@ import CryptoKit
                 "calibration":try Self.object(calibration),"request":request ?? NSNull(),"requestJSON":requestJSON as Any? ?? NSNull(),
                 "statusJSON":statusBefore as Any? ?? NSNull(),"statusAfterJSON":statusAfter as Any? ?? NSNull(),
                 "consumedStatusJSON":Self.consumedStatus(laser) as Any? ?? NSNull(),
+                "brokerSafetyJSON":brokerSafetyJSON as Any? ?? NSNull(),
+                "brokerSafetySHA256":brokerSafetyJSON.map{SHA256.hash(data:Data($0.utf8)).map{String(format:"%02x",$0)}.joined()} as Any? ?? NSNull(),
                 "statusSHA256":statusBefore.map{SHA256.hash(data:Data($0.utf8)).map{String(format:"%02x",$0)}.joined()} as Any? ?? NSNull(),
                 "syntheticCameraPublicationClockAdapter":true,"publicationClockAdapters":clock.takePublications()]
         }
@@ -208,6 +218,9 @@ import CryptoKit
                 let before=peer.flatMap{Peer.text($0.bridge.appendingPathComponent("status.json"))}
                 if command["op"] as? String=="init" {guard peer==nil else {throw Failure("Peer already initialized")};peer=try Peer(command)}
                 else {guard let peer else {throw Failure("Initialize first")};try peer.execute(command)}
+                // Let actual MainActor tasks (including an unwanted engine
+                // request) execute instead of hiding them behind stdin blocking.
+                RunLoop.main.run(until:Date().addingTimeInterval(0.001))
                 let response=try peer!.reply(command,statusBefore:before)
                 print(String(data:try JSONSerialization.data(withJSONObject:response,options:.sortedKeys),encoding:.utf8)!)
                 if command["op"] as? String=="quit" {break}
