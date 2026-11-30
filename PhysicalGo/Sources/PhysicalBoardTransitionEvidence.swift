@@ -4,6 +4,11 @@ import Foundation
 /// physical labels. No game state, temporal witnesses, pixel baselines or leases
 /// live here. The caller owns context resets and the returned challenge set.
 enum PhysicalBoardTransitionEvidence {
+    struct RetainedEmptyEvidence {
+        enum Source:String {case explicitUserReview,appearanceMatchedHistory,knownPendingWhiteHistory}
+        let points:Set<Int>
+        let source:Source
+    }
     struct Result {
         var valid=false
         var values:[String?]
@@ -18,6 +23,9 @@ enum PhysicalBoardTransitionEvidence {
         /// fresh positive values remain usable; weak fallback at these points
         /// is forbidden until positive restoration or an accepted transition.
         var challengePoints=Set<Int>()
+        var weakWhiteChallengePoints=Set<Int>()
+        var retainedWhiteNoisePoints=Set<Int>()
+        var retiredWeakWhiteChallenges=Set<Int>()
         var unresolvedPoints=Set<Int>()
         var unresolvedPlacementNeighbors=[Int:[Int]]()
         var freshEmptyPlacementNeighbors=[Int:[Int]]()
@@ -26,7 +34,9 @@ enum PhysicalBoardTransitionEvidence {
 
     static func reconcile(observation:BoardObservation,expected:[String],accepted:[String]?,
                           pendingPoint:Int?,expectedPlacementColor:Occupancy?,
-                          quarantined:Set<Int>=[])->Result {
+                          quarantined:Set<Int>=[],weakWhiteChallenges:Set<Int>=[],
+                          retainedEmpty:RetainedEmptyEvidence?=nil,
+                          independentlyVerifiedPendingWhite:Bool=false,independentlyOccupied:Set<Int>=[])->Result {
         let size=observation.size,count=expected.count
         var result=Result(values:Array(repeating:nil,count:count))
         result.unresolvedPoints=Set(expected.indices)
@@ -63,11 +73,30 @@ enum PhysicalBoardTransitionEvidence {
         }
         let aliases=Set(observation.trackedAssignments.keys).union(observation.trackedAssignments.values)
         let manual=observation.manualPoints
+        // Current object evidence always wins over an expected empty label.
+        // The opt-in caller supplies scope/appearance proof; it never edits raw readings.
+        let objectShapes=shapes+observation.centeringEvidence.filter {$0.color.stone != nil}.map(\.shape)
+        func hasObject(_ p:Int)->Bool {
+            let crossing=ImagePoint(x:Double(p%size),y:Double(p/size))
+            return independentlyOccupied.contains(p) || observation.coveredGridPoints.contains(p) || objectShapes.contains {
+                $0.quality.isFinite && $0.quality>0 && $0.center.x.isFinite && $0.center.y.isFinite &&
+                $0.radiusCol.isFinite && $0.radiusRow.isFinite && $0.radiusCol>0 && $0.radiusRow>0 &&
+                ($0.row*size+$0.col==p || $0.contains(crossing))
+            }
+        }
+        let weakWhite=Set(expected.indices.filter {p in
+            expected[p]=="empty" && accepted?[p]=="empty" && p != pendingPoint &&
+            byPoint[p]?.occupancy == .white && (byPoint[p]?.confidence ?? 0)>=0.8 &&
+            !manual.contains(p) && !hasObject(p)
+        })
+        let permitted=retainedEmpty?.points ?? []
+        let retainedWhite=weakWhite.intersection(permitted)
+        result.retainedWhiteNoisePoints=retainedWhite
         func positive(_ p:Int)->Bool {
             guard let r=byPoint[p] else {return false}
-            return r.confidence>=0.8 && r.occupancy != .uncertain && !manual.contains(p)
+            return r.confidence>=0.8 && r.occupancy != .uncertain && !manual.contains(p) && !retainedWhite.contains(p)
         }
-        // Every positive addition survives. Selection/legality belongs to the
+        // Every supported positive addition survives. Selection/legality belongs to the
         // ordinary Go controller; reference-relative delta is never motion rank.
         for p in expected.indices where positive(p) {
             let r=byPoint[p]!
@@ -81,7 +110,7 @@ enum PhysicalBoardTransitionEvidence {
                     (0.36...0.65).contains($0.radiusCol) && (0.36...0.65).contains($0.radiusRow)}) else {continue}
             result.uniquelyLocatedPoints.insert(p)
         }
-        var geometricChallenges=Set<Int>()
+        var geometricChallenges=independentlyOccupied.filter {expected.indices.contains($0) && expected[$0]=="empty"}
         for p in expected.indices {
             let r=byPoint[p]!,crossing=ImagePoint(x:Double(p%size),y:Double(p/size))
             if (r.occupancy == .empty || (!positive(p) && accepted?[p]=="empty")),
@@ -105,12 +134,23 @@ enum PhysicalBoardTransitionEvidence {
         // Positive contradictions quarantine history even if the next frame
         // fades to UNKNOWN. Fresh restoration alone can release that point.
         result.challengePoints=quarantined.intersection(expected.indices)
+        result.weakWhiteChallengePoints=weakWhiteChallenges.intersection(result.challengePoints)
+        // Only a recorded weak reason can retire without positive restoration.
+        // A corroborated object that fades to UNKNOWN remains quarantined.
+        for p in result.weakWhiteChallengePoints where permitted.contains(p) && expected[p]=="empty" &&
+            accepted?[p]=="empty" && p != pendingPoint && !manual.contains(p) && !hasObject(p) &&
+            (weakWhite.contains(p) || byPoint[p]!.occupancy == .uncertain || byPoint[p]!.confidence<0.8) {
+            result.challengePoints.remove(p);result.retiredWeakWhiteChallenges.insert(p)
+        }
         for p in expected.indices {
             if let accepted,positive(p),!result.ambiguousPoints.contains(p),!aliases.contains(p),!geometricChallenges.contains(p),
                byPoint[p]!.occupancy.rawValue==accepted[p] {
-                result.challengePoints.remove(p)
+                result.challengePoints.remove(p);result.weakWhiteChallengePoints.remove(p)
             } else if let accepted,positive(p),byPoint[p]!.occupancy.rawValue != accepted[p] {
                 result.challengePoints.insert(p)
+                if weakWhite.contains(p),!quarantined.contains(p) || weakWhiteChallenges.contains(p) {
+                    result.weakWhiteChallengePoints.insert(p)
+                } else {result.weakWhiteChallengePoints.remove(p)}
             }
             // A separately visible but unclassified object cannot vanish into
             // accepted-empty history merely because its color score is weak.
@@ -120,6 +160,8 @@ enum PhysicalBoardTransitionEvidence {
             }
         }
         result.challengePoints.formUnion(geometricChallenges)
+        result.weakWhiteChallengePoints=result.weakWhiteChallengePoints.intersection(result.challengePoints)
+            .subtracting(Set(expected.indices.filter {hasObject($0)})).subtracting(geometricChallenges)
         // Keep the original neighbor rule for every new stone, including wrong
         // colors. Only CURRENT unique geometry plus unchallenged accepted empty
         // neighbors permits retention; a missing fit/offset is never unique.
@@ -130,10 +172,10 @@ enum PhysicalBoardTransitionEvidence {
                 for c in max(0,col-1)...min(size-1,col+1) {
                     let q=r*size+c
                     guard q != p,expected[q]=="empty",let neighbor=byPoint[q],
-                          neighbor.occupancy == .uncertain || neighbor.confidence<0.8 else {continue}
+                          neighbor.occupancy == .uncertain || neighbor.confidence<0.8 || retainedWhite.contains(q) else {continue}
                     if neighbor.occupancy == .empty,observation.hasFreshEmptyCrossingEvidence(at:q),!manual.contains(q),!aliases.contains(q) {
                         result.freshEmptyPlacementNeighbors[p,default:[]].append(q)
-                    } else if result.uniquelyLocatedPoints.contains(p),accepted?[q]=="empty",
+                    } else if (result.uniquelyLocatedPoints.contains(p) || (independentlyVerifiedPendingWhite && p==pendingPoint)),accepted?[q]=="empty",
                               !result.challengePoints.contains(q),!manual.contains(q),!aliases.contains(q),
                               !observation.coveredGridPoints.contains(q),
                               !contradictionShapes.contains(where:{$0.row*size+$0.col==q && $0.quality>=0.78}) {
@@ -145,6 +187,17 @@ enum PhysicalBoardTransitionEvidence {
                 }
             }
         }
+        // An opt-in exact-target pixel witness can resolve the pending White's
+        // unknown-neighbor ambiguity, but never aliases, physical displacement,
+        // covered crossings or any independently supported competing object.
+        if independentlyVerifiedPendingWhite,let p=pendingPoint,expected.indices.contains(p),expected[p]=="white",positive(p),
+           byPoint[p]!.occupancy == .white,!aliases.contains(p),!geometricChallenges.contains(p),
+           (offsets[p] ?? 0)<0.30,result.unresolvedPlacementNeighbors[p]==nil {
+            result.ambiguousPoints.remove(p)
+        }
+        // Historical noise remains raw diagnostic data, not an effective new
+        // stone whose assignment can block the controller's transition loop.
+        result.ambiguousPoints.subtract(retainedWhite)
         // trackedAssignments describes the existing tracker's current geometric
         // association, not a newly detected extra object. Its fresh established
         // labels and unchallenged weak aliases retain their ordinary meaning.

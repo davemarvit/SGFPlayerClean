@@ -25,6 +25,7 @@ class Suite:
         return groups[self.group] + [root / path for path in (*self.extra, *self.tests)] + [root / 'Tests/TestArtifacts.swift']
 
 SUITES = {
+    'ai-history-continuation-test': Suite('PhysicalAIHistoryContinuationTests','app',('Tests/PhysicalAIHistoryContinuationTests.swift',),optimized=False),
     'ai-manual-placement-test': Suite('PhysicalAIManualPlacementTests','app',('Tests/PhysicalAIManualPlacementTests.swift',),optimized=False,extra=('Tests/Support/IsolatedExperimentModel.swift',)),
     'qualification-loss-capture-test': Suite('QualificationLossCaptureTests','app',('Tests/QualificationLossCaptureTests.swift',),optimized=False),
     'diagnostic-storage-budget-test': Suite('DiagnosticStorageBudgetTests','app',('Tests/DiagnosticStorageBudgetTests.swift',),optimized=False),

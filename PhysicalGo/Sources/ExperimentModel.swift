@@ -1728,15 +1728,19 @@ enum PhysicalPlayMode: String, CaseIterable {
                 }
                 var delivered=trackingCurrent && self.stoneTrackingContext==trackingContext && !result.lightingBlocked ? (trackedObservation ?? result):result
                 delivered.capturedAt=captureUptime;delivered.handObstructed=analysis.handObstructed;delivered.clockPressEstimate=handEstimate
+                var historyAppearance:PhysicalAI.AppearanceFrame?
                 if self.playMode == .ai,let frame,let raw=analysis.rawResult,let captureUptime {
                     let valid=trackingFresh && analysis.handObstructed == false && darkForEvidence &&
                         !self.alignmentNeedsRecovery && !self.lightingNeedsRecovery && self.boardCorrections.values.isEmpty
-                    if valid {self.occupiedReferenceFrame=(frame,aligned,captureUptime,self.occupiedReferenceIdentity,raw)}
+                    if valid {
+                        self.occupiedReferenceFrame=(frame,aligned,captureUptime,self.occupiedReferenceIdentity,raw)
+                        if let laserFrame {historyAppearance = .init(frame:frame,calibration:aligned,metadata:laserFrame)}
+                    }
                     else {self.occupiedReferenceFrame=nil}
                     delivered=self.applyOccupiedReference(delivered,raw:raw,frame:frame,calibration:aligned,now:captureUptime,valid:valid)
                     self.trackedBoardObservation=delivered
                 }
-                self.deliverLiveObservation(delivered,now:now)
+                self.deliverLiveObservation(delivered,now:now,appearance:historyAppearance)
             }
             if let result, newObservation {
                 if result.lightingBlocked { self.stability.reset(); self.stable=false }
@@ -1841,11 +1845,11 @@ enum PhysicalPlayMode: String, CaseIterable {
         return "Grid aligned. Checking the empty board… Keep hands out of view."
     }
     /// Mode routing is independent of camera acquisition and diagnostic visibility.
-    func deliverLiveObservation(_ result:BoardObservation, now:Double) {
+    func deliverLiveObservation(_ result:BoardObservation, now:Double,appearance:PhysicalAI.AppearanceFrame?=nil) {
         guard stoneCalibrationSession == nil else {return}
         if playMode == .ai {
             if boardCorrections.isEditing {ai.interruptObservation(reason:"manual_corrections")}
-            else {ai.consume(boardCorrections.apply(to:result),now:now)}
+            else {ai.consume(boardCorrections.apply(to:result),now:now,appearance:appearance)}
         } else if playMode == .online {
             onlineBoard.consume(result,quarterTurns:viewQuarterTurns,corrections:boardCorrections)
         } else if !boardCorrections.isEditing {

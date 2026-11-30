@@ -53,6 +53,42 @@ do not override it. These controls are installed in 0.260; see
 [AI clock layout](../AIPlayClockLayout.md) for offline and first-launch evidence.
 Actual AirPod Pro 3 audibility remains to be checked with Dave present.
 
+## Known pending White camera evidence
+
+The camera-only human-Black path can verify the one existing noncapturing AI
+White move against legal game history. `KnownPendingWhiteEvidence` requires a
+fresh high-confidence reading at that exact point plus current optical evidence
+of a White stone there. Unchanged historical cells need not all be independently
+reclassified after a camera-context reset. The normal three-frame witness window
+still applies. Missing/uncertain target evidence, unsupported target assignment,
+manual image corrections, captures and corroborated extra objects cannot use
+this path. Current `PhysicalBoardTransitionEvidence` shape/coverage/optical
+challenges remain independent of the requested coordinate.
+
+A successful known-target observation records
+`VerifiedPosition.historyReason`: target visually confirmed, unchanged cells
+retained from game history. It does not create a human confirmation receipt or
+claim every retained cell was freshly observed. Explicit user confirmation uses
+its separate provenance below.
+
+Both acceptance paths may retain one immutable, transient grayscale frame and
+its actual analysis calibration. Later unsupported White readings at expected
+empty cells may retain their historical labels only when registered patches
+match that fixed frame and current object evidence does not contradict them.
+The retained cells are not fresh Empty witnesses. This supports the following
+Black move and board check without teaching glare to the camera/reference model.
+Weak White-only quarantine reasons may retire with scoped empty/appearance
+proof; independently corroborated objects remain sticky through UNKNOWN.
+
+Appearance evidence is bound to exact capture time/frame ID/epoch and current
+manual physical-OFF authority. Controlled Pause/Resume preserves the same
+physical assertion while requiring new camera admission; external stream or
+context changes revoke the appearance anchor. Pixels are never restored from
+saved receipt metadata. The model supplies them only from the admitted worker
+analysis, not from a stale preview or the illuminated raw fallback. Validate via
+`--ai-history-continuation-test` and `--known-pending-white-evidence-test`, plus
+actual saved-image composed and adversarial review before release.
+
 ## Explicit pending White confirmation
 
 `PhysicalAI` also owns a narrow attended fallback for an existing pending AI
@@ -72,7 +108,7 @@ analysis temporarily withholds confirmation without dismissing the dialog.
 Existing `PhysicalBoardTransitionEvidence` changed/challenge sets still reject
 positive contradictions, displaced/spanning stones and independently visible
 objects at expected-empty points. Unresolved assignment alone does not veto an
-explicit human assertion. Ordinary automatic recognition is unchanged.
+explicit human assertion. Other automatic recognition paths remain unchanged.
 
 `Snapshot.manualPlacementReceipts` stores the assertion kind, scoped identities
 and actual confirmation time. `VerifiedPosition.manualOrigins` preserves human
