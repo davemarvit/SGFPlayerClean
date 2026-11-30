@@ -549,6 +549,12 @@ struct PhysicalAIGuidanceTarget: Equatable {
             guard let before=HistoryAppearancePatch.sample(anchor.image.frame,anchor.image.calibration,point),
                   let after=HistoryAppearancePatch.sample(image.frame,image.calibration,point) else {continue}
             let matches=before.matches(after)
+            func hasLocalChange() -> Bool {
+                guard !matches, before.hasCoherentChange(to:after) else {return false}
+                let shift=HistoryAppearancePatch.surroundingBrightnessShift(previous:anchor.image.frame,
+                    previousGrid:anchor.image.calibration,current:image.frame,currentGrid:image.calibration,point:point)
+                return before.hasCoherentChange(to:after,surroundingShift:shift)
+            }
             if prior=="empty" {
                 if !matches && reading.occupancy.stone != nil && reading.confidence>=0.94 {
                     result.changedTargets.insert(point)
@@ -559,9 +565,9 @@ struct PhysicalAIGuidanceTarget: Equatable {
                 } else if reading.occupancy == .uncertain || reading.confidence<0.8 {
                     // A real local surface change can be an unclassified extra
                     // stone. A noisy label alone gives no such evidence.
-                    if before.hasCoherentChange(to:after) {result.possibleChanges.insert(point)}
+                    if hasLocalChange() {result.possibleChanges.insert(point)}
                 }
-            } else if prior==cells[point],!matches,before.hasCoherentChange(to:after) {
+            } else if prior==cells[point],hasLocalChange() {
                 // Check a possible disappearance even if the classifier repeats
                 // the old color. A centered outline at this point corroborates it.
                 let center=ImagePoint(x:Double(reading.col),y:Double(reading.row))
