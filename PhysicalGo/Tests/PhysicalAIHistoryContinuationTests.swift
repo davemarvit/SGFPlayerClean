@@ -98,7 +98,7 @@ import Foundation
   // A later engine-known White can be optically confirmed despite UNKNOWN
   // color only after its previously accepted empty crossing actually changes.
   let nextWhite=pixels(white:[40,60],black:[10,42])
-  for mode in ["changed-target","still-empty","wrong-coordinate","raw-black","raw-empty","extra-object","no-anchor","malformed","foreign-frame"] {
+  for mode in ["changed-target","requalified-target","still-empty","wrong-coordinate","raw-black","raw-empty","extra-object","no-anchor","malformed","foreign-frame"] {
    let ai=fixture("optical-target-"+mode,engineResponse:"G3");prepare(ai);ai.resume()
    for _ in 0..<5 {feed(ai,image:original)}
    for _ in 0..<6 {feed(ai,image:nextBlack,black:true,shapeQuality:0.89)}
@@ -106,18 +106,20 @@ import Foundation
    check(ai.snapshot!.moves.count==4 && ai.snapshot!.moves.last!.point==60 && ai.snapshot!.pendingPlacement,
          "Optical target fixture has an actual next engine decision and accepted empty prior")
    if mode=="no-anchor" {ai.laser.invalidateCamera()}
+   if mode=="requalified-target" {ai.interruptObservation(reason:"camera_alignment_rejected")}
    let pixelsNow=mode=="still-empty" ? nextBlack:mode=="wrong-coordinate" ? pixels(white:[40,61],black:[10,42]):
        mode=="extra-object" ? pixels(white:[40,60,61],black:[10,42]):nextWhite
    let overrides:[Int:Occupancy]=mode=="raw-black" ? [60:.black]:mode=="raw-empty" ? [60:.empty]:[:]
-   if mode=="changed-target" {
+   if mode=="changed-target" || mode=="requalified-target" {
     for _ in 0..<2 {feed(ai,image:pixelsNow,black:true,unknown:[60])}
     check(ai.snapshot!.pendingPlacement,"Two optical target frames cannot finish placement")
     for _ in 0..<4 {feed(ai,image:pixelsNow,black:true,unknown:[60],advance:false)}
     check(ai.snapshot!.pendingPlacement,"Duplicate capture times cannot manufacture a third witness")
    }
-   for _ in 0..<5 {feed(ai,image:pixelsNow,black:true,unknown:[60,61],metadataMode:mode=="foreign-frame" ? "foreign":"current",
+   let samples = mode=="requalified-target" ? 9:5
+   for _ in 0..<samples {feed(ai,image:pixelsNow,black:true,unknown:[60,61],metadataMode:mode=="foreign-frame" ? "foreign":"current",
        overrides:overrides,malformed:mode=="malformed")}
-   check((!ai.snapshot!.pendingPlacement)==(mode=="changed-target"),"Changed-empty optical target policy: \(mode)")
+   check((!ai.snapshot!.pendingPlacement)==(["changed-target","requalified-target"].contains(mode)),"Changed-empty optical target policy: \(mode)")
    check(ai.snapshot!.moves.count==4 && ai.snapshot!.manualPlacementReceipts==nil,"Optical target proof never invents a move or user assertion")
    ai.pause()
   }
