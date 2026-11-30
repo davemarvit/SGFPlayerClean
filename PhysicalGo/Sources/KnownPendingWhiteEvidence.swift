@@ -31,8 +31,7 @@ enum KnownPendingWhiteEvidence {
         let curvature: Double
         let residual: Double
         var supportsWhite: Bool { mean >= 191 && curvature <= -5 && residual <= 3.8 }
-        // Textured pixels offer positive evidence that the printed or grainy
-        // surface remains visible. An uninformative flat patch provides neither verdict.
+        // Texture is a prerequisite for the separate exposed-rail check.
         var textured: Bool { residual >= 7 }
     }
 
@@ -60,6 +59,38 @@ enum KnownPendingWhiteEvidence {
         return Surface(mean: coefficients[0], curvature: 2*coefficients[3], residual: error/Double(disk.count))
     }
 
+    /// Follow a straight, darker printed rail through both halves of the crossing.
+    /// A poor stone-surface fit by itself cannot establish visible board here.
+    static func hasExposedRail(_ frame: GrayFrame, _ calibration: BoardCalibration, at point: Int) -> Bool {
+        let size = calibration.size
+        guard size > 0, (0..<(size*size)).contains(point) else { return false }
+        let col = Double(point % size), row = Double(point / size)
+        for vertical in [false, true] {
+            // Permit small registration error perpendicular to the printed rail.
+            for step in -4...4 {
+                let offset = Double(step)*0.025
+                var visibleHalves = 0
+                for sign in [-1.0, 1.0] {
+                    var visibleSamples = 0
+                    for distance in [0.11, 0.18, 0.25] {
+                        func light(_ flank: Double) -> Double? {
+                            let along = sign*distance, across = offset+flank
+                            return frame.sample(calibration.point(col: col + (vertical ? across : along),
+                                                                  row: row + (vertical ? along : across)))
+                        }
+                        if let center = light(0), let left = light(-0.10), let right = light(0.10),
+                           min(left, right) - center >= 0.025 {
+                            visibleSamples += 1
+                        }
+                    }
+                    if visibleSamples >= 2 { visibleHalves += 1 }
+                }
+                if visibleHalves == 2 { return true }
+            }
+        }
+        return false
+    }
+
     static func assess(observation: BoardObservation, expected: [String], point: Int,
                        frame: GrayFrame, calibration: BoardCalibration) -> Set<Int>? {
         let size = calibration.size
@@ -81,7 +112,8 @@ enum KnownPendingWhiteEvidence {
         for reading in observation.readings where reading.occupancy == .white && reading.confidence >= 0.8 {
             guard (0..<size).contains(reading.row), (0..<size).contains(reading.col) else { return [] }
             let p = reading.row*size + reading.col
-            if expected[p] == "empty", surface(frame, calibration, at: p)?.textured == true {
+            if expected[p] == "empty", surface(frame, calibration, at: p)?.textured == true,
+               hasExposedRail(frame, calibration, at: p) {
                 retained.insert(p)
             }
         }
