@@ -1,5 +1,18 @@
 # Physical Go issue register
 
+<!-- o15-installed-0278:start -->
+**Installed checkpoint — November29:0.278/build279; physical acceptance pending.** Native `6a2361fb2b187da2780964f448429124596c0614` from tested `o15-native-latest-safety-20261129` and host `e21537482ab7b12e98e78ea56602a743d5efb0cc` from `o15-stop-recovery-20261129` are installed and pinned in `work/PhysicalGo-Play.command`. Canonical runtime remains older. Firmware remainsv44; blink candidate uninstalled. No thresholds/tolerances changed.
+
+Installed repairs: achieved healthy fullOFF survives idle lease expiry without a needless interruption; initial residual-fit uncertainty gets up to3 fresh complete checks within6seconds before motor admission, retaining rejected evidence; recording-start checkpoint conversion runs on the serial writer with complete data/order preserved. Existing reviewed production validation remains1,409host tests/57skips,285recording checks,718native contract checks and17independent actual-checkpoint checks. Fresh8-stage paired acceptance passed against the exact release host; original native build paths verified and every contract/runtime source hash matched the release tree. Version-only build change did not rerun unchanged native suites. Signed release source/binary/signing-identity and installed app/host pairing verified.
+
+Before replacement, 20,879files/23,101,470,308logical bytes were copied and SHA256-verified in an APFS-clone local rollback, including installed0.277, full Application Support, launcher, preferences and current evidence. Do not restore snapshot runtime authority files as live requests/status. Installation left all211protected files unchanged;13stones/14moves, WhiteO15pending/unplaced, paused clocks2136.2986854158808/67.45629591704346. Game/reference/calibration preserved; no newBlack move. No device access during install; last actual fullOFF1796019515.0447516. App/camera/driver closed at install; no READY. A later attended checkpoint supersedes this operational state.
+
+Next: camera-only live alignment and fresh PTY launcher READY, then acquisition/dot/click and sustained holding/recovery. Preserve White unplaced until invited, stop before anotherBlack move, finish with a fresh actual fullOFF. No calibration tour without contrary alignment evidence. PG06a/PG16/PG37 and broader physical reliability remainOPEN; offline passage is not physical acceptance. The600ms deadline/pause-policy suitability remains an explicit evaluation item.
+
+[Install receipt](</Users/Dave/Documents/SGF PLayer/work/o15-install-0278-20261129/install-receipt.json>) · [Release checks](</Users/Dave/Documents/SGF PLayer/work/o15-install-0278-20261129/checks.json>) · [Stop-policy rationale](O15StopPolicyReview.md). Earlier checkpoints below are historical where they conflict.
+<!-- o15-installed-0278:end -->
+
+
 <!-- o15-stop-recovery-current:start -->
 **Latest offline checkpoint — November29; NOT installed or physically validated.** Native `3666f73` in the tested `/Users/Dave/SGFPlayerClean-worktrees/o15-native-latest-safety-20261129` and host `b79cd0a` (runtime `6b22094`) in `/Users/Dave/DYNAMIXEL-Go-Pointer-worktrees/o15-stop-recovery-20261129` repair the latest unnecessary OFF-state interruption, add bounded fresh-image initial geometry rechecks, and move large recording-start checkpoint conversion off MainActor. Canonical runtime sources remain older. Installed0.277/build278/v44 and pinned launcher are unchanged; no build/install is claimed here.
 
