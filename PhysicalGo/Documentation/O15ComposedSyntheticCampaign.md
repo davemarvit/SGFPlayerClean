@@ -1,5 +1,7 @@
 # Continuous O15 native/host synthetic campaign
 
+**Installation follow-up:** the validated candidate was installed as0.277/build278 after a verified rollback backup. App and driver remain closed; physical acceptance is pending. [Current install receipt](</Users/Dave/Documents/SGF PLayer/work/o15-install-0277-20261129/install-receipt.json>). Results and pre-install statements below describe the earlier offline stage.
+
 November 29, 2026. **Offline validation passed; no additional production defect
 found in this bounded campaign. Nothing installed or physically activated.**
 This extends the [prior repairs and isolated tests](O15SyntheticReliabilityInvestigation.md)
