@@ -24,6 +24,12 @@ the game history can still be awaiting physical placement. Keep raw readings,
 inferred continuity and explicit player confirmations distinguishable. Recheck
 the camera pose and position when the board or camera has moved.
 
+In local recording, a synchronized position and a current clear-hand observation
+allow scattered unreadable empty intersections to keep their history. Multiple
+new readings in a substantially obscured view can still leave move order open.
+The recorder keeps the sightings until the order can be established. Older
+journals with no hand measurement use their original visibility checks.
+
 ## Mode boundaries
 
 | Mode | Owner | Timing and authority |
