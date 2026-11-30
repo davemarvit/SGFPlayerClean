@@ -6,6 +6,21 @@ Local recording, AI practice and online play share vision and Go models but have
 different acceptance, timing and persistence owners. Check the selected play mode
 before changing a clock, save or recovery policy.
 
+## Recognizing a move from a verified position
+
+Use the last physically verified position as the starting point. An intersection
+keeps its recorded state while its current reading is unclear and there is no
+credible evidence of a change there. For example, a centered new Black stone at
+B6 can be accepted while glare obscures a neighboring intersection that was
+verified empty. A second disk at that neighbor, a displaced stone or an observed
+removal challenges that intersection and must be reconciled with the move.
+
+Require current evidence for the played intersection, for physical placement of
+an engine or online move, and for required capture cleanup. A logical move in
+the game history can still be awaiting physical placement. Keep raw readings,
+inferred continuity and explicit player confirmations distinguishable. Recheck
+the camera pose and position when the board or camera has moved.
+
 ## Mode boundaries
 
 | Mode | Owner | Timing and authority |
