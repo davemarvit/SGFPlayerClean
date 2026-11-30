@@ -8,7 +8,10 @@ before changing a clock, save or recovery policy.
 
 ## Recognizing a move from a verified position
 
-Use the last physically verified position as the starting point. An intersection
+Use the last physically verified position and the color to play as the starting
+point. For an engine or server move the coordinate is also known. A credible
+stone of the other color is a discrepancy to resolve. An unsupported color label
+at an unchanged empty intersection cannot supply a move. An intersection
 keeps its recorded state while its current reading is unclear and there is no
 credible evidence of a change there. For example, a centered new Black stone at
 B6 can be accepted while glare obscures a neighboring intersection that was

@@ -12,6 +12,7 @@ enum PhysicalBoardTransitionEvidence {
     struct AppearanceComparison {
         var changedTargets=Set<Int>()
         var supportedEmpty=Set<Int>()
+        var matchedEmpty=Set<Int>()
         var possibleChanges=Set<Int>()
     }
     struct Result {
@@ -31,6 +32,7 @@ enum PhysicalBoardTransitionEvidence {
         var challengePoints=Set<Int>()
         var weakWhiteChallengePoints=Set<Int>()
         var retainedWhiteNoisePoints=Set<Int>()
+        var retainedOffTurnNoisePoints=Set<Int>()
         var retiredWeakWhiteChallenges=Set<Int>()
         var unresolvedPoints=Set<Int>()
         var unresolvedPlacementNeighbors=[Int:[Int]]()
@@ -108,9 +110,23 @@ enum PhysicalBoardTransitionEvidence {
         let permitted=retainedEmpty?.points ?? []
         let retainedWhite=weakWhite.intersection(permitted)
         result.retainedWhiteNoisePoints=retainedWhite
+        // The turn establishes which color can add a stone. Preserve a verified
+        // empty when only the off-turn color label changed and the actual pixels
+        // still match. A wrong-color disk or a previously challenged point must
+        // remain visible to the controller as a discrepancy.
+        if let color=expectedPlacementColor, color.stone != nil, let appearance {
+            result.retainedOffTurnNoisePoints=Set(appearance.matchedEmpty.filter {p in
+                guard expected.indices.contains(p),let reading=byPoint[p] else {return false}
+                return expected[p]=="empty" && accepted?[p]=="empty" && p != pendingPoint &&
+                    reading.occupancy.stone != nil && reading.occupancy != color &&
+                    !quarantined.contains(p) && !manual.contains(p) && !aliases.contains(p) &&
+                    !appearance.possibleChanges.contains(p) && !hasObject(p)
+            })
+        }
+        let retainedNoise=retainedWhite.union(result.retainedOffTurnNoisePoints)
         func positive(_ p:Int)->Bool {
             guard let r=byPoint[p] else {return false}
-            return (p==opticalTarget || r.confidence>=0.8 && r.occupancy != .uncertain) && !manual.contains(p) && !retainedWhite.contains(p)
+            return (p==opticalTarget || r.confidence>=0.8 && r.occupancy != .uncertain) && !manual.contains(p) && !retainedNoise.contains(p)
         }
         // Every supported positive addition survives. Selection/legality belongs to the
         // ordinary Go controller; reference-relative delta is never motion rank.
@@ -202,7 +218,7 @@ enum PhysicalBoardTransitionEvidence {
                 for c in max(0,col-1)...min(size-1,col+1) {
                     let q=r*size+c
                     guard q != p,expected[q]=="empty",let neighbor=byPoint[q],
-                          neighbor.occupancy == .uncertain || neighbor.confidence<0.8 || retainedWhite.contains(q) else {continue}
+                          neighbor.occupancy == .uncertain || neighbor.confidence<0.8 || retainedNoise.contains(q) else {continue}
                     if neighbor.occupancy == .empty,observation.hasFreshEmptyCrossingEvidence(at:q),!manual.contains(q),!aliases.contains(q) {
                         result.freshEmptyPlacementNeighbors[p,default:[]].append(q)
                     } else if (result.uniquelyLocatedPoints.contains(p) || (independentlyVerifiedPendingWhite && p==pendingPoint)),accepted?[q]=="empty",
@@ -227,7 +243,7 @@ enum PhysicalBoardTransitionEvidence {
         }
         // Historical noise remains raw diagnostic data, not an effective new
         // stone whose assignment can block the controller's transition loop.
-        result.ambiguousPoints.subtract(retainedWhite)
+        result.ambiguousPoints.subtract(retainedNoise)
         // trackedAssignments describes the existing tracker's current geometric
         // association, not a newly detected extra object. Its fresh established
         // labels and unchallenged weak aliases retain their ordinary meaning.

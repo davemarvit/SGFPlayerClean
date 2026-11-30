@@ -560,6 +560,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
                     result.changedTargets.insert(point)
                 }
                 guard cells[point]=="empty" else {continue}
+                if matches {result.matchedEmpty.insert(point)}
                 if matches || exposed.contains(point) {
                     result.supportedEmpty.insert(point)
                 } else if reading.occupancy == .uncertain || reading.confidence<0.8 {
@@ -983,6 +984,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
         detail["retainedAcceptedCount"]=transition.retainedPoints.count
         detail["freshObservedCount"]=transition.freshPoints.count
         detail["pendingVisualChanges"]=observationChallenges.sorted()
+        detail["retainedOffTurnNoisePoints"]=transition.retainedOffTurnNoisePoints.sorted()
         detail["retainedWhiteNoisePoints"]=transition.retainedWhiteNoisePoints.sorted()
         detail["retiredWeakWhiteChallenges"]=transition.retiredWeakWhiteChallenges.sorted()
         detail["retainedEmptyEvidenceSource"]=retained?.source.rawValue ?? "none"

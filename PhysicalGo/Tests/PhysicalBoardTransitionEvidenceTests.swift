@@ -129,10 +129,24 @@ import Foundation
             check(blockedByNeighbor.values[point]==nil &&
                   blockedByNeighbor.unresolvedPlacementNeighbors[point]?.contains(neighbor)==true,
                   "Possible appearance change at a prior empty neighbor blocks neighbor reuse")
-            let withoutVerifiedPrior=run(appearancePlaced,accepted:nil,appearance:appearance)
+            let withoutVerifiedPrior=Policy.reconcile(observation:appearancePlaced,expected:prior,accepted:nil,
+                pendingPoint:nil,expectedPlacementColor:color,appearance:appearance)
             check(withoutVerifiedPrior.values[point]==nil && !withoutVerifiedPrior.uniquelyLocatedPoints.contains(point),
                   "Appearance changes cannot authorize reuse without an accepted verified prior")
 
+            let otherColor:Occupancy=color == .black ? .white:.black
+            var glare=appearancePlaced
+            reading(&glare,neighbor,otherColor,0.96)
+            let unchangedNeighbor=Policy.AppearanceComparison(changedTargets:[point],supportedEmpty:[neighbor],matchedEmpty:[neighbor])
+            let glareResult=run(glare,appearance:unchangedNeighbor)
+            check(glareResult.candidatePoints==[point] && glareResult.values[point]==color.rawValue &&
+                  glareResult.values[neighbor]=="empty" && glareResult.retainedOffTurnNoisePoints==[neighbor],
+                  "The turn and unchanged pixels resolve an unsupported off-turn color near either player's move")
+            glare.footprints.append(shape(neighbor))
+            let realWrongColor=run(glare,appearance:unchangedNeighbor)
+            check(realWrongColor.candidatePoints==[point] && realWrongColor.changedPoints.contains(neighbor) &&
+                  !realWrongColor.retainedOffTurnNoisePoints.contains(neighbor),
+                  "An independently observed off-turn disk remains a discrepancy")
             var twoAppearance=frame(prior)
             reading(&twoAppearance,point,color,0.99);reading(&twoAppearance,42,color,0.99)
             twoAppearance.footprints=[shape(point,dx:0.16,quality:0.86),shape(42,dx:0.16,quality:0.86)]
