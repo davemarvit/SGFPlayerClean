@@ -1739,10 +1739,13 @@ enum LocalGameSetup {
         // Recorded stone identities survive unreadable frames. New placements,
         // possible captures and clear contradictions are checked by legal candidates.
         // Broad uncertainty over previously empty space still suspends confirmation.
-        guard unknown.count<=unclearLimit,!broadEmptyOcclusion else {
+        // A frame with more than two unexplained additions exceeds an ordinary
+        // move or alternating pair. Keep its local sightings, but do not use
+        // unverified empty space to establish their chronological order.
+        let unresolvedCount=(broadEmptyOcclusion || additions>2) ? emptyUnknown.count:unknown.count
+        guard unresolvedCount<=unclearLimit,!broadEmptyOcclusion else {
             reviewHistory.interrupt()
-            let count=broadEmptyOcclusion ? emptyUnknown.count:unknown.count
-            reject("Waiting for a readable view of \(count) intersections. Clear hands or glare; the saved position is preserved.",kind:.settling)
+            reject("Waiting for a readable view of \(unresolvedCount) intersections. Clear hands or glare; the saved position is preserved.",kind:.settling)
             // Partial uncertainty and unresolved move order are not a lost camera
             // view. Only a separate, sustained broad loss may stop the clock.
             if sustainedViewLoss,clock.running {

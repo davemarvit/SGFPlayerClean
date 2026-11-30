@@ -352,12 +352,13 @@ import Foundation
         let unseen=GameRecorder(storage:nil);unseen.start(size:9);feed(unseen,empty)
         for frame in 0..<8 {
             var readings=pairView
-            // Five points remain unresolved (four uncertain on each frame),
-            // with too little clear evidence to count any of them as resolved.
+            // Five previously verified empty points remain unresolved (four
+            // uncertain on each frame), away from either witnessed move.
             for index in 20..<25 where index != 20+frame%5 { readings[index] = .uncertain }
             feed(unseen,empty,overrides:readings,frames:1)
         }
-        check(unseen.moveCount==0,"Pair ignored too many unresolved empty points")
+        check(unseen.moveCount==2 && unseen.game.moves.compactMap { $0.1.map { $0.1*9+$0.0 } } == [70,2],
+              "Verified unchanged empty uncertainty blocked a uniquely witnessed alternating pair")
         let pairFixture=URL(fileURLWithPath:FileManager.default.currentDirectoryPath).appendingPathComponent("PhysicalGo/Tests/Fixtures/TwoMoveCatchup")
         let catchupFile=dir.appendingPathComponent("catchup.sgf")
         try FileManager.default.copyItem(at:pairFixture.appendingPathComponent("before.sgf"),to:catchupFile)
