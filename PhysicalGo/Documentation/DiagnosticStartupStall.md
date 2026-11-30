@@ -94,5 +94,6 @@ suites passed: 423 standby, 293 guidance continuity and 2 point conversation che
 (the external fixture block is exercised by paired acceptance separately).
 `native-contract-tests.log` and `independent-startup-recorded.log` retain these
 results. Fresh paired acceptance against host
-`b79cd0ac21157144555b8d1fc5276c6269ce2fcf` is running independently; its result is
-not implied by these native checks.
+`b79cd0ac21157144555b8d1fc5276c6269ce2fcf` passed all eight stages. Full receipts and stage artifacts are in
+`native-stall/paired-acceptance/acceptance.json`. Root integrated the candidate as
+`3666f73` and verified all183 compiled runtime sources match the tested worktree.
