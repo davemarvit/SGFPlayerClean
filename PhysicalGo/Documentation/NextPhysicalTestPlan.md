@@ -16,6 +16,19 @@
 [Install receipt](</Users/Dave/Documents/SGF PLayer/work/ordinary-play-candidate-0279-20261130/install-receipt.json>) · [Grid evidence and preservation](</Users/Dave/Documents/SGF PLayer/work/stand-bump-20261130/reacquisition-receipt.json>) · [Offline validation](</Users/Dave/Documents/SGF PLayer/work/ordinary-play-overnight-20261130/validation.json>) · [Overnight analysis](OrdinaryPlayOvernightReview.md). This block supersedes every historical13/14/17-stone, O15-pending, D6-unplaced or0.278-installed instruction below.
 <!-- ordinary-play-0278-latest:end -->
 
+<!-- restored-light-morning-20261130:start -->
+**November 30 morning follow-up:** Dave restored room lighting and reconfirmed that laser power is disconnected. Leave it disconnected during camera-only diagnosis. A bounded actual-webcam capture produced 75 complete PNG files, representing 36 distinct hashes; it reached its 45-second limit and required termination. All images decode, originals remain retained, and duplicate outputs are excluded from replay freshness counts. This is a partial capture with reconstructed replay timing, not 80 independent native frames.
+
+Three native printed-grid fits differ from the saved 01:02 grid by 15.235px mean / 19.283px maximum at the corners; their mutual maximum corner spread is 3.420px. The cause of this smaller shift is unknown. Saved calibration is unchanged; production alignment refinement is being checked in a private replay before continuation. Laser geometry remains unvalidated. All 211 protected files match the post-grid baseline, including game, clocks and reference data.
+
+**Latest integrated offline result, not installed:** host `2eb4544` passed 1,495 tests with 57 skips and eight paired acceptance stages against the current native `ca24bb7` runtime; that native runtime passed 11 suites. Exact dark-frame decoding reuse reduces repeated decoding without reusing authority. Two subsequent test-only repairs wait for the current asynchronous publication and exact requested OFF revision; an older OFF receipt cannot satisfy the latter. The original intermittent test failure's cause remains unproved. Installed app remains 0.279/build280 and firmware v44.
+
+The explicit pending-White / unchanged-rest confirmation feature is still being implemented and reviewed in the isolated tested-base worktree. It must record human provenance, preserve history/clocks and require fresh explicit physical-OFF authority after relaunch. No live D6 confirmation, new Black move, controller access or physical laser acceptance has occurred.
+
+[Latest host/paired validation](</Users/Dave/Documents/SGF PLayer/work/architecture-lessons-followup-20261130/host-final-reviewed/validation.json>) · [Restored-light alignment and preservation](</Users/Dave/Documents/SGF PLayer/work/d6-restored-lighting-20261130/alignment-comparison.json>).
+<!-- restored-light-morning-20261130:end -->
+
+
 ### Next attended test from this preserved position
 
 1. Check for an existing run and verify installed0.279/build280 and its pinned matching host. No build or installation is needed. Preserve the existing game, clocks and newly reacquired current grid.
