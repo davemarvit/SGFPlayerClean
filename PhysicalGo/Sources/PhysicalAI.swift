@@ -178,6 +178,8 @@ struct PhysicalAIGuidanceTarget: Equatable {
     private var verifiedManualOrigins=[ManualPlacementReceipt]()
     private var verifiedHistoryReason:String?
     private var appearanceAnchor:AppearanceAnchor?
+    private var appearanceNeedsRequalification=false
+    private var appearanceRecovery:(epoch:UUID,first:Double,last:Double,count:Int)?
     private var manualReviewAppearance:AppearanceFrame?
     private var manualReviewWeakWhiteChallenges=Set<Int>()
     private var observationWeakWhiteChallenges=Set<Int>()
@@ -484,6 +486,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
     private func bindAppearance(_ image:AppearanceFrame,reason:String) {
         guard let s=snapshot,let context=laser.cameraContext else {return}
         appearanceAnchor = .init(image:image,cells:cells,session:s.id,context:context,epoch:laser.frames.streamEpoch)
+        appearanceRecovery=nil;appearanceNeedsRequalification=false
         verifiedHistoryReason=reason
     }
     private func changedEmptyWhiteTarget(_ observation:BoardObservation,image:AppearanceFrame)
@@ -496,6 +499,37 @@ struct PhysicalAIGuidanceTarget: Equatable {
         return KnownPendingWhiteEvidence.changedEmptyTarget(observation:observation,expected:cells,point:point,
             frame:image.frame,calibration:image.calibration,priorFrame:anchor.image.frame,
             priorCalibration:anchor.image.calibration,priorExpected:anchor.cells)
+    }
+    private func requalifyAppearance(_ image:AppearanceFrame,observation:BoardObservation)->Bool {
+        guard let anchor=appearanceAnchor,anchor.epoch != image.epoch || appearanceNeedsRequalification else {return true}
+        guard anchor.session==snapshot?.id,anchor.context==laser.cameraContext,
+              verifiedCameraContext==anchor.context,verifiedHistoryReason != nil,
+              let agreement=AppearanceAnchorRecovery.compare(previous:anchor.image.frame,
+                previousGrid:anchor.image.calibration,previousCells:anchor.cells,
+                current:image.frame,currentGrid:image.calibration,currentCells:cells),agreement.qualifies else {
+            appearanceAnchor=nil;appearanceRecovery=nil
+            traceRecognition("appearance_history_requalification_rejected")
+            return false
+        }
+        // Existing known stones cannot contradict their labels while a broad
+        // background comparison happens to agree. New objects still pass the
+        // ordinary transition/strong-challenge rules after requalification.
+        guard !observation.readings.contains(where:{r in
+            let p=r.row*size+r.col
+            return cells.indices.contains(p) && anchor.cells[p]==cells[p] && cells[p] != "empty" &&
+                r.occupancy != .uncertain && r.confidence>=0.8 && r.occupancy.rawValue != cells[p]
+        }) else {appearanceAnchor=nil;appearanceRecovery=nil;return false}
+        let stamp=image.capturedAt
+        if let old=appearanceRecovery,old.epoch==image.epoch,stamp>old.last,stamp-old.last<=0.6 {
+            appearanceRecovery=(image.epoch,old.first,stamp,old.count+1)
+        } else {appearanceRecovery=(image.epoch,stamp,stamp,1)}
+        guard let recovery=appearanceRecovery,recovery.count>=3,stamp-recovery.first>=0.45 else {return false}
+        // Keep the original pixels and labels. Only the comparison's authority
+        // epoch changes; neither the broker nor physical-OFF proof is modified.
+        appearanceAnchor?.epoch=image.epoch;appearanceRecovery=nil;appearanceNeedsRequalification=false
+        traceRecognition("appearance_history_requalified",details:["matchingPoints":agreement.matching,
+            "comparedPoints":agreement.compared,"maximumGridDisplacementCells":agreement.maximumGridDisplacementCells])
+        return true
     }
     private func appearanceRetainedPoints(_ observation:BoardObservation,image:AppearanceFrame)->Set<Int>? {
         guard let anchor=appearanceAnchor,let s=snapshot,s.settings.humanBlack,
@@ -683,6 +717,10 @@ struct PhysicalAIGuidanceTarget: Equatable {
         catch {fail(error.localizedDescription)}
     }
     func interruptObservation(reason:String="state_reset",preserveGuidance:Bool=false) {
+        appearanceRecovery=nil
+        if appearanceAnchor != nil,["camera_alignment_rejected","camera_waiting_for_dark_evidence"].contains(reason) {
+            appearanceNeedsRequalification=true
+        }
         if ["manual_corrections","camera_hand_obstruction","camera_waiting_for_dark_evidence","camera_alignment_rejected",
             "hand_or_unknown_hand","lighting_blocked","invalid_or_stale_frame"].contains(reason) {
             manualReview=nil;if manualPlacementAvailable {manualPlacementAvailable=false}
@@ -740,8 +778,10 @@ struct PhysicalAIGuidanceTarget: Equatable {
     }
     private func clearCentering() {centeringStone=nil;centeringTarget=nil;centeringWitness=nil}
     private func cancel(preserveIdleTestWorker:Bool=false,preserveAppearance:Bool=false) {
-        let keep=preserveAppearance && appearanceAnchor?.epoch==laser.frames.streamEpoch && appearanceAnchor?.context==laser.cameraContext
+        let keep=preserveAppearance && appearanceAnchor?.context==laser.cameraContext && appearanceAnchor?.session==snapshot?.id
+        let wasCurrent=keep && appearanceAnchor?.epoch==laser.frames.streamEpoch
         if !keep {appearanceAnchor=nil}
+        appearanceRecovery=nil
         manualReviewAppearance=nil
         cancelManualPlacement();manualReview=nil;if manualPlacementAvailable {manualPlacementAvailable=false}
         manualReviewChallenges.removeAll();manualReviewWeakWhiteChallenges.removeAll();manualReviewContext=nil;manualReviewEpoch=nil
@@ -750,7 +790,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
         generation=UUID();task?.cancel();task=nil
         if preserveIdleTestWorker && fastTestMode {testWorker.cancelKeepingIdle()} else {testWorker.stop()}
         laser.setTarget(nil);laser.clearAlignmentPreparation();laser.invalidateCamera();interruptObservation()
-        if keep {appearanceAnchor?.epoch=laser.frames.streamEpoch}
+        if wasCurrent {appearanceAnchor?.epoch=laser.frames.streamEpoch}
     }
     private func observeCentering(_ observation:BoardObservation,ambiguous:Set<Int>,stamp:Double,now:Double) {
         guard centeringEnabled,laser.enabled,[.human,.checking].contains(phase),pendingPoint==nil,
@@ -844,7 +884,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
     func consume(_ observation: BoardObservation, now: Double,appearance:AppearanceFrame?=nil) {
         defer {syncGuidance()}
         opticalProofCache=nil
-        if let anchor=appearanceAnchor,(anchor.context != laser.cameraContext || anchor.epoch != laser.frames.streamEpoch || anchor.session != snapshot?.id) {
+        if let anchor=appearanceAnchor,(anchor.context != laser.cameraContext || anchor.session != snapshot?.id) {
             appearanceAnchor=nil
         }
         reviewManualPlacement(observation,now:now,appearance:appearance)
@@ -901,6 +941,20 @@ struct PhysicalAIGuidanceTarget: Equatable {
             ?? Occupancy(rawValue:human.rawValue)
         let image=validAppearance(appearance,capturedAt:stamp)
         let cameraOnly=manualCameraAuthority(capturedAt:stamp) != nil
+        if let anchor=appearanceAnchor,let image,
+           (anchor.image.frame.width != image.frame.width || anchor.image.frame.height != image.frame.height ||
+            AppearanceAnchorRecovery.gridDisplacement(previousGrid:anchor.image.calibration,currentGrid:image.calibration,
+                width:image.frame.width,height:image.frame.height).map{$0>0.20} != false) {
+            appearanceAnchor=nil;appearanceRecovery=nil;appearanceNeedsRequalification=false
+            traceRecognition("appearance_history_pose_changed")
+        }
+        if let anchor=appearanceAnchor,anchor.epoch != laser.frames.streamEpoch || appearanceNeedsRequalification {
+            if appearanceRecovery==nil {interruptObservation(reason:"appearance_authority_changed")}
+            guard cameraOnly,let image else {appearanceRecovery=nil;outcome="appearance_history_waiting_for_fresh_camera";return}
+            guard requalifyAppearance(image,observation:observation) else {
+                outcome="appearance_history_requalifying";return
+            }
+        }
         let knownWhiteScope=phase == .placing && canManuallyConfirmPendingWhite && cameraOnly
         let changedTarget=knownWhiteScope ? image.flatMap {changedEmptyWhiteTarget(observation,image:$0)}:nil
         let naturalWhite: Set<Int>? = knownWhiteScope ? image.flatMap {image in

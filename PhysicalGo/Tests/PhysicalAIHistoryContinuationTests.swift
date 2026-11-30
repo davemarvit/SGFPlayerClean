@@ -41,21 +41,23 @@ import Foundation
   }
   @discardableResult func feed(_ ai:PhysicalAI,image:GrayFrame?=nil,target:Occupancy = .white,glare:Occupancy = .white,
        black:Bool=false,unknown:Set<Int>=[],shape:Bool=true,shapeQuality:Double=0.99,shapeOffset:Double=0,secondBlack:Bool=false,context:String="grid",hand:Bool?=false,
-       metadataMode:String="current",overrides:[Int:Occupancy]=[:],advance:Bool=true,malformed:Bool=false)->BoardObservation {
+       metadataMode:String="current",overrides:[Int:Occupancy]=[:],advance:Bool=true,malformed:Bool=false,
+       grid:BoardCalibration?=nil,valid:Bool=true,lighting:Bool=false)->BoardObservation {
    if advance {now+=0.25;wall+=0.25}
    let l=ai.laser
    let f=l.frames.frame(capturedAt:now,timestamp:.init(capturedAt:now,arrivedAt:now,source:"cameraPresentation",presentationSeconds:now),now:now,wall:wall)
-   l.noteFrame(f);l.observeCamera(hand:hand,valid:true,capturedAt:now,now:now,context:context)
+   l.noteFrame(f);l.observeCamera(hand:hand,valid:valid,capturedAt:now,now:now,context:context)
    var values=ai.cells;values[40]=target.rawValue;values[41]=glare.rawValue;if black {values[42]="black"};if secondBlack {values[43]="black"}
    var o=BoardObservation(readings:values.enumerated().map {p,v in
     .init(row:p/9,col:p%9,occupancy:overrides[p] ?? (unknown.contains(p) ? .uncertain:Occupancy(rawValue:v)!),confidence:unknown.contains(p) ? 0.5:1,delta:0)
    },size:9,capturedAt:now,handObstructed:hand)
    if malformed {o.readings[1]=o.readings[0]}
    if black && shape {o.footprints=[.init(row:4,col:6,center:.init(x:6+shapeOffset,y:4),radiusCol:0.43,radiusRow:0.43,quality:shapeQuality)]}
+   o.lightingBlocked=lighting
    var metadata=f
    if metadataMode=="foreign" {metadata = .init(streamEpoch:UUID(),frameID:f.frameID,capturedAtUptime:now,arrivedAtUptime:now,capturedAtUnix:wall,timestampSource:"cameraPresentation",presentationSeconds:now)}
    if metadataMode=="old" {metadata = .init(streamEpoch:f.streamEpoch,frameID:f.frameID-1,capturedAtUptime:now-0.25,arrivedAtUptime:now,capturedAtUnix:wall-0.25,timestampSource:"cameraPresentation",presentationSeconds:now-0.25)}
-   let appearance=image.map {PhysicalAI.AppearanceFrame(frame:$0,calibration:cal,metadata:metadata)}
+   let appearance=image.map {PhysicalAI.AppearanceFrame(frame:$0,calibration:grid ?? cal,metadata:metadata)}
    ai.consume(o,now:now,appearance:appearance);return o
   }
   func prepare(_ ai:PhysicalAI) {
@@ -130,6 +132,34 @@ import Foundation
    check(ai.snapshot!.moves.count==2,"Anchored Black alternative rejects \(mode)")
    ai.pause()
   }
+  // A transport epoch does not erase immutable visual history; it does erase
+  // permission to use it until fresh distributed same-pose comparisons finish.
+  let shifted=BoardCalibration(size:9,corners:cal.corners.map{.init(x:$0.x+0.035,y:$0.y)})!
+  let darkened=GrayFrame(width:original.width,height:original.height,pixels:original.pixels.map{UInt8(max(0,Int($0)-25))})
+  for mode in ["recover","paused-recover","alignment-recover","context","grid","lighting","hand","metadata","gaps","unknown-hand","background","extra-white","known-stone-removed","known-stone-unknown-removed"] {
+   let ai=fixture("epoch-"+mode);prepare(ai);ai.resume()
+   for _ in 0..<5 {feed(ai,image:original,unknown:[30,31,39])}
+   check(ai.phase == .human,"Epoch fixture has independently verified appearance")
+   let before=ai.snapshot!.moves.count
+   if mode=="alignment-recover" {ai.interruptObservation(reason:"camera_alignment_rejected")}
+   else {ai.laser.invalidateCamera()}
+   if mode=="paused-recover" {ai.pause();ai.resume()}
+   for _ in 0..<2 {feed(ai,image:nextBlack,black:true,unknown:[30,31,32,33,39,50,51])}
+   check(ai.snapshot!.moves.count==before,"Two fresh samples cannot restore history and accept a move")
+   if !["recover","paused-recover","alignment-recover"].contains(mode) {ai.interruptObservation(reason:"camera_alignment_rejected")}
+   for _ in 0..<8 {
+    if mode=="gaps" {now+=0.75;wall+=0.75}
+    feed(ai,image:mode=="background" ? darkened:mode=="known-stone-unknown-removed" ? pixels(white:[],black:[10,42]):mode=="extra-white" ? pixels(white:[40,41],black:[10,42]):nextBlack,
+         target:mode=="known-stone-unknown-removed" ? .uncertain:mode=="known-stone-removed" ? .empty:.white,black:true,unknown:[30,31,32,33,39,50,51],
+         context:mode=="context" ? "new-grid":"grid",hand:mode=="unknown-hand" ? nil:mode=="hand" ? true:false,
+         metadataMode:mode=="metadata" ? "foreign":"current",grid:mode=="grid" ? shifted:nil,
+         lighting:mode=="lighting")
+   }
+   check(ai.snapshot!.moves.count==before+(["recover","paused-recover","alignment-recover"].contains(mode) ? 1:0),
+         "Fresh same-context recovery respects \(mode) boundary")
+   ai.pause()
+  }
+
   let restartSource=fixture("reload");prepare(restartSource);restartSource.resume()
   for _ in 0..<5 {feed(restartSource,image:original,unknown:[30,31,39])};restartSource.pause()
   let restarted=fixture("reload",restoring:true)
@@ -169,7 +199,9 @@ import Foundation
   check(manual.canPass(at:now),"Fresh empty restoration requalifies the known position")
   manual.laser.invalidateCamera()
   for _ in 0..<5 {feed(manual,image:original,target:.uncertain)}
-  check(!manual.canPass(at:now),"External stream restart cannot reuse the old transient appearance anchor")
+  check(!manual.canPass(at:now),"External stream restart cannot immediately reuse the old transient appearance anchor")
+  for _ in 0..<4 {feed(manual,image:original,target:.uncertain)}
+  check(manual.canPass(at:now),"Fresh distributed comparison requalifies history without inventing a new user assertion")
   manual.pause()
 
   // Pure production reconciliation tracks weak and strong reasons separately.
