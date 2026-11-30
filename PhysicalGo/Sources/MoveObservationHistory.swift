@@ -471,7 +471,7 @@ import Foundation
         }
         let unknown=Set(readings.indices.filter{readings[$0] == .uncertain})
         let unknownEmpty=Set(unknown.filter{expected[$0] == .empty})
-        guard !BoardUncertainty.blocks(unknownEmpty,size:size) else {
+        guard !retainVerifiedEmpty || !BoardUncertainty.blocks(unknownEmpty,size:size) else {
             return .blocked("Too much of the previously empty board is obscured. Keep hands out of view.",settling:true)
         }
         // Even without a whole-board hypothesis, a previously seen stone under

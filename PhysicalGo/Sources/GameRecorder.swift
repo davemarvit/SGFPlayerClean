@@ -1723,8 +1723,11 @@ enum LocalGameSetup {
         // hand or lighting loss over previously empty space still interrupts
         // chronology; uncertainty over an accepted old stone alone does not.
         let emptyUnknown=Set(rawUnknown.filter{expected[$0] == .empty})
-        let broadEmptyOcclusion=BoardUncertainty.blocks(emptyUnknown,size:game.boardSize)
-        let retainedOld=MoveObservationHistory.confirmedOcclusions(readings,base:expected,after:expected,retainVerifiedEmpty:synchronized)
+        // Older recording journals can lack a hand measurement. Keep their
+        // original visibility window when the camera cannot establish clearance.
+        let retainVerifiedEmpty=synchronized && rawObservation.handObstructed == false
+        let broadEmptyOcclusion=retainVerifiedEmpty && BoardUncertainty.blocks(emptyUnknown,size:game.boardSize)
+        let retainedOld=MoveObservationHistory.confirmedOcclusions(readings,base:expected,after:expected,retainVerifiedEmpty:retainVerifiedEmpty)
         let unknown=rawUnknown.subtracting(retainedOld)
         // Broad obstruction can turn old white stones into false dark/empty
         // readings. Treat that frame as a chronology gap. Keep locally useful
@@ -1745,7 +1748,7 @@ enum LocalGameSetup {
         // The shadow filter may turn a cluster of new dark readings into
         // UNKNOWN. Those readings cannot become moves, but the cluster is
         // still evidence that the rest of this view may be disturbed.
-        let competingAdditions=emptyUnknown.count>unclearLimit && rawObservation.readings.indices.lazy.filter {
+        let competingAdditions=retainVerifiedEmpty && emptyUnknown.count>unclearLimit && rawObservation.readings.indices.lazy.filter {
             let raw=rawObservation.readings[$0]
             return expected[$0] == .empty && raw.occupancy.stone != nil && raw.confidence>=0.8
         }.prefix(3).count>2
@@ -1764,7 +1767,7 @@ enum LocalGameSetup {
             }
             return
         }
-        let retained=MoveObservationHistory.confirmedOcclusions(readings,base:expected,after:expected,retainVerifiedEmpty:synchronized)
+        let retained=MoveObservationHistory.confirmedOcclusions(readings,base:expected,after:expected,retainVerifiedEmpty:retainVerifiedEmpty)
         let matchesRest=observationHistory.canVerifyRest(readings,base:expected) && readings.indices.allSatisfy { readings[$0] == expected[$0] || (readings[$0] == .uncertain && (expected[$0] == .empty || retained.contains($0))) }
         func unresolvedContradiction(after:[Occupancy])->Bool {
             adjustmentIssues.contains {point,kind in
@@ -1814,7 +1817,7 @@ enum LocalGameSetup {
         boardReadyForPass=false
         let result=observationHistory.observe(readings:readings,game:game,base:player.board,now:now,
                                              recovering:!synchronized,unclearLimit:unclearLimit,observation:observation,
-                                             retainVerifiedEmpty:synchronized)
+                                             retainVerifiedEmpty:retainVerifiedEmpty)
         if let revision=observationHistory.lastReconciliation {
             pendingMoveCount=observationHistory.pendingCount
             trace(event:"tentative adjustment reconciled",observation:observation,now:now,

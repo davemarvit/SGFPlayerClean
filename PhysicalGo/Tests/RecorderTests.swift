@@ -17,8 +17,13 @@ import Foundation
                 return IntersectionReading(row:i/board.size,col:i%board.size,occupancy:overrides[i] ?? (stone == .black ? .black : stone == .white ? .white : .empty),confidence:1,delta:0)
             },size:board.size)
         }
-        func feed(_ recorder:GameRecorder,_ board:BoardSnapshot,overrides:[Int:Occupancy]=[:],frames:Int=5) {
-            for _ in 0..<frames { time += 0.21; recorder.consume(observation(board,overrides:overrides),now:time) }
+        func feed(_ recorder:GameRecorder,_ board:BoardSnapshot,overrides:[Int:Occupancy]=[:],frames:Int=5,handClear:Bool?=nil) {
+            for _ in 0..<frames {
+                time += 0.21
+                var sample=observation(board,overrides:overrides)
+                sample.handObstructed=handClear.map { !$0 }
+                recorder.consume(sample,now:time)
+            }
         }
         func nextBoard(_ recorder:GameRecorder,_ p:BoardPosition)->BoardSnapshot {
             let engine=SGFPlayer(); engine.load(game:recorder.game); engine.seek(to:recorder.moveCount)
@@ -124,7 +129,7 @@ import Foundation
         var scatteredEmpty=[Int:Occupancy]()
         for point in stride(from:2,to:81,by:4) where point != 1 {scatteredEmpty[point] = .uncertain}
         check(scatteredEmpty.count>12,"Fixture must exceed the prior whole-board uncertainty cap")
-        feed(uncertain,first,overrides:scatteredEmpty,frames:7)
+        feed(uncertain,first,overrides:scatteredEmpty,frames:7,handClear:true)
         check(uncertain.moveCount==1,"Synchronized recorder did not accept one unique Black move with scattered verified-empty uncertainty")
         feed(uncertain,nextBoard(uncertain,BoardPosition(1,1)),overrides:[1:.uncertain,80:.uncertain])
         check(uncertain.moveCount==2,"Uncertain established stone blocked a clear legal reply")
@@ -355,7 +360,7 @@ import Foundation
             // Five previously verified empty points remain unresolved (four
             // uncertain on each frame), away from either witnessed move.
             for index in 20..<25 where index != 20+frame%5 { readings[index] = .uncertain }
-            feed(unseen,empty,overrides:readings,frames:1)
+            feed(unseen,empty,overrides:readings,frames:1,handClear:true)
         }
         check(unseen.moveCount==2 && unseen.game.moves.compactMap { $0.1.map { $0.1*9+$0.0 } } == [70,2],
               "Verified unchanged empty uncertainty blocked a uniquely witnessed alternating pair")
