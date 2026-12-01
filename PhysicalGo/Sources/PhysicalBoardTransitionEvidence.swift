@@ -184,7 +184,7 @@ enum PhysicalBoardTransitionEvidence {
             // does not forgive a displaced disk or a footprint assigned to a
             // neighboring crossing.
             guard reading.occupancy == .white,reading.confidence>=0.95,
-                  result.ambiguousPoints.contains(p),!prisonerPoints.contains(p),
+                  quarantined.contains(p),result.ambiguousPoints.contains(p),!prisonerPoints.contains(p),
                   !occupied.contains(p) else {return false}
             let row=p/size,col=p%size,crossing=ImagePoint(x:Double(col),y:Double(row))
             let own=contradictionShapes.filter{$0.row==row && $0.col==col && $0.quality>=0.78}

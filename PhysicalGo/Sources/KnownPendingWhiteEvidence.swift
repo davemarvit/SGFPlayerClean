@@ -50,8 +50,12 @@ enum KnownPendingWhiteEvidence {
     static func surface(_ frame: GrayFrame, _ calibration: BoardCalibration, at point: Int) -> Surface? {
         let size = calibration.size
         guard size > 0, (0..<(size*size)).contains(point) else { return nil }
-        let col = Double(point % size), row = Double(point / size)
-        return fit(frame, calibration, col: col, row: row, stencil: fullDisk)
+        return surface(frame,calibration,at:.init(x:Double(point%size),y:Double(point/size)))
+    }
+
+    static func surface(_ frame:GrayFrame,_ calibration:BoardCalibration,at center:ImagePoint)->Surface? {
+        guard center.x.isFinite,center.y.isFinite else {return nil}
+        return fit(frame,calibration,col:center.x,row:center.y,stencil:fullDisk)
     }
 
     private static func fit(_ frame: GrayFrame, _ calibration: BoardCalibration,
