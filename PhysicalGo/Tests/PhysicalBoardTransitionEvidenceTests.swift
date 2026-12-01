@@ -62,6 +62,24 @@ import Foundation
             expectedPlacementColor:.black,quarantined:[l6],appearance:l6Appearance)
         check(displacedL6Result.retainedWhiteSurfacePoints.isEmpty && displacedL6Result.challengePoints.contains(l6),
               "Displaced L6 fit cannot clear an established-stone challenge")
+        var conflictingL6=warmL6
+        conflictingL6.placementFits=[shape(l6,size:19,dx:0.52,quality:0.89)]
+        let conflictingL6Result=Policy.reconcile(observation:conflictingL6,expected:l6Cells,accepted:l6Cells,pendingPoint:nil,
+            expectedPlacementColor:.black,quarantined:[l6],appearance:l6Appearance)
+        check(conflictingL6Result.retainedWhiteSurfacePoints.isEmpty && conflictingL6Result.challengePoints.contains(l6),
+              "A credible conflicting fit cannot be dropped in favor of the stronger owned fit")
+        var neighboringL6=warmL6
+        neighboringL6.centeringEvidence=[.init(color:.white,shape:.init(row:8,col:14,
+            center:.init(x:13.48,y:8.0),radiusCol:0.50,radiusRow:0.47,quality:0.95))]
+        let neighboringL6Result=Policy.reconcile(observation:neighboringL6,expected:l6Cells,accepted:l6Cells,pendingPoint:nil,
+            expectedPlacementColor:.black,quarantined:[l6],appearance:l6Appearance)
+        check(neighboringL6Result.retainedWhiteSurfacePoints.isEmpty && neighboringL6Result.challengePoints.contains(l6),
+              "An unresolved neighboring outline that covers L6 defeats the owned fit")
+        var centeredL6=warmL6;centeredL6.footprints=[shape(l6,size:19)]
+        let centeredL6Result=Policy.reconcile(observation:centeredL6,expected:l6Cells,accepted:l6Cells,pendingPoint:nil,
+            expectedPlacementColor:.black,quarantined:[l6],appearance:l6Appearance)
+        check(centeredL6Result.freshPoints.contains(l6) && centeredL6Result.retainedWhiteSurfacePoints.isEmpty,
+              "An unambiguous White reading continues to count as fresh evidence")
         let changedL6=warmL6
         let changedL6Appearance=Policy.AppearanceComparison(matchedWhiteSurface:[l6],possibleChanges:[l6])
         let changedL6Result=Policy.reconcile(observation:changedL6,expected:l6Cells,accepted:l6Cells,pendingPoint:nil,

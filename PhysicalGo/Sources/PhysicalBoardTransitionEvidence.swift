@@ -168,7 +168,7 @@ enum PhysicalBoardTransitionEvidence {
             })
         }
         // A matching verified White surface can resolve a false empty label.
-        // A required removal, exposed crossing or ambiguous outline still wins.
+        // A required removal or exposed crossing still wins.
         result.retainedWhiteSurfacePoints=Set((appearance?.matchedWhiteSurface ?? []).filter {p in
             guard expected.indices.contains(p),let reading=byPoint[p] else {return false}
             guard expected[p]=="white",accepted?[p]=="white",p != pendingPoint,
@@ -184,10 +184,12 @@ enum PhysicalBoardTransitionEvidence {
             // does not forgive a displaced disk or a footprint assigned to a
             // neighboring crossing.
             guard reading.occupancy == .white,reading.confidence>=0.95,
+                  result.ambiguousPoints.contains(p),!prisonerPoints.contains(p),
                   !occupied.contains(p) else {return false}
             let row=p/size,col=p%size,crossing=ImagePoint(x:Double(col),y:Double(row))
-            let own=shapes.filter{$0.row==row && $0.col==col && $0.quality>=0.90}
-            guard !own.isEmpty,own.allSatisfy({shape in
+            let own=contradictionShapes.filter{$0.row==row && $0.col==col && $0.quality>=0.78}
+            guard shapes.contains(where:{$0.row==row && $0.col==col && $0.quality>=0.90}),
+                  own.allSatisfy({shape in
                 guard (0.36...0.65).contains(shape.radiusCol),(0.36...0.65).contains(shape.radiusRow),
                       shape.contains(crossing) else {return false}
                 let ownDistance=hypot(shape.center.x-crossing.x,shape.center.y-crossing.y)
@@ -200,7 +202,7 @@ enum PhysicalBoardTransitionEvidence {
                 }
                 return true
             }) else {return false}
-            return !shapes.contains { shape in
+            return !contradictionShapes.contains { shape in
                 (shape.row != row || shape.col != col) && shape.quality>=0.78 && shape.contains(crossing)
             }
         })

@@ -625,6 +625,11 @@ struct PhysicalAIGuidanceTarget: Equatable {
               verifiedCells.count==cells.count,anchor.cells.count==cells.count else {return nil}
         var result=PhysicalBoardTransitionEvidence.AppearanceComparison()
         let shapes=observation.footprints+observation.placementFits
+        let displacedOutlinePoints=Set(shapes.compactMap {shape -> Int? in
+            guard (0..<size).contains(shape.row),(0..<size).contains(shape.col),shape.quality>=0.86,
+                  max(abs(shape.center.x-Double(shape.col)),abs(shape.center.y-Double(shape.row)))>=0.30 else {return nil}
+            return shape.row*size+shape.col
+        })
         for reading in observation.readings {
             let point=reading.row*size+reading.col
             guard cells.indices.contains(point),anchor.cells[point]==verifiedCells[point] else {continue}
@@ -666,7 +671,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
                 }
             } else if prior==cells[point] {
                 if prior=="white",matches,
-                   (reading.occupancy == .white && reading.confidence>=0.95 ||
+                   (reading.occupancy == .white && reading.confidence>=0.95 && displacedOutlinePoints.contains(point) ||
                     reading.occupancy == .empty || reading.occupancy == .uncertain),
                    KnownPendingWhiteEvidence.surface(image.frame,image.calibration,at:point)?.supportsWhite==true,
                    KnownPendingWhiteEvidence.surface(anchor.image.frame,anchor.image.calibration,at:point)?.supportsWhite==true {
