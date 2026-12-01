@@ -4,6 +4,11 @@ import Foundation
 /// A projected dome can lean into the corner's sampling window while the
 /// corner itself and its other printed arm are still visible.
 enum EdgeBlackPlacementEvidence {
+    // Reference-backed confidence is a ratio of dark sample votes. A complete
+    // independent rim can corroborate the reply when at least nine in ten
+    // votes are dark, allowing a few specular or printed-rail sample outliers.
+    static let minimumOccludedCornerConfidence=0.90
+
     static func supports(observation:BoardObservation,point:Int,verified:[String],
                          frame:GrayFrame,calibration:BoardCalibration)->Bool {
         let size=calibration.size
@@ -48,6 +53,77 @@ enum EdgeBlackPlacementEvidence {
               separatesCrossings(rim),
               hypot(outline.center.x-rim.center.x,outline.center.y-rim.center.y)<=0.24 else {return false}
         return visibleCorner(frame,calibration,corner:cornerCrossing,toward:crossing)
+    }
+
+    /// At a corner bordered by an established Black stone, its shadow can
+    /// hide the printed arm. Check the unoccluded exterior wood beside that
+    /// arm and require a complete, independently centered rim at the reply.
+    static func supportsOccludedCornerReply(observation:BoardObservation,point:Int,verified:[String],
+                                            frame:GrayFrame,calibration:BoardCalibration,
+                                            prior:(GrayFrame,BoardCalibration)?)->Bool {
+        let size=calibration.size
+        guard size>2,observation.size==size,verified.count==size*size,verified.indices.contains(point),
+              verified[point]=="empty",observation.readings.count==verified.count,observation.manualPoints.isEmpty,
+              observation.handObstructed==false,!observation.lightingBlocked else {return false}
+        let row=point/size,col=point%size
+        let corners=[0,size-1,(size-1)*size,size*size-1]
+        guard let corner=corners.first(where:{abs($0/size-row)+abs($0%size-col)==1}),
+              verified[corner]=="empty" else {return false}
+        let crossing=ImagePoint(x:Double(col),y:Double(row))
+        let cornerCrossing=ImagePoint(x:Double(corner%size),y:Double(corner/size))
+        let dx=col-corner%size,dy=row-corner/size
+        let inwardX=dy==0 ? 0:(corner%size==0 ? 1:-1)
+        let inwardY=dx==0 ? 0:(corner/size==0 ? 1:-1)
+        let established=corner+inwardX+size*inwardY
+        let reading=observation.readings[point],other=observation.readings[established]
+        let cornerReading=observation.readings[corner]
+        let aliases=Set(observation.trackedAssignments.keys).union(observation.trackedAssignments.values)
+        guard reading.row==row,reading.col==col,reading.occupancy == .black,
+              reading.confidence>=minimumOccludedCornerConfidence,
+              other.row==established/size,other.col==established%size,other.occupancy == .black,
+              other.confidence>=0.8,verified[established]=="black",
+              cornerReading.row==corner/size,cornerReading.col==corner%size,
+              cornerReading.occupancy == .uncertain || cornerReading.occupancy == .empty && cornerReading.confidence<0.8,
+              aliases.isDisjoint(with:[point,corner,established]),
+              observation.coveredGridPoints.isDisjoint(with:[point,corner]),
+              !observation.centeringEvidence.contains(where:{
+                  let q=$0.shape.row*size+$0.shape.col
+                  return q==point || q==corner || $0.shape.contains(crossing) || $0.shape.contains(cornerCrossing)
+              }),
+              let surface=KnownPendingWhiteEvidence.surface(frame,calibration,at:point),surface.mean<=0.45*255,
+              !KnownPendingWhiteEvidence.hasExposedRail(frame,calibration,at:point),
+              let rim=OccupiedStoneOutline.fit(frame:frame,calibration:calibration,point:point,minimumContrast:0.018),
+              rim.quality==1,PhysicalBoardTransitionEvidence.supportsCenteredOutline(rim,at:crossing),
+              hypot(rim.center.x-crossing.x,rim.center.y-crossing.y)<=0.22,
+              !rim.contains(cornerCrossing,padding:0.08) else {return false}
+        let shapes=observation.footprints+observation.placementFits
+        guard !shapes.contains(where:{shape in
+            let q=shape.row*size+shape.col
+            if q==point {return !PhysicalBoardTransitionEvidence.supportsCenteredOutline(shape,at:crossing)}
+            if q==established {return shape.contains(crossing,padding:0.08)}
+            return q==corner || shape.contains(crossing,padding:0.08) || shape.contains(cornerCrossing,padding:0.08)
+        }) else {return false}
+
+        func exteriorWood(_ image:GrayFrame,_ grid:BoardCalibration)->[Double] {
+            [-0.12,-0.20].flatMap {outside in
+                [0.0,0.12,0.24].compactMap {along in
+                    image.patchMean(grid.point(col:cornerCrossing.x+along*Double(dx)+outside*Double(inwardX),
+                                               row:cornerCrossing.y+along*Double(dy)+outside*Double(inwardY)))
+                }
+            }
+        }
+        let wood=exteriorWood(frame,calibration)
+        guard wood.count==6,let light=wood.min(),let bright=wood.max(),light>=0.50,bright<=0.85,
+              bright-light<=0.12,light-surface.mean/255>=0.20 else {return false}
+        if let (before,previousGrid)=prior {
+            let previousWood=exteriorWood(before,previousGrid)
+            guard previousGrid.size==size,previousWood.count==wood.count,
+                  zip(previousWood,wood).allSatisfy({abs($0-$1)<=0.12}),
+                  let old=HistoryAppearancePatch.sample(before,previousGrid,point),
+                  let current=HistoryAppearancePatch.sample(frame,calibration,point),
+                  old.hasCoherentChange(to:current) else {return false}
+        }
+        return true
     }
 
     private static func visibleCorner(_ frame:GrayFrame,_ grid:BoardCalibration,

@@ -281,6 +281,42 @@ import Foundation
         check(Policy.reconcile(observation:centeredWeak,expected:accepted,accepted:accepted,pendingPoint:nil,expectedPlacementColor:.white,quarantined:displacedCenter.challengePoints).values[40]==nil,"Faded centering-only displacement stays challenged")
         reading(&centeredWeak,40,.black,1)
         check(Policy.reconcile(observation:centeredWeak,expected:accepted,accepted:accepted,pendingPoint:nil,expectedPlacementColor:.white,quarantined:displacedCenter.challengePoints).values[40]=="black","Fresh original color restores prior after unresolved centering body")
+        do {
+            let pending=40,edge=1,corner=0
+            var expected=empty;expected[pending]="white"
+            var pair=frame(expected)
+            reading(&pair,edge,.black,1)
+            reading(&pair,corner,.uncertain,0)
+            pair.footprints=[shape(pending),shape(edge,quality:0.87)]
+            func reconcileEdge(_ observation:BoardObservation,proof:Int?=edge,quarantined:Set<Int>=[]) -> Policy.Result {
+                Policy.reconcile(observation:observation,expected:expected,accepted:empty,pendingPoint:pending,
+                    expectedPlacementColor:.white,quarantined:quarantined,earlyReplyColor:.black,
+                    opticallyCorroboratedEdgeBlack:proof)
+            }
+            let acceptedPair=reconcileEdge(pair)
+            check(acceptedPair.freshPoints.contains(pending) && acceptedPair.values[edge]=="black" &&
+                  acceptedPair.retainedPoints.contains(corner) && acceptedPair.earlyReplyPoints==[edge],
+                  "Corroborated edge reply can accompany the currently located White move")
+            check(reconcileEdge(pair,proof:nil).unresolvedPlacementNeighbors[edge]==[corner],
+                  "A weak corner still blocks an early edge reply without the independent proof")
+            var missing=pair;reading(&missing,pending,.empty,1);missing.footprints.removeFirst()
+            check(reconcileEdge(missing).values[edge]==nil,
+                  "Edge evidence cannot borrow history for an absent pending White stone")
+            var wrong=pair;reading(&wrong,pending,.black,1)
+            check(reconcileEdge(wrong).values[edge]==nil,
+                  "Edge evidence cannot authorize a wrong-color pending stone")
+            check(reconcileEdge(pair,quarantined:[corner]).values[edge]==nil,
+                  "Edge evidence cannot borrow a challenged corner")
+            var occupiedCorner=pair;occupiedCorner.coveredGridPoints.insert(corner)
+            check(reconcileEdge(occupiedCorner).values[edge]==nil,
+                  "Edge evidence cannot erase separate corner coverage")
+            var glare=pair;reading(&glare,edge,.black,0.91)
+            check(reconcileEdge(glare).values[edge]=="black",
+                  "A complete independent edge proof can corroborate a strong dark reading below the usual fit threshold")
+            reading(&glare,edge,.black,0.89)
+            check(reconcileEdge(glare).values[edge]==nil,
+                  "Independent edge geometry still requires strong current Black classification")
+        }
         for unknownCount in [72,73,100] {
             let prior=Array(repeating:"empty",count:361)
             var o=frame(prior,size:19)

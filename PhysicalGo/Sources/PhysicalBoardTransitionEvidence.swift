@@ -229,8 +229,16 @@ enum PhysicalBoardTransitionEvidence {
                 result.uniquelyLocatedPoints.insert(p)
             }
         }
-        if let p=opticallyCorroboratedEdgeBlack,pendingPoint==nil,result.candidatePoints.contains(p),accepted?[p]=="empty",
-           effectiveColor(p) == .black,byPoint[p]!.confidence>=0.94,!manual.contains(p),!aliases.contains(p),
+        let locatedPendingWhite=pendingPoint.map {
+            expected.indices.contains($0) && expected[$0]=="white" && effectiveColor($0) == .white &&
+                byPoint[$0]!.confidence>=0.94 && result.uniquelyLocatedPoints.contains($0) &&
+                !result.ambiguousPoints.contains($0) && !observation.coveredGridPoints.contains($0)
+        } == true
+        if let p=opticallyCorroboratedEdgeBlack,
+           pendingPoint==nil || (locatedPendingWhite && result.earlyReplyPoints.contains(p)),
+           result.candidatePoints.contains(p),accepted?[p]=="empty",
+           effectiveColor(p) == .black,byPoint[p]!.confidence>=(pendingPoint==nil ? 0.94:EdgeBlackPlacementEvidence.minimumOccludedCornerConfidence),
+           !manual.contains(p),!aliases.contains(p),
            !prisonerPoints.contains(p),!observation.coveredGridPoints.contains(p) {
             result.uniquelyLocatedPoints.insert(p)
             result.ambiguousPoints.remove(p)
