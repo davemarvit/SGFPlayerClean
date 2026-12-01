@@ -206,8 +206,11 @@ enum KnownPendingWhiteEvidence {
         let size: Int
         let capturedAt: Double
         let resolvesAssignment: Bool
-        fileprivate init(point: Int, size: Int, capturedAt: Double, resolvesAssignment: Bool=false) {
+        let permitsUncertainClassification:Bool
+        fileprivate init(point: Int, size: Int, capturedAt: Double, resolvesAssignment: Bool=false,
+                         permitsUncertainClassification:Bool=false) {
             self.point=point;self.size=size;self.capturedAt=capturedAt;self.resolvesAssignment=resolvesAssignment
+            self.permitsUncertainClassification=permitsUncertainClassification
         }
     }
 
@@ -230,9 +233,21 @@ enum KnownPendingWhiteEvidence {
         guard readings[point]?.occupancy == .uncertain,
               !observation.trackedAssignments.keys.contains(point),!observation.trackedAssignments.values.contains(point),
               supportsExposedBoard(priorFrame,priorCalibration,at:point),
-              surface(frame,calibration,at:point)?.supportsWhite==true,
+              let currentSurface=surface(frame,calibration,at:point),
               let before=HistoryAppearancePatch.sample(priorFrame,priorCalibration,point),
               let after=HistoryAppearancePatch.sample(frame,calibration,point),!before.matches(after) else {return nil}
+        let row=point/size,col=point%size
+        let edge=row==0 || col==0 || row==size-1 || col==size-1
+        var resolvesAssignment=false
+        if !currentSurface.supportsWhite {
+            // At an outer edge the printed-cross evidence can be incomplete,
+            // and the legacy dome residual is sensitive to the border. Accept
+            // that case only with a bright curved dome and a complete centered
+            // independent rim that contains this crossing and excludes all
+            // neighboring crossings.
+            guard edge,edgeWhiteRim(frame,calibration,point:point,observation:observation) != nil else {return nil}
+            resolvesAssignment=true
+        }
         // A localized new dome must differ from the old crossing while nearby
         // unchanged cells still match. A general exposure change is insufficient.
         var stable=0,neighbors=0
@@ -247,13 +262,49 @@ enum KnownPendingWhiteEvidence {
             }
         }
         guard stable>=min(4,neighbors),stable>=2 else {return nil}
-        return .init(point:point,size:size,capturedAt:stamp)
+        return .init(point:point,size:size,capturedAt:stamp,resolvesAssignment:resolvesAssignment,
+                     permitsUncertainClassification:resolvesAssignment)
     }
 
     /// Independent samples of the dome and rim establish a current centered
     /// White body when the camera's color classifier cannot resolve it.
     static func hasCenteredWhiteBody(_ frame:GrayFrame,_ calibration:BoardCalibration,at point:Int)->Bool {
         centeredWhiteOutline(frame,calibration,at:point).map {(0.38...0.54).contains($0.radiusCol)} == true
+    }
+
+    /// At an outer crossing, a high residual can come from the board border.
+    /// Accept the White dome only when current luma/curvature and a complete
+    /// centered rim independently agree on this exact crossing.
+    private static func edgeWhiteRim(_ frame:GrayFrame,_ calibration:BoardCalibration,point:Int,
+                                     observation:BoardObservation)->StoneFootprint? {
+        let size=calibration.size
+        guard size>2,(0..<size*size).contains(point),observation.size==size,
+              observation.handObstructed==false,!observation.lightingBlocked,observation.manualPoints.isEmpty,
+              observation.readings.count==size*size,
+              !observation.trackedAssignments.keys.contains(point),!observation.trackedAssignments.values.contains(point),
+              !observation.coveredGridPoints.contains(point) else {return nil}
+        let row=point/size,col=point%size
+        guard row==0 || col==0 || row==size-1 || col==size-1,
+              let dome=surface(frame,calibration,at:point),dome.mean>=0.70*255,dome.curvature<=(-5),
+              dome.residual<=8.0,!hasExposedRail(frame,calibration,at:point),
+              let rim=OccupiedStoneOutline.fit(frame:frame,calibration:calibration,point:point,minimumContrast:0.018),
+              rim.quality>=11.0/12,
+              PhysicalBoardTransitionEvidence.supportsCenteredOutline(rim,at:.init(x:Double(col),y:Double(row))) else {return nil}
+        let crossing=ImagePoint(x:Double(col),y:Double(row))
+        for r in max(0,row-1)...min(size-1,row+1) {
+            for c in max(0,col-1)...min(size-1,col+1) where r != row || c != col {
+                if rim.contains(.init(x:Double(c),y:Double(r)),padding:0.04) {return nil}
+            }
+        }
+        guard !observation.centeringEvidence.contains(where:{$0.shape.row*size+$0.shape.col==point ||
+            $0.shape.contains(crossing,padding:0.04)}) else {return nil}
+        let shapes=observation.footprints+observation.placementFits
+        guard !shapes.contains(where:{shape in
+            let owner=shape.row*size+shape.col
+            if owner==point {return !PhysicalBoardTransitionEvidence.supportsCenteredOutline(shape,at:crossing)}
+            return shape.quality>=0.78 && shape.contains(crossing,padding:0.04)
+        }) else {return nil}
+        return rim
     }
 
     /// An established stone has a verified crossing as well as current
@@ -280,9 +331,13 @@ enum KnownPendingWhiteEvidence {
               observation.handObstructed==false,!observation.lightingBlocked,observation.manualPoints.isEmpty,
               let stamp=observation.capturedAt,stamp.isFinite,
               let reading=observation.readings.first(where:{$0.row==point/size && $0.col==point%size}),
-              reading.occupancy == .uncertain,
-              hasCenteredWhiteBody(frame,calibration,at:point) else {return nil}
-        return .init(point:point,size:size,capturedAt:stamp)
+              reading.occupancy == .uncertain || reading.occupancy == .white && reading.confidence>=0.8 else {return nil}
+        if hasCenteredWhiteBody(frame,calibration,at:point) {
+            return .init(point:point,size:size,capturedAt:stamp)
+        }
+        guard edgeWhiteRim(frame,calibration,point:point,observation:observation) != nil else {return nil}
+        return .init(point:point,size:size,capturedAt:stamp,resolvesAssignment:true,
+                     permitsUncertainClassification:true)
     }
 
     /// The apparent dome centers in an oblique view can share an offset from

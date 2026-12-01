@@ -1124,9 +1124,9 @@ struct PhysicalAIGuidanceTarget: Equatable {
                    verified:verifiedCells,frame:image.frame,calibration:image.calibration,
                    prior:appearanceAnchor.map{($0.image.frame,$0.image.calibration)},
                    decision:{detail["pendingWhiteDecision"]=$0}) {return aligned}
-            // A resumed capture can have a verified position without its old
-            // pixels. Require a current White body and independent centered rim.
-            guard appearanceAnchor==nil,!capturePoints.isEmpty,let point=pendingPoint,
+            // A cold camera context has no prior local image. Require a current
+            // White body and independent centered rim at the known empty target.
+            guard appearanceAnchor==nil,let point=pendingPoint,
                   verifiedCells?[point]=="empty",verifiedCameraContext==laser.cameraContext else {return nil}
             return KnownPendingWhiteEvidence.centeredWhiteTarget(observation:observation,point:point,
                 frame:image.frame,calibration:image.calibration)
@@ -1147,7 +1147,8 @@ struct PhysicalAIGuidanceTarget: Equatable {
             snapshot?.pendingPlacement == false && snapshot?.captureIndication==nil &&
             !captureCleanupPending && verifiedCameraContext==laser.cameraContext && verifiedCells==cells
         let corroboratedBlack=capturePoints.isEmpty ? image.flatMap { image -> Int? in
-            if coldPendingWhite || (standaloneHumanBlack && appearanceAnchor==nil),
+            if coldPendingWhite || (standaloneHumanBlack && appearanceAnchor==nil) ||
+               (knownWhiteScope && earlyReplyColor == .black && opticalTarget?.resolvesAssignment==true),
                let point=corroboratedBlackPlacement(observation,image:image) {return point}
             if standaloneHumanBlack {return centeredBlackPlacementNearExposedCrossings(observation,image:image)}
             return nil
@@ -1488,9 +1489,9 @@ struct PhysicalAIGuidanceTarget: Equatable {
             return !needsCapturePlacementCheck && transition.freshPoints.contains(point) &&
                 observation.trackedAssignments[point]==nil && !observation.trackedAssignments.values.contains(point) &&
                 capturePoints.allSatisfy {transition.freshPoints.contains($0) && transition.values[$0]=="empty"} &&
-                !ambiguous.contains(point) && observation.readings.contains {
+                !ambiguous.contains(point) && (transition.freshOpticalTargetPoints.contains(point) || observation.readings.contains {
                 $0.row*size+$0.col==point && $0.occupancy.rawValue==cells[point] && $0.confidence>=0.8
-            }
+            })
         } == true
         if (phase == .human || resumingHumanMove || pendingAIPlaced),
            let p=PhysicalMoveInference.candidate(board:cells,observed:values,size:size,color:human.rawValue),

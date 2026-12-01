@@ -107,7 +107,8 @@ enum PhysicalBoardTransitionEvidence {
             guard independentlyVerifiedPendingWhite,proof.point==pendingPoint,proof.size==size,
                   proof.capturedAt==observation.capturedAt,expected.indices.contains(proof.point),
                   expected[proof.point]=="white",
-                  proof.resolvesAssignment ? byPoint[proof.point]?.occupancy == .white:
+                  proof.resolvesAssignment ? (byPoint[proof.point]?.occupancy == .white ||
+                      proof.permitsUncertainClassification && byPoint[proof.point]?.occupancy == .uncertain):
                     byPoint[proof.point]?.occupancy == .uncertain,
                   !manual.contains(proof.point),!aliases.contains(proof.point) else {return nil}
             return proof.point
