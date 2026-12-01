@@ -55,13 +55,13 @@ enum KnownPendingWhiteEvidence {
     }
 
     private static func fit(_ frame: GrayFrame, _ calibration: BoardCalibration,
-                            col: Double, row: Double, stencil: Stencil) -> Surface? {
+                            col: Double, row: Double, stencil: Stencil, radius:Double=0.30) -> Surface? {
         let disk = stencil.samples
         var moments = [Double](repeating: 0, count: 6)
         var levels = [Double]()
         levels.reserveCapacity(disk.count)
         for sample in disk {
-            let position = calibration.point(col: col + 0.30*sample.x, row: row + 0.30*sample.y)
+            let position = calibration.point(col: col + radius*sample.x, row: row + radius*sample.y)
             guard let gray = frame.sample(position) else { return nil }
             let level = 255*gray
             levels.append(level)
@@ -255,18 +255,25 @@ enum KnownPendingWhiteEvidence {
     /// independently outlined stones already verified on this board.
     static func locallyAlignedWhiteTarget(observation:BoardObservation,point:Int,verified:[String],
                                           frame:GrayFrame,calibration:BoardCalibration,
-                                          prior:(GrayFrame,BoardCalibration)?=nil)->OpticalTargetWitness? {
+                                          prior:(GrayFrame,BoardCalibration)?=nil,
+                                          decision:((String)->Void)?=nil)->OpticalTargetWitness? {
         let size=calibration.size
         guard size>0,observation.size==size,verified.count==size*size,verified.indices.contains(point),
               verified[point]=="empty",observation.readings.count==verified.count,
               observation.handObstructed==false,!observation.lightingBlocked,observation.manualPoints.isEmpty,
               let stamp=observation.capturedAt,stamp.isFinite,
-              !observation.hasFreshEmptyCrossingEvidence(at:point),!hasExposedRail(frame,calibration,at:point) else {return nil}
+              !observation.hasFreshEmptyCrossingEvidence(at:point),!hasExposedRail(frame,calibration,at:point) else {
+            decision?("pendingWhiteViewOrExposedTarget");return nil
+        }
         let aliases=Set(observation.trackedAssignments.keys).union(observation.trackedAssignments.values)
         let row=point/size,col=point%size
         let crossing=ImagePoint(x:Double(col),y:Double(row))
         guard !aliases.contains(point),observation.readings[point].row==row,observation.readings[point].col==col,
-              observation.readings[point].occupancy == .white,observation.readings[point].confidence>=0.8 else {return nil}
+              observation.readings[point].occupancy == .white,observation.readings[point].confidence>=0.8,
+              !observation.coveredGridPoints.contains(point) else {
+            decision?("pendingWhiteLabelOrAlias");return nil
+        }
+        let edge=row==0 || col==0 || row==size-1 || col==size-1
         let shapes=observation.footprints+observation.placementFits
         func own(_ shape:StoneFootprint,_ row:Int,_ col:Int)->Bool {shape.row==row && shape.col==col}
         func plausible(_ shape:StoneFootprint)->Bool {
@@ -275,21 +282,34 @@ enum KnownPendingWhiteEvidence {
                 hypot(shape.center.x-Double(shape.col),shape.center.y-Double(shape.row))<=0.36
         }
         let ownShapes=shapes.filter{own($0,row,col)}
-        guard let target=ownShapes.max(by:{$0.quality<$1.quality}),target.quality>=0.86,
-              ownShapes.allSatisfy({plausible($0) && $0.contains(crossing)}),
-              let rim=OccupiedStoneOutline.fit(frame:frame,calibration:calibration,point:point,minimumContrast:0.018),
-              plausible(rim),rim.contains(crossing,padding:-0.08),
-              hypot(rim.center.x-crossing.x,rim.center.y-crossing.y)<=0.24,
-              hypot(target.center.x-rim.center.x,target.center.y-rim.center.y)<=0.20,
-              fit(frame,calibration,col:(target.center.x+rim.center.x)/2,row:(target.center.y+rim.center.y)/2,
-                  stencil:fullDisk)?.supportsWhite==true,
-              !observation.centeringEvidence.contains(where:{
-                  own($0.shape,row,col) || $0.shape.contains(crossing)
-              }) else {return nil}
+        guard let target=ownShapes.max(by:{$0.quality<$1.quality}),edge || target.quality>=0.86,
+              ownShapes.allSatisfy({plausible($0) && $0.contains(crossing)}) else {
+            decision?("pendingWhiteOrdinaryContour");return nil
+        }
+        guard let rim=OccupiedStoneOutline.fit(frame:frame,calibration:calibration,point:point,minimumContrast:0.018),
+              edge ? rim.quality>=11.0/12 && PhysicalBoardTransitionEvidence.supportsCenteredOutline(rim,at:crossing) :
+                plausible(rim) && rim.contains(crossing,padding:-0.08) &&
+                    hypot(rim.center.x-crossing.x,rim.center.y-crossing.y)<=0.24,
+              hypot(target.center.x-rim.center.x,target.center.y-rim.center.y)<=0.20 else {
+            decision?("pendingWhiteIndependentRim");return nil
+        }
+        let averageDome=fit(frame,calibration,col:(target.center.x+rim.center.x)/2,row:(target.center.y+rim.center.y)/2,
+                            stencil:fullDisk)
+        // A fixed disk can sample only the pale central plateau in a projected
+        // edge stone. Center the second disk on the independent rim and size it
+        // to include the curved shoulder while staying inside the measured body.
+        guard averageDome?.supportsWhite==true ||
+            edge && fit(frame,calibration,col:rim.center.x,row:rim.center.y,stencil:fullDisk,
+                        radius:0.85*min(rim.radiusCol,rim.radiusRow))?.supportsWhite==true
+              else {decision?("pendingWhiteDome");return nil}
+        guard !observation.centeringEvidence.contains(where:{own($0.shape,row,col) || $0.shape.contains(crossing)})
+              else {decision?("pendingWhiteCompetingShape");return nil}
         if let (before,priorGrid)=prior {
             guard priorGrid.size==size,supportsExposedBoard(before,priorGrid,at:point),
                   let old=HistoryAppearancePatch.sample(before,priorGrid,point),
-                  let current=HistoryAppearancePatch.sample(frame,calibration,point),!old.matches(current) else {return nil}
+                  let current=HistoryAppearancePatch.sample(frame,calibration,point),!old.matches(current) else {
+                decision?("pendingWhitePriorCrossing");return nil
+            }
         }
         var offsets=[ImagePoint]()
         for r in max(0,row-1)...min(size-1,row+1) {
@@ -297,28 +317,39 @@ enum KnownPendingWhiteEvidence {
                 let q=r*size+c
                 let other=ImagePoint(x:Double(c),y:Double(r))
                 guard !ownShapes.contains(where:{$0.contains(other,padding:0.04)}),
-                      !rim.contains(other,padding:0.04) else {return nil}
+                      !rim.contains(other,padding:0.04) else {decision?("pendingWhiteReachesNeighbor");return nil}
                 let neighbors=shapes.filter{own($0,r,c)}
                 guard !neighbors.contains(where:{$0.contains(crossing,padding:0.04) ||
                     hypot((target.center.x-$0.center.x)/(target.radiusCol+$0.radiusCol),
                           (target.center.y-$0.center.y)/(target.radiusRow+$0.radiusRow))<0.85
-                }) else {return nil}
+                }) else {decision?("pendingWhiteNeighborReachesTarget");return nil}
                 let reading=observation.readings[q]
-                if abs(r-row)+abs(c-col)==1,verified[q]=="white",!aliases.contains(q),
-                   reading.row==r,reading.col==c,reading.occupancy == .white,reading.confidence>=0.8,
-                   let neighbor=neighbors.filter({plausible($0) && $0.contains(other)}).max(by:{$0.quality<$1.quality}) {
+                guard abs(r-row)+abs(c-col)==1,verified[q]=="white",!aliases.contains(q),
+                      reading.row==r,reading.col==c,reading.occupancy == .white,reading.confidence>=0.8 else {continue}
+                // Near the board edge, the normal contour may be truncated by
+                // the wooden border. The independently sampled rim can still
+                // establish the neighbor's displacement.
+                let independentNeighbor=edge && !observation.coveredGridPoints.contains(q) &&
+                    !hasExposedRail(frame,calibration,at:q) ?
+                    OccupiedStoneOutline.fit(frame:frame,calibration:calibration,point:q,minimumContrast:0.018).flatMap {
+                        $0.quality>=11.0/12 && PhysicalBoardTransitionEvidence.supportsCenteredOutline($0,at:other) &&
+                            !$0.contains(crossing,padding:0.04) ? $0:nil
+                    } : nil
+                if let neighbor=independentNeighbor ??
+                    neighbors.filter({plausible($0) && $0.contains(other)}).max(by:{$0.quality<$1.quality}) {
                     offsets.append(.init(x:neighbor.center.x-other.x,y:neighbor.center.y-other.y))
                 }
             }
         }
         guard offsets.count>=2,offsets.allSatisfy({a in
             offsets.allSatisfy{b in hypot(a.x-b.x,a.y-b.y)<=0.20}
-        }) else {return nil}
+        }) else {decision?("pendingWhiteLocalOffsets");return nil}
         let dx=offsets.reduce(0){$0+$1.x}/Double(offsets.count)
         let dy=offsets.reduce(0){$0+$1.y}/Double(offsets.count)
         guard hypot(dx,dy)>=0.15,ownShapes.allSatisfy({
             hypot($0.center.x-crossing.x-dx,$0.center.y-crossing.y-dy)<=0.22
-        }) else {return nil}
+        }) else {decision?("pendingWhiteOffsetDisagreement");return nil}
+        decision?("pendingWhiteAligned")
         return .init(point:point,size:size,capturedAt:stamp,resolvesAssignment:true)
     }
 
