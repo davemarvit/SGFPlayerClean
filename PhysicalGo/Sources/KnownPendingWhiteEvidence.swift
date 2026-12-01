@@ -119,11 +119,10 @@ enum KnownPendingWhiteEvidence {
         }
         let outside=[(-0.10,-0.10),(-0.10,-0.17),(-0.17,-0.10),(-0.19,-0.19),
                      (-0.27,-0.22),(-0.22,-0.27),(-0.30,-0.30)].map {position($0.0,$0.1)}
-        let wood=outside.compactMap(frame.patchMean),colors=outside.compactMap(frame.patchColor)
-        guard wood.count==outside.count,colors.count==outside.count,
-              let minimum=wood.min(),let maximum=wood.max(),
-              minimum>=0.45,maximum<=0.85,maximum-minimum<=0.10,let outerColor=colors.last,
-              colors.allSatisfy({($0-outerColor).magnitude<=0.025}) else {return false}
+        // The controller retains only luma with its appearance frames.
+        let wood=outside.compactMap(frame.patchMean)
+        guard wood.count==outside.count,let minimum=wood.min(),let maximum=wood.max(),
+              minimum>=0.45,maximum<=0.85,maximum-minimum<=0.10 else {return false}
         return [false,true].contains {vertical in
             [-0.075,-0.05,-0.025,0,0.025,0.05,0.075].contains {offset in
                 let levels=[0.10,0.18,0.25,0.32].compactMap {distance -> Double? in
