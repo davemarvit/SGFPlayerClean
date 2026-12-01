@@ -36,6 +36,9 @@ import Foundation
         case confirmed(Confirmation)
         case blocked(String,settling:Bool)
     }
+    private struct DirectStageFrame { let time:Double; let processedAt:Double; var readings:[IntersectionReading] }
+    private var directStageFrames=[DirectStageFrame]()
+    private var directStageFloor = -Double.infinity
     private(set) var candidates=[Candidate]()
     private var inputTimes=[Double]()
     private(set) var localEvidence=LocalMoveEvidence()
@@ -53,12 +56,14 @@ import Foundation
     var frameCount:Int { inputTimes.count }
     var retainedWitnessCount:Int {candidates.reduce(0){$0+$1.witnesses.count}}
 
-    mutating func reset() { revisionProposal=nil;lastReconciliation=nil;candidates=[];inputTimes=[];freshAfter=nil;expiredChronology=false;expiredPoints=[];localEvidence.reset();usedLocalEvidence=false }
+    mutating func reset() { revisionProposal=nil;lastReconciliation=nil;directStageFrames=[];directStageFloor = -Double.infinity;candidates=[];inputTimes=[];freshAfter=nil;expiredChronology=false;expiredPoints=[];localEvidence.reset();usedLocalEvidence=false }
     /// Keep compact ordering through pause/review, but require a completely fresh
     /// final-position check after resuming. Grid/settings/manual edits discard it.
     func retainedForResume(preserveLocalEvidence:Bool=false)->Self? {
         var copy=self
         copy.revisionProposal=nil;copy.lastReconciliation=nil
+        copy.directStageFloor=max(copy.directStageFloor,copy.directStageFrames.last?.time ?? -Double.infinity)
+        copy.directStageFrames=[]
         copy.candidates=copy.candidates.filter{Self.hasAnchoredPrefix($0)}
         guard !copy.candidates.isEmpty else {return nil}
         copy.inputTimes=[];copy.freshAfter=nil
@@ -154,6 +159,9 @@ import Foundation
     mutating func interruptLocally() { revisionProposal=nil;freshAfter=inputTimes.last }
     mutating func discountDarkReadings(_ points:Set<Int>,since:Double) {
         localEvidence.discountDarkReadings(points,since:since)
+        for i in directStageFrames.indices where directStageFrames[i].processedAt>=since {
+            directStageFrames[i].readings=discount(directStageFrames[i].readings,points:points)
+        }
         revisionProposal=nil
         for c in candidates.indices {
             for w in candidates[c].witnesses.indices where candidates[c].witnesses[w].time>=since {
@@ -166,6 +174,9 @@ import Foundation
     /// Witnesses use processing time; shadow samples explicitly carry both clocks.
     mutating func discountDarkReadings(_ points:Set<Int>,at time:Double) {
         localEvidence.discountDarkReadings(points,at:time)
+        for i in directStageFrames.indices where directStageFrames[i].processedAt==time {
+            directStageFrames[i].readings=discount(directStageFrames[i].readings,points:points)
+        }
         revisionProposal=nil
         for c in candidates.indices {
             for w in candidates[c].witnesses.indices where candidates[c].witnesses[w].time==time {
@@ -212,7 +223,9 @@ import Foundation
     mutating func retainLocalEvidence(_ readings:[Occupancy],base:[Occupancy],now:Double) {
         localEvidence.observe(readings,base:base,now:now)
     }
-    mutating func rebase(after count:Int) {
+    mutating func rebase(after count:Int,now:Double) {
+        directStageFloor=max(directStageFloor,now)
+        directStageFrames.removeAll{$0.time<=directStageFloor}
         for i in candidates.indices {
             candidates[i].locked=Set(candidates[i].locked.filter{$0>=count}.map{$0-count})
             candidates[i].placementConcerns=Set(candidates[i].placementConcerns.filter{$0>=count}.map{$0-count})
@@ -282,6 +295,49 @@ import Foundation
         }
     }}
     var tentativeSequences:[[Int]] {candidates.map(\.moves)}
+    private func discount(_ readings:[IntersectionReading],points:Set<Int>)->[IntersectionReading] {
+        readings.enumerated().map { index,reading in
+            guard points.contains(index) else {return reading}
+            return IntersectionReading(row:reading.row,col:reading.col,occupancy:.uncertain,confidence:0,delta:reading.delta)
+        }
+    }
+    /// A hand gap is harmless for a multi-move path only when clear frames
+    /// observed each legal intermediate board in timestamp order. Empty-point
+    /// uncertainty is disallowed because it could conceal an unrecorded turn;
+    /// unchanged occupied stones may remain occluded.
+    func hasDirectOrderedStageEvidence(_ count:Int,base:BoardSnapshot,requireAgreement:Bool=true)->Bool {
+        guard count>1,!candidates.isEmpty else {return false}
+        let viable=candidates.filter{$0.moves.count>=count}
+        guard !viable.isEmpty else {return false}
+        if requireAgreement {
+            guard viable.count==candidates.count,
+                  let prefix=viable.first.map({Array($0.moves.prefix(count))}),
+                  viable.allSatisfy({Array($0.moves.prefix(count))==prefix}) else {return false}
+        }
+        return viable.contains { candidate in
+            var before=base.grid.flatMap{$0}
+            var priorTime = -Double.infinity
+            for depth in 1...count {
+                let after=candidate.boards[depth-1].grid.flatMap{$0}
+                let movePoint=candidate.moves[depth-1]
+                guard let frame=directStageFrames.first(where:{frame in
+                    guard frame.time>max(priorTime,directStageFloor),frame.readings.count==after.count else {return false}
+                    return after.indices.allSatisfy { point in
+                        let reading=frame.readings[point],old=before[point],next=after[point]
+                        if reading.occupancy == .uncertain {
+                            return old != nil && old==next
+                        }
+                        let expected:Occupancy=next == .black ? .black:next == .white ? .white:.empty
+                        guard reading.occupancy==expected else {return false}
+                        if old != next {return reading.confidence>=0.95}
+                        return true
+                    } && frame.readings[movePoint].confidence>=0.95
+                }) else {return false}
+                priorTime=frame.time;before=after
+            }
+            return true
+        }
+    }
     struct MoveConfidence:Codable {
         let point:Int?
         let level:String
@@ -446,6 +502,10 @@ import Foundation
         guard !expiredChronology else {
             return .blocked("Earlier unconfirmed moves are too old to order reliably. Pause and review the missed moves.",settling:false)
         }
+        let stageTime=observation.capturedAt ?? now
+        directStageFrames.append(DirectStageFrame(time:stageTime,processedAt:now,readings:observation.readings))
+        directStageFrames.removeAll{$0.time<stageTime-Self.lifetime}
+        if directStageFrames.count>Self.maximumFrames {directStageFrames.removeFirst(directStageFrames.count-Self.maximumFrames)}
         reconcileAdjustment(readings:readings,game:game,base:base,now:now,observation:observation)
         let expected=states(base), size=game.boardSize
         let assignmentOffsets = observation.assignmentOffsets(confirmedBoard:expected)

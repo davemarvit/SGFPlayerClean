@@ -1845,7 +1845,7 @@ enum LocalGameSetup {
         }
         switch result {
         case .tracking(let count):
-            if handInterruptedTurnOrder && count>1 {
+            if handInterruptedTurnOrder && count>1 && !observationHistory.hasDirectOrderedStageEvidence(count,base:player.board,requireAgreement:false) {
                 if retainDeferred(observation,now:now,allowStart:true) {
                     handInterruptedTurnOrder=false
                     return
@@ -1875,7 +1875,7 @@ enum LocalGameSetup {
             // captures and recaptures whose order is not recoverable from the
             // final image. A single move remains eligible for ordinary
             // confirmation; only the missing-order case is diverted to review.
-            if handInterruptedTurnOrder && confirmation.moves.count>1 {
+            if handInterruptedTurnOrder && confirmation.moves.count>1 && !observationHistory.hasDirectOrderedStageEvidence(confirmation.moves.count,base:player.board,requireAgreement:true) {
                 if retainDeferred(observation,now:now,allowStart:true) {
                     handInterruptedTurnOrder=false
                     return
@@ -2281,7 +2281,7 @@ enum LocalGameSetup {
         positions.append(contentsOf:boards);if !browsingHistory {reviewIndex=moveCount}
         warningMonitor.recorded(indices)
         if !indices.isEmpty {noteVisibilityProgress()}
-        observationHistory.rebase(after:indices.count);pendingMoveCount=observationHistory.pendingCount
+        observationHistory.rebase(after:indices.count,now:now);pendingMoveCount=observationHistory.pendingCount
         boardReadyForPass=pendingMoveCount==0
         clearBlock();resetPending()
         status=pendingMoveCount>0
