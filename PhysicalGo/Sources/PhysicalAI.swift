@@ -1234,6 +1234,21 @@ struct PhysicalAIGuidanceTarget: Equatable {
                       KnownPendingWhiteEvidence.hasCenteredEstablishedWhiteBody(image.frame,image.calibration,at:point) else {continue}
                 current.matchedWhiteSurface.insert(point)
             }
+            // After the image anchor expires, game history still identifies an
+            // established White stone. Sample its visible dome at the fitted
+            // center. Reconciliation checks exclusive ownership of the crossing.
+            if checkingEstablishedWhite && !observationChallenges.isEmpty {
+                for shape in observation.footprints where shape.quality>=0.90 {
+                    let point=shape.row*size+shape.col
+                    guard cells.indices.contains(point),observationChallenges.contains(point),
+                          cells[point]=="white",verifiedCells[point]=="white",
+                          let reading=observation.readings.first(where:{$0.row==shape.row && $0.col==shape.col}),
+                          reading.occupancy == .white,reading.confidence>=0.95,
+                          KnownPendingWhiteEvidence.surface(image.frame,image.calibration,at:shape.center)?.supportsWhite==true
+                    else {continue}
+                    current.matchedWhiteSurface.insert(point)
+                }
+            }
             if !current.matchedWhiteSurface.isEmpty {comparison=current}
         }
         let revalidatingHistory=image != nil && appearanceAnchor==nil && phase == .checking &&
