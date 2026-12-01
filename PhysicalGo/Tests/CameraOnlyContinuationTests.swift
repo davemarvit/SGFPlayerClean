@@ -122,15 +122,51 @@ import CoreGraphics
     RunLoop.main.run(until:Date().addingTimeInterval(0.25))
    }
   }
-  feed(clear,count:6)
+  func waitFor(_ predicate:()->Bool,feeding image:CGImage,limit:Int=48)->Bool {
+   for _ in 0..<limit {
+    if predicate() {return true}
+    feed(image,count:1)
+   }
+   return predicate()
+  }
+  let initialCameraReady=waitFor({
+   model.ai.laser.cameraContext != nil && model.ai.laser.canConfirmPhysicalOffWithCamera() &&
+    model.lastVerifiedLiveFrameAt.map{ProcessInfo.processInfo.systemUptime-$0<1}==true
+  },feeding:clear)
+  check(initialCameraReady,"Actual model did not reach healthy camera context from fresh clear presentation frames")
+  let session=PhysicalLaserGuidance.PlaySession(source:"ai",session:UUID(),size:19)
+  let preOffEpoch=model.ai.laser.frames.streamEpoch
   model.ai.laser.setEnabled(false)
-  check(model.ai.laser.confirmPhysicalLaserOff(session:.init(source:"ai",session:UUID(),size:19)),"Actual model lacks camera context for explicit physical-off confirmation")
+  let offEpoch=model.ai.laser.frames.streamEpoch
+  check(offEpoch != preOffEpoch,"Manual OFF did not revoke the previous camera stream epoch")
   let barrier=ProcessInfo.processInfo.systemUptime
-  feed(clear,count:6)
-  check(model.lastVerifiedLiveFrameAt.map{$0>barrier+0.3}==true,"Actual model queried darkness before current-frame safety and rejected every clear frame")
+  let beforeOffFrameCount=model.frameCount
+  check(model.ai.laser.confirmPhysicalLaserOff(session:session),"Actual model lacks camera context for explicit physical-off confirmation")
+  check(model.ai.laser.manualPlacementAuthority(session:session)==nil,"Manual OFF reused a pre-barrier frame")
+  let postOffReady=waitFor({
+   guard model.frameCount>beforeOffFrameCount,let captured=model.lastVerifiedLiveFrameAt,
+         captured>barrier+0.3,let authority=model.ai.laser.manualPlacementAuthority(session:session) else {return false}
+   return authority.epoch==model.ai.laser.frames.streamEpoch && authority.epoch==offEpoch &&
+    authority.capturedAt>=barrier+0.3 && authority.frameID>0
+  },feeding:clear)
+  check(postOffReady,"Fresh current-epoch camera evidence did not grant scoped manual OFF authority")
+  let handStartFrameCount=model.frameCount
   feed(hand,count:2)
-  check(model.lastVerifiedLiveFrameAt==nil && model.observation==nil,"Manual mode accepted hand-covered frame")
-  feed(clear,count:8)
+  let handRevoked=waitFor({
+   model.frameCount>handStartFrameCount && model.aiCameraNotice?.contains("possible hand") == true &&
+    model.lastVerifiedLiveFrameAt==nil && model.observation==nil &&
+    model.ai.laser.manualPlacementAuthority(session:session)==nil
+  },feeding:hand)
+  check(handRevoked,"Manual mode retained camera authority through a processed hand obstruction")
+  let handEndFrameCount=model.frameCount
+  let recoveryBarrier=ProcessInfo.processInfo.systemUptime
+  let recovered=waitFor({
+   guard model.frameCount>handEndFrameCount,let captured=model.lastVerifiedLiveFrameAt,
+         captured>recoveryBarrier+0.3,let authority=model.ai.laser.manualPlacementAuthority(session:session) else {return false}
+   return authority.epoch==model.ai.laser.frames.streamEpoch && authority.epoch==offEpoch &&
+    authority.capturedAt>recoveryBarrier && authority.capturedAt>=barrier+0.3
+  },feeding:clear)
+  check(recovered,"Fresh clear camera frames did not restore scoped manual OFF authority after hand revocation")
   check(model.lastVerifiedLiveFrameAt.map{ProcessInfo.processInfo.systemUptime-$0<1}==true,"Actual model did not recover clear camera-only observations")
   check(model.ai.snapshot==nil && model.recorder.moveCount==0,"Offline model replay created a game or accepted fixture stones")
   print("\(failures==0 ? "PASS":"FAIL") \(checks) camera-only broker/model continuation checks (\(failures) failures)")
