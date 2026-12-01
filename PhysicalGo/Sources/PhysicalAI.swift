@@ -62,6 +62,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
         let session:UUID
         let context:String
         var epoch:UUID
+        var recheckAfterEngineFailure=false
     }
     struct ManualPlacementReceipt: Codable, Equatable {
         let id:UUID
@@ -518,8 +519,15 @@ struct PhysicalAIGuidanceTarget: Equatable {
         // ordinary transition/strong-challenge rules after requalification.
         guard !observation.readings.contains(where:{r in
             let p=r.row*size+r.col
-            return cells.indices.contains(p) && anchor.cells[p]==cells[p] && cells[p] != "empty" &&
-                r.occupancy != .uncertain && r.confidence>=0.8 && r.occupancy.rawValue != cells[p]
+            guard cells.indices.contains(p),anchor.cells[p]==cells[p],cells[p] != "empty",
+                  r.occupancy != .uncertain,r.confidence>=0.8,r.occupancy.rawValue != cells[p] else {return false}
+            if anchor.recheckAfterEngineFailure,cells[p]=="white",r.occupancy == .empty,
+               !observation.hasFreshEmptyCrossingEvidence(at:p),
+               let before=HistoryAppearancePatch.sample(anchor.image.frame,anchor.image.calibration,p),
+               let after=HistoryAppearancePatch.sample(image.frame,image.calibration,p),before.matches(after),
+               KnownPendingWhiteEvidence.surface(anchor.image.frame,anchor.image.calibration,at:p)?.supportsWhite==true,
+               KnownPendingWhiteEvidence.surface(image.frame,image.calibration,at:p)?.supportsWhite==true {return false}
+            return true
         }) else {appearanceAnchor=nil;appearanceRecovery=nil;return false}
         let stamp=image.capturedAt
         if let old=appearanceRecovery,old.epoch==image.epoch,stamp>old.last,stamp-old.last<=0.6 {
@@ -536,7 +544,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
     /// Compare each crossing with its own last verified physical label. A
     /// changed patch at one intersection cannot revoke history elsewhere.
     private func compareVerifiedPosition(_ observation:BoardObservation,image:AppearanceFrame,
-                                         exposed:Set<Int>) -> PhysicalBoardTransitionEvidence.AppearanceComparison? {
+                                         exposed:Set<Int>,opticallyOccupied:Set<Int>) -> PhysicalBoardTransitionEvidence.AppearanceComparison? {
         guard let anchor=appearanceAnchor,anchor.session==snapshot?.id,anchor.context==laser.cameraContext,
               anchor.epoch==image.epoch,verifiedCameraContext==anchor.context,let verifiedCells,
               verifiedCells.count==cells.count,anchor.cells.count==cells.count else {return nil}
@@ -569,6 +577,19 @@ struct PhysicalAIGuidanceTarget: Equatable {
                     // A real local surface change can be an unclassified extra
                     // stone. A noisy label alone gives no such evidence.
                     if hasLocalChange() {result.possibleChanges.insert(point)}
+                }
+                // An engine retry may need to clear a false object challenge
+                // after glare made this crossing unreadable. Match the last
+                // verified pixels and an exposed rail in both camera images.
+                // A new optically supported body remains a challenge.
+                if phase == .checking,anchor.recheckAfterEngineFailure,verifiedCells==cells,
+                   observationChallenges.contains(point),matches,
+                   reading.occupancy == .empty || reading.occupancy == .uncertain,
+                   KnownPendingWhiteEvidence.surface(image.frame,image.calibration,at:point)?.textured==true,
+                   KnownPendingWhiteEvidence.sharesExposedRail(previous:anchor.image.frame,previousGrid:anchor.image.calibration,
+                       current:image.frame,currentGrid:image.calibration,at:point),
+                   !opticallyOccupied.contains(point) || KnownPendingWhiteEvidence.hasMarkedWhiteBody(anchor.image.frame,anchor.image.calibration,at:point) {
+                    result.restoredEmptyCrossings.insert(point)
                 }
             } else if prior==cells[point] {
                 if prior=="white",matches,(reading.occupancy == .empty || reading.occupancy == .uncertain),
@@ -874,7 +895,21 @@ struct PhysicalAIGuidanceTarget: Equatable {
         illegalMoveWarning=candidate
         return candidate
     }
-    private func fail(_ message: String) {cancel();timing.pause(at:uptime());error=message;phase = .failed;status="AI game paused. Resolve the issue, then Retry."}
+    private func fail(_ message:String,preserveVerifiedBoard:Bool=false) {
+        phase = .failed
+        timing.pause(at:uptime())
+        cancel(preserveAppearance:preserveVerifiedBoard)
+        if preserveVerifiedBoard,appearanceAnchor != nil {
+            appearanceAnchor?.recheckAfterEngineFailure=true
+            appearanceNeedsRequalification=true
+        }
+        error=message;status="AI game paused. Resolve the issue, then Retry."
+        guard preserveVerifiedBoard,let saved=snapshot else {return}
+        // A failed search ends the engine clock at detection. Save through the
+        // normal game path so a restart uses the same paused balance as Retry.
+        do {try save(saved)}
+        catch {self.error=message+"\nCould not save the paused game: "+error.localizedDescription}
+    }
     private func player()->SGFPlayer {
         let p=SGFPlayer();if let s=snapshot {p.load(game:Self.game(s));p.seek(to:s.moves.count)};return p
     }
@@ -970,7 +1005,8 @@ struct PhysicalAIGuidanceTarget: Equatable {
                 expected:cells,point:$0,frame:image.frame,calibration:image.calibration)}
         }:nil
         let proof=image.map {opticalHistoryEvidence(observation,image:$0,weak:observationChallenges)}
-        var comparison=image.flatMap {compareVerifiedPosition(observation,image:$0,exposed:proof?.empty ?? [])}
+        var comparison=image.flatMap {compareVerifiedPosition(observation,image:$0,exposed:proof?.empty ?? [],
+            opticallyOccupied:proof?.occupied ?? [])}
         if comparison==nil,!capturePoints.isEmpty,naturalWhite != nil,let image,let verifiedCells {
             // Reconcile a false empty label on a previously verified White
             // only when a distinct White body is independently visible now.
@@ -1002,7 +1038,8 @@ struct PhysicalAIGuidanceTarget: Equatable {
             expectedPlacementColor:placementColor,quarantined:observationChallenges,
             weakWhiteChallenges:observationWeakWhiteChallenges,retainedEmpty:retained,
             independentlyVerifiedPendingWhite:naturalWhite != nil,
-            independentlyOccupied:retained != nil ? proof?.occupied ?? []:[],appearance:comparison,
+            independentlyOccupied:retained != nil ? (proof?.occupied ?? []).subtracting(comparison?.restoredEmptyCrossings ?? []):[],
+            appearance:comparison,
             opticalWhiteTarget:opticalTarget,prisonerPoints:capturePoints)
         guard transition.valid else {interruptObservation(reason:"invalid_or_stale_frame");return}
         observationChallenges=transition.challengePoints;observationWeakWhiteChallenges=transition.weakWhiteChallengePoints
@@ -1017,6 +1054,9 @@ struct PhysicalAIGuidanceTarget: Equatable {
         detail["retainedWhiteNoisePoints"]=transition.retainedWhiteNoisePoints.sorted()
         if !transition.retainedWhiteSurfacePoints.isEmpty {
             detail["retainedWhiteSurfacePoints"]=transition.retainedWhiteSurfacePoints.sorted()
+        }
+        if !transition.restoredEmptyPoints.isEmpty {
+            detail["restoredEmptyPoints"]=transition.restoredEmptyPoints.sorted()
         }
         detail["retiredWeakWhiteChallenges"]=transition.retiredWeakWhiteChallenges.sorted()
         detail["retainedEmptyEvidenceSource"]=retained?.source.rawValue ?? "none"
@@ -1129,6 +1169,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
             } else if let image,appearanceAnchor?.cells != cells || pendingPoint != nil {
                 bindAppearance(image,reason:verifiedHistoryReason ?? "camera_verified_position")
             }
+            appearanceAnchor?.recheckAfterEngineFailure=false
             verifiedSource=verifiedHistoryReason ?? (verifiedManualOrigins.isEmpty ? (transition.retainedPoints.isEmpty ? "fresh_board_confirmed":"accepted_board_revalidated"):"camera_revalidated_user_asserted_baseline")
             verifiedAtUptime=stamp;observationChallenges.removeAll();observationWeakWhiteChallenges.removeAll()
             if phase == .human {status="Your turn · \(human.rawValue.capitalized) to play."}
@@ -1236,7 +1277,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
                 self.commit(point,ai:true,at:received,receivedAt:receivedWall)
             } catch {
                 guard let self,!Task.isCancelled,self.generation==token else {return}
-                self.fail(error.localizedDescription)
+                self.fail(error.localizedDescription,preserveVerifiedBoard:true)
             }
         }
     }
@@ -1364,19 +1405,50 @@ struct PhysicalAIGuidanceTarget: Equatable {
             func stop() {engine.stop()}
         }
     }
-    static func kataMove(_ game: SGFGame,visits: Int,rank: String? = nil,worker:KataGoEngine? = nil) async throws -> String {
+    static func kataMove(_ game: SGFGame, visits: Int, rank: String? = nil, worker: KataGoEngine? = nil,
+                         uptime: () -> Double = { ProcessInfo.processInfo.systemUptime },
+                         sleep: (UInt64) async throws -> Void = { try await Task.sleep(nanoseconds: $0) }) async throws -> String {
+        try Task.checkCancellation()
         if let rank,!PhysicalAISettings.ranks.contains(rank) {throw Failure(message:"Unsupported human rank.")}
         if rank != nil && humanModelURL == nil {throw Failure(message:"HumanSL model is missing. Reinstall Physical Go or choose Search effort in Setup.")}
-        let engine=worker ?? PhysicalScoring.makeWorker(humanModelURL:rank == nil ? nil:humanModelURL);engine.currentGameId="physical-play-"+UUID().uuidString
-        if !engine.isEngineRunning {engine.start()}
-        defer {if worker == nil {engine.stop()}}
-        if let error=engine.engineStartupError {throw Failure(message:error)}
+        let engine = worker ?? PhysicalScoring.makeWorker(humanModelURL: rank == nil ? nil : humanModelURL)
+        let request = "physical-play-" + UUID().uuidString
+        engine.currentGameId = request
+        let trace = PhysicalLatencyTrace.shared
+        let fields = ["request": request, "moveNumber": String(game.moves.count + 1)]
+        let startupBegan = uptime()
+        let isWarm = engine.isReadyForPhysicalPlay
+        if !engine.isEngineRunning { engine.start() }
+        defer { if worker == nil { engine.stop() } }
+        if let error = engine.engineStartupError { throw Failure(message: error) }
+        if !isWarm {
+            trace?.record("ai_katago_startup_wait", fields: fields, metrics: ["launchSeconds": uptime() - startupBegan])
+            engine.requestPhysicalPlayReadiness()
+            let startupDeadline = uptime() + 180
+            while !engine.isReadyForPhysicalPlay {
+                try Task.checkCancellation()
+                if let error = engine.engineStartupError { throw Failure(message: error) }
+                guard engine.isEngineRunning, engine.currentGameId == request else { throw CancellationError() }
+                guard uptime() < startupDeadline else {
+                    trace?.record("ai_katago_startup_timeout", fields: fields, metrics: ["durationSeconds": uptime() - startupBegan])
+                    throw Failure(message: "KataGo did not finish starting within 180 seconds. Check its configuration and Retry.")
+                }
+                try await sleep(100_000_000)
+            }
+        }
+        try Task.checkCancellation()
+        guard engine.isEngineRunning, engine.currentGameId == request else { throw CancellationError() }
+        trace?.record("ai_katago_ready", fields: fields.merging(["reused": isWarm ? "true" : "false"]) { _, new in new },
+                      metrics: ["durationSeconds": uptime() - startupBegan])
         let p=SGFPlayer();p.load(game:game);p.seek(to:game.moves.count);let payload=p.getCurrentAIPayload()
-        engine.analyzeGame(id:engine.currentGameId,initialStones:payload.initial,moves:payload.moves,size:game.boardSize,maxVisits:rank == nil ? visits:60,settings:p.analysisSettings,humanSLProfile:rank.map {"rank_"+$0})
-        let deadline=ProcessInfo.processInfo.systemUptime+90
-        while ProcessInfo.processInfo.systemUptime<deadline {
-            try await Task.sleep(nanoseconds:worker == nil ? 200_000_000:20_000_000)
+        engine.analyzeGame(id:request,initialStones:payload.initial,moves:payload.moves,size:game.boardSize,maxVisits:rank == nil ? visits:60,settings:p.analysisSettings,humanSLProfile:rank.map {"rank_"+$0})
+        let searchBegan = uptime()
+        trace?.record("ai_katago_search_requested", fields: fields)
+        while uptime() - searchBegan < 90 {
+            try await sleep(worker == nil ? 200_000_000 : 20_000_000)
+            try Task.checkCancellation()
             if let error=engine.analysisError ?? engine.engineStartupError {throw Failure(message:error)}
+            guard engine.isEngineRunning, engine.currentGameId == request else { throw CancellationError() }
             if let analysis=engine.currentAnalysisData[game.moves.count],analysis.isDuringSearch != true {
                 guard let move=AIMovePresentation.ranked(analysis.moveInfos ?? []).first?.move else {throw Failure(message:"KataGo returned no move. Retry the search.")}
                 if rank != nil {
@@ -1392,6 +1464,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
                 return move
             }
         }
-        throw Failure(message:"KataGo did not respond within 90 seconds. Check its configuration and Retry.")
+        trace?.record("ai_katago_search_timeout", fields: fields, metrics: ["durationSeconds": uptime() - searchBegan])
+        throw Failure(message: "KataGo did not finish searching within 90 seconds. Check its configuration and Retry.")
     }
 }

@@ -85,6 +85,7 @@ import Darwin
         }
         checks += try await guidanceRecoveryAndAmbiguityReview()
         checks += try await metadataReview()
+        checks += try await physicalPlayReadinessReview()
         return checks
     }
     /// Combined integration boundary: ordinary idle retention must never weaken
@@ -160,6 +161,148 @@ import Darwin
         ai.shutdown();check(!worker.isRunning && second.stops==1,"Shutdown releases recovered idle backend")
         return checks
     }
+    /// The fake process records real outbound queries. The fixture advances a
+    /// virtual clock and delivers protocol replies at explicit poll boundaries.
+    private static func physicalPlayReadinessReview() async throws -> Int {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("play-engine-readiness-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let executable = root.appendingPathComponent("fake-engine.sh")
+        let model = root.appendingPathComponent("model.bin")
+        let config = root.appendingPathComponent("analysis.cfg")
+        let wire = root.appendingPathComponent("wire.jsonl")
+        let quotedPath = "'" + wire.path.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        let script = "#!/bin/sh\nwhile IFS= read -r line; do printf '%s\\n' \"$line\" >> " + quotedPath + "; done\n"
+        try Data(script.utf8).write(to: executable)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+        try Data("fake model".utf8).write(to: model)
+        try Data("fake config".utf8).write(to: config)
+        let engine = KataGoEngine(executableURL: executable, modelURL: model, configURL: config,
+                                  cacheDirectory: root.appendingPathComponent("cache"), legacyImportDirectories: [])
+        defer {
+            engine.stop()
+            try? FileManager.default.removeItem(at: root)
+        }
+
+        var game = SGFGame()
+        game.boardSize = 19
+        var now = 0.0
+        var checks = 0
+        func check(_ value: Bool, _ message: String) {
+            precondition(value, message)
+            checks += 1
+        }
+        func queries() -> [[String: Any]] {
+            guard let lines = try? String(contentsOf: wire, encoding: .utf8) else { return [] }
+            return lines.split(separator: "\n").compactMap {
+                try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any]
+            }
+        }
+        func query(at index: Int) async throws -> [String: Any] {
+            try await waitFor { queries().count > index }
+            return queries()[index]
+        }
+        func reply(_ payload: [String: Any]) throws {
+            engine.receiveAnalysisLine(try JSONSerialization.data(withJSONObject: payload))
+        }
+        func finish(_ search: [String: Any], move: String = "D4") throws {
+            try reply(["id": search["id"]!, "turnNumber": game.moves.count, "isDuringSearch": false,
+                       "moveInfos": [["move": move, "visits": 8, "winrate": 0.5, "scoreLead": 0]],
+                       "rootInfo": ["visits": 8, "winrate": 0.5, "scoreLead": 0]])
+        }
+
+        var coldPolls = 0
+        let cold = try await PhysicalAI.kataMove(game, visits: 8, worker: engine, uptime: { now }, sleep: { _ in
+            coldPolls += 1
+            switch coldPolls {
+            case 1:
+                let probe = try await query(at: 0)
+                check(probe["action"] as? String == "query_version", "Cold play asks for readiness before search")
+                try reply(["id": "another-probe", "version": "fake"])
+                try reply(["id": probe["id"]!, "git_hash": "missing-version"])
+                check(!engine.isReadyForPhysicalPlay && !engine.hasPendingAnalysis, "Invalid readiness cannot submit analysis")
+                now = 91
+            case 2:
+                let probe = try await query(at: 0)
+                check(queries().count == 1, "Watchdog waits without resending or searching after 90 seconds cold")
+                now = 120
+                try reply(["id": probe["id"]!, "version": "fake"])
+            case 3:
+                let search = try await query(at: 1)
+                check(search["action"] == nil && search["maxVisits"] as? Int == 8 && engine.hasPendingAnalysis,
+                      "Ready submits the configured search once")
+                now = 209
+            case 4:
+                try finish(try await query(at: 1))
+            default:
+                preconditionFailure("Cold readiness fixture received unexpected poll")
+            }
+        })
+        check(cold == "D4" && coldPolls == 4 && engine.isReadyForPhysicalPlay, "Long startup leaves a complete separate search allowance")
+        let warm = try await PhysicalAI.kataMove(game, visits: 8, worker: engine, uptime: { now }, sleep: { delay in
+            check(delay == 20_000_000, "Warm engine skips the readiness wait")
+            let search = try await query(at: 2)
+            check(search["action"] == nil, "Warm engine reuses readiness without a new probe")
+            try finish(search, move: "Q16")
+        })
+        check(warm == "Q16" && !engine.hasPendingAnalysis, "Warm result follows the normal decision path")
+
+        let firstProbe = try await query(at: 0)
+        engine.stop()
+        check(!engine.isReadyForPhysicalPlay, "Stop clears process readiness")
+        do {
+            _ = try await PhysicalAI.kataMove(game, visits: 8, worker: engine, uptime: { now }, sleep: { _ in
+                let newProbe = try await query(at: 3)
+                check(newProbe["action"] as? String == "query_version" && newProbe["id"] as? String != firstProbe["id"] as? String,
+                      "Replacement process has a new probe identity")
+                try reply(["id": firstProbe["id"]!, "version": "fake"])
+                check(!engine.isReadyForPhysicalPlay && !engine.hasPendingAnalysis, "An old readiness response cannot start a new search")
+                now += 181
+            })
+            preconditionFailure("Missing readiness response should time out")
+        } catch let error as PhysicalAI.Failure {
+            check(error.message.contains("starting within 180"), "Missing readiness reports a startup timeout")
+        }
+        engine.stop()
+
+        var readinessDelivered = false
+        do {
+            _ = try await PhysicalAI.kataMove(game, visits: 8, worker: engine, uptime: { now }, sleep: { _ in
+                if !readinessDelivered {
+                    let probe = try await query(at: 4)
+                    try reply(["id": probe["id"]!, "version": "fake"])
+                    readinessDelivered = true
+                } else {
+                    let search = try await query(at: 5)
+                    check(search["action"] == nil && engine.hasPendingAnalysis, "Search timeout requires a submitted analysis")
+                    now += 91
+                }
+            })
+            preconditionFailure("Missing final result should time out")
+        } catch let error as PhysicalAI.Failure {
+            check(error.message.contains("searching within 90"), "Missing result reports a search timeout")
+        }
+        engine.stop()
+
+        var resumePoll: CheckedContinuation<Void, Never>?
+        let cancelled = Task {
+            try await PhysicalAI.kataMove(game, visits: 8, worker: engine, uptime: { now }, sleep: { _ in
+                await withCheckedContinuation { resumePoll = $0 }
+            })
+        }
+        try await waitFor { resumePoll != nil }
+        let cancelledProbe = try await query(at: 6)
+        cancelled.cancel()
+        try reply(["id": cancelledProbe["id"]!, "version": "fake"])
+        resumePoll?.resume()
+        do {
+            _ = try await cancelled.value
+            preconditionFailure("Cancelled readiness must not start analysis")
+        } catch is CancellationError {
+            check(!engine.hasPendingAnalysis && queries().count == 7, "Cancellation rejects even an already queued readiness reply")
+        }
+        return checks
+    }
+
     private static func metadataReview() async throws -> Int {
         let root=FileManager.default.temporaryDirectory.appendingPathComponent("idle-engine-metadata-"+UUID().uuidString)
         try FileManager.default.createDirectory(at:root,withIntermediateDirectories:true)

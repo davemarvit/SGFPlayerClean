@@ -30,19 +30,19 @@ import Foundation
   check(KnownPendingWhiteEvidence.surface(original,cal,at:40)?.supportsWhite==true,"Synthetic target supplies actual optical White evidence")
   check(KnownPendingWhiteEvidence.supportsExposedBoard(original,cal,at:41),"Synthetic glare crossing has printed board evidence")
   check(!HistoryAppearancePatch.sample(original,cal,41)!.matches(HistoryAppearancePatch.sample(extraWhite,cal,41)!),"New disk changes fixed empty appearance")
-  func fixture(_ name:String,restoring:Bool=false,engineResponse:String?=nil)->PhysicalAI {
+  func fixture(_ name:String,restoring:Bool=false,engineResponse:String?=nil,generate:PhysicalAI.Generate?=nil)->PhysicalAI {
    let dir=root.appendingPathComponent(name);try! FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
    var settings=PhysicalAISettings();settings.size=9
    let saved=PhysicalAI.Snapshot(id:UUID(),settings:settings,moves:[.init(point:10),.init(point:40,decisionReceivedAtUnix:999)],pendingPlacement:true,
       timing:PhysicalAITiming(blackSeconds:2602.56209045765,whiteSeconds:95.67349762585945))
    if !restoring {try! JSONEncoder().encode(saved).write(to:dir.appendingPathComponent("current.json"))}
    let laser=PhysicalLaserGuidance(directory:dir.appendingPathComponent("bridge"),automatic:false,wallTime:{wall},uptime:{now})
-   return PhysicalAI(directory:dir,generate:{_,_ in calls+=1;if let engineResponse {return engineResponse};try await Task.sleep(nanoseconds:60_000_000_000);return "pass"},laser:laser,uptime:{now},wallTime:{wall})
+   return PhysicalAI(directory:dir,generate:generate ?? {_,_ in calls+=1;if let engineResponse {return engineResponse};try await Task.sleep(nanoseconds:60_000_000_000);return "pass"},laser:laser,uptime:{now},wallTime:{wall})
   }
   @discardableResult func feed(_ ai:PhysicalAI,image:GrayFrame?=nil,target:Occupancy = .white,glare:Occupancy = .white,
        black:Bool=false,unknown:Set<Int>=[],shape:Bool=true,shapeQuality:Double=0.99,shapeOffset:Double=0,secondBlack:Bool=false,context:String="grid",hand:Bool?=false,
        metadataMode:String="current",overrides:[Int:Occupancy]=[:],advance:Bool=true,malformed:Bool=false,
-       grid:BoardCalibration?=nil,valid:Bool=true,lighting:Bool=false)->BoardObservation {
+       grid:BoardCalibration?=nil,valid:Bool=true,lighting:Bool=false,covered:Set<Int>=[])->BoardObservation {
    if advance {now+=0.25;wall+=0.25}
    let l=ai.laser
    let f=l.frames.frame(capturedAt:now,timestamp:.init(capturedAt:now,arrivedAt:now,source:"cameraPresentation",presentationSeconds:now),now:now,wall:wall)
@@ -53,6 +53,7 @@ import Foundation
    },size:9,capturedAt:now,handObstructed:hand)
    if malformed {o.readings[1]=o.readings[0]}
    if black && shape {o.footprints=[.init(row:4,col:6,center:.init(x:6+shapeOffset,y:4),radiusCol:0.43,radiusRow:0.43,quality:shapeQuality)]}
+   o.coveredGridPoints=covered
    o.lightingBlocked=lighting
    var metadata=f
    if metadataMode=="foreign" {metadata = .init(streamEpoch:UUID(),frameID:f.frameID,capturedAtUptime:now,arrivedAtUptime:now,capturedAtUnix:wall,timestampSource:"cameraPresentation",presentationSeconds:now)}
@@ -174,6 +175,66 @@ import Foundation
   for _ in 0..<3 {feed(restarted,image:nextBlack,black:true,unknown:[30,31,32,33,39,50,51],shapeQuality:0.89)}
   check(restarted.snapshot!.moves.count==3 && restarted.snapshot!.moves.last!.point==42,"Re-earned anchor permits fresh Black after reload")
   restarted.pause()
+
+  let retryExtra=pixels(white:[40,41],black:[10,42]),retryMissing=pixels(white:[],black:[10,42])
+  for mode in ["restored-board","extra-white","missing-white","covered","no-pixels","different-camera"] {
+   var attempts=0,finishFirstSearch=false
+   let ai=fixture("retry-"+mode,generate:{_,_ in
+    attempts+=1
+    if attempts==1 {
+     while !finishFirstSearch {try Task.checkCancellation();await Task.yield()}
+     throw PhysicalAI.Failure(message:"Synthetic engine timeout")
+    }
+    try await Task.sleep(nanoseconds:60_000_000_000)
+    return "pass"
+   })
+   prepare(ai)
+   if mode=="restored-board",let offer=ai.beginManualPlacement(orientation:0) {
+    check(ai.confirmManualPlacement(offer,orientation:0),"Retry fixture begins with a durable manual receipt")
+   }
+   ai.resume()
+   for _ in 0..<5 {feed(ai,image:original)}
+   for _ in 0..<6 {feed(ai,image:nextBlack,glare:.empty,black:true)}
+   for _ in 0..<20 where attempts==0 {await Task.yield()}
+   check(attempts==1 && ai.phase == .thinking && ai.snapshot!.moves.count==3,"Retry fixture reaches the first search")
+   // A shape-backed contradiction during the first search leaves a strong
+   // quarantine at this previously empty point.
+   feed(ai,glare:.white,black:true,covered:[41])
+   now+=12.75;wall+=12.75
+   let expectedWhite=ai.timing.elapsed(black:false,at:now)
+   finishFirstSearch=true
+   for _ in 0..<20 where ai.phase != .failed {await Task.yield()}
+   check(ai.phase == .failed,"Retry fixture receives the first engine failure")
+   let snapshot=ai.snapshot!
+   let reloaded=fixture("retry-"+mode,restoring:true)
+   check(reloaded.phase == .paused && reloaded.timing.anchor==nil &&
+         reloaded.timing.whiteSeconds==expectedWhite && reloaded.timing==ai.timing,
+         "\(mode): engine failure persists the paused clock at detection")
+   check(reloaded.snapshot!.moves.map(\.point)==snapshot.moves.map(\.point) &&
+         reloaded.snapshot!.verifiedPosition?.cells==snapshot.verifiedPosition?.cells &&
+         reloaded.snapshot!.verifiedPosition?.cameraContext==snapshot.verifiedPosition?.cameraContext &&
+         reloaded.snapshot!.verifiedPosition?.historyReason==snapshot.verifiedPosition?.historyReason &&
+         reloaded.snapshot!.verifiedPosition?.manualOrigins==snapshot.verifiedPosition?.manualOrigins &&
+         reloaded.snapshot!.manualPlacementReceipts==snapshot.manualPlacementReceipts &&
+         (mode != "restored-board" || snapshot.manualPlacementReceipts?.count==1),
+         "\(mode): engine failure save preserves verified history and existing receipts")
+   ai.resume()
+   let image=mode=="extra-white" ? retryExtra:mode=="missing-white" ? retryMissing:mode=="no-pixels" ? nil:nextBlack
+   let context=mode=="different-camera" ? "other-grid":"grid"
+   for _ in 0..<2 {
+    feed(ai,image:image,target:.empty,glare:.uncertain,black:true,unknown:[41],context:context,covered:mode=="covered" ? [41]:[])
+   }
+   await Task.yield()
+   check(attempts==1,"\(mode): two frames cannot requalify a failed search")
+   for _ in 0..<8 {
+    feed(ai,image:image,target:.empty,glare:.uncertain,black:true,unknown:[41],context:context,covered:mode=="covered" ? [41]:[])
+   }
+   for _ in 0..<20 {await Task.yield()}
+   check(attempts==(mode=="restored-board" ? 2:1),"\(mode): Retry only requests another move after a matching restored board")
+   check(ai.snapshot!.moves.map(\.point)==snapshot.moves.map(\.point) && ai.snapshot!.manualPlacementReceipts==snapshot.manualPlacementReceipts,
+         "\(mode): Retry preserves accepted history and manual receipts")
+   ai.pause()
+  }
 
   for mode in ["uncertain-target","empty-target","off-target-only","no-image","foreign","old","extra-white"] {
    let ai=fixture(mode);prepare(ai);ai.resume()

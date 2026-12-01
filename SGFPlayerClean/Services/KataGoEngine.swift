@@ -37,6 +37,8 @@ class KataGoEngine: ObservableObject {
     private var input: FileHandle?
     private var readers: [KataGoLineReader] = []
     private var processGeneration = 0
+    private var playReadinessRequestID: String?
+    private(set) var isReadyForPhysicalPlay = false
     private var restartTask: OGSCancellable?
     private var cacheSaveTask: OGSCancellable?
     private var lastStderr = "Unknown engine error."
@@ -209,7 +211,19 @@ class KataGoEngine: ObservableObject {
         }
     }
 
+    /// Physical play waits for this protocol reply before sending its first search.
+    /// Background analysis callers can continue queuing work immediately after launch.
+    func requestPhysicalPlayReadiness() {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard isEngineRunning, !isReadyForPhysicalPlay, playReadinessRequestID == nil else { return }
+        let id = UUID().uuidString
+        playReadinessRequestID = id
+        sendQuery(["id": id, "action": "query_version"])
+    }
+
     private func releaseProcess() {
+        playReadinessRequestID = nil
+        isReadyForPhysicalPlay = false
         continuousAnalysisTurn = nil
         cancelHoverAnalysis(message: "AI engine stopped. Move away and try again.")
         processGeneration += 1
@@ -684,6 +698,18 @@ class KataGoEngine: ObservableObject {
     // Internal for offline protocol fixtures; production calls arrive from the fenced stdout reader.
     func receiveAnalysisLine(_ data: Data) {
         dispatchPrecondition(condition: .onQueue(.main))
+        if let readinessID = playReadinessRequestID,
+           let reply = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           reply["id"] as? String == readinessID {
+            if let error = reply["error"] as? String {
+                playReadinessRequestID = nil
+                engineStartupError = "KataGo readiness check failed: \(error)"
+            } else if let version = reply["version"] as? String, !version.isEmpty {
+                playReadinessRequestID = nil
+                isReadyForPhysicalPlay = true
+            }
+            return
+        }
         if receiveHoverLine(data) { return }
         if let warning = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let message = warning["warning"] as? String, let id = warning["id"] as? String,

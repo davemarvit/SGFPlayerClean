@@ -78,31 +78,41 @@ enum KnownPendingWhiteEvidence {
     /// Follow a straight, darker printed rail through both halves of the crossing.
     /// A poor stone-surface fit by itself cannot establish visible board here.
     static func hasExposedRail(_ frame: GrayFrame, _ calibration: BoardCalibration, at point: Int) -> Bool {
+        [false,true].contains {hasExposedRail(frame,calibration,at:point,vertical:$0)}
+    }
+
+    static func sharesExposedRail(previous:GrayFrame,previousGrid:BoardCalibration,
+                                  current:GrayFrame,currentGrid:BoardCalibration,at point:Int)->Bool {
+        [false,true].contains {
+            hasExposedRail(previous,previousGrid,at:point,vertical:$0) &&
+                hasExposedRail(current,currentGrid,at:point,vertical:$0)
+        }
+    }
+
+    private static func hasExposedRail(_ frame:GrayFrame,_ calibration:BoardCalibration,at point:Int,vertical:Bool)->Bool {
         let size = calibration.size
         guard size > 0, (0..<(size*size)).contains(point) else { return false }
         let col = Double(point % size), row = Double(point / size)
-        for vertical in [false, true] {
-            // Permit small registration error perpendicular to the printed rail.
-            for step in -4...4 {
-                let offset = Double(step)*0.025
-                var visibleHalves = 0
-                for sign in [-1.0, 1.0] {
-                    var visibleSamples = 0
-                    for distance in [0.11, 0.18, 0.25] {
-                        func light(_ flank: Double) -> Double? {
-                            let along = sign*distance, across = offset+flank
-                            return frame.sample(calibration.point(col: col + (vertical ? across : along),
-                                                                  row: row + (vertical ? along : across)))
-                        }
-                        if let center = light(0), let left = light(-0.10), let right = light(0.10),
-                           min(left, right) - center >= 0.025 {
-                            visibleSamples += 1
-                        }
+        // Permit small registration error perpendicular to the printed rail.
+        for step in -4...4 {
+            let offset = Double(step)*0.025
+            var visibleHalves = 0
+            for sign in [-1.0, 1.0] {
+                var visibleSamples = 0
+                for distance in [0.11, 0.18, 0.25] {
+                    func light(_ flank: Double) -> Double? {
+                        let along = sign*distance, across = offset+flank
+                        return frame.sample(calibration.point(col: col + (vertical ? across : along),
+                                                              row: row + (vertical ? along : across)))
                     }
-                    if visibleSamples >= 2 { visibleHalves += 1 }
+                    if let center = light(0), let left = light(-0.10), let right = light(0.10),
+                       min(left, right) - center >= 0.025 {
+                        visibleSamples += 1
+                    }
                 }
-                if visibleHalves == 2 { return true }
+                if visibleSamples >= 2 { visibleHalves += 1 }
             }
+            if visibleHalves == 2 { return true }
         }
         return false
     }

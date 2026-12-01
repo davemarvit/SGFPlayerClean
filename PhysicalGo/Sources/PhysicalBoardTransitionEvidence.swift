@@ -15,6 +15,7 @@ enum PhysicalBoardTransitionEvidence {
         var matchedEmpty=Set<Int>()
         var matchedWhiteSurface=Set<Int>()
         var possibleChanges=Set<Int>()
+        var restoredEmptyCrossings=Set<Int>()
     }
     struct Result {
         var valid=false
@@ -35,6 +36,7 @@ enum PhysicalBoardTransitionEvidence {
         var retainedWhiteNoisePoints=Set<Int>()
         var retainedOffTurnNoisePoints=Set<Int>()
         var retainedWhiteSurfacePoints=Set<Int>()
+        var restoredEmptyPoints=Set<Int>()
         var retiredWeakWhiteChallenges=Set<Int>()
         var unresolvedPoints=Set<Int>()
         var unresolvedPlacementNeighbors=[Int:[Int]]()
@@ -204,6 +206,14 @@ enum PhysicalBoardTransitionEvidence {
         // fades to UNKNOWN. Fresh restoration alone can release that point.
         result.challengePoints=quarantined.intersection(expected.indices)
         result.weakWhiteChallengePoints=weakWhiteChallenges.intersection(result.challengePoints)
+        for p in (appearance?.restoredEmptyCrossings ?? []).intersection(result.challengePoints) {
+            guard expected[p]=="empty",accepted?[p]=="empty",p != pendingPoint,!prisonerPoints.contains(p),
+                  !manual.contains(p),!aliases.contains(p),!hasObject(p),!geometricChallenges.contains(p),
+                  byPoint[p]?.occupancy == .empty || byPoint[p]?.occupancy == .uncertain else {continue}
+            result.challengePoints.remove(p)
+            result.weakWhiteChallengePoints.remove(p)
+            result.restoredEmptyPoints.insert(p)
+        }
         // Only a recorded weak reason can retire without positive restoration.
         // A corroborated object that fades to UNKNOWN remains quarantined.
         for p in result.weakWhiteChallengePoints where permitted.contains(p) && expected[p]=="empty" &&

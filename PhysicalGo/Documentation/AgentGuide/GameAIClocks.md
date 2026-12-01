@@ -59,7 +59,12 @@ clearance or move confirmation. Mode changes are allowed before a game or while
 paused/finished/failed. Installed [idle reuse](../FastTestIdleReuse.md) retains only
 completed idle test workers across ordinary pause/resume, with cancellation and
 asset revalidation guards. Active work, faults and shutdown invalidate the worker.
-First-use latency includes startup; report cold and warm timings separately.
+Physical play waits for KataGo’s version response before submitting the first
+search to a process. Startup has a 180-second deadline and the subsequent search
+has a 90-second deadline. The retained fast-test worker reuses readiness only
+for the same process and configuration. Startup and search have separate trace
+events. During either stage, the elapsed practice clock follows the existing
+turn and pause rules. Scoring and review workers keep their existing behavior.
 
 Sources: [PhysicalAI.swift](../../Sources/PhysicalAI.swift) (`TestWorker`,
 `setFastTestMode`, `kataMove`), [KataGoEngine.swift](../../../SGFPlayerClean/Services/KataGoEngine.swift)
