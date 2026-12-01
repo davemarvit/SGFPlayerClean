@@ -695,6 +695,26 @@ struct PhysicalAIGuidanceTarget: Equatable {
         } && KnownPendingWhiteEvidence.showsExposedCorner(image.frame,image.calibration,at:point)
     }
 
+    /// A dark, unclassified change beside a lost Black reading can be
+    /// displacement between intersections. Without a prior image, require
+    /// both local signals before withholding the saved empty label.
+    private func possibleBlackDisplacements(_ observation:BoardObservation,verified:[String],
+                                            image:AppearanceFrame)->Set<Int> {
+        Set(observation.readings.compactMap {reading -> Int? in
+            let p=reading.row*size+reading.col
+            guard reading.occupancy == .uncertain,reading.delta < -0.25,
+                  cells[p]=="empty",verified[p]=="empty" else {return nil}
+            let row=reading.row,col=reading.col
+            let neighbors=[(row-1,col),(row+1,col),(row,col-1),(row,col+1)]
+            guard neighbors.contains(where: {r,c in
+                guard (0..<size).contains(r),(0..<size).contains(c) else {return false}
+                let q=r*size+c
+                return cells[q]=="black" && verified[q]=="black" && observation.readings[q].occupancy == .uncertain
+            }), !KnownPendingWhiteEvidence.showsExposedCrossing(image.frame,image.calibration,at:p) else {return nil}
+            return p
+        })
+    }
+
     private func stableRestoredCrossings(_ points:Set<Int>,image:AppearanceFrame?) -> Set<Int> {
         guard let image else {emptyRestorationWitnesses.removeAll();return []}
         emptyRestorationWitnesses=emptyRestorationWitnesses.filter {points.contains($0.key)}
@@ -1208,6 +1228,9 @@ struct PhysicalAIGuidanceTarget: Equatable {
             observation.manualPoints.isEmpty
         if hasVerifiedGridScope,let image,let verifiedCells {
             var current=comparison ?? .init()
+            if knownWhiteScope && capturePoints.isEmpty && !captureCleanupPending {
+                current.possibleChanges.formUnion(possibleBlackDisplacements(observation,verified:verifiedCells,image:image))
+            }
             let aliases=Set(observation.trackedAssignments.keys).union(observation.trackedAssignments.values)
             for reading in observation.readings {
                 let p=reading.row*size+reading.col
