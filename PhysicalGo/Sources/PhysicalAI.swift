@@ -1223,6 +1223,8 @@ struct PhysicalAIGuidanceTarget: Equatable {
         let opticalObjects=proof?.occupied ?? []
         let independentlyOccupied=retained != nil ? opticalObjects :
             opticalObjects.intersection(comparison?.exposedEmptyCrossings ?? [])
+        let priorChallenges=observationChallenges
+        let priorWeakChallenges=observationWeakWhiteChallenges
         func reconcile(restoredEmpty:Set<Int>=[]) -> PhysicalBoardTransitionEvidence.Result {
             PhysicalBoardTransitionEvidence.reconcile(observation:observation,
                 expected:cells,accepted:useExpectedBaseline ? cells:verifiedCells,pendingPoint:pendingPoint,
@@ -1238,6 +1240,38 @@ struct PhysicalAIGuidanceTarget: Equatable {
         guard transition.valid else {interruptObservation(reason:"invalid_or_stale_frame");return}
         let restored=stableRestoredCrossings(transition.emptyRestorationCandidates,image:image)
         if !restored.isEmpty {transition=reconcile(restoredEmpty:restored)}
+        if recognitionTrace != nil {
+            let added=transition.challengePoints.subtracting(priorChallenges).sorted()
+            let cleared=priorChallenges.subtracting(transition.challengePoints).sorted()
+            let changes=added.map {($0,"added")} + cleared.map {($0,"cleared")}
+            if !changes.isEmpty {
+                // Only challenge transitions pay for bounded shape inspection.
+                // This captures the first producer facts before later UNKNOWN
+                // frames can retain a challenge without its originating object.
+                let metadata=laser.diagnosticFrame(capturedAt:stamp)
+                let frame=metadata?.timestampSource=="cameraPresentation" ? metadata:nil
+                let acceptedBaseline:[String]?=useExpectedBaseline ? cells:verifiedCells
+                let proposals=(comparison?.emptyRestorationCandidates ?? []).union(comparison?.exposedEmptyCrossings ?? [])
+                detail["challengeTransitions"]=changes.prefix(8).map {point,operation in
+                    AIRecognitionTrace.challengeTransition(point:point,operation:operation,observation:observation,
+                        expected:cells[point],accepted:acceptedBaseline?[point],
+                        previousWeak:priorWeakChallenges.contains(point),
+                        currentWeak:transition.weakWhiteChallengePoints.contains(point),
+                        opticalOccupied:opticalObjects.contains(point),opticalMarked:proof?.marked.contains(point) == true,
+                        reconcileOccupied:independentlyOccupied.contains(point),
+                        appearanceChanged:comparison?.changedTargets.contains(point) == true,
+                        appearancePossible:comparison?.possibleChanges.contains(point) == true,
+                        appearanceExposed:comparison?.exposedEmptyCrossings.contains(point) == true,
+                        restorationProposed:proposals.contains(point),
+                        restorationQualified:transition.emptyRestorationCandidates.contains(point),
+                        restored:transition.restoredEmptyPoints.contains(point),
+                        weakRetired:transition.retiredWeakWhiteChallenges.contains(point),
+                        fresh:transition.freshPoints.contains(point),positiveChanged:transition.changedPoints.contains(point),
+                        capturedAt:stamp,frameID:frame?.frameID,streamEpoch:frame?.streamEpoch)
+                }
+                detail["challengeTransitionOverflow"]=max(0,changes.count-8)
+            }
+        }
         observationChallenges=transition.challengePoints;observationWeakWhiteChallenges=transition.weakWhiteChallengePoints
         let assignmentOffsets=transition.assignmentOffsets
         let ambiguous=transition.ambiguousPoints
