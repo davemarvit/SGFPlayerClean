@@ -91,17 +91,24 @@ enum KnownPendingWhiteEvidence {
 
     static func supportsRestoredCrossing(previous:GrayFrame,previousGrid:BoardCalibration,
                                          current:GrayFrame,currentGrid:BoardCalibration,at point:Int)->Bool {
-        func showsPrintedSurface(_ frame:GrayFrame,_ grid:BoardCalibration)->Bool {
-            guard surface(frame,grid,at:point)?.textured==true,
-                  let center=fit(frame,grid,col:Double(point%grid.size),row:Double(point/grid.size),
-                                 stencil:offRailDisk) else {return false}
-            // The broader marked-body search also tests displaced surfaces,
-            // including a neighboring stone. Veto a marked body at the
-            // crossing itself; current shape evidence is checked separately.
-            return !center.supportsWhite
-        }
-        return showsPrintedSurface(previous,previousGrid) && showsPrintedSurface(current,currentGrid) &&
+        showsPrintedSurface(previous,previousGrid,at:point) && showsPrintedSurface(current,currentGrid,at:point) &&
             sharesExposedRail(previous:previous,previousGrid:previousGrid,current:current,currentGrid:currentGrid,at:point)
+    }
+
+    /// A cold restart has no prior local image. Resolve both of the printed
+    /// lines across this crossing in the current image.
+    static func showsExposedCrossing(_ frame:GrayFrame,_ grid:BoardCalibration,at point:Int)->Bool {
+        showsPrintedSurface(frame,grid,at:point) &&
+            hasExposedRail(frame,grid,at:point,vertical:false) && hasExposedRail(frame,grid,at:point,vertical:true)
+    }
+
+    private static func showsPrintedSurface(_ frame:GrayFrame,_ grid:BoardCalibration,at point:Int)->Bool {
+        guard surface(frame,grid,at:point)?.textured==true,
+              let center=fit(frame,grid,col:Double(point%grid.size),row:Double(point/grid.size),
+                             stencil:offRailDisk) else {return false}
+        // The broader marked-body search can also find a neighboring stone.
+        // A marked body at this crossing vetoes exposed-grid evidence.
+        return !center.supportsWhite
     }
 
     private static func hasExposedRail(_ frame:GrayFrame,_ calibration:BoardCalibration,at point:Int,vertical:Bool)->Bool {

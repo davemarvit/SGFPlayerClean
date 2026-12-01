@@ -1082,6 +1082,22 @@ struct PhysicalAIGuidanceTarget: Equatable {
         let revalidatingHistory=image != nil && appearanceAnchor==nil && phase == .checking &&
             snapshot?.pendingPlacement == false && snapshot?.captureIndication==nil && !captureCleanupPending &&
             verifiedHistoryReason != nil && verifiedCameraContext==laser.cameraContext && verifiedCells==cells
+        let exposedHistoryScope=(revalidatingHistory || anchoredComparison != nil) &&
+            human == .black && (placementColor == .black || knownWhiteScope) && capturePoints.isEmpty
+        if exposedHistoryScope,let image {
+            var current=comparison ?? .init()
+            for reading in observation.readings {
+                let p=reading.row*size+reading.col
+                guard cells.indices.contains(p),cells[p]=="empty",p != pendingPoint,
+                      revalidatingHistory || anchoredComparison?.matchedEmpty.contains(p)==true,
+                      reading.occupancy == .uncertain || (reading.occupancy == .empty && reading.confidence<0.8) ||
+                      (reading.occupancy == .white && reading.confidence<0.94),
+                      observationChallenges.contains(p) || emptyRestorationWitnesses[p] != nil || reading.occupancy == .white,
+                      KnownPendingWhiteEvidence.showsExposedCrossing(image.frame,image.calibration,at:p) else {continue}
+                current.exposedEmptyCrossings.insert(p)
+            }
+            comparison=current
+        }
         let retained:PhysicalBoardTransitionEvidence.RetainedEmptyEvidence?
         if let naturalWhite {
             retained = .init(points:naturalWhite.union(proof?.empty ?? []),source:.knownPendingWhiteHistory)

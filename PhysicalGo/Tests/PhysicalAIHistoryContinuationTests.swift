@@ -50,14 +50,15 @@ import Foundation
        black:Bool=false,unknown:Set<Int>=[],shape:Bool=true,shapeQuality:Double=0.99,shapeOffset:Double=0,secondBlack:Bool=false,context:String="grid",hand:Bool?=false,
        metadataMode:String="current",overrides:[Int:Occupancy]=[:],advance:Bool=true,malformed:Bool=false,
        grid:BoardCalibration?=nil,valid:Bool=true,lighting:Bool=false,covered:Set<Int>=[],
-       manual:Set<Int>=[],aliases:[Int:Int]=[:],extraFootprints:[StoneFootprint]=[])->BoardObservation {
+       manual:Set<Int>=[],aliases:[Int:Int]=[:],extraFootprints:[StoneFootprint]=[],
+       confidenceOverrides:[Int:Double]=[:])->BoardObservation {
    if advance {now+=0.25;wall+=0.25}
    let l=ai.laser
    let f=l.frames.frame(capturedAt:now,timestamp:.init(capturedAt:now,arrivedAt:now,source:"cameraPresentation",presentationSeconds:now),now:now,wall:wall)
    l.noteFrame(f);l.observeCamera(hand:hand,valid:valid,capturedAt:now,now:now,context:context)
    var values=ai.cells;values[40]=target.rawValue;values[41]=glare.rawValue;if black {values[42]="black"};if secondBlack {values[43]="black"}
    var o=BoardObservation(readings:values.enumerated().map {p,v in
-    .init(row:p/9,col:p%9,occupancy:overrides[p] ?? (unknown.contains(p) ? .uncertain:Occupancy(rawValue:v)!),confidence:unknown.contains(p) ? 0.5:1,delta:0)
+    .init(row:p/9,col:p%9,occupancy:overrides[p] ?? (unknown.contains(p) ? .uncertain:Occupancy(rawValue:v)!),confidence:confidenceOverrides[p] ?? (unknown.contains(p) ? 0.5:1),delta:0)
    },size:9,capturedAt:now,handObstructed:hand)
    if malformed {o.readings[1]=o.readings[0]}
    if black && shape {o.footprints=[.init(row:4,col:6,center:.init(x:6+shapeOffset,y:4),radiusCol:0.43,radiusRow:0.43,quality:shapeQuality)]}
@@ -435,6 +436,41 @@ import Foundation
   for _ in 0..<4 {feed(manual,image:original,target:.uncertain)}
   check(manual.canPass(at:now),"Fresh distributed comparison requalifies history without inventing a new user assertion")
   manual.pause()
+
+  check(KnownPendingWhiteEvidence.showsExposedCrossing(original,cal,at:41) &&
+        !KnownPendingWhiteEvidence.showsExposedCrossing(extraWhite,cal,at:41) &&
+        !KnownPendingWhiteEvidence.showsExposedCrossing(marked,cal,at:41),
+        "Current visible crossing separates real wood from clean and marked White disks")
+  let coldExtra=pixels(white:[40,41],black:[10,42])
+  for mode in ["clear","true-white","strong-white-label","covered","aliased","foreign-camera","missing-pixels"] {
+   var requests=0
+   let ai=fixture("cold-empty-"+mode,ordinaryBlack:true,generate:{_,_ in
+    requests+=1
+    try await Task.sleep(nanoseconds:60_000_000_000)
+    return "pass"
+   })
+   ai.resume()
+   // Brief geometry challenges a saved empty point. Later detector labels
+   // alternate between UNKNOWN and a low positive off-turn White.
+   feed(ai,glare:.white,covered:[41],confidenceOverrides:[41:0.84])
+   for sequence in 1...16 {
+    let current=mode=="true-white" ? coldExtra:mode=="missing-pixels" ? nil:nextBlack
+    feed(ai,image:current,glare:sequence%2==0 ? .white:.uncertain,black:true,
+        context:mode=="foreign-camera" ? "other-grid":"grid",covered:mode=="covered" ? [41]:[],
+        aliases:mode=="aliased" ? [41:50]:[:],confidenceOverrides:[41:mode=="strong-white-label" ? 0.95:0.84])
+    if sequence==2 {
+     check(ai.snapshot!.moves.count==2,"Cold empty recovery needs distinct evidence over the stability window: \(mode)")
+    }
+   }
+   check(ai.snapshot!.moves.count==(mode=="clear" ? 3:2),"Cold exposed crossing only releases corroborated empty wood: \(mode)")
+   for _ in 0..<20 {await Task.yield()}
+   check(requests==(mode=="clear" ? 1:0),"Continuing White noise cannot demand a duplicate or stop a verified Black move's engine reply: \(mode)")
+   if mode=="clear" {
+    check(ai.snapshot!.moves.last?.point==42 && ai.snapshot!.verifiedPosition?.cells[41]=="empty",
+          "Cold recovery records only the legal Black move, leaving the challenged crossing verified empty")
+   }
+   ai.pause()
+  }
 
   // Pure production reconciliation tracks weak and strong reasons separately.
   typealias Policy=PhysicalBoardTransitionEvidence

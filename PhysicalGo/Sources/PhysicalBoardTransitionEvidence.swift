@@ -16,6 +16,7 @@ enum PhysicalBoardTransitionEvidence {
         var matchedWhiteSurface=Set<Int>()
         var possibleChanges=Set<Int>()
         var emptyRestorationCandidates=Set<Int>()
+        var exposedEmptyCrossings=Set<Int>()
     }
     struct Result {
         var valid=false
@@ -122,13 +123,16 @@ enum PhysicalBoardTransitionEvidence {
             }
         }
         let directOpticalObjects=independentlyOccupied.subtracting(markedWhiteFits)
-        let restorationCandidates=Set((appearance?.emptyRestorationCandidates ?? []).intersection(quarantined).filter {p in
+        let exposedCrossings=appearance?.exposedEmptyCrossings ?? []
+        let restorationProposals=(appearance?.emptyRestorationCandidates ?? []).intersection(quarantined).union(exposedCrossings)
+        let restorationCandidates=Set(restorationProposals.filter {p in
             guard expected.indices.contains(p),observation.handObstructed==false,!observation.lightingBlocked,
                   expected[p]=="empty",accepted?[p]=="empty",p != pendingPoint,!prisonerPoints.contains(p),
                   manual.isEmpty,!aliases.contains(p),!result.ambiguousPoints.contains(p),!hasObjectGeometry(p),
                   !directOpticalObjects.contains(p),
                   let reading=byPoint[p] else {return false}
-            return reading.occupancy == .uncertain || (reading.occupancy == .empty && reading.confidence<0.8)
+            return reading.occupancy == .uncertain || (reading.occupancy == .empty && reading.confidence<0.8) ||
+                (exposedCrossings.contains(p) && reading.occupancy == .white && reading.confidence<0.94)
         })
         result.emptyRestorationCandidates=restorationCandidates
         let restored=stabilizedEmptyRestorations.intersection(restorationCandidates)
@@ -145,7 +149,7 @@ enum PhysicalBoardTransitionEvidence {
             !manual.contains(p) && !hasObject(p)
         })
         let permitted=retainedEmpty?.points ?? []
-        let retainedWhite=weakWhite.intersection(permitted)
+        let retainedWhite=weakWhite.intersection(permitted.union(restored.intersection(exposedCrossings)))
         result.retainedWhiteNoisePoints=retainedWhite
         // The turn establishes which color can add a stone. Preserve a verified
         // empty when only the off-turn color label changed and the actual pixels
