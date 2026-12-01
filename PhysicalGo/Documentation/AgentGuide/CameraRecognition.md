@@ -10,6 +10,14 @@ things to verify after equipment moves. The current AUSDOM camera ID is
 Desktop screenshots are not board-camera evidence and require advance notice to
 Dave because confidential information may be visible.
 
+## How game history guides ordinary recognition
+
+Use the last camera-verified position, the legal move history and the side to play as the starting point for each observation. A new move needs fresh evidence of a stone of the expected color at a legal intersection. A capture also needs evidence that each prisoner left the board. Previously verified intersections outside that change can retain their labels through an uncertain reading.
+
+A credible contradiction opens a local question. Keep it open while a physical change remains plausible. A later uncertain score alone cannot settle it. For an established empty intersection, clear the question when fresh, unobstructed frames repeatedly show the same exposed grid and wood at that intersection, with the camera and grid still aligned to the verified view. Reject that evidence when an object covers the crossing, the stone could belong to a neighbor, or a manual correction affects it. Apply the same rule across engine search, placement and ordinary play. F6 during the Q9 turn exposed a gap in 0.287.
+
+For a new stone beside other stones, check both the location of the new stone and any genuinely competing intersection. Compare the current and verified camera patches when available. An uncertain neighboring label should block placement only while there is a plausible alternative location or another physical change. Exercise this rule with a centered stone, a stone between crossings, an actual extra stone and an absent target. Log the specific neighbor and the evidence that decided the move.
+
 ## Follow an observation
 
 1. [CameraCapture.swift](../../Sources/CameraCapture.swift) configures the selected
