@@ -1066,6 +1066,20 @@ struct PhysicalAIGuidanceTarget: Equatable {
         let corroboratedBlack=(coldPendingWhite || coldHumanBlack) && capturePoints.isEmpty ? image.flatMap {
             corroboratedBlackPlacement(observation,image:$0)
         }:nil
+        let edgeBlack: Int? = cameraOnly && [.human,.checking].contains(phase) &&
+            turn == .black && human == .black && snapshot?.moves.isEmpty == false &&
+            snapshot?.pendingPlacement == false && snapshot?.captureIndication==nil &&
+            capturePoints.isEmpty && !captureCleanupPending && verifiedCameraContext==laser.cameraContext && verifiedCells==cells
+            ? image.flatMap { image in
+                let additions=observation.readings.filter {
+                    let p=$0.row*size+$0.col
+                    return $0.occupancy == .black && $0.confidence>=0.8 && cells.indices.contains(p) && cells[p]=="empty"
+                }
+                guard additions.count==1,let reading=additions.first else {return nil}
+                let point=reading.row*size+reading.col
+                return EdgeBlackPlacementEvidence.supports(observation:observation,point:point,verified:cells,
+                    frame:image.frame,calibration:image.calibration) ? point:nil
+            }:nil
         let checkingEstablishedWhite=cameraOnly && [.human,.checking].contains(phase) &&
             snapshot?.pendingPlacement==false && snapshot?.captureIndication==nil && capturePoints.isEmpty &&
             verifiedCameraContext==laser.cameraContext && verifiedCells==cells && observation.manualPoints.isEmpty
@@ -1123,7 +1137,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
                 independentlyOccupied:retained != nil ? proof?.occupied ?? []:[],
                 appearance:comparison,opticalWhiteTarget:opticalTarget,prisonerPoints:capturePoints,
                 stabilizedEmptyRestorations:restoredEmpty,markedWhiteFits:proof?.marked ?? [],
-                earlyReplyColor:earlyReplyColor,opticallyCorroboratedBlack:corroboratedBlack)
+                earlyReplyColor:earlyReplyColor,opticallyCorroboratedBlack:corroboratedBlack,opticallyCorroboratedEdgeBlack:edgeBlack)
         }
         var transition=reconcile()
         guard transition.valid else {interruptObservation(reason:"invalid_or_stale_frame");return}

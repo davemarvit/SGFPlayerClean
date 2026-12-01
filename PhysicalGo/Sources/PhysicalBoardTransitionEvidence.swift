@@ -66,7 +66,7 @@ enum PhysicalBoardTransitionEvidence {
                           opticalWhiteTarget:KnownPendingWhiteEvidence.OpticalTargetWitness?=nil,
                           prisonerPoints:Set<Int>=[],stabilizedEmptyRestorations:Set<Int>=[],
                           markedWhiteFits:Set<Int>=[],earlyReplyColor:Occupancy?=nil,
-                          opticallyCorroboratedBlack:Int?=nil)->Result {
+                          opticallyCorroboratedBlack:Int?=nil,opticallyCorroboratedEdgeBlack:Int?=nil)->Result {
         let size=observation.size,count=expected.count
         var result=Result(values:Array(repeating:nil,count:count))
         result.unresolvedPoints=Set(expected.indices)
@@ -228,6 +228,12 @@ enum PhysicalBoardTransitionEvidence {
             if shapes.contains(where:{$0.row*size+$0.col==p && supportsCenteredOutline($0,at:crossing)}) {
                 result.uniquelyLocatedPoints.insert(p)
             }
+        }
+        if let p=opticallyCorroboratedEdgeBlack,pendingPoint==nil,result.candidatePoints.contains(p),accepted?[p]=="empty",
+           effectiveColor(p) == .black,byPoint[p]!.confidence>=0.94,!manual.contains(p),!aliases.contains(p),
+           !prisonerPoints.contains(p),!observation.coveredGridPoints.contains(p) {
+            result.uniquelyLocatedPoints.insert(p)
+            result.ambiguousPoints.remove(p)
         }
         var geometricChallenges=occupied.filter {expected.indices.contains($0) && expected[$0]=="empty"}
         for p in expected.indices {
