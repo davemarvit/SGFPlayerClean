@@ -45,6 +45,7 @@ SUITES = {
     'diagnostic-manifest-writer-test': Suite('DiagnosticManifestWriterTests','app',('Tests/DiagnosticManifestWriterTests.swift',),optimized=False),
     'camera-stage-timing-test': Suite('CameraStageTimingPipelineTests','app',('Tests/CameraStageTimingPipelineTests.swift',),optimized=False),
     'wood-boundary-test': Suite('HandBoardBoundaryTests','standalone',('Tests/HandBoardBoundaryTests.swift',),extra=('Sources/HandBoardBoundary.swift','Sources/HandOutlineTracker.swift','Sources/HandMotionTiming.swift'),optimized=False),
+    't2-hand-clearance-test': Suite('T2HandClearanceTests','standalone',('Tests/T2HandClearanceTests.swift','Tests/HandOutlineRecordedTests.swift'),extra=('Sources/HandBoardBoundary.swift','Sources/HandOutlineTracker.swift','Sources/HandOutlineTiming.swift','Sources/HandMotionTiming.swift')),
     'edge-placement-guard-test': Suite('EdgePlacementGuardTests','app',('Tests/EdgePlacementGuardTests.swift',),optimized=False),
     'cold-off-transition-test': Suite('PhysicalColdOFFTransitionTests','app',('Tests/PhysicalColdOFFTransitionTests.swift',),optimized=False),
     'motor-admission-test': Suite('PhysicalMotorAdmissionTests','standalone',('Tests/PhysicalMotorAdmissionTests.swift',),extra=('Sources/PhysicalMotorAdmission.swift',),optimized=False),

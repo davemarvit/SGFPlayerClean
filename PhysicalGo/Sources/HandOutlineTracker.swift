@@ -208,9 +208,9 @@ struct HandOutlineTracker {
                         let foreground=foreground(frame,background:background,direction:nil,
                             whiteStones:frame.verifiedWhiteStones)
                         for component in components(foreground.core,core:foreground.core,frame:frame) where component.coreInside {
-                            let entries=(0..<4).filter {side in component.indices.contains {i in
-                                let p=frame.grid(i);return boundary.depth(x:p.0,y:p.1,edge:side)<0
-                            }}
+                            let entries=(0..<4).filter {side in
+                                hasSolidExteriorCore(component,frame:frame,edge:side)
+                            }
                             guard !entries.isEmpty,!entryPreservesTexture(component,frame:frame,background:background) else {continue}
                             active=true;edge=entries.min{boundary.depth(x:component.x,y:component.y,edge:$0)<boundary.depth(x:component.x,y:component.y,edge:$1)}!
                             center=(component.x,component.y);direction=nil;appearance=nil;clearTimes=[];timing.reset()
@@ -267,7 +267,7 @@ struct HandOutlineTracker {
                             whiteStones:hand==false ? frame.verifiedWhiteStones:[])
         let solidComponents=hand==false ? components(mask.core,core:mask.core,frame:frame):[]
         let crossingCore=Set(solidComponents.filter {c in
-            guard c.minimum<0 else {return false}
+            guard c.minimum<0,hasSolidExteriorCore(c,frame:frame,edge:edge) else {return false}
             var inside=0
             for i in c.indices {
                 let p=frame.grid(i),high=Double(frame.cells)-0.25
@@ -307,7 +307,6 @@ struct HandOutlineTracker {
         if hand==false,component == nil || component!.maximum<=0 {
             let broad=direction==nil ? mask:foreground(frame,background:background,direction:nil,
                                                        whiteStones:frame.verifiedWhiteStones)
-            let high=Double(frame.cells)-0.25
             for c in self.components(broad.core,core:broad.core,frame:frame) where c.coreInside {
                 // Only a continuous solid path from outside the rim into the
                 // grid, beyond the footprint of a single edge stone, can override
@@ -319,10 +318,7 @@ struct HandOutlineTracker {
                 }.prefix(9).count
                 guard interior>=9 else {continue}
                 let entries=(0..<4).filter {side in
-                    c.indices.contains {i in
-                        let p=frame.grid(i)
-                        return (frame.boundary?.depth(x:p.0,y:p.1,edge:side) ?? [p.1+0.75,high-p.0,high-p.1,p.0+0.75][side])<0
-                    }
+                    hasSolidExteriorCore(c,frame:frame,edge:side)
                 }
                 guard !entries.isEmpty,!preservesBackground(c,frame:frame,background:background),
                       !entries.allSatisfy({preservesEntryRim(c,frame:frame,background:background,entryEdge:$0)}) else {continue}
@@ -356,6 +352,25 @@ struct HandOutlineTracker {
         let estimate=direction==nil ? nil:timing.estimate(firstClear:firstClear,source:source)
         active=false;baseline=frame;references=[];clearTimes=[];timing.reset()
         return .init(obstructed:false,depth:component?.maximum,edge:edge,poseLost:true,estimate:estimate,reason:"Visible hand exit verified")
+    }
+    /// A solid interior stone cannot borrow a sub-sample exterior sliver to
+    /// become a hand crossing. Match the existing interior core evidence rule
+    /// at the calibrated physical edge; never infer clearance from elapsed time.
+    private func hasSolidExteriorCore(_ component:Component,frame:HandOutlineFrame,edge:Int)->Bool {
+        let high=Double(frame.cells)-0.25
+        guard let boundary=frame.boundary else {
+            return component.indices.contains {i in
+                let p=frame.grid(i)
+                return [p.1+0.75,high-p.0,high-p.1,p.0+0.75][edge]<0
+            }
+        }
+        var shallow=0
+        for i in component.indices {
+            let p=frame.grid(i),d=boundary.depth(x:p.0,y:p.1,edge:edge)
+            if d <= -1/HandOutlineFrame.scale+1e-9 {return true}
+            if d<0 {shallow+=1;if shallow>=9 {return true}}
+        }
+        return false
     }
     private func depth(x:Double,y:Double,frame:HandOutlineFrame)->Double {
         if let boundary=frame.boundary {return boundary.depth(x:x,y:y,edge:edge)}

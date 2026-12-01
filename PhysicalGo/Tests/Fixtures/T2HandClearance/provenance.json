@@ -1,0 +1,40 @@
+{
+  "description": "Exact actual camera-sampled frames and pre-observation checkpoints; original JSON preserved losslessly. Subsequent same-pixel frame times in tests are synthetic and do not establish observed physical clearance.",
+  "baseline": "b087650",
+  "snapshots": [
+    {
+      "file": "hand-clearance-stall-previous.json.gz",
+      "source": "/Users/Dave/Documents/SGF PLayer/work/o7-release-0296-20261201/attended/20261201-112336/after-t2/hand-clearance-stall-previous.json",
+      "sha256": "c5fdab8470b39ca8d82bb9f84d74f07365c2305be0564f6cd1076a3ee48aa0b6",
+      "gzipSHA256": "2788147bc3fc81f7a5bd773969680f84f9573c0789dddcbee533dc00ddae1b59",
+      "bytes": 20067596,
+      "compressedBytes": 4679281,
+      "time": 2411907.247866876,
+      "recorded": {
+        "poseLost": true,
+        "obstructed": true,
+        "reason": "Tracking the visible hand outline",
+        "depth": 1.8885194701237649,
+        "clearanceDelayed": true,
+        "edge": 0
+      }
+    },
+    {
+      "file": "hand-clearance-stall.json.gz",
+      "source": "/Users/Dave/Documents/SGF PLayer/work/o7-release-0296-20261201/attended/20261201-112336/after-t2/hand-clearance-stall.json",
+      "sha256": "431c4a4f3553ca8ebef28025232578b56756718228e9865f995f643c91560850",
+      "gzipSHA256": "ad90ec58efe22dc99a36a04574d4a7ff7a5b3c05f6cc1339b8137346154a36d8",
+      "bytes": 20063844,
+      "compressedBytes": 4731987,
+      "time": 2411919.851867626,
+      "recorded": {
+        "depth": 1.488667255801143,
+        "edge": 0,
+        "obstructed": true,
+        "poseLost": true,
+        "reason": "Tracking the visible hand outline",
+        "clearanceDelayed": true
+      }
+    }
+  ]
+}
