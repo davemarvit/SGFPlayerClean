@@ -184,7 +184,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
     private var manualReviewAppearance:AppearanceFrame?
     private var manualReviewWeakWhiteChallenges=Set<Int>()
     private var observationWeakWhiteChallenges=Set<Int>()
-    private var opticalProofCache:(frameID:UInt64,epoch:UUID,cells:[String],weak:Set<Int>,empty:Set<Int>,occupied:Set<Int>)?
+    private var opticalProofCache:(frameID:UInt64,epoch:UUID,cells:[String],weak:Set<Int>,empty:Set<Int>,occupied:Set<Int>,marked:Set<Int>)?
     @Published private(set) var manualPlacementOffer:ManualPlacementOffer?
     @Published private(set) var manualPlacementAvailable=false
     private var manualReview:PhysicalGuidanceCoordinator.ManualPlacementAuthority?
@@ -195,6 +195,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
     // Observed changes cannot disappear into historical labels on a weak frame.
     // This is pending visual evidence, not a second game or board position.
     private var observationChallenges=Set<Int>()
+    private var emptyRestorationWitnesses=[Int:(epoch:UUID,first:Double,last:Double,count:Int)]()
     private var loadFailed = false
     private var illegalMoveTracker=PhysicalIllegalMoveWarning.Tracker()
     private var illegalMoveContext: String?
@@ -469,22 +470,26 @@ struct PhysicalAIGuidanceTarget: Equatable {
         return authority
     }
     func opticalHistoryEvidence(_ observation:BoardObservation,image:AppearanceFrame,weak:Set<Int>)
-        ->(empty:Set<Int>,occupied:Set<Int>) {
+        ->(empty:Set<Int>,occupied:Set<Int>,marked:Set<Int>) {
         if let cached=opticalProofCache,cached.frameID==image.frameID,cached.epoch==image.epoch,cached.cells==cells,cached.weak==weak {
-            return (cached.empty,cached.occupied)
+            return (cached.empty,cached.occupied,cached.marked)
         }
-        var empty=Set<Int>(),occupied=Set<Int>()
+        var empty=Set<Int>(),occupied=Set<Int>(),marked=Set<Int>()
         for reading in observation.readings {
             let p=reading.row*size+reading.col
             guard cells.indices.contains(p),cells[p]=="empty",
                   reading.occupancy == .white || reading.occupancy == .uncertain || reading.confidence<0.8 else {continue}
             guard let surface=KnownPendingWhiteEvidence.surface(image.frame,image.calibration,at:p) else {continue}
-            if surface.supportsWhite || ((reading.occupancy == .white && reading.confidence>=0.8 || weak.contains(p)) &&
-                KnownPendingWhiteEvidence.hasMarkedWhiteBody(image.frame,image.calibration,at:p)) {occupied.insert(p)}
+            if surface.supportsWhite {occupied.insert(p)}
+            else if (reading.occupancy == .white && reading.confidence>=0.8 || weak.contains(p)) &&
+                KnownPendingWhiteEvidence.hasMarkedWhiteBody(image.frame,image.calibration,at:p) {
+                occupied.insert(p)
+                marked.insert(p)
+            }
             if KnownPendingWhiteEvidence.supportsExposedBoard(image.frame,image.calibration,at:p) {empty.insert(p)}
         }
-        opticalProofCache=(image.frameID,image.epoch,cells,weak,empty,occupied)
-        return (empty,occupied)
+        opticalProofCache=(image.frameID,image.epoch,cells,weak,empty,occupied,marked)
+        return (empty,occupied,marked)
     }
     private func bindAppearance(_ image:AppearanceFrame,reason:String) {
         guard let s=snapshot,let context=laser.cameraContext else {return}
@@ -544,7 +549,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
     /// Compare each crossing with its own last verified physical label. A
     /// changed patch at one intersection cannot revoke history elsewhere.
     private func compareVerifiedPosition(_ observation:BoardObservation,image:AppearanceFrame,
-                                         exposed:Set<Int>,opticallyOccupied:Set<Int>) -> PhysicalBoardTransitionEvidence.AppearanceComparison? {
+                                         exposed:Set<Int>) -> PhysicalBoardTransitionEvidence.AppearanceComparison? {
         guard let anchor=appearanceAnchor,anchor.session==snapshot?.id,anchor.context==laser.cameraContext,
               anchor.epoch==image.epoch,verifiedCameraContext==anchor.context,let verifiedCells,
               verifiedCells.count==cells.count,anchor.cells.count==cells.count else {return nil}
@@ -578,18 +583,16 @@ struct PhysicalAIGuidanceTarget: Equatable {
                     // stone. A noisy label alone gives no such evidence.
                     if hasLocalChange() {result.possibleChanges.insert(point)}
                 }
-                // An engine retry may need to clear a false object challenge
-                // after glare made this crossing unreadable. Match the last
-                // verified pixels and an exposed rail in both camera images.
-                // A new optically supported body remains a challenge.
-                if phase == .checking,anchor.recheckAfterEngineFailure,verifiedCells==cells,
-                   observationChallenges.contains(point),matches,
-                   reading.occupancy == .empty || reading.occupancy == .uncertain,
-                   KnownPendingWhiteEvidence.surface(image.frame,image.calibration,at:point)?.textured==true,
-                   KnownPendingWhiteEvidence.sharesExposedRail(previous:anchor.image.frame,previousGrid:anchor.image.calibration,
-                       current:image.frame,currentGrid:image.calibration,at:point),
-                   !opticallyOccupied.contains(point) || KnownPendingWhiteEvidence.hasMarkedWhiteBody(anchor.image.frame,anchor.image.calibration,at:point) {
-                    result.restoredEmptyCrossings.insert(point)
+                // A shared printed rail distinguishes a restored crossing
+                // from a classifier that simply stopped seeing an object.
+                if observationChallenges.contains(point),matches,anchor.image.capturedAt<image.capturedAt,
+                   point != pendingPoint,observation.manualPoints.isEmpty,
+                   observation.handObstructed==false,!observation.lightingBlocked,
+                   reading.occupancy == .uncertain || (reading.occupancy == .empty && reading.confidence<0.8),
+                   KnownPendingWhiteEvidence.supportsRestoredCrossing(previous:anchor.image.frame,
+                       previousGrid:anchor.image.calibration,current:image.frame,
+                       currentGrid:image.calibration,at:point) {
+                    result.emptyRestorationCandidates.insert(point)
                 }
             } else if prior==cells[point] {
                 if prior=="white",matches,(reading.occupancy == .empty || reading.occupancy == .uncertain),
@@ -608,6 +611,22 @@ struct PhysicalAIGuidanceTarget: Equatable {
             }
         }
         return result
+    }
+    private func stableRestoredCrossings(_ points:Set<Int>,image:AppearanceFrame?) -> Set<Int> {
+        guard let image else {emptyRestorationWitnesses.removeAll();return []}
+        emptyRestorationWitnesses=emptyRestorationWitnesses.filter {points.contains($0.key)}
+        let stamp=image.capturedAt
+        var restored=Set<Int>()
+        for point in points {
+            if var old=emptyRestorationWitnesses[point],old.epoch==image.epoch,
+               stamp>=old.last,stamp-old.last<=0.6 {
+                if stamp>old.last {old.last=stamp;old.count+=1;emptyRestorationWitnesses[point]=old}
+                if old.count>=3,old.last-old.first>=0.45 {restored.insert(point)}
+            } else {
+                emptyRestorationWitnesses[point]=(image.epoch,stamp,stamp,1)
+            }
+        }
+        return restored
     }
     private func reviewManualPlacement(_ observation:BoardObservation,now:Double,appearance:AppearanceFrame?) {
         manualReview=nil;manualReviewAppearance=nil
@@ -735,6 +754,10 @@ struct PhysicalAIGuidanceTarget: Equatable {
         catch {fail(error.localizedDescription)}
     }
     func interruptObservation(reason:String="state_reset",preserveGuidance:Bool=false) {
+        resetBoardWitness(reason:reason,preserveGuidance:preserveGuidance)
+        emptyRestorationWitnesses.removeAll()
+    }
+    private func resetBoardWitness(reason:String,preserveGuidance:Bool) {
         appearanceRecovery=nil
         if appearanceAnchor != nil,["camera_alignment_rejected","camera_waiting_for_dark_evidence"].contains(reason) {
             appearanceNeedsRequalification=true
@@ -1005,8 +1028,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
                 expected:cells,point:$0,frame:image.frame,calibration:image.calibration)}
         }:nil
         let proof=image.map {opticalHistoryEvidence(observation,image:$0,weak:observationChallenges)}
-        let anchoredComparison=image.flatMap {compareVerifiedPosition(observation,image:$0,exposed:proof?.empty ?? [],
-            opticallyOccupied:proof?.occupied ?? [])}
+        let anchoredComparison=image.flatMap {compareVerifiedPosition(observation,image:$0,exposed:proof?.empty ?? [])}
         let checkingEstablishedWhite=cameraOnly && [.human,.checking].contains(phase) &&
             snapshot?.pendingPlacement==false && snapshot?.captureIndication==nil && capturePoints.isEmpty &&
             verifiedCameraContext==laser.cameraContext && verifiedCells==cells && observation.manualPoints.isEmpty
@@ -1039,15 +1061,20 @@ struct PhysicalAIGuidanceTarget: Equatable {
         // A capture transition can reuse only previously verified unchanged
         // cells. Every prisoner must still be observed in the final position.
         let useExpectedBaseline=naturalWhite != nil && capturePoints.isEmpty
-        let transition=PhysicalBoardTransitionEvidence.reconcile(observation:observation,
-            expected:cells,accepted:useExpectedBaseline ? cells:verifiedCells,pendingPoint:pendingPoint,
-            expectedPlacementColor:placementColor,quarantined:observationChallenges,
-            weakWhiteChallenges:observationWeakWhiteChallenges,retainedEmpty:retained,
-            independentlyVerifiedPendingWhite:naturalWhite != nil,
-            independentlyOccupied:retained != nil ? (proof?.occupied ?? []).subtracting(comparison?.restoredEmptyCrossings ?? []):[],
-            appearance:comparison,
-            opticalWhiteTarget:opticalTarget,prisonerPoints:capturePoints)
+        func reconcile(restoredEmpty:Set<Int>=[]) -> PhysicalBoardTransitionEvidence.Result {
+            PhysicalBoardTransitionEvidence.reconcile(observation:observation,
+                expected:cells,accepted:useExpectedBaseline ? cells:verifiedCells,pendingPoint:pendingPoint,
+                expectedPlacementColor:placementColor,quarantined:observationChallenges,
+                weakWhiteChallenges:observationWeakWhiteChallenges,retainedEmpty:retained,
+                independentlyVerifiedPendingWhite:naturalWhite != nil,
+                independentlyOccupied:retained != nil ? proof?.occupied ?? []:[],
+                appearance:comparison,opticalWhiteTarget:opticalTarget,prisonerPoints:capturePoints,
+                stabilizedEmptyRestorations:restoredEmpty,markedWhiteFits:proof?.marked ?? [])
+        }
+        var transition=reconcile()
         guard transition.valid else {interruptObservation(reason:"invalid_or_stale_frame");return}
+        let restored=stableRestoredCrossings(transition.emptyRestorationCandidates,image:image)
+        if !restored.isEmpty {transition=reconcile(restoredEmpty:restored)}
         observationChallenges=transition.challengePoints;observationWeakWhiteChallenges=transition.weakWhiteChallengePoints
         let assignmentOffsets=transition.assignmentOffsets
         let ambiguous=transition.ambiguousPoints
@@ -1159,7 +1186,11 @@ struct PhysicalAIGuidanceTarget: Equatable {
             checkingPoints=transition.unresolvedPoints.isEmpty ? Array(cells.indices):transition.unresolvedPoints.sorted()
             detail["blockingPoint"]=checkingPoints.first
             detail["unknownCount"]=checkingPoints.count
-            interruptObservation(preserveGuidance:pendingMoveCue);return
+            // Local optical restoration has its own witness. An unresolved
+            // crossing cannot supply a board witness while that run completes.
+            resetBoardWitness(reason:"state_reset",preserveGuidance:pendingMoveCue)
+            if !emptyRestorationWitnesses.isEmpty {lastFrame=stamp}
+            return
         }
         let values=transition.values.map {$0!}
         if values != cells {lastMatch=nil}

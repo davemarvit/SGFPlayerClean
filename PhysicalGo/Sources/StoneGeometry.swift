@@ -69,25 +69,34 @@ enum StoneGeometry {
     private static func fit(_ reading:IntersectionReading,frame:GrayFrame,reference:GrayFrame,
                             calibration:BoardCalibration,referenceCalibration:BoardCalibration,
                             correction:Double,colorShift:BoardChroma,masking:[StoneFootprint]=[],minimumQuality:Double=0.78,
-                            occlusion:[ColoredNeighbor]=[],searchSteps:Int=11,shadedWhite:Bool=false,diagnostic:((StoneFitAttempt)->Void)?=nil,diagnosticStage:String="outline")->StoneFootprint? {
+                            occlusion:[ColoredNeighbor]=[],searchSteps:Int=11,shadedWhite:Bool=false,coolBlackBody:Bool=false,diagnostic:((StoneFitAttempt)->Void)?=nil,diagnosticStage:String="outline")->StoneFootprint? {
         // An occlusion fit keeps the expected FULL stone size. Only the minimum
         // visible body shrinks, by the union of independently observed neighbors.
         // This avoids accepting a small shadow as an unusually small stone.
         let contextual = !occlusion.isEmpty
         let blackStone = reading.occupancy == .black
-        let needsColor = contextual || !blackStone
+        let needsColor = contextual || !blackStone || coolBlackBody
         let radii=occlusion.map{$0.shape.radiusCol}.sorted()
         let expectedRadius=contextual ? radii[radii.count/2] : 0
         var prefix=[Double](repeating:0,count:side*(side+1))
         var maskedCount=prefix,maskedVotes=prefix
+        var coolVotes=coolBlackBody ? prefix:[]
         for y in 0..<side { for x in 0..<side {
             let c=Double(reading.col)+Double(x-origin)*step,r=Double(reading.row)+Double(y-origin)*step
             let p=calibration.point(col:c,row:r),q=referenceCalibration.point(col:c,row:r)
-            var vote=0.0,black=false,white=false
+            var vote=0.0,black=false,white=false,cool=false
             if let current=frame.patchMean(p),let base=reference.patchMean(q) {
                 black=current-correction<base-0.20 && current-correction<base*0.65
+                if coolBlackBody {black = black && current<0.16}
                 if needsColor,let a=frame.patchColor(p),let b=reference.patchColor(q) {
                     let expected=b+colorShift
+                    if coolBlackBody {
+                        // A cool dark dome can reflect enough light to fail the
+                        // luma-only test. Shaded wood typically keeps its hue.
+                        cool = current-correction<0.58 && current-correction<base+0.045 &&
+                            a.blue-expected.blue>=0.035 && expected.red-a.red>=0.025
+                        black=cool
+                    }
                     let minimumWhite = shadedWhite ? base*0.75 : base-0.06
                     white=(a.supportsWhiteStone(comparedTo:expected) && current-correction>minimumWhite)
                         || current-correction>base+0.12
@@ -96,6 +105,7 @@ enum StoneGeometry {
             }
             let offset=y*(side+1)+x
             prefix[offset+1]=prefix[offset]+vote
+            if coolBlackBody {coolVotes[offset+1]=coolVotes[offset]+(cool ? 1:0)}
             if !masking.isEmpty || contextual {
                 let point=ImagePoint(x:c,y:r)
                 // A predicted neighbor footprint is not enough: the actual pixel
@@ -147,6 +157,9 @@ enum StoneGeometry {
                 ringVotes -= sum(shape.outer,x,y,maskedVotes)-sum(shape.inner,x,y,maskedVotes)
             } else if !masking.isEmpty {
                 let center=ImagePoint(x:Double(reading.col)+Double(dx)*step,y:Double(reading.row)+Double(dy)*step)
+                // Saturated black pixels can be too dark to measure chroma.
+                // Their luma can fill in only a minority of the cool disk.
+                if coolBlackBody,sum(shape.disk,x,y,coolVotes)<shape.disk.count*0.88 {continue}
                 guard inside>=0.92,!masking.contains(where:{hypot((center.x-$0.center.x)/(shape.rx+$0.radiusCol),(center.y-$0.center.y)/(shape.ry+$0.radiusRow))<0.90}) else {continue}
                 visible -= sum(shape.outer,x,y,maskedCount)-sum(shape.inner,x,y,maskedCount)
                 guard visible>=area*0.50 else {continue}
@@ -285,6 +298,7 @@ enum StoneGeometry {
         }
         var footprints=fittedSlots.compactMap{$0}
         var fitAttempts=attemptSlots.compactMap{$0}
+        let initialAttempts=Dictionary(uniqueKeysWithValues:fitAttempts.map { ($0.row*calibration.size+$0.col,$0) })
         // Conflicting outlines are unsuitable as evidence about surrounding wood.
         let fitted=footprints
         footprints=fitted.enumerated().filter { i,a in
@@ -378,6 +392,44 @@ enum StoneGeometry {
                         referenceCalibration:referenceCalibration,correction:correction,colorShift:colorShift,minimumQuality:0.65) {
                         neighbors.append(mask)
                     }
+                }
+            }
+            let point=reading.row*calibration.size+reading.col
+            func tightlyCentered(_ shape:StoneFootprint)->Bool {
+                hypot(shape.center.x-Double(shape.col),shape.center.y-Double(shape.row))<=0.20 &&
+                    (0.36...0.54).contains(shape.radiusCol) && (0.36...0.57).contains(shape.radiusRow)
+            }
+            if reading.occupancy == .black,reading.confidence>=0.95,!blocked.contains(point),
+               let attempt=initialAttempts[point],attempt.reason=="below_minimum_quality",
+               let proposal=attempt.best,proposal.quality>=0.70,tightlyCentered(proposal) {
+                // A touching black stone can also have an incomplete luma rim.
+                // Only a strong, centered cardinal neighbor can provisionally
+                // mask that part of the exterior, never the candidate body.
+                var coolMasks=neighbors
+                for row in max(0,reading.row-1)...min(calibration.size-1,reading.row+1) {
+                    for col in max(0,reading.col-1)...min(calibration.size-1,reading.col+1)
+                        where abs(row-reading.row)+abs(col-reading.col)==1 {
+                        let index=row*calibration.size+col
+                        let neighbor=result[index]
+                        guard !blocked.contains(index),neighbor.occupancy == .black,neighbor.confidence>=0.95,
+                              let attempt=initialAttempts[index],attempt.reason=="below_minimum_quality",
+                              let mask=attempt.best,mask.quality>=0.65,tightlyCentered(mask) else {continue}
+                        coolMasks.append(mask)
+                    }
+                }
+                if !coolMasks.isEmpty,
+                   let coolFit=fit(reading,frame:frame,reference:reference,calibration:calibration,
+                       referenceCalibration:referenceCalibration,correction:correction,colorShift:colorShift,
+                       masking:coolMasks,minimumQuality:0.94,coolBlackBody:true,
+                       diagnostic:{fitAttempts.append($0)},diagnosticStage:"cool_black_placement"),
+                   tightlyCentered(coolFit),
+                   hypot(proposal.center.x-coolFit.center.x,proposal.center.y-coolFit.center.y)<=0.08+1e-9,
+                   !footprints.contains(where:{other in
+                       hypot((coolFit.center.x-other.center.x)/(coolFit.radiusCol+other.radiusCol),
+                             (coolFit.center.y-other.center.y)/(coolFit.radiusRow+other.radiusRow))<0.90
+                   }) {
+                    placementFits.append(coolFit)
+                    continue
                 }
             }
             guard !neighbors.isEmpty else {

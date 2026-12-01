@@ -15,7 +15,7 @@ enum PhysicalBoardTransitionEvidence {
         var matchedEmpty=Set<Int>()
         var matchedWhiteSurface=Set<Int>()
         var possibleChanges=Set<Int>()
-        var restoredEmptyCrossings=Set<Int>()
+        var emptyRestorationCandidates=Set<Int>()
     }
     struct Result {
         var valid=false
@@ -36,6 +36,7 @@ enum PhysicalBoardTransitionEvidence {
         var retainedWhiteNoisePoints=Set<Int>()
         var retainedOffTurnNoisePoints=Set<Int>()
         var retainedWhiteSurfacePoints=Set<Int>()
+        var emptyRestorationCandidates=Set<Int>()
         var restoredEmptyPoints=Set<Int>()
         var retiredWeakWhiteChallenges=Set<Int>()
         var unresolvedPoints=Set<Int>()
@@ -61,7 +62,8 @@ enum PhysicalBoardTransitionEvidence {
                           independentlyVerifiedPendingWhite:Bool=false,independentlyOccupied:Set<Int>=[],
                           appearance:AppearanceComparison?=nil,
                           opticalWhiteTarget:KnownPendingWhiteEvidence.OpticalTargetWitness?=nil,
-                          prisonerPoints:Set<Int>=[])->Result {
+                          prisonerPoints:Set<Int>=[],stabilizedEmptyRestorations:Set<Int>=[],
+                          markedWhiteFits:Set<Int>=[])->Result {
         let size=observation.size,count=expected.count
         var result=Result(values:Array(repeating:nil,count:count))
         result.unresolvedPoints=Set(expected.indices)
@@ -109,13 +111,31 @@ enum PhysicalBoardTransitionEvidence {
         // Current object evidence always wins over an expected empty label.
         // The opt-in caller supplies scope/appearance proof; it never edits raw readings.
         let objectShapes=shapes+observation.centeringEvidence.filter {$0.color.stone != nil}.map(\.shape)
-        func hasObject(_ p:Int)->Bool {
+        func hasObjectGeometry(_ p:Int)->Bool {
             let crossing=ImagePoint(x:Double(p%size),y:Double(p/size))
-            return independentlyOccupied.contains(p) || observation.coveredGridPoints.contains(p) || objectShapes.contains {
+            return observation.coveredGridPoints.contains(p) || objectShapes.contains {
                 $0.quality.isFinite && $0.quality>0 && $0.center.x.isFinite && $0.center.y.isFinite &&
                 $0.radiusCol.isFinite && $0.radiusRow.isFinite && $0.radiusCol>0 && $0.radiusRow>0 &&
                 ($0.row*size+$0.col==p || $0.contains(crossing))
             }
+        }
+        let directOpticalObjects=independentlyOccupied.subtracting(markedWhiteFits)
+        let restorationCandidates=Set((appearance?.emptyRestorationCandidates ?? []).intersection(quarantined).filter {p in
+            guard expected.indices.contains(p),observation.handObstructed==false,!observation.lightingBlocked,
+                  expected[p]=="empty",accepted?[p]=="empty",p != pendingPoint,!prisonerPoints.contains(p),
+                  manual.isEmpty,!aliases.contains(p),!result.ambiguousPoints.contains(p),!hasObjectGeometry(p),
+                  !directOpticalObjects.contains(p),
+                  let reading=byPoint[p] else {return false}
+            return reading.occupancy == .uncertain || (reading.occupancy == .empty && reading.confidence<0.8)
+        })
+        result.emptyRestorationCandidates=restorationCandidates
+        let restored=stabilizedEmptyRestorations.intersection(restorationCandidates)
+        let awaitingRestoration=restorationCandidates.subtracting(restored)
+        // Matching pixels and the printed rail can disambiguate an optical
+        // fit from a neighboring stone only after the restoration window.
+        let occupied=independentlyOccupied.subtracting(restored.intersection(markedWhiteFits))
+        func hasObject(_ p:Int)->Bool {
+            occupied.contains(p) || hasObjectGeometry(p)
         }
         let weakWhite=Set(expected.indices.filter {p in
             expected[p]=="empty" && accepted?[p]=="empty" && p != pendingPoint && !prisonerPoints.contains(p) &&
@@ -177,7 +197,7 @@ enum PhysicalBoardTransitionEvidence {
             guard !own.isEmpty,own.allSatisfy({supportsCenteredOutline($0,at:center)}) else {continue}
             result.uniquelyLocatedPoints.insert(p)
         }
-        var geometricChallenges=independentlyOccupied.filter {expected.indices.contains($0) && expected[$0]=="empty"}
+        var geometricChallenges=occupied.filter {expected.indices.contains($0) && expected[$0]=="empty"}
         for p in expected.indices {
             let r=byPoint[p]!,crossing=ImagePoint(x:Double(p%size),y:Double(p/size))
             if (r.occupancy == .empty || (!positive(p) && accepted?[p]=="empty")),
@@ -206,17 +226,12 @@ enum PhysicalBoardTransitionEvidence {
         // fades to UNKNOWN. Fresh restoration alone can release that point.
         result.challengePoints=quarantined.intersection(expected.indices)
         result.weakWhiteChallengePoints=weakWhiteChallenges.intersection(result.challengePoints)
-        for p in (appearance?.restoredEmptyCrossings ?? []).intersection(result.challengePoints) {
-            guard expected[p]=="empty",accepted?[p]=="empty",p != pendingPoint,!prisonerPoints.contains(p),
-                  !manual.contains(p),!aliases.contains(p),!hasObject(p),!geometricChallenges.contains(p),
-                  byPoint[p]?.occupancy == .empty || byPoint[p]?.occupancy == .uncertain else {continue}
-            result.challengePoints.remove(p)
-            result.weakWhiteChallengePoints.remove(p)
-            result.restoredEmptyPoints.insert(p)
-        }
+        result.challengePoints.subtract(restored)
+        result.weakWhiteChallengePoints.subtract(restored)
+        result.restoredEmptyPoints=restored
         // Only a recorded weak reason can retire without positive restoration.
         // A corroborated object that fades to UNKNOWN remains quarantined.
-        for p in result.weakWhiteChallengePoints where permitted.contains(p) && expected[p]=="empty" &&
+        for p in result.weakWhiteChallengePoints where !awaitingRestoration.contains(p) && permitted.contains(p) && expected[p]=="empty" &&
             accepted?[p]=="empty" && p != pendingPoint && !manual.contains(p) && !hasObject(p) &&
             (weakWhite.contains(p) || byPoint[p]!.occupancy == .uncertain || byPoint[p]!.confidence<0.8) {
             result.challengePoints.remove(p);result.retiredWeakWhiteChallenges.insert(p)

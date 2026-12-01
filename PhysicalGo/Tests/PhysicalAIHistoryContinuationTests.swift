@@ -77,6 +77,8 @@ import Foundation
   let marked=GrayFrame(width:512,height:512,pixels:markedPixels)
   check(KnownPendingWhiteEvidence.surface(marked,cal,at:41)?.supportsWhite != true &&
         KnownPendingWhiteEvidence.hasMarkedWhiteBody(marked,cal,at:41),"Marked-disk cache fixture needs scoped body evidence")
+  check(!KnownPendingWhiteEvidence.supportsRestoredCrossing(previous:marked,previousGrid:cal,current:marked,currentGrid:cal,at:41),
+        "A line on a centered marked White disk cannot serve as an exposed crossing")
   let cacheObservation=BoardObservation(readings:cacheAI.cells.enumerated().map {p,v in
       .init(row:p/9,col:p%9,occupancy:p==41 ? .uncertain:Occupancy(rawValue:v)!,confidence:1,delta:0)},size:9)
   let cacheMetadata=cacheAI.laser.frames.frame(capturedAt:now,timestamp:nil,now:now,wall:wall)
@@ -225,6 +227,55 @@ import Foundation
    ai.pause()
   }
 
+  // A challenge acquired during a search survives the decision. An
+  // unchanged crossing can recover without restarting the camera session.
+  for mode in ["clear","real-white","real-black","covered","alias","correction","no-image","obstruction","foreign","gap"] {
+   var releaseDecision=false,searches=0
+   let ai=fixture("live-restoration-"+mode,generate:{_,_ in
+    searches+=1
+    while !releaseDecision {try Task.checkCancellation();await Task.yield()}
+    return "G3"
+   })
+   prepare(ai);ai.resume()
+   for _ in 0..<5 {feed(ai,image:original,glare:.empty)}
+   for _ in 0..<6 {feed(ai,image:nextBlack,glare:.empty,black:true)}
+   for _ in 0..<20 where searches==0 {await Task.yield()}
+   check(ai.phase == .thinking && searches==1,"Live restoration fixture reaches KataGo search: \(mode)")
+   // A transient covered White reading records a strong object challenge.
+   feed(ai,black:true,covered:[41])
+   for _ in 0..<2 {feed(ai,image:nextBlack,glare:.uncertain,black:true,unknown:[41])}
+   releaseDecision=true
+   for _ in 0..<20 where ai.phase != .placing {await Task.yield()}
+   check(ai.phase == .placing && ai.snapshot?.moves.last?.point==60,"Live challenge fixture reaches named AI placement: \(mode)")
+   let current = mode=="real-white" ? pixels(white:[40,41,60],black:[10,42]):
+       mode=="real-black" ? pixels(white:[40,60],black:[10,41,42]):nextWhite
+   func placingFrame(_ advance:Bool=true,hand:Bool?=false) {
+    feed(ai,image:mode=="no-image" ? nil:current,glare:.uncertain,black:true,unknown:[41],
+        hand:hand,metadataMode:mode=="foreign" ? "foreign":"current",overrides:[60:.white],advance:advance,
+        covered:mode=="covered" ? [41]:[],manual:mode=="correction" ? [41]:[],
+        aliases:mode=="alias" ? [41:42]:[:])
+   }
+   for _ in 0..<2 {placingFrame()}
+   for _ in 0..<4 {placingFrame(false)}
+   check(ai.snapshot!.pendingPlacement,"Two fresh frames and duplicate deliveries leave placement pending: \(mode)")
+   if mode=="obstruction" {
+    placingFrame(true,hand:true)
+    for _ in 0..<2 {placingFrame()}
+    check(ai.snapshot!.pendingPlacement,"A hand interrupts crossing restoration")
+    // Two clear frames followed by a hand cannot pool their witnesses.
+    for _ in 0..<2 {placingFrame(true,hand:true);placingFrame();placingFrame()}
+   } else {
+    for _ in 0..<6 {
+     if mode=="gap" {now+=0.7;wall+=0.7}
+     placingFrame()
+    }
+   }
+   check(ai.snapshot!.pendingPlacement==(mode != "clear"),"Uninterrupted restoration admits only a clear unchanged crossing: \(mode)")
+   check(ai.snapshot!.moves.count==4 && searches==1 && ai.snapshot!.manualPlacementReceipts==nil,
+         "Crossing restoration changes neither accepted moves nor receipts: \(mode)")
+   ai.pause()
+  }
+
   let retryExtra=pixels(white:[40,41],black:[10,42]),retryMissing=pixels(white:[],black:[10,42])
   for mode in ["restored-board","extra-white","missing-white","covered","no-pixels","different-camera"] {
    var attempts=0,finishFirstSearch=false
@@ -338,6 +389,22 @@ import Foundation
   let faded=Policy.reconcile(observation:raw,expected:expected,accepted:expected,pendingPoint:40,expectedPlacementColor:.white,
       quarantined:fadedShape.challengePoints,weakWhiteChallenges:fadedShape.weakWhiteChallengePoints,retainedEmpty:allowed)
   check(faded.challengePoints.contains(41) && faded.weakWhiteChallengePoints.isEmpty && faded.values[41]==nil,"Object→unoutlined White→UNKNOWN stays strongly quarantined")
+  raw.handObstructed=false
+  var crossing=Policy.AppearanceComparison()
+  crossing.emptyRestorationCandidates=[41]
+  let verified=Policy.reconcile(observation:raw,expected:expected,accepted:expected,pendingPoint:40,
+      expectedPlacementColor:.white,quarantined:[41],independentlyOccupied:[41],appearance:crossing,
+      stabilizedEmptyRestorations:[41],markedWhiteFits:[41])
+  check(verified.restoredEmptyPoints==[41] && verified.retainedPoints.contains(41),
+        "Only a stabilized exposed rail can override a broad neighboring marked-surface fit")
+  for mode in ["pending target","prisoner","direct optical body"] {
+   let blocked=Policy.reconcile(observation:raw,expected:expected,accepted:expected,
+       pendingPoint:mode=="pending target" ? 41:40,expectedPlacementColor:.white,quarantined:[41],
+       independentlyOccupied:mode=="direct optical body" ? [41]:[],appearance:crossing,
+       prisonerPoints:mode=="prisoner" ? [41]:[],stabilizedEmptyRestorations:[41])
+   check(blocked.restoredEmptyPoints.isEmpty && blocked.challengePoints.contains(41),
+         "An exposed crossing witness cannot retire a challenge to a \(mode)")
+  }
   let invalid=Policy.reconcile(observation:raw,expected:expected,accepted:expected,pendingPoint:999,expectedPlacementColor:.white,independentlyVerifiedPendingWhite:true)
   check(invalid.values.count==81,"Invalid optional target witness cannot index-crash")
   print("History continuation: \(checks) checks, \(failures) failures; synthetic pixels and broker metadata, no hardware.")
