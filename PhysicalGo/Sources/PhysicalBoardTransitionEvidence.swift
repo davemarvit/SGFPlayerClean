@@ -217,17 +217,13 @@ enum PhysicalBoardTransitionEvidence {
             guard !own.isEmpty,own.allSatisfy({supportsCenteredOutline($0,at:center)}) else {continue}
             result.uniquelyLocatedPoints.insert(p)
         }
-        // When earlier local pixels are unavailable, an independent current
-        // body and rim can corroborate an ordinary Black fit on a previously
-        // verified empty crossing.
+        // The camera-only caller verifies a current Black body and either two
+        // agreeing outlines or a dark rim with exposed weak-neighbor crossings.
         if let p=opticallyCorroboratedBlack,result.candidatePoints.contains(p),accepted?[p]=="empty",
            effectiveColor(p) == .black,!aliases.contains(p),!manual.contains(p),!prisonerPoints.contains(p),
            !result.ambiguousPoints.contains(p),!observation.coveredGridPoints.contains(p),
            byPoint[p]!.confidence>=0.94 {
-            let crossing=ImagePoint(x:Double(p%size),y:Double(p/size))
-            if shapes.contains(where:{$0.row*size+$0.col==p && supportsCenteredOutline($0,at:crossing)}) {
-                result.uniquelyLocatedPoints.insert(p)
-            }
+            result.uniquelyLocatedPoints.insert(p)
         }
         let locatedPendingWhite=pendingPoint.map {
             expected.indices.contains($0) && expected[$0]=="white" && effectiveColor($0) == .white &&

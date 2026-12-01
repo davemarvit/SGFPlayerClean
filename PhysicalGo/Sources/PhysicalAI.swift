@@ -529,6 +529,55 @@ struct PhysicalAIGuidanceTarget: Equatable {
               rim.quality>=11.0/12,PhysicalBoardTransitionEvidence.supportsCenteredOutline(rim,at:crossing) else {return nil}
         return p
     }
+    private func centeredBlackPlacementNearExposedCrossings(_ observation:BoardObservation,image:AppearanceFrame)->Int? {
+        guard observation.handObstructed==false,!observation.lightingBlocked,observation.manualPoints.isEmpty else {return nil}
+        let additions=observation.readings.filter {
+            $0.occupancy == .black && $0.confidence>=0.8 && cells[$0.row*size+$0.col]=="empty"
+        }
+        guard additions.count==1,let reading=additions.first,reading.confidence>=0.94,
+              (1..<(size-1)).contains(reading.row),(1..<(size-1)).contains(reading.col) else {return nil}
+        let point=reading.row*size+reading.col
+        let aliases=Set(observation.trackedAssignments.keys).union(observation.trackedAssignments.values)
+        let footprints=observation.footprints+observation.placementFits
+        let crossing=ImagePoint(x:Double(reading.col),y:Double(reading.row))
+        guard !aliases.contains(point),!observation.coveredGridPoints.contains(point),
+              !footprints.contains(where: {
+                  let owner=$0.row*size+$0.col
+                  return owner==point ? !PhysicalBoardTransitionEvidence.supportsCenteredOutline($0,at:crossing) :
+                      $0.contains(crossing,padding:0.08)
+              }),
+              !observation.centeringEvidence.contains(where: {
+                  $0.shape.row*size+$0.shape.col==point || $0.shape.contains(crossing,padding:0.08)
+              }) else {return nil}
+
+        var hasWeakNeighbor=false
+        for row in (reading.row-1)...(reading.row+1) {
+            for col in (reading.col-1)...(reading.col+1) {
+                let neighbor=row*size+col
+                let sample=observation.readings[neighbor]
+                guard neighbor != point,cells[neighbor]=="empty",
+                      sample.occupancy == .uncertain || sample.confidence<0.8 else {continue}
+                let neighborCrossing=ImagePoint(x:Double(col),y:Double(row))
+                guard sample.occupancy == .empty || sample.occupancy == .uncertain,
+                      !aliases.contains(neighbor),!observation.coveredGridPoints.contains(neighbor),
+                      !observation.centeringEvidence.contains(where: {
+                          $0.shape.row*size+$0.shape.col==neighbor || $0.shape.contains(neighborCrossing,padding:0.08)
+                      }),
+                      !footprints.contains(where: {
+                          $0.row*size+$0.col==neighbor || $0.contains(neighborCrossing,padding:0.08)
+                      }),
+                      KnownPendingWhiteEvidence.showsExposedCrossing(image.frame,image.calibration,at:neighbor)
+                      else {return nil}
+                hasWeakNeighbor=true
+            }
+        }
+        guard hasWeakNeighbor,
+              let surface=KnownPendingWhiteEvidence.surface(image.frame,image.calibration,at:point),surface.mean<=0.40*255,
+              !KnownPendingWhiteEvidence.hasExposedRail(image.frame,image.calibration,at:point),
+              OccupiedStoneOutline.centeredDarkRim(frame:image.frame,calibration:image.calibration,point:point) != nil else {return nil}
+        return point
+    }
+
     private func requalifyAppearance(_ image:AppearanceFrame,observation:BoardObservation)->Bool {
         guard let anchor=appearanceAnchor,anchor.epoch != image.epoch || appearanceNeedsRequalification else {return true}
         guard anchor.session==snapshot?.id,anchor.context==laser.cameraContext,
@@ -1060,12 +1109,15 @@ struct PhysicalAIGuidanceTarget: Equatable {
         let earlyReplyColor=phase == .placing && turn == human ? Occupancy(rawValue:human.rawValue):nil
         let coldPendingWhite=appearanceAnchor==nil && naturalWhite != nil && knownWhiteScope &&
             verifiedCameraContext==laser.cameraContext
-        let coldHumanBlack=appearanceAnchor==nil && cameraOnly && [.human,.checking].contains(phase) &&
+        let standaloneHumanBlack=cameraOnly && [.human,.checking].contains(phase) &&
             turn == .black && human == .black && snapshot?.moves.isEmpty == false &&
             snapshot?.pendingPlacement == false && snapshot?.captureIndication==nil &&
             !captureCleanupPending && verifiedCameraContext==laser.cameraContext && verifiedCells==cells
-        let corroboratedBlack=(coldPendingWhite || coldHumanBlack) && capturePoints.isEmpty ? image.flatMap {
-            corroboratedBlackPlacement(observation,image:$0)
+        let corroboratedBlack=capturePoints.isEmpty ? image.flatMap { image -> Int? in
+            if coldPendingWhite || (standaloneHumanBlack && appearanceAnchor==nil),
+               let point=corroboratedBlackPlacement(observation,image:image) {return point}
+            if standaloneHumanBlack {return centeredBlackPlacementNearExposedCrossings(observation,image:image)}
+            return nil
         }:nil
         let standaloneEdgeReply = [.human,.checking].contains(phase) &&
             snapshot?.pendingPlacement==false && verifiedCells==cells

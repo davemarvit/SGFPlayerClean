@@ -28,4 +28,33 @@ enum OccupiedStoneOutline {
         }}
         return best
     }
+
+    /// Require a dark inner rim and brighter exterior in every quadrant.
+    /// An unsigned edge response also finds printed lines and adjacent domes.
+    static func centeredDarkRim(frame:GrayFrame,calibration:BoardCalibration,point:Int)->StoneFootprint? {
+        let col=Double(point%calibration.size),row=Double(point/calibration.size)
+        let crossing=ImagePoint(x:col,y:row)
+        for dy in [-0.16,-0.12,-0.08,-0.04,0,0.04,0.08,0.12,0.16] {
+            for dx in [-0.16,-0.12,-0.08,-0.04,0,0.04,0.08,0.12,0.16] {
+                for radius in [0.39,0.42,0.45,0.48,0.51,0.54] {
+                    var sectors=0
+                    for sector in 0..<12 {
+                        let angle=(Double(sector)+0.5)*Double.pi/6
+                        func level(_ r:Double)->Double? {
+                            frame.patchMean(calibration.point(col:col+dx+cos(angle)*r,row:row+dy+sin(angle)*r*1.06))
+                        }
+                        guard let inside=level(radius-0.07),inside<=0.42,
+                              let outside=level(radius+0.10),outside-inside>=0.055 else {continue}
+                        sectors+=1
+                    }
+                    // Eleven sectors already require two from every quadrant.
+                    guard sectors>=11 else {continue}
+                    let shape=StoneFootprint(row:Int(row),col:Int(col),center:.init(x:col+dx,y:row+dy),
+                        radiusCol:radius,radiusRow:radius*1.06,quality:Double(sectors)/12)
+                    if PhysicalBoardTransitionEvidence.supportsCenteredOutline(shape,at:crossing) {return shape}
+                }
+            }
+        }
+        return nil
+    }
 }
