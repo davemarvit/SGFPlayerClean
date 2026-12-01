@@ -39,7 +39,8 @@ import Foundation
    if verifiedPendingBaseline || ordinaryBlack {
     var prior=Array(repeating:"empty",count:81);prior[10]="black"
     if ordinaryBlack {prior[40]="white"}
-    saved.verifiedPosition = .init(cells:prior,cameraContext:"grid",historyReason:"camera_verified_transition")
+    let reason=ordinaryBlack ? "pending_target_visually_confirmed_unchanged_cells_from_game_history":"camera_verified_transition"
+    saved.verifiedPosition = .init(cells:prior,cameraContext:"grid",historyReason:reason)
    }
    if !restoring {try! JSONEncoder().encode(saved).write(to:dir.appendingPathComponent("current.json"))}
    let laser=PhysicalLaserGuidance(directory:dir.appendingPathComponent("bridge"),automatic:false,wallTime:{wall},uptime:{now})
@@ -183,7 +184,9 @@ import Foundation
   let coldRemoval=pixels(white:[],black:[10,42])
   for mode in ["resume","active","absent","wrong-color","halfway","double","known-stone-removed","different-camera"] {
    let ai=fixture("ordinary-cold-black-"+mode,ordinaryBlack:true)
-   prepare(ai);ai.resume()
+   prepare(ai)
+   check(ai.hasManualPhysicalOff,"Verified saved game established physical OFF authority: "+mode)
+   ai.resume()
    if mode=="active" {
     for _ in 0..<5 {feed(ai,glare:.empty)}
     check(ai.phase == .human,"Verified prior reached active human turn without binding an image")
@@ -200,11 +203,11 @@ import Foundation
    }
    for _ in 0..<2 {replyFrame()}
    for _ in 0..<3 {replyFrame(advance:false)}
-   check(ai.snapshot!.moves.count==2,"Ordinary cold Black needs independent observations: (mode)")
+   check(ai.snapshot!.moves.count==2,"Ordinary cold Black needs independent observations: "+mode)
    for _ in 0..<6 {replyFrame()}
    let succeeds=["resume","active"].contains(mode)
    check(ai.snapshot!.moves.count==(succeeds ? 3:2) && ai.snapshot!.moves.last?.point==(succeeds ? 42:40),
-         "Only one centered Black reply on the verified board is admitted: (mode)")
+         "Only one centered Black reply on the verified board is admitted: "+mode+" phase="+ai.phase.rawValue+" status="+ai.status+" moves="+String(ai.snapshot!.moves.count))
    ai.pause()
   }
   // A transport epoch does not erase immutable visual history; it does erase
