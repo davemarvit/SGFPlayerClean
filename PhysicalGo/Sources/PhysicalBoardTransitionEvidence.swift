@@ -13,6 +13,7 @@ enum PhysicalBoardTransitionEvidence {
         var changedTargets=Set<Int>()
         var supportedEmpty=Set<Int>()
         var matchedEmpty=Set<Int>()
+        var matchedWhiteSurface=Set<Int>()
         var possibleChanges=Set<Int>()
     }
     struct Result {
@@ -33,11 +34,22 @@ enum PhysicalBoardTransitionEvidence {
         var weakWhiteChallengePoints=Set<Int>()
         var retainedWhiteNoisePoints=Set<Int>()
         var retainedOffTurnNoisePoints=Set<Int>()
+        var retainedWhiteSurfacePoints=Set<Int>()
         var retiredWeakWhiteChallenges=Set<Int>()
         var unresolvedPoints=Set<Int>()
         var unresolvedPlacementNeighbors=[Int:[Int]]()
         var freshEmptyPlacementNeighbors=[Int:[Int]]()
         var reusedPlacementNeighbors=[Int:[Int]]()
+    }
+
+    static func supportsCenteredOutline(_ shape:StoneFootprint,at crossing:ImagePoint)->Bool {
+        // The fitter searches in 0.04-cell steps. Include the 0.24 step
+        // even when subtracting the grid coordinate rounds it upward.
+        shape.quality.isFinite && shape.quality>=0.78 &&
+            shape.center.x.isFinite && shape.center.y.isFinite &&
+            (0.36...0.65).contains(shape.radiusCol) && (0.36...0.65).contains(shape.radiusRow) &&
+            max(abs(shape.center.x-crossing.x),abs(shape.center.y-crossing.y))<=0.24+1e-9 &&
+            shape.contains(crossing,padding:-0.08)
     }
 
     static func reconcile(observation:BoardObservation,expected:[String],accepted:[String]?,
@@ -123,7 +135,17 @@ enum PhysicalBoardTransitionEvidence {
                     !appearance.possibleChanges.contains(p) && !hasObject(p)
             })
         }
-        let retainedNoise=retainedWhite.union(result.retainedOffTurnNoisePoints)
+        // A matching verified White surface can resolve a false empty label.
+        // A required removal, exposed crossing or ambiguous outline still wins.
+        result.retainedWhiteSurfacePoints=Set((appearance?.matchedWhiteSurface ?? []).filter {p in
+            guard expected.indices.contains(p),let reading=byPoint[p] else {return false}
+            return expected[p]=="white" && accepted?[p]=="white" && p != pendingPoint &&
+                (reading.occupancy == .empty || reading.occupancy == .uncertain) &&
+                !manual.contains(p) && !aliases.contains(p) && !result.ambiguousPoints.contains(p) &&
+                appearance?.possibleChanges.contains(p) != true && !hasObject(p) &&
+                !observation.hasFreshEmptyCrossingEvidence(at:p)
+        })
+        let retainedNoise=retainedWhite.union(result.retainedOffTurnNoisePoints).union(result.retainedWhiteSurfacePoints)
         func positive(_ p:Int)->Bool {
             guard let r=byPoint[p] else {return false}
             return (p==opticalTarget || r.confidence>=0.8 && r.occupancy != .uncertain) && !manual.contains(p) && !retainedNoise.contains(p)
@@ -149,11 +171,7 @@ enum PhysicalBoardTransitionEvidence {
                   !result.ambiguousPoints.contains(p),byPoint[p]!.confidence>=0.94 else {continue}
             let center=ImagePoint(x:Double(p%size),y:Double(p/size))
             let own=shapes.filter{$0.row*size+$0.col==p && $0.quality>=0.78}
-            guard !own.isEmpty,own.allSatisfy({shape in
-                (0.36...0.65).contains(shape.radiusCol) && (0.36...0.65).contains(shape.radiusRow) &&
-                max(abs(shape.center.x-center.x),abs(shape.center.y-center.y))<=0.24 &&
-                shape.contains(center,padding:-0.08)
-            }) else {continue}
+            guard !own.isEmpty,own.allSatisfy({supportsCenteredOutline($0,at:center)}) else {continue}
             result.uniquelyLocatedPoints.insert(p)
         }
         var geometricChallenges=independentlyOccupied.filter {expected.indices.contains($0) && expected[$0]=="empty"}
@@ -189,8 +207,9 @@ enum PhysicalBoardTransitionEvidence {
             result.challengePoints.remove(p);result.retiredWeakWhiteChallenges.insert(p)
         }
         for p in expected.indices {
-            if let accepted,positive(p),!result.ambiguousPoints.contains(p),!aliases.contains(p),!geometricChallenges.contains(p),
-               effectiveColor(p).rawValue==accepted[p] {
+            if result.retainedWhiteSurfacePoints.contains(p) ||
+                (positive(p) && !result.ambiguousPoints.contains(p) && !aliases.contains(p) &&
+                 !geometricChallenges.contains(p) && effectiveColor(p).rawValue==accepted?[p]) {
                 result.challengePoints.remove(p);result.weakWhiteChallengePoints.remove(p)
             } else if let accepted,positive(p),effectiveColor(p).rawValue != accepted[p] {
                 result.challengePoints.insert(p)

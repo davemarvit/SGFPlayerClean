@@ -568,16 +568,19 @@ struct PhysicalAIGuidanceTarget: Equatable {
                     // stone. A noisy label alone gives no such evidence.
                     if hasLocalChange() {result.possibleChanges.insert(point)}
                 }
-            } else if prior==cells[point],hasLocalChange() {
+            } else if prior==cells[point] {
+                if prior=="white",matches,(reading.occupancy == .empty || reading.occupancy == .uncertain),
+                   KnownPendingWhiteEvidence.surface(image.frame,image.calibration,at:point)?.supportsWhite==true,
+                   KnownPendingWhiteEvidence.surface(anchor.image.frame,anchor.image.calibration,at:point)?.supportsWhite==true {
+                    result.matchedWhiteSurface.insert(point)
+                }
+                guard hasLocalChange() else {continue}
                 // Check a possible disappearance even if the classifier repeats
                 // the old color. A centered outline at this point corroborates it.
                 let center=ImagePoint(x:Double(reading.col),y:Double(reading.row))
                 let corroborated=reading.occupancy.rawValue==prior && reading.confidence>=0.8 &&
                     shapes.contains { $0.row==reading.row && $0.col==reading.col &&
-                        $0.quality.isFinite && $0.quality>=0.78 && $0.center.x.isFinite && $0.center.y.isFinite &&
-                        (0.36...0.65).contains($0.radiusCol) && (0.36...0.65).contains($0.radiusRow) &&
-                        max(abs($0.center.x-center.x),abs($0.center.y-center.y))<=0.24 &&
-                        $0.contains(center,padding:-0.08) }
+                        PhysicalBoardTransitionEvidence.supportsCenteredOutline($0,at:center) }
                 if !corroborated {result.possibleChanges.insert(point)}
             }
         }
@@ -986,6 +989,9 @@ struct PhysicalAIGuidanceTarget: Equatable {
         detail["pendingVisualChanges"]=observationChallenges.sorted()
         detail["retainedOffTurnNoisePoints"]=transition.retainedOffTurnNoisePoints.sorted()
         detail["retainedWhiteNoisePoints"]=transition.retainedWhiteNoisePoints.sorted()
+        if !transition.retainedWhiteSurfacePoints.isEmpty {
+            detail["retainedWhiteSurfacePoints"]=transition.retainedWhiteSurfacePoints.sorted()
+        }
         detail["retiredWeakWhiteChallenges"]=transition.retiredWeakWhiteChallenges.sorted()
         detail["retainedEmptyEvidenceSource"]=retained?.source.rawValue ?? "none"
         detail["independentPendingWhiteWitness"]=naturalWhite != nil

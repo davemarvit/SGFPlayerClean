@@ -17,6 +17,38 @@ import Foundation
         func shape(_ p:Int,size:Int=9,dx:Double=0,dy:Double=0,quality:Double=0.99)->StoneFootprint {
             .init(row:p/size,col:p%size,center:.init(x:Double(p%size)+dx,y:Double(p/size)+dy),radiusCol:0.44,radiusRow:0.44,quality:quality)
         }
+        let empty=Array(repeating:"empty",count:81), established=30
+        var withWhite=empty;withWhite[established]="white"
+        let matchedWhite=Policy.AppearanceComparison(matchedWhiteSurface:[established])
+        func reconcileWhite(_ observation:BoardObservation,expected:[String],
+                            appearance:Policy.AppearanceComparison?)->Policy.Result {
+            Policy.reconcile(observation:observation,expected:expected,accepted:withWhite,pendingPoint:nil,
+                expectedPlacementColor:.black,quarantined:[established],appearance:appearance)
+        }
+        var falseEmpty=frame(withWhite);reading(&falseEmpty,established,.empty,0.875)
+        let restoredWhite=reconcileWhite(falseEmpty,expected:withWhite,appearance:matchedWhite)
+        check(restoredWhite.values[established]=="white" && restoredWhite.retainedWhiteSurfacePoints==[established] &&
+              !restoredWhite.freshPoints.contains(established) && !restoredWhite.challengePoints.contains(established),
+              "Current matching White pixels restore the verified stone after a contradictory empty reading")
+        check(reconcileWhite(falseEmpty,expected:withWhite,appearance:nil).values[established]=="empty",
+              "Without matching White pixels, removal remains a discrepancy")
+        check(reconcileWhite(falseEmpty,expected:empty,appearance:matchedWhite).values[established]=="empty",
+              "Matching White history cannot stand in for fresh removal evidence on a prisoner")
+        var exposed=falseEmpty
+        let frameID=UUID(),referenceID=UUID()
+        exposed.evidenceFrameID=frameID;exposed.evidenceReferenceID=referenceID
+        exposed.emptyCrossingEvidence[established] = .init(frameID:frameID,referenceID:referenceID,capturedAt:100,
+            reading:exposed.readings[established],support:.init(woodMatches:20,woodSamples:24,
+                railMatches:[3,4],railSamples:[4,4],innerMatches:4,innerSamples:4))
+        check(exposed.hasFreshEmptyCrossingEvidence(at:established) &&
+              reconcileWhite(exposed,expected:withWhite,appearance:matchedWhite).values[established]=="empty",
+              "Current exposed-board evidence outranks a matched historical White surface")
+        var displacedWhite=falseEmpty;displacedWhite.centeringEvidence=[.init(color:.white,shape:shape(established,dx:0.5))]
+        check(reconcileWhite(displacedWhite,expected:withWhite,appearance:matchedWhite).retainedWhiteSurfacePoints.isEmpty,
+              "Displaced geometry cannot be reconciled as an unchanged White surface")
+        var wrongColor=falseEmpty;reading(&wrongColor,established,.black,1)
+        check(reconcileWhite(wrongColor,expected:withWhite,appearance:matchedWhite).values[established]=="black",
+              "Matching White surface evidence cannot hide a positively classified Black replacement")
         for color in [Occupancy.black,.white] {
             let prior=Array(repeating:"empty",count:81),point=40,neighbor=41
             func run(_ o:BoardObservation,expected:[String]?=nil,accepted:[String]?=nil,pending:Int?=nil,quarantine:Set<Int>=[],appearance:Policy.AppearanceComparison?=nil)->Policy.Result {
@@ -102,6 +134,18 @@ import Foundation
                   "Changed appearance plus centered outline locates a known pending placement")
             check(run(appearancePlaced).values[point]==nil,
                   "The same .86 outline without verified appearance cannot resolve uncertain neighbors")
+
+            // The stone fitter samples offsets in steps of 0.04. Subtracting
+            // a grid coordinate can round the exact sixth step above 0.24.
+            var boundary=appearancePlaced
+            for direction in [-1.0,1.0] {
+                boundary.footprints=[shape(point,dx:direction*0.24,quality:0.89)]
+                check(run(boundary,appearance:appearance).values[point]==color.rawValue,
+                      "The measured displacement limit includes its exact fit step")
+                boundary.footprints=[shape(point,dx:direction*0.28,quality:0.89)]
+                check(run(boundary,appearance:appearance).values[point]==nil,
+                      "The next fit step still cannot resolve uncertain neighbors")
+            }
 
             var offTurn=frame(prior);reading(&offTurn,point,color == .black ? .white:.black,0.99)
             offTurn.footprints=[shape(point,dx:0.16,quality:0.86)]

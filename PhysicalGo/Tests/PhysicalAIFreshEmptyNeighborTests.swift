@@ -35,7 +35,7 @@ import ImageIO
    }}
    return .init(width:image.width,height:image.height,pixels:pixels)
   }
-  struct Scenario {let name:String;let image:GrayFrame;let info:Sample;let accept:Bool;var extraPoint:Int?=nil;var weak299=false;var strong299=false;var falseKnownBlack=false}
+  struct Scenario {let name:String;let image:GrayFrame;let info:Sample;let accept:Bool;var extraPoint:Int?=nil;var weak299=false;var strong299=false;var falseKnownBlack=false;var knownWhiteReadEmpty=false}
   var scenarios=[Scenario(name:"actual-present",image:present,info:presentInfo,accept:true),
    Scenario(name:"actual-replaced",image:replaced,info:replacedInfo,accept:true),
    Scenario(name:"attended-replacement",image:load("attended"),info:metadata.samples["attended"]!,accept:true),
@@ -45,7 +45,10 @@ import ImageIO
    Scenario(name:"wrong-target-White",image:whiteDisk(on:lifted,grid:liftedInfo.calibration,point:336),info:liftedInfo,accept:false,extraPoint:336),
    Scenario(name:"known-Black-wrong-White",image:whiteDisk(on:present,grid:presentInfo.calibration,point:317),info:presentInfo,accept:false,extraPoint:317),
    Scenario(name:"known-Black-removed",image:whiteDisk(on:present,grid:presentInfo.calibration,point:317,erase:true),info:presentInfo,accept:false),
-   Scenario(name:"known-Black-removed-confident-noise",image:whiteDisk(on:present,grid:presentInfo.calibration,point:317,erase:true),info:presentInfo,accept:false,falseKnownBlack:true)]
+   Scenario(name:"known-Black-removed-confident-noise",image:whiteDisk(on:present,grid:presentInfo.calibration,point:317,erase:true),info:presentInfo,accept:false,falseKnownBlack:true),
+   Scenario(name:"unchanged-White-read-empty",image:present,info:presentInfo,accept:true,knownWhiteReadEmpty:true),
+   Scenario(name:"known-White-removed",image:whiteDisk(on:present,grid:presentInfo.calibration,point:316,erase:true),info:presentInfo,
+            accept:false,knownWhiteReadEmpty:true)]
   for point in [335,337,354] {for offset in [0.0,0.28,0.40] {
    scenarios.append(.init(name:"extraWhite-\(point)-\(offset)",image:whiteDisk(on:present,grid:presentInfo.calibration,point:point,dx:offset),info:presentInfo,accept:false,extraPoint:point))
   }}
@@ -58,7 +61,8 @@ import ImageIO
    var engineCalls=0
    let laser=PhysicalLaserGuidance(directory:dir.appendingPathComponent("bridge"),automatic:false,wallTime:{wall},uptime:{now})
    let ai=PhysicalAI(directory:dir,generate:{_,_ in engineCalls+=1;try await Task.sleep(nanoseconds:60_000_000_000);return "pass"},laser:laser,uptime:{now},wallTime:{wall})
-   func feed(_ frame:GrayFrame,_ info:Sample,inject299:Bool=false,strong:Bool=false,falseKnownBlack:Bool=false) {
+   func feed(_ frame:GrayFrame,_ info:Sample,inject299:Bool=false,strong:Bool=false,
+             falseKnownBlack:Bool=false,knownWhiteReadEmpty:Bool=false) {
     now+=0.25;wall+=0.25
     let f=laser.frames.frame(capturedAt:now,timestamp:.init(capturedAt:now,arrivedAt:now,source:"cameraPresentation",presentationSeconds:now),now:now,wall:wall)
     laser.noteFrame(f);laser.observeCamera(hand:false,valid:true,capturedAt:now,now:now,context:"b6-offline")
@@ -70,6 +74,9 @@ import ImageIO
      if strong {observation.coveredGridPoints.insert(299)}
     }
     if falseKnownBlack {observation.readings[317] = .init(row:16,col:13,occupancy:.black,confidence:1,delta:0)}
+    // Reproduce the confident EMPTY reading in the attended trace while
+    // leaving the real White surface or projected empty board pixels intact.
+    if knownWhiteReadEmpty {observation.readings[316] = .init(row:16,col:12,occupancy:.empty,confidence:0.875,delta:0)}
     ai.consume(observation,now:now,appearance:inject299 ? nil:.init(frame:frame,calibration:info.calibration,metadata:f))
    }
    feed(lifted,liftedInfo);ai.confirmLaserPhysicallyOff();for _ in 0..<3 {feed(lifted,liftedInfo)};ai.resume()
@@ -91,7 +98,11 @@ import ImageIO
         max(abs($0.center.x-13),abs($0.center.y-16))<=0.24},
         "Removed known stone has no centered geometry despite injected confident color noise")
    }
-   for _ in 0..<8 {feed(scenario.image,scenario.info,falseKnownBlack:scenario.falseKnownBlack)}
+   if scenario.knownWhiteReadEmpty {
+    check(KnownPendingWhiteEvidence.surface(scenario.image,scenario.info.calibration,at:316)?.supportsWhite == scenario.accept,
+          "\(scenario.name): independent pixels distinguish White from the removed-stone control")
+   }
+   for _ in 0..<8 {feed(scenario.image,scenario.info,falseKnownBlack:scenario.falseKnownBlack,knownWhiteReadEmpty:scenario.knownWhiteReadEmpty)}
    check(ai.snapshot!.moves.count==(scenario.accept ? 25:24),"\(scenario.name): acceptance matches oracle")
    check(Array(ai.snapshot!.moves.prefix(24)).map(\.point)==metadata.moves.map(Optional.some),"\(scenario.name): original24move prefix preserved")
    if scenario.accept {check(ai.snapshot!.moves.last?.point==336,"\(scenario.name): accepts only actualB6")}
