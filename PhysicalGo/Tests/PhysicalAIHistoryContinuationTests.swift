@@ -540,6 +540,30 @@ import Foundation
         "Anchored pending White and one early Black reply can settle an off-target exposed crossing")
   warm.pause()
 
+  let beforeCenteredWhite=pixels(white:[])
+  var centeredLabels=Array(repeating:"empty",count:81);centeredLabels[10]="black"
+  let directWhiteFit=StoneFootprint(row:4,col:4,center:.init(x:4,y:4),radiusCol:0.44,radiusRow:0.44,quality:0.96)
+  var directReadings=centeredLabels.enumerated().map {p,label in
+   IntersectionReading(row:p/9,col:p%9,occupancy:Occupancy(rawValue:label)!,confidence:1,delta:0)
+  }
+  directReadings[40] = .init(row:4,col:4,occupancy:.white,confidence:0.90,delta:0)
+  for mode in ["cold","warm","same-pixels","aliased","covered","wrong-color","displaced","absent"] {
+   var observed=BoardObservation(readings:directReadings,size:9,capturedAt:now,handObstructed:false)
+   observed.footprints=[directWhiteFit]
+   if mode=="aliased" {observed.trackedAssignments=[40:41]}
+   if mode=="covered" {observed.coveredGridPoints=[40]}
+   if mode=="wrong-color" {observed.readings[40] = .init(row:4,col:4,occupancy:.black,confidence:1,delta:0)}
+   if mode=="displaced" {observed.footprints=[.init(row:4,col:4,center:.init(x:4.3,y:4),radiusCol:0.44,radiusRow:0.44,quality:0.96)]}
+   var decision:String?
+   let prior: (GrayFrame,BoardCalibration)? = mode=="warm" ? (beforeCenteredWhite,cal):mode=="same-pixels" ? (original,cal):nil
+   let witness=KnownPendingWhiteEvidence.locallyAlignedWhiteTarget(observation:observed,point:40,
+      verified:centeredLabels,frame:mode=="absent" ? beforeCenteredWhite:original,calibration:cal,
+      prior:prior,decision:{decision=$0})
+   let expectedWitness = mode=="cold" || mode=="warm"
+   check(expectedWitness ? witness?.resolvesAssignment==true && decision=="pendingWhiteDirectCentered" : witness==nil,
+         "Two agreeing centered outlines locate an actual White only at the pending crossing: \(mode)")
+  }
+
   // Pure production reconciliation tracks weak and strong reasons separately.
   typealias Policy=PhysicalBoardTransitionEvidence
   var expected=Array(repeating:"empty",count:81);expected[40]="white"

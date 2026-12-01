@@ -341,6 +341,14 @@ enum KnownPendingWhiteEvidence {
                 }
             }
         }
+        // Agreeing current outlines can locate an interior target directly.
+        // A shared neighboring offset is needed only when the apparent dome
+        // centers do not themselves establish ownership of the crossing.
+        if !edge,PhysicalBoardTransitionEvidence.supportsCenteredOutline(rim,at:crossing),
+           ownShapes.allSatisfy({PhysicalBoardTransitionEvidence.supportsCenteredOutline($0,at:crossing)}) {
+            decision?("pendingWhiteDirectCentered")
+            return .init(point:point,size:size,capturedAt:stamp,resolvesAssignment:true)
+        }
         guard offsets.count>=2,offsets.allSatisfy({a in
             offsets.allSatisfy{b in hypot(a.x-b.x,a.y-b.y)<=0.20}
         }) else {decision?("pendingWhiteLocalOffsets");return nil}
