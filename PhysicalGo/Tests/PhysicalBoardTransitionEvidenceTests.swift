@@ -372,6 +372,41 @@ import Foundation
             check(reconcileEdge(glare).values[edge]==nil,
                   "Independent edge geometry still requires strong current Black classification")
         }
+        do {
+            let pending=27,prisoner=36
+            var prior=empty;prior[prisoner]="black"
+            var expected=empty;expected[pending]="white"
+            var frameWithCapture=frame(expected)
+            reading(&frameWithCapture,prisoner,.uncertain,0.55)
+            func reconcileCapture(_ observation:BoardObservation,prisoners:Set<Int>=[prisoner],
+                                  candidate:Set<Int>=[prisoner],occupied:Set<Int>=[]) -> Policy.Result {
+                Policy.reconcile(observation:observation,expected:expected,accepted:prior,
+                    pendingPoint:pending,expectedPlacementColor:.white,independentlyOccupied:occupied,
+                    prisonerPoints:prisoners,capturedEdgeEmptyProof:candidate)
+            }
+            let fresh=reconcileCapture(frameWithCapture)
+            check(fresh.values[prisoner]=="empty" && fresh.freshCapturedEdgeEmptyPoints==[prisoner] &&
+                  fresh.freshPoints.contains(prisoner) && !fresh.retainedPoints.contains(prisoner),
+                  "Visible perimeter and inward arm supply fresh capture removal evidence")
+            check(fresh.freshEmptyPlacementNeighbors[pending]==[prisoner] && !fresh.ambiguousPoints.contains(pending),
+                  "A freshly exposed prisoner crossing resolves the adjacent placement")
+            check(reconcileCapture(frameWithCapture,candidate:[]).values[prisoner]==nil &&
+                  reconcileCapture(frameWithCapture,prisoners:[]).values[prisoner]==nil,
+                  "Capture history or an unrelated crossing cannot supply removal")
+            var present=frameWithCapture;reading(&present,prisoner,.black,0.89)
+            check(reconcileCapture(present).values[prisoner]=="black","A positive prisoner defeats an empty proof")
+            var replacement=frameWithCapture;reading(&replacement,prisoner,.white,0.95)
+            check(reconcileCapture(replacement).values[prisoner]=="white","A wrong-color occupant remains visible")
+            var covered=frameWithCapture;covered.coveredGridPoints=[prisoner]
+            check(reconcileCapture(covered).freshCapturedEdgeEmptyPoints.isEmpty,
+                  "Coverage defeats edge removal evidence")
+            var alias=frameWithCapture;alias.trackedAssignments=[prisoner:prisoner+1]
+            check(reconcileCapture(alias).freshCapturedEdgeEmptyPoints.isEmpty &&
+                  reconcileCapture(frameWithCapture,occupied:[prisoner]).freshCapturedEdgeEmptyPoints.isEmpty,
+                  "Alias and independent object evidence defeat edge removal evidence")
+            var hand=frameWithCapture;hand.handObstructed=true
+            check(reconcileCapture(hand).freshCapturedEdgeEmptyPoints.isEmpty,"Capture removal requires a clear frame")
+        }
         for unknownCount in [72,73,100] {
             let prior=Array(repeating:"empty",count:361)
             var o=frame(prior,size:19)

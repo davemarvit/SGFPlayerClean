@@ -23,6 +23,7 @@ enum PhysicalBoardTransitionEvidence {
         var values:[String?]
         var freshPoints=Set<Int>()
         var freshOpticalTargetPoints=Set<Int>()
+        var freshCapturedEdgeEmptyPoints=Set<Int>()
         var retainedPoints=Set<Int>()
         var candidatePoints=Set<Int>()
         var earlyReplyPoints=Set<Int>()
@@ -64,7 +65,8 @@ enum PhysicalBoardTransitionEvidence {
                           independentlyVerifiedPendingWhite:Bool=false,independentlyOccupied:Set<Int>=[],
                           appearance:AppearanceComparison?=nil,
                           opticalWhiteTarget:KnownPendingWhiteEvidence.OpticalTargetWitness?=nil,
-                          prisonerPoints:Set<Int>=[],stabilizedEmptyRestorations:Set<Int>=[],
+                          prisonerPoints:Set<Int>=[],capturedEdgeEmptyProof:Set<Int>=[],
+                          stabilizedEmptyRestorations:Set<Int>=[],
                           markedWhiteFits:Set<Int>=[],earlyReplyColor:Occupancy?=nil,
                           opticallyCorroboratedBlack:Int?=nil,opticallyCorroboratedEdgeBlack:Int?=nil)->Result {
         let size=observation.size,count=expected.count
@@ -113,7 +115,6 @@ enum PhysicalBoardTransitionEvidence {
                   !manual.contains(proof.point),!aliases.contains(proof.point) else {return nil}
             return proof.point
         }
-        func effectiveColor(_ p:Int)->Occupancy {p==opticalTarget ? .white:byPoint[p]!.occupancy}
         // Current object evidence always wins over an expected empty label.
         // The opt-in caller supplies scope/appearance proof; it never edits raw readings.
         let objectShapes=shapes+observation.centeringEvidence.filter {$0.color.stone != nil}.map(\.shape)
@@ -126,6 +127,19 @@ enum PhysicalBoardTransitionEvidence {
             }
         }
         let directOpticalObjects=independentlyOccupied.subtracting(markedWhiteFits)
+        let capturedEdgeEmpty=Set(capturedEdgeEmptyProof.intersection(prisonerPoints).filter {p in
+            guard expected.indices.contains(p),p != pendingPoint,expected[p]=="empty",
+                  let previous=accepted?[p],previous=="black" || previous=="white",
+                  observation.handObstructed==false,!observation.lightingBlocked,manual.isEmpty,
+                  !aliases.contains(p),!result.ambiguousPoints.contains(p),!hasObjectGeometry(p),
+                  !independentlyOccupied.contains(p),let reading=byPoint[p] else {return false}
+            return reading.occupancy == .uncertain || (reading.occupancy == .empty && reading.confidence<0.8)
+        })
+        func effectiveColor(_ p:Int)->Occupancy {
+            if p==opticalTarget {return .white}
+            if capturedEdgeEmpty.contains(p) {return .empty}
+            return byPoint[p]!.occupancy
+        }
         let exposedCrossings=appearance?.exposedEmptyCrossings ?? []
         let restorationProposals=(appearance?.emptyRestorationCandidates ?? []).intersection(quarantined).union(exposedCrossings)
         let restorationCandidates=Set(restorationProposals.filter {p in
@@ -209,7 +223,8 @@ enum PhysicalBoardTransitionEvidence {
         let retainedNoise=retainedWhite.union(result.retainedOffTurnNoisePoints).union(result.retainedWhiteSurfacePoints)
         func positive(_ p:Int)->Bool {
             guard let r=byPoint[p] else {return false}
-            return (p==opticalTarget || r.confidence>=0.8 && r.occupancy != .uncertain) && !manual.contains(p) && !retainedNoise.contains(p)
+            return (p==opticalTarget || capturedEdgeEmpty.contains(p) || r.confidence>=0.8 && r.occupancy != .uncertain) &&
+                !manual.contains(p) && !retainedNoise.contains(p)
         }
         // Every supported positive addition survives. Selection/legality belongs to the
         // ordinary Go controller; reference-relative delta is never motion rank.
@@ -340,7 +355,9 @@ enum PhysicalBoardTransitionEvidence {
                     let q=r*size+c
                     guard q != p,expected[q]=="empty",let neighbor=byPoint[q],
                           neighbor.occupancy == .uncertain || neighbor.confidence<0.8 || retainedNoise.contains(q) else {continue}
-                    if neighbor.occupancy == .empty,observation.hasFreshEmptyCrossingEvidence(at:q),!manual.contains(q),!aliases.contains(q) {
+                    if capturedEdgeEmpty.contains(q) && !geometricChallenges.contains(q) ||
+                        neighbor.occupancy == .empty && observation.hasFreshEmptyCrossingEvidence(at:q) &&
+                        !manual.contains(q) && !aliases.contains(q) {
                         result.freshEmptyPlacementNeighbors[p,default:[]].append(q)
                     } else if (result.uniquelyLocatedPoints.contains(p) || (independentlyVerifiedPendingWhite && p==pendingPoint)),accepted?[q]=="empty",
                               !prisonerPoints.contains(q),
@@ -383,6 +400,7 @@ enum PhysicalBoardTransitionEvidence {
             if fresh {
                 result.values[p]=effectiveColor(p).rawValue;result.freshPoints.insert(p)
                 if p==opticalTarget {result.freshOpticalTargetPoints.insert(p)}
+                if capturedEdgeEmpty.contains(p) {result.freshCapturedEdgeEmptyPoints.insert(p)}
             } else if !manual.contains(p),p != pendingPoint,!prisonerPoints.contains(p),accepted?[p]==expected[p],
                       !result.challengePoints.contains(p),
                       !(result.ambiguousPoints.contains(p) && positive(p) &&

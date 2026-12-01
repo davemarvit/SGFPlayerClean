@@ -108,6 +108,38 @@ enum KnownPendingWhiteEvidence {
             hasExposedRail(frame,grid,at:point,vertical:false) && hasExposedRail(frame,grid,at:point,vertical:true)
     }
 
+    /// On a non-corner edge, one rail crosses the junction and the other
+    /// ends at it. Require both the perimeter line and the printed arm from
+    /// the junction into the board, with visible wood on either side.
+    static func showsExposedEdgeCrossing(_ frame:GrayFrame,_ grid:BoardCalibration,at point:Int)->Bool {
+        let size=grid.size
+        guard size>2,(0..<size*size).contains(point) else {return false}
+        let row=point/size,col=point%size,end=size-1
+        let verticalEdge=col==0 || col==end
+        let horizontalEdge=row==0 || row==end
+        guard verticalEdge != horizontalEdge,surface(frame,grid,at:point)?.textured==true,
+              hasExposedRail(frame,grid,at:point,vertical:verticalEdge) else {return false}
+        let direction=(verticalEdge ? col:row)==0 ? 1.0:-1.0
+        func level(_ inward:Double,_ across:Double)->Double? {
+            frame.sample(grid.point(col:Double(col)+(verticalEdge ? direction*inward:across),
+                                    row:Double(row)+(verticalEdge ? across:direction*inward)))
+        }
+        return (-3...3).contains {step in
+            let offset=Double(step)*0.025
+            let inwardArm=[0.06,0.16,0.26,0.36].allSatisfy {distance in
+                guard let ink=level(distance,offset),let a=level(distance,offset-0.10),
+                      let b=level(distance,offset+0.10) else {return false}
+                return min(a,b)-ink>=0.045
+            }
+            let bareMargin=[-0.12,-0.22,-0.32].allSatisfy {distance in
+                guard let wood=level(distance,offset),let a=level(distance,offset-0.10),
+                      let b=level(distance,offset+0.10) else {return false}
+                return max(abs(a-wood),abs(b-wood))<=0.10
+            }
+            return inwardArm && bareMargin
+        } && !hasBrightDomeRim(frame,grid,at:point)
+    }
+
     /// A continuous bright interior bounded by a darker rim can expose a
     /// displaced or marked White stone even when the classifier is UNKNOWN.
     static func hasBrightDomeRim(_ frame:GrayFrame,_ grid:BoardCalibration,at point:Int)->Bool {

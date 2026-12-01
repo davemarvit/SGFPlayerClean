@@ -1297,6 +1297,18 @@ struct PhysicalAIGuidanceTarget: Equatable {
             opticalObjects.intersection(comparison?.exposedEmptyCrossings ?? [])
         let priorChallenges=observationChallenges
         let priorWeakChallenges=observationWeakWhiteChallenges
+        let capturedEdgeEmptyProof: Set<Int> = {
+            guard cameraOnly,let image,!capturePoints.isEmpty,let verifiedCells,
+                  verifiedCameraContext==laser.cameraContext,observation.manualPoints.isEmpty else {return []}
+            return Set(capturePoints.filter {p in
+                guard cells.indices.contains(p),verifiedCells.indices.contains(p),cells[p]=="empty",
+                      verifiedCells[p] != "empty",
+                      let reading=observation.readings.first(where:{$0.row*size+$0.col==p}),
+                      reading.occupancy == .uncertain || reading.occupancy == .empty && reading.confidence<0.8
+                      else {return false}
+                return KnownPendingWhiteEvidence.showsExposedEdgeCrossing(image.frame,image.calibration,at:p)
+            })
+        }()
         func reconcile(restoredEmpty:Set<Int>=[]) -> PhysicalBoardTransitionEvidence.Result {
             PhysicalBoardTransitionEvidence.reconcile(observation:observation,
                 expected:cells,accepted:useExpectedBaseline ? cells:verifiedCells,pendingPoint:pendingPoint,
@@ -1305,6 +1317,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
                 independentlyVerifiedPendingWhite:naturalWhite != nil,
                 independentlyOccupied:independentlyOccupied,
                 appearance:comparison,opticalWhiteTarget:opticalTarget,prisonerPoints:capturePoints,
+                capturedEdgeEmptyProof:capturedEdgeEmptyProof,
                 stabilizedEmptyRestorations:restoredEmpty,markedWhiteFits:proof?.marked ?? [],
                 earlyReplyColor:earlyReplyColor,opticallyCorroboratedBlack:corroboratedBlack,opticallyCorroboratedEdgeBlack:edgeBlack)
         }
@@ -1375,6 +1388,9 @@ struct PhysicalAIGuidanceTarget: Equatable {
         }
         detail["independentPendingWhiteWitness"]=naturalWhite != nil
         detail["freshOpticalTargetPoints"]=transition.freshOpticalTargetPoints.sorted()
+        if !transition.freshCapturedEdgeEmptyPoints.isEmpty {
+            detail["freshCapturedEdgeEmptyPoints"]=transition.freshCapturedEdgeEmptyPoints.sorted()
+        }
         detail["locatedPlacementPoints"]=transition.uniquelyLocatedPoints.sorted()
         detail["possibleAppearanceChanges"]=comparison?.possibleChanges.sorted() ?? []
         detail["candidatePoints"]=transition.candidatePoints.sorted()
