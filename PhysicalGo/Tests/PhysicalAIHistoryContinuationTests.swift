@@ -31,13 +31,14 @@ import Foundation
   check(KnownPendingWhiteEvidence.supportsExposedBoard(original,cal,at:41),"Synthetic glare crossing has printed board evidence")
   check(!HistoryAppearancePatch.sample(original,cal,41)!.matches(HistoryAppearancePatch.sample(extraWhite,cal,41)!),"New disk changes fixed empty appearance")
   func fixture(_ name:String,restoring:Bool=false,engineResponse:String?=nil,verifiedPendingBaseline:Bool=false,
-               generate:PhysicalAI.Generate?=nil)->PhysicalAI {
+               ordinaryBlack:Bool=false,generate:PhysicalAI.Generate?=nil)->PhysicalAI {
    let dir=root.appendingPathComponent(name);try! FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
    var settings=PhysicalAISettings();settings.size=9
-   var saved=PhysicalAI.Snapshot(id:UUID(),settings:settings,moves:[.init(point:10),.init(point:40,decisionReceivedAtUnix:999)],pendingPlacement:true,
+   var saved=PhysicalAI.Snapshot(id:UUID(),settings:settings,moves:[.init(point:10),.init(point:40,decisionReceivedAtUnix:999)],pendingPlacement:!ordinaryBlack,
       timing:PhysicalAITiming(blackSeconds:2602.56209045765,whiteSeconds:95.67349762585945))
-   if verifiedPendingBaseline {
+   if verifiedPendingBaseline || ordinaryBlack {
     var prior=Array(repeating:"empty",count:81);prior[10]="black"
+    if ordinaryBlack {prior[40]="white"}
     saved.verifiedPosition = .init(cells:prior,cameraContext:"grid",historyReason:"camera_verified_transition")
    }
    if !restoring {try! JSONEncoder().encode(saved).write(to:dir.appendingPathComponent("current.json"))}
@@ -175,6 +176,35 @@ import Foundation
    }
    check(ai.snapshot!.moves.prefix(2).map(\.point)==[10,40] && ai.snapshot!.moves[1].decisionReceivedAtUnix==999 &&
          ai.snapshot!.manualPlacementReceipts==nil,"Early reply preserves the existing decision and creates no manual receipt: \(mode)")
+   ai.pause()
+  }
+  // A verified board can resume without an earlier visual anchor, or
+  // enter the active human turn from readings without binding earlier pixels.
+  let coldRemoval=pixels(white:[],black:[10,42])
+  for mode in ["resume","active","absent","wrong-color","halfway","double","known-stone-removed","different-camera"] {
+   let ai=fixture("ordinary-cold-black-"+mode,ordinaryBlack:true)
+   prepare(ai);ai.resume()
+   if mode=="active" {
+    for _ in 0..<5 {feed(ai,glare:.empty)}
+    check(ai.phase == .human,"Verified prior reached active human turn without binding an image")
+   } else {
+    check(ai.phase == .checking,"Cold ordinary fixture begins in saved-game checking")
+   }
+   let image=mode=="absent" ? original:mode=="wrong-color" ? pixels(white:[40,42]):
+      mode=="double" ? earlyReplyDouble:mode=="known-stone-removed" ? coldRemoval:nextBlack
+   func replyFrame(advance:Bool=true) {
+    feed(ai,image:image,target:mode=="known-stone-removed" ? .empty:.white,glare:.uncertain,
+      black:true,unknown:[41,50,51],shapeQuality:0.86,shapeOffset:mode=="halfway" ? 0.50:0,
+      secondBlack:mode=="double",context:mode=="different-camera" ? "other-grid":"grid",
+      overrides:mode=="wrong-color" ? [42:.white]:[:],advance:advance)
+   }
+   for _ in 0..<2 {replyFrame()}
+   for _ in 0..<3 {replyFrame(advance:false)}
+   check(ai.snapshot!.moves.count==2,"Ordinary cold Black needs independent observations: (mode)")
+   for _ in 0..<6 {replyFrame()}
+   let succeeds=["resume","active"].contains(mode)
+   check(ai.snapshot!.moves.count==(succeeds ? 3:2) && ai.snapshot!.moves.last?.point==(succeeds ? 42:40),
+         "Only one centered Black reply on the verified board is admitted: (mode)")
    ai.pause()
   }
   // A transport epoch does not erase immutable visual history; it does erase

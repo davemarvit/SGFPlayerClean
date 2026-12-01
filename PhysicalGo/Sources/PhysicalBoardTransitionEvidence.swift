@@ -65,7 +65,7 @@ enum PhysicalBoardTransitionEvidence {
                           opticalWhiteTarget:KnownPendingWhiteEvidence.OpticalTargetWitness?=nil,
                           prisonerPoints:Set<Int>=[],stabilizedEmptyRestorations:Set<Int>=[],
                           markedWhiteFits:Set<Int>=[],earlyReplyColor:Occupancy?=nil,
-                          opticallyCorroboratedReply:Int?=nil)->Result {
+                          opticallyCorroboratedBlack:Int?=nil)->Result {
         let size=observation.size,count=expected.count
         var result=Result(values:Array(repeating:nil,count:count))
         result.unresolvedPoints=Set(expected.indices)
@@ -211,10 +211,11 @@ enum PhysicalBoardTransitionEvidence {
             guard !own.isEmpty,own.allSatisfy({supportsCenteredOutline($0,at:center)}) else {continue}
             result.uniquelyLocatedPoints.insert(p)
         }
-        // On a cold restore there is no earlier local image to compare. A
-        // current independent body witness can corroborate the ordinary fit
-        // for the one reply on a previously verified empty crossing.
-        if let p=opticallyCorroboratedReply,result.earlyReplyPoints.contains(p),accepted?[p]=="empty",
+        // When earlier local pixels are unavailable, an independent current
+        // body and rim can corroborate an ordinary Black fit on a previously
+        // verified empty crossing.
+        if let p=opticallyCorroboratedBlack,result.candidatePoints.contains(p),accepted?[p]=="empty",
+           effectiveColor(p) == .black,!aliases.contains(p),!manual.contains(p),!prisonerPoints.contains(p),
            !result.ambiguousPoints.contains(p),!observation.coveredGridPoints.contains(p),
            byPoint[p]!.confidence>=0.94 {
             let crossing=ImagePoint(x:Double(p%size),y:Double(p/size))

@@ -508,7 +508,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
             frame:image.frame,calibration:image.calibration,priorFrame:anchor.image.frame,
             priorCalibration:anchor.image.calibration,priorExpected:anchor.cells)
     }
-    private func corroboratedBlackReply(_ observation:BoardObservation,image:AppearanceFrame)->Int? {
+    private func corroboratedBlackPlacement(_ observation:BoardObservation,image:AppearanceFrame)->Int? {
         guard let verifiedCells,verifiedCameraContext==laser.cameraContext,observation.manualPoints.isEmpty else {return nil}
         let additions=observation.readings.filter {reading in
             let p=reading.row*size+reading.col
@@ -1054,8 +1054,12 @@ struct PhysicalAIGuidanceTarget: Equatable {
         let earlyReplyColor=phase == .placing && turn == human ? Occupancy(rawValue:human.rawValue):nil
         let coldPendingWhite=appearanceAnchor==nil && naturalWhite != nil && knownWhiteScope &&
             verifiedCameraContext==laser.cameraContext
-        let corroboratedReply=coldPendingWhite && capturePoints.isEmpty ? image.flatMap {
-            corroboratedBlackReply(observation,image:$0)
+        let coldHumanBlack=appearanceAnchor==nil && cameraOnly && [.human,.checking].contains(phase) &&
+            turn == .black && human == .black && snapshot?.moves.isEmpty == false &&
+            snapshot?.pendingPlacement == false && snapshot?.captureIndication==nil &&
+            !captureCleanupPending && verifiedCameraContext==laser.cameraContext && verifiedCells==cells
+        let corroboratedBlack=(coldPendingWhite || coldHumanBlack) && capturePoints.isEmpty ? image.flatMap {
+            corroboratedBlackPlacement(observation,image:$0)
         }:nil
         let checkingEstablishedWhite=cameraOnly && [.human,.checking].contains(phase) &&
             snapshot?.pendingPlacement==false && snapshot?.captureIndication==nil && capturePoints.isEmpty &&
@@ -1098,7 +1102,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
                 independentlyOccupied:retained != nil ? proof?.occupied ?? []:[],
                 appearance:comparison,opticalWhiteTarget:opticalTarget,prisonerPoints:capturePoints,
                 stabilizedEmptyRestorations:restoredEmpty,markedWhiteFits:proof?.marked ?? [],
-                earlyReplyColor:earlyReplyColor,opticallyCorroboratedReply:corroboratedReply)
+                earlyReplyColor:earlyReplyColor,opticallyCorroboratedBlack:corroboratedBlack)
         }
         var transition=reconcile()
         guard transition.valid else {interruptObservation(reason:"invalid_or_stale_frame");return}
