@@ -117,27 +117,47 @@ enum KnownPendingWhiteEvidence {
         let row=point/size,col=point%size,end=size-1
         let verticalEdge=col==0 || col==end
         let horizontalEdge=row==0 || row==end
-        guard verticalEdge != horizontalEdge,surface(frame,grid,at:point)?.textured==true,
-              hasExposedRail(frame,grid,at:point,vertical:verticalEdge) else {return false}
+        guard verticalEdge != horizontalEdge,surface(frame,grid,at:point)?.textured==true else {return false}
         let direction=(verticalEdge ? col:row)==0 ? 1.0:-1.0
         func level(_ inward:Double,_ across:Double)->Double? {
             frame.sample(grid.point(col:Double(col)+(verticalEdge ? direction*inward:across),
                                     row:Double(row)+(verticalEdge ? across:direction*inward)))
         }
-        return (-3...3).contains {step in
-            let offset=Double(step)*0.025
-            let inwardArm=[0.06,0.16,0.26,0.36].allSatisfy {distance in
-                guard let ink=level(distance,offset),let a=level(distance,offset-0.10),
-                      let b=level(distance,offset+0.10) else {return false}
-                return min(a,b)-ink>=0.045
+        // Fit both rails to one junction. A short reflection can erase part
+        // of the perimeter ink, so require separately visible near and far
+        // segments on both sides at the same lateral position.
+        let offsets=(-3...3).map {Double($0)*0.025}
+        let hasJunction=offsets.contains {along in
+            offsets.contains {inward in
+                guard let center=level(inward,along) else {return false}
+                let wood=[-0.10,0.10].flatMap {dx in
+                    [-0.10,0.10].compactMap {dy in level(inward+dx,along+dy)}
+                }
+                guard wood.count==4,let darkest=wood.min(),darkest-center>=0.045 else {return false}
+                func perimeterInk(_ distance:Double)->Bool {
+                    guard let ink=level(inward,along+distance),
+                          let a=level(inward-0.10,along+distance),
+                          let b=level(inward+0.10,along+distance) else {return false}
+                    return min(a,b)-ink>=0.025
+                }
+                guard [-1.0,1.0].allSatisfy({sign in
+                    [0.08,0.12,0.16].contains {perimeterInk(sign*$0)} &&
+                        [0.24,0.30,0.36,0.42].contains {perimeterInk(sign*$0)}
+                }) else {return false}
+                let inwardArm=[0.06,0.16,0.26,0.36].allSatisfy {distance in
+                    guard let ink=level(inward+distance,along),let a=level(inward+distance,along-0.10),
+                          let b=level(inward+distance,along+0.10) else {return false}
+                    return min(a,b)-ink>=0.045
+                }
+                guard inwardArm else {return false}
+                return [-0.12,-0.22,-0.32].allSatisfy {distance in
+                    guard let wood=level(inward+distance,along),let a=level(inward+distance,along-0.10),
+                          let b=level(inward+distance,along+0.10) else {return false}
+                    return max(abs(a-wood),abs(b-wood))<=0.10
+                }
             }
-            let bareMargin=[-0.12,-0.22,-0.32].allSatisfy {distance in
-                guard let wood=level(distance,offset),let a=level(distance,offset-0.10),
-                      let b=level(distance,offset+0.10) else {return false}
-                return max(abs(a-wood),abs(b-wood))<=0.10
-            }
-            return inwardArm && bareMargin
-        } && !hasBrightDomeRim(frame,grid,at:point)
+        }
+        return hasJunction && !hasBrightDomeRim(frame,grid,at:point)
     }
 
     /// A continuous bright interior bounded by a darker rim can expose a
