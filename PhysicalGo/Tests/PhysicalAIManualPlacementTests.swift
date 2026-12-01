@@ -31,13 +31,16 @@ import Combine
    let f=l.frames.frame(capturedAt:now,timestamp:.init(capturedAt:now,arrivedAt:now,source:source,presentationSeconds:source=="cameraPresentation" ? now:nil),now:now,wall:wall)
    l.noteFrame(f);l.observeCamera(hand:hand,valid:valid,capturedAt:now,now:now,context:context)
   }
-  @discardableResult func observe(_ ai:PhysicalAI,values:[String]?=nil,unknown:Set<Int>=[40],context:String="new-grid",hand:Bool?=false,valid:Bool=true,source:String="cameraPresentation",manual:Set<Int>=[],footprints:[StoneFootprint]=[],covered:Set<Int>=[],model:ExperimentModel?=nil)->BoardObservation {
+  @discardableResult func observe(_ ai:PhysicalAI,values:[String]?=nil,unknown:Set<Int>=[40],context:String="new-grid",hand:Bool?=false,valid:Bool=true,source:String="cameraPresentation",manual:Set<Int>=[],footprints:[StoneFootprint]=[],covered:Set<Int>=[],model:ExperimentModel?=nil,appearance:(GrayFrame,BoardCalibration)?=nil)->BoardObservation {
    frame(ai,context:context,hand:hand,valid:valid,source:source)
    var o=BoardObservation(readings:(values ?? ai.cells).enumerated().map {p,v in
     .init(row:p/9,col:p%9,occupancy:unknown.contains(p) ? .uncertain:Occupancy(rawValue:v)!,confidence:unknown.contains(p) ? 0.5:1,delta:0)
    },size:9)
    o.capturedAt=now;o.handObstructed=hand;o.manualPoints=manual;o.footprints=footprints;o.coveredGridPoints=covered
-   if let model {model.deliverLiveObservation(o,now:now)} else {ai.consume(o,now:now)}
+   let image=appearance.flatMap { frame,grid in
+    ai.laser.diagnosticFrame(capturedAt:now).map {PhysicalAI.AppearanceFrame(frame:frame,calibration:grid,metadata:$0)}
+   }
+   if let model {model.deliverLiveObservation(o,now:now,appearance:image)} else {ai.consume(o,now:now,appearance:image)}
    return o
   }
   func prepare(_ ai:PhysicalAI) {
@@ -271,6 +274,82 @@ import Combine
   let encoded=try JSONSerialization.jsonObject(with:JSONEncoder().encode(reference)) as! [String:Any]
   check(!promoted && (encoded["whiteAnchors"] as? [String:Any])?["40"]==nil && (encoded["entries"] as? [String:Any])?["40"]==nil,
         "Manual expected White plus UNKNOWN never creates White training patch/anchor")
+
+  // A captured crossing remains a required observation after its removal was
+  // saved. Current board pixels locate a pending White with unreadable neighbors,
+  // even when this cold restart has no previous image or target outline.
+  let captureMoves=[0,2,1,10,80,9]
+  let (target,prisoner,neighbor)=(9,0,18)
+  let imageWidth=256
+  let spacing=0.8/8
+  func whiteDomeImage(at points:[Int],bounded:Bool=true)->GrayFrame {
+   let centers=points.map {cal.point(col:Double($0%9),row:Double($0/9))}
+   let values=(0..<imageWidth*imageWidth).map { p -> UInt8 in
+    let x=Double(p%imageWidth)/Double(imageWidth-1),y=Double(p/imageWidth)/Double(imageWidth-1)
+    let radiusSquared=centers.map {pow((x-$0.x)/spacing,2)+pow((y-$0.y)/spacing,2)}.min()!
+    if !bounded {return UInt8(235-75*min(radiusSquared,0.32*0.32))}
+    return radiusSquared<0.45*0.45 ? UInt8(235-125*radiusSquared):140
+   }
+   return .init(width:imageWidth,height:imageWidth,pixels:values)
+  }
+  let captureImage=whiteDomeImage(at:[target])
+  let rimlessImage=whiteDomeImage(at:[target],bounded:false)
+  let establishedWhiteImage=whiteDomeImage(at:[target,10])
+  check(KnownPendingWhiteEvidence.hasCenteredWhiteBody(captureImage,cal,at:target),
+        "Synthetic White image supports a centered dome and independent rim")
+  check(KnownPendingWhiteEvidence.surface(rimlessImage,cal,at:target)?.supportsWhite==true &&
+        !KnownPendingWhiteEvidence.hasCenteredWhiteBody(rimlessImage,cal,at:target),
+        "Smooth bright surface alone does not establish a White stone")
+  for kind in ["complete","prisoner-unknown","prisoner-returned","prisoner-covered","prisoner-manual","target-absent",
+               "target-uncertain","target-rimless","unchanged-white-read-empty","known-white-removed","extra-white","no-verified-baseline"] {
+   let captureDir=root.appendingPathComponent("automatic-capture-"+kind)
+   try FileManager.default.createDirectory(at:captureDir,withIntermediateDirectories:true)
+   var settings=PhysicalAISettings();settings.size=9
+   var baseline=Array(repeating:"empty",count:81)
+   // One prisoner already appears empty in the saved baseline as well as in
+   // the removal ledger. The final position cannot borrow this empty label.
+   baseline[1]="black";baseline[2]="white";baseline[10]="white";baseline[80]="black"
+   let saved=PhysicalAI.Snapshot(id:UUID(),settings:settings,
+    moves:captureMoves.map{.init(point:$0,decisionReceivedAtUnix:999)},pendingPlacement:true,pendingCaptureCleanup:true,
+    captureIndication:.init(moveNumber:captureMoves.count,acceptedAtUnix:999,removed:[prisoner]),
+    verifiedPosition:kind=="no-verified-baseline" ? nil:.init(cells:baseline,cameraContext:"new-grid"))
+   try JSONEncoder().encode(saved).write(to:captureDir.appendingPathComponent("current.json"))
+   let capture=load(captureDir)
+   check(capture.lastCapturePoints==[0,1] && !capture.canManuallyConfirmPendingWhite,
+         "Capture requires automatic camera placement and removal")
+   frame(capture);capture.confirmLaserPhysicallyOff();capture.resume()
+   check(capture.hasManualPhysicalOff && capture.phase == .placing && capture.timing.anchor==nil,
+         "Capture resume obtains camera-only authority and keeps the multiple-capture clock paused")
+   var values=capture.cells,unknown:Set<Int>=[neighbor],covered=Set<Int>(),manual=Set<Int>()
+   switch kind {
+   case "prisoner-unknown":unknown.insert(prisoner)
+   case "prisoner-returned":values[prisoner]="black"
+   case "prisoner-covered":covered.insert(prisoner)
+   case "prisoner-manual":manual.insert(prisoner)
+   case "target-uncertain","target-rimless":unknown.insert(target)
+   case "unchanged-white-read-empty","known-white-removed":values[10]="empty"
+   case "extra-white":values[40]="white"
+   default:break
+   }
+   let image=kind=="target-absent" ? pixels:kind=="target-rimless" ? rimlessImage:
+             kind=="unchanged-white-read-empty" ? establishedWhiteImage:captureImage
+   for _ in 0..<2 {observe(capture,values:values,unknown:unknown,manual:manual,covered:covered,appearance:(image,cal))}
+   check(capture.snapshot!.pendingPlacement,"\(kind): two camera witnesses cannot complete capture")
+   observe(capture,values:values,unknown:unknown,hand:true,appearance:(image,cal))
+   for _ in 0..<2 {observe(capture,values:values,unknown:unknown,manual:manual,covered:covered,appearance:(image,cal))}
+   check(capture.snapshot!.pendingPlacement,"\(kind): obstruction resets the camera witness sequence")
+   for _ in 0..<4 {observe(capture,values:values,unknown:unknown,manual:manual,covered:covered,appearance:(image,cal))}
+   let complete=["complete","target-uncertain","unchanged-white-read-empty"].contains(kind)
+   check(capture.phase == (complete ? .human:.placing) && capture.snapshot!.pendingPlacement != complete,
+         "\(kind): only a current matching board with a visible White and both empty prisoners completes capture")
+   check(capture.snapshot!.moves.map(\.point)==saved.moves.map(\.point) && capture.snapshot!.manualPlacementReceipts==nil,
+         "\(kind): automatic verification preserves moves and manual receipts")
+   if complete {
+    check(capture.snapshot!.captureIndication==nil && capture.snapshot!.pendingCaptureCleanup==false && capture.timing.anchor != nil,
+          "Verified capture clears cleanup and starts the next clock once")
+   }
+   capture.pause()
+  }
 
   // Atomic current.json failure vs derived SGF failure are different boundaries.
   let pre=try fixture("before-save");prepare(pre);let pt=offer(pre),preClock=pre.timing

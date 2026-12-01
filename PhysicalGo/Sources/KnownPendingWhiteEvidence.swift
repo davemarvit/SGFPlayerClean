@@ -1,4 +1,4 @@
-// Evidence for the one noncapturing White move already named by the engine.
+// Camera evidence for the White move already named by the engine.
 // Returning a crossing here only permits reconciliation to consider its saved
 // empty label. Independent objects, quarantine and frame admission still apply.
 enum KnownPendingWhiteEvidence {
@@ -131,9 +131,8 @@ enum KnownPendingWhiteEvidence {
         return false
     }
 
-    /// An exact target optical witness, not a replacement color-classifier score.
-    /// The controller supplies a prior accepted same-context empty-target image.
-    struct ChangedEmptyTargetWitness {
+    /// Fresh optical evidence for one crossing in an admitted observation.
+    struct OpticalTargetWitness {
         let point: Int
         let size: Int
         let capturedAt: Double
@@ -145,7 +144,7 @@ enum KnownPendingWhiteEvidence {
     static func changedEmptyTarget(observation: BoardObservation, expected: [String], point: Int,
                                    frame: GrayFrame, calibration: BoardCalibration,
                                    priorFrame: GrayFrame, priorCalibration: BoardCalibration,
-                                   priorExpected: [String]) -> ChangedEmptyTargetWitness? {
+                                   priorExpected: [String]) -> OpticalTargetWitness? {
         let size=calibration.size
         guard size>0,priorCalibration.size==size,observation.size==size,
               expected.count==size*size,priorExpected.count==expected.count,
@@ -178,6 +177,28 @@ enum KnownPendingWhiteEvidence {
             }
         }
         guard stable>=min(4,neighbors),stable>=2 else {return nil}
+        return .init(point:point,size:size,capturedAt:stamp)
+    }
+
+    /// Independent samples of the dome and rim establish a current centered
+    /// White body when the camera's color classifier cannot resolve it.
+    static func hasCenteredWhiteBody(_ frame:GrayFrame,_ calibration:BoardCalibration,at point:Int)->Bool {
+        guard surface(frame,calibration,at:point)?.supportsWhite==true,
+              !hasExposedRail(frame,calibration,at:point),
+              let outline=OccupiedStoneOutline.fit(frame:frame,calibration:calibration,point:point,minimumContrast:0.018),
+              outline.quality>=11.0/12, (0.38...0.54).contains(outline.radiusCol) else {return false}
+        return true
+    }
+
+    static func centeredWhiteTarget(observation:BoardObservation,point:Int,
+                                    frame:GrayFrame,calibration:BoardCalibration)->OpticalTargetWitness? {
+        let size=calibration.size
+        guard size>0,observation.size==size, (0..<size*size).contains(point),
+              observation.handObstructed==false,!observation.lightingBlocked,observation.manualPoints.isEmpty,
+              let stamp=observation.capturedAt,stamp.isFinite,
+              let reading=observation.readings.first(where:{$0.row==point/size && $0.col==point%size}),
+              reading.occupancy == .uncertain,
+              hasCenteredWhiteBody(frame,calibration,at:point) else {return nil}
         return .init(point:point,size:size,capturedAt:stamp)
     }
 

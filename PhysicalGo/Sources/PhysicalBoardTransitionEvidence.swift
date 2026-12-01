@@ -58,7 +58,8 @@ enum PhysicalBoardTransitionEvidence {
                           retainedEmpty:RetainedEmptyEvidence?=nil,
                           independentlyVerifiedPendingWhite:Bool=false,independentlyOccupied:Set<Int>=[],
                           appearance:AppearanceComparison?=nil,
-                          changedEmptyTarget:KnownPendingWhiteEvidence.ChangedEmptyTargetWitness?=nil)->Result {
+                          opticalWhiteTarget:KnownPendingWhiteEvidence.OpticalTargetWitness?=nil,
+                          prisonerPoints:Set<Int>=[])->Result {
         let size=observation.size,count=expected.count
         var result=Result(values:Array(repeating:nil,count:count))
         result.unresolvedPoints=Set(expected.indices)
@@ -95,7 +96,7 @@ enum PhysicalBoardTransitionEvidence {
         }
         let aliases=Set(observation.trackedAssignments.keys).union(observation.trackedAssignments.values)
         let manual=observation.manualPoints
-        let opticalTarget:Int? = changedEmptyTarget.flatMap {proof in
+        let opticalTarget:Int? = opticalWhiteTarget.flatMap {proof in
             guard independentlyVerifiedPendingWhite,proof.point==pendingPoint,proof.size==size,
                   proof.capturedAt==observation.capturedAt,expected.indices.contains(proof.point),
                   expected[proof.point]=="white",byPoint[proof.point]?.occupancy == .uncertain,
@@ -115,7 +116,7 @@ enum PhysicalBoardTransitionEvidence {
             }
         }
         let weakWhite=Set(expected.indices.filter {p in
-            expected[p]=="empty" && accepted?[p]=="empty" && p != pendingPoint &&
+            expected[p]=="empty" && accepted?[p]=="empty" && p != pendingPoint && !prisonerPoints.contains(p) &&
             byPoint[p]?.occupancy == .white && (byPoint[p]?.confidence ?? 0)>=0.8 &&
             !manual.contains(p) && !hasObject(p)
         })
@@ -129,7 +130,7 @@ enum PhysicalBoardTransitionEvidence {
         if let color=expectedPlacementColor, color.stone != nil, let appearance {
             result.retainedOffTurnNoisePoints=Set(appearance.matchedEmpty.filter {p in
                 guard expected.indices.contains(p),let reading=byPoint[p] else {return false}
-                return expected[p]=="empty" && accepted?[p]=="empty" && p != pendingPoint &&
+                return expected[p]=="empty" && accepted?[p]=="empty" && p != pendingPoint && !prisonerPoints.contains(p) &&
                     reading.occupancy.stone != nil && reading.occupancy != color &&
                     !quarantined.contains(p) && !manual.contains(p) && !aliases.contains(p) &&
                     !appearance.possibleChanges.contains(p) && !hasObject(p)
@@ -180,6 +181,10 @@ enum PhysicalBoardTransitionEvidence {
             if (r.occupancy == .empty || (!positive(p) && accepted?[p]=="empty")),
                (observation.coveredGridPoints.contains(p) ||
                 contradictionShapes.contains(where:{$0.quality>=0.78 && $0.contains(crossing)})) {
+                geometricChallenges.insert(p)
+            }
+            if prisonerPoints.contains(p),r.occupancy == .empty,
+               aliases.contains(p) || hasObject(p) {
                 geometricChallenges.insert(p)
             }
             if let accepted,accepted[p] != "empty",offsets[p] != 0,contradictionShapes.contains(where:{shape in
@@ -241,6 +246,7 @@ enum PhysicalBoardTransitionEvidence {
                     if neighbor.occupancy == .empty,observation.hasFreshEmptyCrossingEvidence(at:q),!manual.contains(q),!aliases.contains(q) {
                         result.freshEmptyPlacementNeighbors[p,default:[]].append(q)
                     } else if (result.uniquelyLocatedPoints.contains(p) || (independentlyVerifiedPendingWhite && p==pendingPoint)),accepted?[q]=="empty",
+                              !prisonerPoints.contains(q),
                               appearance?.possibleChanges.contains(q) != true,!result.challengePoints.contains(q),!manual.contains(q),!aliases.contains(q),
                               !observation.coveredGridPoints.contains(q),
                               !contradictionShapes.contains(where:{$0.row*size+$0.col==q && $0.quality>=0.78}) {
@@ -278,7 +284,7 @@ enum PhysicalBoardTransitionEvidence {
             if fresh {
                 result.values[p]=effectiveColor(p).rawValue;result.freshPoints.insert(p)
                 if p==opticalTarget {result.freshOpticalTargetPoints.insert(p)}
-            } else if !manual.contains(p),p != pendingPoint,accepted?[p]==expected[p],
+            } else if !manual.contains(p),p != pendingPoint,!prisonerPoints.contains(p),accepted?[p]==expected[p],
                       !result.challengePoints.contains(p),
                       !(result.ambiguousPoints.contains(p) && positive(p) &&
                         (r.occupancy.rawValue != expected[p] || result.unresolvedPlacementNeighbors[p] != nil)) {

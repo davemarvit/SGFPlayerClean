@@ -417,19 +417,21 @@ struct PhysicalAIGuidanceTarget: Equatable {
         status="AI game paused. Resume when the board is ready."
     }
     func shutdown() {pause();testWorker.stop()}
-    /// This fallback is deliberately limited to one existing non-capturing AI
-    /// White move. It asserts the whole expected position, never edits history.
-    var canManuallyConfirmPendingWhite:Bool {
+    private var hasPendingWhiteDecision:Bool {
         guard let s=snapshot,!s.ended,s.settings.humanBlack,s.pendingPlacement,
-              [.paused,.placing].contains(phase),!s.moves.isEmpty,s.moves.count%2==0,
+              !s.moves.isEmpty,s.moves.count%2==0,
               let p=pendingPoint,cells.indices.contains(p),cells[p]=="white",
-              let decision=s.moves.last?.decisionReceivedAtUnix,decision.isFinite,decision>0,
-              lastCapturePoints.isEmpty,s.pendingCaptureCleanup != true,s.captureIndication==nil else {return false}
+              let decision=s.moves.last?.decisionReceivedAtUnix,decision.isFinite,decision>0 else {return false}
         return true
+    }
+    /// The unchanged-board assertion applies only to noncapturing White moves.
+    var canManuallyConfirmPendingWhite:Bool {
+        hasPendingWhiteDecision && [.paused,.placing].contains(phase) && lastCapturePoints.isEmpty &&
+            snapshot?.pendingCaptureCleanup != true && snapshot?.captureIndication==nil
     }
     var canConfirmLaserPhysicallyOff:Bool {
         guard phase == .paused,let saved=snapshot else {return false}
-        return saved.guidanceInterruption != nil || canManuallyConfirmPendingWhite ||
+        return saved.guidanceInterruption != nil || hasPendingWhiteDecision ||
             saved.manualPlacementReceipts?.contains(where:{$0.session==saved.id})==true ||
             saved.verifiedPosition?.historyReason=="pending_target_visually_confirmed_unchanged_cells_from_game_history"
     }
@@ -490,7 +492,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
         verifiedHistoryReason=reason
     }
     private func changedEmptyWhiteTarget(_ observation:BoardObservation,image:AppearanceFrame)
-        ->KnownPendingWhiteEvidence.ChangedEmptyTargetWitness? {
+        ->KnownPendingWhiteEvidence.OpticalTargetWitness? {
         guard let point=pendingPoint,let anchor=appearanceAnchor,let s=snapshot,
               anchor.session==s.id,anchor.context==laser.cameraContext,anchor.epoch==laser.frames.streamEpoch,
               verifiedCameraContext==anchor.context,verifiedCells?.indices.contains(point)==true,
@@ -950,16 +952,37 @@ struct PhysicalAIGuidanceTarget: Equatable {
                 outcome="appearance_history_requalifying";return
             }
         }
-        let knownWhiteScope=phase == .placing && canManuallyConfirmPendingWhite && cameraOnly
-        let changedTarget=knownWhiteScope ? image.flatMap {changedEmptyWhiteTarget(observation,image:$0)}:nil
+        let capturePoints=phase == .placing || captureGuidance.pending || captureCleanupPending ? Set(lastCapturePoints):[]
+        let knownWhiteScope=phase == .placing && hasPendingWhiteDecision && cameraOnly
+        let opticalTarget=knownWhiteScope ? image.flatMap {image in
+            if let changed=changedEmptyWhiteTarget(observation,image:image) {return changed}
+            // A resumed capture can have a verified position without its old
+            // pixels. Require a current White body and independent centered rim.
+            guard appearanceAnchor==nil,!capturePoints.isEmpty,let point=pendingPoint,
+                  verifiedCells?[point]=="empty",verifiedCameraContext==laser.cameraContext else {return nil}
+            return KnownPendingWhiteEvidence.centeredWhiteTarget(observation:observation,point:point,
+                frame:image.frame,calibration:image.calibration)
+        }:nil
         let naturalWhite: Set<Int>? = knownWhiteScope ? image.flatMap {image in
-            if changedTarget != nil {return KnownPendingWhiteEvidence.unsupportedWhitePoints(observation:observation,
+            if opticalTarget != nil {return KnownPendingWhiteEvidence.unsupportedWhitePoints(observation:observation,
                 expected:cells,frame:image.frame,calibration:image.calibration)}
             return pendingPoint.flatMap {KnownPendingWhiteEvidence.assess(observation:observation,
                 expected:cells,point:$0,frame:image.frame,calibration:image.calibration)}
         }:nil
         let proof=image.map {opticalHistoryEvidence(observation,image:$0,weak:observationChallenges)}
-        let comparison=image.flatMap {compareVerifiedPosition(observation,image:$0,exposed:proof?.empty ?? [])}
+        var comparison=image.flatMap {compareVerifiedPosition(observation,image:$0,exposed:proof?.empty ?? [])}
+        if comparison==nil,!capturePoints.isEmpty,naturalWhite != nil,let image,let verifiedCells {
+            // Reconcile a false empty label on a previously verified White
+            // only when a distinct White body is independently visible now.
+            var current=PhysicalBoardTransitionEvidence.AppearanceComparison()
+            for reading in observation.readings where reading.occupancy == .empty || reading.occupancy == .uncertain {
+                let point=reading.row*size+reading.col
+                guard cells.indices.contains(point),cells[point]=="white",verifiedCells[point]=="white",
+                      KnownPendingWhiteEvidence.hasCenteredWhiteBody(image.frame,image.calibration,at:point) else {continue}
+                current.matchedWhiteSurface.insert(point)
+            }
+            comparison=current
+        }
         let revalidatingHistory=image != nil && appearanceAnchor==nil && phase == .checking &&
             snapshot?.pendingPlacement == false && snapshot?.captureIndication==nil && !captureCleanupPending &&
             verifiedHistoryReason != nil && verifiedCameraContext==laser.cameraContext && verifiedCells==cells
@@ -971,13 +994,16 @@ struct PhysicalAIGuidanceTarget: Equatable {
         } else if revalidatingHistory {
             retained = .init(points:proof?.empty ?? [],source:.revalidatedSavedHistory)
         } else {retained=nil}
+        // A capture transition can reuse only previously verified unchanged
+        // cells. Every prisoner must still be observed in the final position.
+        let useExpectedBaseline=naturalWhite != nil && capturePoints.isEmpty
         let transition=PhysicalBoardTransitionEvidence.reconcile(observation:observation,
-            expected:cells,accepted:naturalWhite != nil ? cells:verifiedCells,pendingPoint:pendingPoint,
+            expected:cells,accepted:useExpectedBaseline ? cells:verifiedCells,pendingPoint:pendingPoint,
             expectedPlacementColor:placementColor,quarantined:observationChallenges,
             weakWhiteChallenges:observationWeakWhiteChallenges,retainedEmpty:retained,
             independentlyVerifiedPendingWhite:naturalWhite != nil,
             independentlyOccupied:retained != nil ? proof?.occupied ?? []:[],appearance:comparison,
-            changedEmptyTarget:changedTarget)
+            opticalWhiteTarget:opticalTarget,prisonerPoints:capturePoints)
         guard transition.valid else {interruptObservation(reason:"invalid_or_stale_frame");return}
         observationChallenges=transition.challengePoints;observationWeakWhiteChallenges=transition.weakWhiteChallengePoints
         let assignmentOffsets=transition.assignmentOffsets
@@ -1024,7 +1050,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
             laser.verifyMoveTarget(capturedAt:stamp,now:now)
         } else if laser.target?.purpose==nil {laser.resetHandRecoveryEvidence()}
         guard active,generation==observationGeneration else {return}
-        observeCaptures(observation,ambiguous:ambiguous,stamp:stamp,now:now)
+        observeCaptures(transition,stamp:stamp,now:now)
         guard active,generation==observationGeneration else {return}
         if let warning=observeIllegalMove(observation,ambiguous:ambiguous,stamp:stamp,now:now) {
             clearCentering()
@@ -1126,7 +1152,13 @@ struct PhysicalAIGuidanceTarget: Equatable {
         // same 0.8 threshold as standalone placement confirmation above; an
         // already-present reply must not make an otherwise accepted stone fail.
         let pendingAIPlaced=phase == .placing && turn == human && pendingPoint.map {point in
-            !ambiguous.contains(point) && observation.readings.contains {
+            // When only the optical witness resolved nearby uncertainty for
+            // a capture placement, require the matching board first. A legal
+            // reply on a previously removed prisoner could be a returned stone.
+            let needsCapturePlacementCheck = !capturePoints.isEmpty && naturalWhite != nil &&
+                transition.reusedPlacementNeighbors[point] != nil &&
+                !transition.uniquelyLocatedPoints.contains(point)
+            return !needsCapturePlacementCheck && !ambiguous.contains(point) && observation.readings.contains {
                 $0.row*size+$0.col==point && $0.occupancy.rawValue==cells[point] && $0.confidence>=0.8
             }
         } == true
@@ -1208,7 +1240,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
             }
         }
     }
-    private func observeCaptures(_ observation:BoardObservation,ambiguous:Set<Int>,stamp:Double,now:Double) {
+    private func observeCaptures(_ transition:PhysicalBoardTransitionEvidence.Result,stamp:Double,now:Double) {
         guard var saved=snapshot,captureGuidance.pending else {return}
         // consume already admitted this observation through game/hand/dark gates.
         // Board-only play still needs cleanup evidence when the laser is disabled;
@@ -1216,11 +1248,8 @@ struct PhysicalAIGuidanceTarget: Equatable {
         let context=laser.cameraContext.map {$0+"/"+laser.frames.streamEpoch.uuidString}
             ?? "board-only/"+generation.uuidString
         var positive=[String?](repeating:nil,count:size*size)
-        for reading in observation.readings {
-            let p=reading.row*size+reading.col
-            if !ambiguous.contains(p),reading.confidence>=0.8,reading.occupancy != .uncertain {
-                positive[p]=reading.occupancy.rawValue
-            }
+        for p in transition.freshPoints {
+            positive[p]=transition.values[p]
         }
         let verified=captureGuidance.observe(identity:.init(session:saved.id,moveNumber:saved.moves.count),
             values:positive,stamp:stamp,now:now,context:context)

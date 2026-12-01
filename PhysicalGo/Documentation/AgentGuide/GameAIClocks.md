@@ -79,32 +79,32 @@ Actual AirPod Pro 3 audibility remains to be checked with Dave present.
 
 ## Known pending White camera evidence
 
-The camera-only human-Black path can verify the one existing noncapturing AI
-White move against legal game history. `KnownPendingWhiteEvidence` requires a
-fresh high-confidence reading at that exact point plus current optical evidence
-of a White stone there. Unchanged historical cells need not all be independently
-reclassified after a camera-context reset. The normal three-frame witness window
-still applies. Missing/uncertain target evidence, unsupported target assignment,
-manual image corrections, captures and corroborated extra objects cannot use
-this path. Current `PhysicalBoardTransitionEvidence` shape/coverage/optical
-challenges remain independent of the requested coordinate.
+In camera-only play with the human as Black, `KnownPendingWhiteEvidence` can
+verify the recorded White move using a fresh high-confidence reading and a
+White surface at that crossing. An UNKNOWN color score can be resolved by a
+transient same-session, same-context accepted image showing the exact crossing
+empty. The current image must show a White dome and a changed local patch with
+at least four unchanged neighboring patches in agreement, or the available
+corner neighbors. `OpticalTargetWitness` supplies that crossing's effective
+optical value, recorded in `freshOpticalTargetPoints`. The raw classification
+and its confidence remain available for diagnostics.
 
-An UNKNOWN color score at that target has one narrower alternative: a transient
-same-session/context accepted image must show that exact crossing empty, the
-current frame must show an independent White dome and a changed local patch,
-and at least four unchanged neighboring patches (or the available corner
-neighbors) must agree. Conflicting Black/Empty color, missing prior image,
-aliases, displaced geometry and additional objects still block. The typed
-`ChangedEmptyTargetWitness` supplies only that target's effective optical value;
-raw readings/confidence are untouched, and `freshOpticalTargetPoints` records
-this provenance. Three distinct admitted capture times remain required. The
-prior image is never invented from saved game labels or restored from disk.
+For a pending White capture whose earlier image is unavailable, a same-context
+verified prior empty label permits a current-image check for a White dome and a
+centered rim. A visible printed rail defeats this check. The same current
+dome and rim can resolve a false empty or uncertain reading on an established
+White crossing when the verified label agrees. The capture path borrows only
+previously verified unchanged labels. Every prisoner needs current positive
+empty evidence for the matching position, including prisoners already marked
+removed. A capture placement that depends on optical neighbor fallback must
+reach the matching board before the controller can accept a Black reply.
 
-A successful known-target observation records
-`VerifiedPosition.historyReason`: target visually confirmed, unchanged cells
-retained from game history. It does not create a human confirmation receipt or
-claim every retained cell was freshly observed. Explicit user confirmation uses
-its separate provenance below.
+The three-frame witness window and the usual hand, camera and dark-frame
+requirements apply to both paths. Manual corrections, competing objects and
+unsupported assignment continue to block camera reconciliation. Successful
+target verification records `VerifiedPosition.historyReason` with camera
+provenance. Explicit manual placement confirmation remains limited to
+noncapturing White moves and has its own receipt.
 
 A verified board or move may retain one immutable grayscale frame and its
 analysis calibration for the next physical transition. Later unsupported White readings at expected
