@@ -16,6 +16,10 @@ Use the last camera-verified position, the legal move history and the side to pl
 
 A credible contradiction opens a local question. Keep it open while a physical change remains plausible. A later uncertain score alone cannot settle it. For an established empty intersection, clear the question when fresh, unobstructed frames repeatedly show the same exposed grid and wood at that intersection, with the camera and grid still aligned to the verified view. Reject that evidence when an object covers the crossing, the stone could belong to a neighbor, or a manual correction affects it. Apply the same rule across engine search, placement and ordinary play. F6 during the Q9 turn exposed a gap in 0.287.
 
+After a restart, the app can also resolve a challenged crossing from two exposed grid lines in fresh frames when the saved physical position and expected board both mark it empty in the same camera context. This applies while checking a saved Black turn and while confirming an independently witnessed, noncapturing White placement in camera-only play, including a legal Black reply already on the board. The pending White coordinate still needs its own placement evidence. Capture cleanup requires current prisoner observations. This path does not establish a cold baseline during engine search or for a player moving White.
+
+Recognition traces record whether a prior image comparison was available, which recovery scope applied, and which crossings were proposed, qualified, and restored. A qualified crossing still needs the normal sequence of distinct frames before restoration.
+
 For a new stone beside other stones, check both the location of the new stone and any genuinely competing intersection. Compare the current and verified camera patches when available. An uncertain neighboring label should block placement only while there is a plausible alternative location or another physical change. Exercise this rule with a centered stone, a stone between crossings, an actual extra stone and an absent target. Log the specific neighbor and the evidence that decided the move.
 
 ## Follow an observation

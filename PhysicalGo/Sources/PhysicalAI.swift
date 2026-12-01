@@ -1101,14 +1101,19 @@ struct PhysicalAIGuidanceTarget: Equatable {
         let revalidatingHistory=image != nil && appearanceAnchor==nil && phase == .checking &&
             snapshot?.pendingPlacement == false && snapshot?.captureIndication==nil && !captureCleanupPending &&
             verifiedHistoryReason != nil && verifiedCameraContext==laser.cameraContext && verifiedCells==cells
-        let exposedHistoryScope=(revalidatingHistory || anchoredComparison != nil) &&
-            human == .black && (placementColor == .black || knownWhiteScope) && capturePoints.isEmpty
-        if exposedHistoryScope,let image {
+        let coldExposedHistory=revalidatingHistory || coldPendingWhite
+        // A pending move changes the target label. Check each other crossing
+        // against the verified physical board in the same camera context.
+        let hasVerifiedGridScope=(coldExposedHistory || anchoredComparison != nil) &&
+            verifiedCameraContext==laser.cameraContext && human == .black &&
+            (placementColor == .black || knownWhiteScope) &&
+            capturePoints.isEmpty && !captureCleanupPending && snapshot?.captureIndication==nil
+        if hasVerifiedGridScope,let image,let verifiedCells {
             var current=comparison ?? .init()
             for reading in observation.readings {
                 let p=reading.row*size+reading.col
-                guard cells.indices.contains(p),cells[p]=="empty",p != pendingPoint,
-                      revalidatingHistory || anchoredComparison?.matchedEmpty.contains(p)==true,
+                guard cells.indices.contains(p),cells[p]=="empty",verifiedCells[p]=="empty",p != pendingPoint,
+                      coldExposedHistory || anchoredComparison?.matchedEmpty.contains(p)==true,
                       reading.occupancy == .uncertain || (reading.occupancy == .empty && reading.confidence<0.8) ||
                       (reading.occupancy == .white && reading.confidence<0.94),
                       observationChallenges.contains(p) || emptyRestorationWitnesses[p] != nil || reading.occupancy == .white,
@@ -1161,6 +1166,16 @@ struct PhysicalAIGuidanceTarget: Equatable {
         }
         detail["retiredWeakWhiteChallenges"]=transition.retiredWeakWhiteChallenges.sorted()
         detail["retainedEmptyEvidenceSource"]=retained?.source.rawValue ?? "none"
+        detail["verifiedAppearanceComparisonAvailable"]=anchoredComparison != nil
+        if hasVerifiedGridScope {
+            detail["exposedGridRestorationScope"]=anchoredComparison != nil ? "anchored":
+                coldPendingWhite ? "cold_pending_white":"cold_saved_position"
+        } else {detail["exposedGridRestorationScope"]="none"}
+        let exposedProposals=(comparison?.emptyRestorationCandidates ?? []).union(comparison?.exposedEmptyCrossings ?? [])
+        if !exposedProposals.isEmpty {detail["exposedGridProposedPoints"]=exposedProposals.sorted()}
+        if !transition.emptyRestorationCandidates.isEmpty {
+            detail["exposedGridQualifiedPoints"]=transition.emptyRestorationCandidates.sorted()
+        }
         detail["independentPendingWhiteWitness"]=naturalWhite != nil
         detail["freshOpticalTargetPoints"]=transition.freshOpticalTargetPoints.sorted()
         detail["locatedPlacementPoints"]=transition.uniquelyLocatedPoints.sorted()

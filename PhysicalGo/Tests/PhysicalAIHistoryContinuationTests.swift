@@ -472,6 +472,64 @@ import Foundation
    ai.pause()
   }
 
+  // The persisted White decision changes its target to White in the
+  // expected position. Scope recovery point by point against the verified
+  // preceding physical board while White and the early Black reply settle.
+  for mode in ["clear","actual-extra-white","covered","missing-target"] {
+   var requests=0
+   let ai=fixture("cold-pending-white-empty-"+mode,verifiedPendingBaseline:true,generate:{_,_ in
+    requests+=1;try await Task.sleep(nanoseconds:60_000_000_000);return "pass"
+   })
+   prepare(ai);ai.resume()
+   for _ in 0..<2 {feed(ai,target:.uncertain,glare:.uncertain)}
+   feed(ai,target:.uncertain,glare:.white,covered:[41],confidenceOverrides:[41:0.84])
+   let challenges=Mirror(reflecting:ai).children.first {$0.label=="observationChallenges"}?.value as? Set<Int>
+   check(challenges?.contains(41)==true,"Cold pending White fixture records a strong challenge before optical recovery: \(mode)")
+   let current=mode=="actual-extra-white" ? coldExtra:nextBlack
+   for sequence in 1...16 {
+    feed(ai,image:current,target:mode=="missing-target" ? .empty:.white,
+        glare:sequence%2==0 ? .white:.uncertain,black:true,
+        covered:mode=="covered" ? [41]:[],confidenceOverrides:[41:0.84])
+    if sequence==2 {check(ai.snapshot!.pendingPlacement,"Cold pending White recovery requires the full optical window: \(mode)")}
+   }
+   for _ in 0..<20 {await Task.yield()}
+   check(ai.snapshot!.moves.count==(mode=="clear" ? 3:2) &&
+         ai.snapshot!.pendingPlacement==(mode != "clear") && requests==(mode=="clear" ? 1:0),
+         "Cold empty restoration admits only the verified White and single legal Black reply: \(mode)")
+   if mode=="clear" {
+    check(ai.snapshot!.moves.map(\.point)==[10,40,42] && ai.snapshot!.moves[1].decisionReceivedAtUnix==999 &&
+          ai.snapshot!.verifiedPosition?.cells[41]=="empty",
+          "Cold empty restoration leaves the recorded White decision and the exposed crossing intact")
+   }
+   ai.pause()
+  }
+
+  var warmRequests=0
+  let warm=fixture("anchored-pending-white-empty",ordinaryBlack:true,generate:{_,_ in
+   warmRequests+=1
+   if warmRequests==1 {return "G3"}
+   try await Task.sleep(nanoseconds:60_000_000_000);return "pass"
+  })
+  prepare(warm);warm.resume()
+  for _ in 0..<5 {feed(warm,image:original,glare:.empty)}
+  for _ in 0..<8 {feed(warm,image:nextBlack,glare:.empty,black:true)}
+  for _ in 0..<40 where warm.phase != .placing {await Task.yield()}
+  check(warm.snapshot!.moves.map(\.point)==[10,40,42,60] && warm.snapshot!.pendingPlacement,
+        "Warm fixture has a camera anchor and a newly saved White decision")
+  if warm.phase == .placing {
+   feed(warm,glare:.white,overrides:[60:.uncertain],covered:[41],confidenceOverrides:[41:0.84])
+   let warmPair=pixels(white:[40,60],black:[10,42,43])
+   let replyFit=StoneFootprint(row:4,col:7,center:.init(x:7,y:4),radiusCol:0.43,radiusRow:0.43,quality:0.99)
+   for sequence in 1...10 {
+    feed(warm,image:warmPair,glare:sequence%2==0 ? .white:.uncertain,
+        overrides:[60:.white,43:.black],extraFootprints:[replyFit],confidenceOverrides:[41:0.84])
+   }
+  }
+  check(warm.snapshot!.moves.map(\.point)==[10,40,42,60,43] && !warm.snapshot!.pendingPlacement &&
+        warm.snapshot!.verifiedPosition?.cells[41]=="empty",
+        "Anchored pending White and one early Black reply can settle an off-target exposed crossing")
+  warm.pause()
+
   // Pure production reconciliation tracks weak and strong reasons separately.
   typealias Policy=PhysicalBoardTransitionEvidence
   var expected=Array(repeating:"empty",count:81);expected[40]="white"
@@ -502,6 +560,7 @@ import Foundation
       stabilizedEmptyRestorations:[41],markedWhiteFits:[41])
   check(verified.restoredEmptyPoints==[41] && verified.retainedPoints.contains(41),
         "Only a stabilized exposed rail can override a broad neighboring marked-surface fit")
+  crossing.exposedEmptyCrossings=[41]
   for mode in ["pending target","prisoner","direct optical body"] {
    let blocked=Policy.reconcile(observation:raw,expected:expected,accepted:expected,
        pendingPoint:mode=="pending target" ? 41:40,expectedPlacementColor:.white,quarantined:[41],
