@@ -46,6 +46,43 @@ import Foundation
         var displacedWhite=falseEmpty;displacedWhite.centeringEvidence=[.init(color:.white,shape:shape(established,dx:0.5))]
         check(reconcileWhite(displacedWhite,expected:withWhite,appearance:matchedWhite).retainedWhiteSurfacePoints.isEmpty,
               "Displaced geometry cannot be reconciled as an unchanged White surface")
+        let l6=165,l6Cells=Array(repeating:"empty",count:361).enumerated().map { index,value in index==l6 ? "white":value }
+        var warmL6=frame(l6Cells,size:19)
+        warmL6.footprints=[.init(row:8,col:13,center:.init(x:13.40,y:8.0),radiusCol:0.42,radiusRow:0.4452,quality:0.94)]
+        let l6Appearance=Policy.AppearanceComparison(matchedWhiteSurface:[l6])
+        let warmL6Result=Policy.reconcile(observation:warmL6,expected:l6Cells,accepted:l6Cells,pendingPoint:nil,
+            expectedPlacementColor:.black,quarantined:[l6],appearance:l6Appearance)
+        check((warmL6Result.assignmentOffsets[l6] ?? 0)>=0.30,"Fixture starts with an L6 assignment offset of at least 0.30 cells")
+        check(warmL6Result.values[l6]=="white" && warmL6Result.retainedWhiteSurfacePoints.contains(l6) &&
+              !warmL6Result.challengePoints.contains(l6),
+              "Unchanged established White surface survives assignment ambiguity only with its own nearest-crossing fit")
+        var displacedL6=warmL6
+        displacedL6.footprints=[.init(row:8,col:13,center:.init(x:13.50,y:7.76),radiusCol:0.42,radiusRow:0.4452,quality:0.94)]
+        let displacedL6Result=Policy.reconcile(observation:displacedL6,expected:l6Cells,accepted:l6Cells,pendingPoint:nil,
+            expectedPlacementColor:.black,quarantined:[l6],appearance:l6Appearance)
+        check(displacedL6Result.retainedWhiteSurfacePoints.isEmpty && displacedL6Result.challengePoints.contains(l6),
+              "Displaced L6 fit cannot clear an established-stone challenge")
+        let changedL6=warmL6
+        let changedL6Appearance=Policy.AppearanceComparison(matchedWhiteSurface:[l6],possibleChanges:[l6])
+        let changedL6Result=Policy.reconcile(observation:changedL6,expected:l6Cells,accepted:l6Cells,pendingPoint:nil,
+            expectedPlacementColor:.black,quarantined:[l6],appearance:changedL6Appearance)
+        check(changedL6Result.retainedWhiteSurfacePoints.isEmpty && changedL6Result.challengePoints.contains(l6),
+              "A local pixel change prevents the established-White ambiguity exception")
+        var missingL6=warmL6;reading(&missingL6,l6,.empty,1);missingL6.footprints=[]
+        let missingID=UUID(),missingReferenceID=UUID()
+        missingL6.evidenceFrameID=missingID;missingL6.evidenceReferenceID=missingReferenceID
+        missingL6.emptyCrossingEvidence[l6] = .init(frameID:missingID,referenceID:missingReferenceID,capturedAt:100,
+            reading:missingL6.readings[l6],support:.init(woodMatches:20,woodSamples:24,
+                railMatches:[3,4],railSamples:[4,4],innerMatches:4,innerSamples:4))
+        let missingL6Result=Policy.reconcile(observation:missingL6,expected:l6Cells,accepted:l6Cells,pendingPoint:nil,
+            expectedPlacementColor:.black,quarantined:[l6],appearance:l6Appearance)
+        check(missingL6Result.retainedWhiteSurfacePoints.isEmpty && missingL6Result.challengePoints.contains(l6),
+              "Fresh exposed-wood evidence prevents retention of a missing established White stone")
+        var wrongL6=warmL6;reading(&wrongL6,l6,.black,1)
+        let wrongL6Result=Policy.reconcile(observation:wrongL6,expected:l6Cells,accepted:l6Cells,pendingPoint:nil,
+            expectedPlacementColor:.black,quarantined:[l6],appearance:l6Appearance)
+        check(wrongL6Result.retainedWhiteSurfacePoints.isEmpty && wrongL6Result.challengePoints.contains(l6),
+              "A wrong-color replacement cannot borrow matching White surface history")
         var wrongColor=falseEmpty;reading(&wrongColor,established,.black,1)
         check(reconcileWhite(wrongColor,expected:withWhite,appearance:matchedWhite).values[established]=="black",
               "Matching White surface evidence cannot hide a positively classified Black replacement")

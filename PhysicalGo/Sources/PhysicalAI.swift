@@ -665,7 +665,9 @@ struct PhysicalAIGuidanceTarget: Equatable {
                     result.emptyRestorationCandidates.insert(point)
                 }
             } else if prior==cells[point] {
-                if prior=="white",matches,(reading.occupancy == .empty || reading.occupancy == .uncertain),
+                if prior=="white",matches,
+                   (reading.occupancy == .white && reading.confidence>=0.95 ||
+                    reading.occupancy == .empty || reading.occupancy == .uncertain),
                    KnownPendingWhiteEvidence.surface(image.frame,image.calibration,at:point)?.supportsWhite==true,
                    KnownPendingWhiteEvidence.surface(anchor.image.frame,anchor.image.calibration,at:point)?.supportsWhite==true {
                     result.matchedWhiteSurface.insert(point)

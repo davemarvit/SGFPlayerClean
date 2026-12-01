@@ -171,11 +171,38 @@ enum PhysicalBoardTransitionEvidence {
         // A required removal, exposed crossing or ambiguous outline still wins.
         result.retainedWhiteSurfacePoints=Set((appearance?.matchedWhiteSurface ?? []).filter {p in
             guard expected.indices.contains(p),let reading=byPoint[p] else {return false}
-            return expected[p]=="white" && accepted?[p]=="white" && p != pendingPoint &&
-                (reading.occupancy == .empty || reading.occupancy == .uncertain) &&
-                !manual.contains(p) && !aliases.contains(p) && !result.ambiguousPoints.contains(p) &&
-                appearance?.possibleChanges.contains(p) != true && !hasObject(p) &&
-                !observation.hasFreshEmptyCrossingEvidence(at:p)
+            guard expected[p]=="white",accepted?[p]=="white",p != pendingPoint,
+                  !manual.contains(p),!aliases.contains(p),
+                  appearance?.possibleChanges.contains(p) != true,
+                  !observation.hasFreshEmptyCrossingEvidence(at:p) else {return false}
+            if reading.occupancy == .empty || reading.occupancy == .uncertain {
+                return !result.ambiguousPoints.contains(p) && !hasObject(p)
+            }
+            // A matched, unchanged established White surface may remain trusted
+            // through assignment ambiguity only when the current strong White
+            // reading has its own well-fitted outline at that crossing. This
+            // does not forgive a displaced disk or a footprint assigned to a
+            // neighboring crossing.
+            guard reading.occupancy == .white,reading.confidence>=0.95,
+                  !occupied.contains(p) else {return false}
+            let row=p/size,col=p%size,crossing=ImagePoint(x:Double(col),y:Double(row))
+            let own=shapes.filter{$0.row==row && $0.col==col && $0.quality>=0.90}
+            guard !own.isEmpty,own.allSatisfy({shape in
+                guard (0.36...0.65).contains(shape.radiusCol),(0.36...0.65).contains(shape.radiusRow),
+                      shape.contains(crossing) else {return false}
+                let ownDistance=hypot(shape.center.x-crossing.x,shape.center.y-crossing.y)
+                for r in max(0,row-1)...min(size-1,row+1) {
+                    for c in max(0,col-1)...min(size-1,col+1) where r != row || c != col {
+                        let other=ImagePoint(x:Double(c),y:Double(r))
+                        guard !shape.contains(other),
+                              hypot(shape.center.x-other.x,shape.center.y-other.y)-ownDistance>=0.10 else {return false}
+                    }
+                }
+                return true
+            }) else {return false}
+            return !shapes.contains { shape in
+                (shape.row != row || shape.col != col) && shape.quality>=0.78 && shape.contains(crossing)
+            }
         })
         let retainedNoise=retainedWhite.union(result.retainedOffTurnNoisePoints).union(result.retainedWhiteSurfacePoints)
         func positive(_ p:Int)->Bool {
