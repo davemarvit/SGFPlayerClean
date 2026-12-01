@@ -108,6 +108,34 @@ enum KnownPendingWhiteEvidence {
             hasExposedRail(frame,grid,at:point,vertical:false) && hasExposedRail(frame,grid,at:point,vertical:true)
     }
 
+    /// A continuous bright interior bounded by a darker rim can expose a
+    /// displaced or marked White stone even when the classifier is UNKNOWN.
+    static func hasBrightDomeRim(_ frame:GrayFrame,_ grid:BoardCalibration,at point:Int)->Bool {
+        guard grid.size>2,(0..<(grid.size*grid.size)).contains(point) else {return false}
+        let row=Double(point/grid.size),col=Double(point%grid.size)
+        let shifts=[-0.36,-0.24,-0.12,0,0.12,0.24,0.36]
+        for dy in shifts {
+            for dx in shifts where hypot(dx,dy)<=0.39 {
+                for radius in [0.37,0.40,0.43,0.46,0.49] {
+                    var supported=0
+                    for sector in 0..<16 {
+                        let angle=(Double(sector)+0.5)*Double.pi/8
+                        func light(_ distance:Double)->Double? {
+                            frame.sample(grid.point(col:col+dx+cos(angle)*distance,
+                                                    row:row+dy+sin(angle)*distance*1.06))
+                        }
+                        if let inside=light(radius-0.07),let outside=light(radius+0.08),
+                           inside>=0.88,inside-outside>=0.037 {
+                            supported+=1
+                        }
+                    }
+                    if supported>=11 {return true}
+                }
+            }
+        }
+        return false
+    }
+
     /// At a corner there are no outward rails. Two established neighboring
     /// domes can also obscure one inward arm. Require visible wood immediately
     /// outside the corner and a continuous printed arm close to the crossing.

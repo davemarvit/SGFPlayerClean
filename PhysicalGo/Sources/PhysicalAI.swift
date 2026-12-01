@@ -1267,6 +1267,18 @@ struct PhysicalAIGuidanceTarget: Equatable {
                     current.exposedEmptyCrossings.insert(p)
                 }
             }
+            if cameraOnly && capturePoints.isEmpty && !captureCleanupPending && knownWhiteScope {
+                for reading in observation.readings where reading.occupancy == .uncertain && reading.delta>=0.012 {
+                    let p=reading.row*size+reading.col
+                    guard cells.indices.contains(p),cells[p]=="empty",verifiedCells[p]=="empty",
+                          p != pendingPoint,!aliases.contains(p),!observation.coveredGridPoints.contains(p),
+                          let local=KnownPendingWhiteEvidence.surface(image.frame,image.calibration,at:p),
+                          local.mean>=218,local.residual>=12,
+                          KnownPendingWhiteEvidence.hasBrightDomeRim(image.frame,image.calibration,at:p) else {continue}
+                    current.possibleChanges.insert(p)
+                    current.exposedEmptyCrossings.remove(p)
+                }
+            }
             comparison=current
         }
         let retained:PhysicalBoardTransitionEvidence.RetainedEmptyEvidence?
