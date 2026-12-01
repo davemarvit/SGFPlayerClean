@@ -397,6 +397,10 @@ enum LocalGameSetup {
         visibilityMonitor.reset();visibilityWarning=false
     }
     private var observationHistory=MoveObservationHistory()
+    // A hand-occluded interval can hide the intermediate board states needed
+    // to establish order. A later stable board may still match a legal path,
+    // but that path is not evidence of the order actually played.
+    private var handInterruptedTurnOrder=false
     private var pausedTentativeHistory:MoveObservationHistory?
     @Published private(set) var reviewHistory=DeferredMoveHistory()
     @Published private(set) var reviewSaveError:String?
@@ -585,7 +589,7 @@ enum LocalGameSetup {
         // Each new session has a separate file. Never overwrite the previous game.
         if hasGame,saveSession() != nil {return}
         let ready=handicap == 0 && hasVerifiedEmptyBoard(size:size,now:now)
-        reviewNotice=nil;resetAutomaticCapture()
+        reviewNotice=nil;resetAutomaticCapture();handInterruptedTurnOrder=false
         timingNeedsFreshEpoch=true;reviewTriggers=[];reviewStarts=[:]
         placementChimes = PlacementChimeMonitor()
         var fresh=SGFGame(); fresh.boardSize=size; fresh.initialPlayer = handicap>0 ? .white:.black
@@ -657,6 +661,7 @@ enum LocalGameSetup {
             if node.props["C"]?.contains("Entered manually.")==true { manualMoves.insert(number) }
         }
         player.load(game:loaded);player.seek(to:moveCount)
+        handInterruptedTurnOrder=false
         resetObservationHistory()
         autosaveURL=url
         recordingStore.bind(to: url,savedSignature:checkpointSignature); pendingSaveError=nil
@@ -684,6 +689,7 @@ enum LocalGameSetup {
             if !recoveredReviewCommit {
                 let saved=try recordingStore.loadPending(game:game,now:ProcessInfo.processInfo.systemUptime)
                 stoneLedger=saved.stoneLedger;stoneLedger?.interrupt()
+                handInterruptedTurnOrder=saved.handInterruptedOrder
             }
             resetObservationHistory()
             try savePendingCheckpoint()
@@ -809,7 +815,8 @@ enum LocalGameSetup {
         do {
             try synchronizeStoneLedger()
             try recordingStore.savePending(.init(version:1,signature:checkpointSignature,
-                history:history.checkpoint,awaitingFirstStart:awaitingFirstStart,stoneLedger:stoneLedger),wait:wait)
+                history:history.checkpoint,awaitingFirstStart:awaitingFirstStart,stoneLedger:stoneLedger,
+                handInterruptedOrder:handInterruptedTurnOrder),wait:wait)
             pendingSaveError=nil
         } catch {
             pendingSaveError="Could not save pending moves: \(error.localizedDescription). Keep the app open and retry saving."
@@ -827,6 +834,7 @@ enum LocalGameSetup {
             let saved=try recordingStore.loadPending(game:game,now:ProcessInfo.processInfo.systemUptime)
             stoneLedger=saved.stoneLedger
             stoneLedger?.interrupt()
+            handInterruptedTurnOrder=saved.handInterruptedOrder
             try synchronizeStoneLedger()
             if deferredLocationsEnabled {pendingMoveCount=max(pendingMoveCount,clock.provisionalMoves.count)}
             awaitingFirstStart=saved.awaitingStart;pendingSaveError=nil
@@ -1398,6 +1406,10 @@ enum LocalGameSetup {
             suspendVision("Board processing fell behind. Checking a fresh view before continuing.",preserveOrder:true)
         }
         guard now.isFinite,lastCameraTime.map({now>$0}) ?? true else {return}
+        if state == .recording && !handInterruptedTurnOrder {
+            handInterruptedTurnOrder=true
+            checkpointPendingMoves()
+        }
         if let lastCameraTime,now-lastCameraTime>1.5 {
             suspendVision("Checking the board after a camera interruption.",preserveOrder:true)
         }
@@ -1573,7 +1585,9 @@ enum LocalGameSetup {
             lastConsumedCaptureTime=stamp
         }
         let observationID=observationEvidence.append(rawObservation,processedAt:now)
-        if observation.handObstructed == true {noteHandObstruction(now:now,capturedAt:observation.capturedAt);onObservationProcessed?(observation,now);return}
+        if observation.handObstructed == true {
+            noteHandObstruction(now:now,capturedAt:observation.capturedAt);onObservationProcessed?(observation,now);return
+        }
         var shadowPoints=Set<Int>()
         if state == .recording,automaticCapture==nil,!clock.provisionalCapturePaused,captureCandidate==nil,provisionalCaptureEvidence==nil {
             let base=reviewHistory.latest ?? DeferredMoveHistory.states(player.board)
@@ -1810,6 +1824,11 @@ enum LocalGameSetup {
             return
         }
         if matchesRest {
+            // The board returned to its accepted state, so this hand gap hid
+            // no move and cannot make a later independent turn ambiguous.
+            // Uncertainty on previously empty points is allowed by matchesRest;
+            // keep the gap marker until every intersection is actually visible.
+            if readings == expected { handInterruptedTurnOrder=false }
             clock.ready(at:now)
             if stableEvidence("rest",unknown:unknown,now:now) { boardReadyForPass=true; clearBlock() }
             status="Recording · \(nextPlayer.rawValue.capitalized) to play."; return
@@ -1826,6 +1845,15 @@ enum LocalGameSetup {
         }
         switch result {
         case .tracking(let count):
+            if handInterruptedTurnOrder && count>1 {
+                if retainDeferred(observation,now:now,allowStart:true) {
+                    handInterruptedTurnOrder=false
+                    return
+                }
+                pendingMoveCount=count;retainingTentativeMoves=true
+                reject("Move order needs review. A hand hid intermediate board states; keep the saved position and review the missing turns.",kind:.conflict)
+                return
+            }
             // One retained chronology remains useful while placement needs
             // clarity. Competing orders that cannot settle get a review section.
             if observationHistory.tentativeSequences.count>1 && observationHistory.candidates.allSatisfy({$0.locationChoices.isEmpty}) && clock.provisionalMoves.isEmpty {
@@ -1842,6 +1870,21 @@ enum LocalGameSetup {
                 ? "Retaining \(count) tentative moves. An earlier stone is unclear; later moves are still tracked. SGF waits for confirmation."
                 : "Tracking \(count) unconfirmed \(count == 1 ? "move" : "moves"). Earlier observations are retained while play continues."
         case .confirmed(let confirmation):
+            // Never auto-append a reconstructed multi-ply legal path across a
+            // hand-obstructed interval. The intermediate stages may contain
+            // captures and recaptures whose order is not recoverable from the
+            // final image. A single move remains eligible for ordinary
+            // confirmation; only the missing-order case is diverted to review.
+            if handInterruptedTurnOrder && confirmation.moves.count>1 {
+                if retainDeferred(observation,now:now,allowStart:true) {
+                    handInterruptedTurnOrder=false
+                    return
+                }
+                pendingMoveCount=max(pendingMoveCount,confirmation.moves.count)
+                retainingTentativeMoves=true
+                reject("Move order needs review. A hand hid intermediate board states; keep the saved position and review the missing turns.",kind:.conflict)
+                return
+            }
             if deferredLocationsEnabled,confirmation.moves.contains(where:{point in cleanupExcludedPoints.contains(point) &&
                 !clock.provisionalMoves.contains(where:{$0.observedLocations?.contains(point) == true})}) {
                 status="Playing · a moved stone's location remains unresolved."
@@ -1861,6 +1904,7 @@ enum LocalGameSetup {
             if observationHistory.pendingCount==0 && observationHistory.canVerifyRest(readings,base:accepted) &&
                 readings.indices.allSatisfy({readings[$0]==accepted[$0] || (readings[$0] == .uncertain && accepted[$0] == .empty)}) {
                 resetObservationHistory()
+                if readings==accepted {handInterruptedTurnOrder=false}
             }
         case .blocked(let message,let settling):
             if deferredLocationsEnabled,!clock.provisionalMoves.isEmpty,!clock.requiresReview {
@@ -1897,7 +1941,8 @@ enum LocalGameSetup {
             return revisedLedger?.records.contains(where:{$0.number==number}) == true ? (number,point):nil
         })
         try revisedLedger?.confirmLocations(knownEdits)
-        try recordingStore.savePending(.init(version:1,signature:checkpointSignature,history:revised.checkpoint,awaitingFirstStart:awaitingFirstStart,stoneLedger:revisedLedger))
+        try recordingStore.savePending(.init(version:1,signature:checkpointSignature,history:revised.checkpoint,
+            awaitingFirstStart:awaitingFirstStart,stoneLedger:revisedLedger,handInterruptedOrder:handInterruptedTurnOrder))
         stoneLedger=revisedLedger
         let affected=Set(edits.keys.flatMap{offset in
             tentativeHistory.candidates.flatMap{path -> [Int] in
@@ -2777,6 +2822,7 @@ extension GameRecorder {
         }
         clock.finalizeLiveHistory(mapping:clockMapping,moveCount:moveCount,blackToPlay:nextPlayer == .black)
         let ending=reviewHistory.endRequested || player.lastTwoMovesWerePasses
+        handInterruptedTurnOrder=false
         reviewHistory.anchorSignature=nil;reviewHistory.baseMove=nil;reviewHistory.endRequested=false;reviewHistory.turnOverride=nil
         persist()
         saveReviewHistory(wait:true);resetObservationHistory();resetWarningMonitor()
