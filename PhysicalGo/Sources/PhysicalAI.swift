@@ -1036,6 +1036,11 @@ struct PhysicalAIGuidanceTarget: Equatable {
         let knownWhiteScope=phase == .placing && hasPendingWhiteDecision && cameraOnly
         let opticalTarget=knownWhiteScope ? image.flatMap {image in
             if let changed=changedEmptyWhiteTarget(observation,image:image) {return changed}
+            if capturePoints.isEmpty,!captureCleanupPending,let point=pendingPoint,let verifiedCells,
+               verifiedCameraContext==laser.cameraContext,
+               let aligned=KnownPendingWhiteEvidence.locallyAlignedWhiteTarget(observation:observation,point:point,
+                   verified:verifiedCells,frame:image.frame,calibration:image.calibration,
+                   prior:appearanceAnchor.map{($0.image.frame,$0.image.calibration)}) {return aligned}
             // A resumed capture can have a verified position without its old
             // pixels. Require a current White body and independent centered rim.
             guard appearanceAnchor==nil,!capturePoints.isEmpty,let point=pendingPoint,

@@ -106,7 +106,9 @@ enum PhysicalBoardTransitionEvidence {
         let opticalTarget:Int? = opticalWhiteTarget.flatMap {proof in
             guard independentlyVerifiedPendingWhite,proof.point==pendingPoint,proof.size==size,
                   proof.capturedAt==observation.capturedAt,expected.indices.contains(proof.point),
-                  expected[proof.point]=="white",byPoint[proof.point]?.occupancy == .uncertain,
+                  expected[proof.point]=="white",
+                  proof.resolvesAssignment ? byPoint[proof.point]?.occupancy == .white:
+                    byPoint[proof.point]?.occupancy == .uncertain,
                   !manual.contains(proof.point),!aliases.contains(proof.point) else {return nil}
             return proof.point
         }
@@ -318,8 +320,10 @@ enum PhysicalBoardTransitionEvidence {
         // covered crossings or any independently supported competing object.
         if independentlyVerifiedPendingWhite,let p=pendingPoint,expected.indices.contains(p),expected[p]=="white",positive(p),
            effectiveColor(p) == .white,!aliases.contains(p),!geometricChallenges.contains(p),
-           (offsets[p] ?? 0)<0.30,result.unresolvedPlacementNeighbors[p]==nil {
+           (offsets[p] ?? 0)<0.30 || (p==opticalTarget && opticalWhiteTarget?.resolvesAssignment==true),
+           result.unresolvedPlacementNeighbors[p]==nil {
             result.ambiguousPoints.remove(p)
+            if p==opticalTarget,opticalWhiteTarget?.resolvesAssignment==true {result.uniquelyLocatedPoints.insert(p)}
         }
         // Historical noise remains raw diagnostic data, not an effective new
         // stone whose assignment can block the controller's transition loop.

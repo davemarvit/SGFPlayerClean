@@ -1,3 +1,5 @@
+import Foundation
+
 // Camera evidence for the White move already named by the engine.
 // Returning a crossing here only permits reconciliation to consider its saved
 // empty label. Independent objects, quarantine and frame admission still apply.
@@ -168,8 +170,9 @@ enum KnownPendingWhiteEvidence {
         let point: Int
         let size: Int
         let capturedAt: Double
-        fileprivate init(point: Int, size: Int, capturedAt: Double) {
-            self.point=point;self.size=size;self.capturedAt=capturedAt
+        let resolvesAssignment: Bool
+        fileprivate init(point: Int, size: Int, capturedAt: Double, resolvesAssignment: Bool=false) {
+            self.point=point;self.size=size;self.capturedAt=capturedAt;self.resolvesAssignment=resolvesAssignment
         }
     }
 
@@ -232,6 +235,78 @@ enum KnownPendingWhiteEvidence {
               reading.occupancy == .uncertain,
               hasCenteredWhiteBody(frame,calibration,at:point) else {return nil}
         return .init(point:point,size:size,capturedAt:stamp)
+    }
+
+    /// The apparent dome centers in an oblique view can share an offset from
+    /// their contact intersections. Corroborate the target against local,
+    /// independently outlined stones already verified on this board.
+    static func locallyAlignedWhiteTarget(observation:BoardObservation,point:Int,verified:[String],
+                                          frame:GrayFrame,calibration:BoardCalibration,
+                                          prior:(GrayFrame,BoardCalibration)?=nil)->OpticalTargetWitness? {
+        let size=calibration.size
+        guard size>0,observation.size==size,verified.count==size*size,verified.indices.contains(point),
+              verified[point]=="empty",observation.readings.count==verified.count,
+              observation.handObstructed==false,!observation.lightingBlocked,observation.manualPoints.isEmpty,
+              let stamp=observation.capturedAt,stamp.isFinite,
+              !observation.hasFreshEmptyCrossingEvidence(at:point),!hasExposedRail(frame,calibration,at:point) else {return nil}
+        let aliases=Set(observation.trackedAssignments.keys).union(observation.trackedAssignments.values)
+        let row=point/size,col=point%size
+        let crossing=ImagePoint(x:Double(col),y:Double(row))
+        guard !aliases.contains(point),observation.readings[point].row==row,observation.readings[point].col==col,
+              observation.readings[point].occupancy == .white,observation.readings[point].confidence>=0.8 else {return nil}
+        let shapes=observation.footprints+observation.placementFits
+        func own(_ shape:StoneFootprint,_ row:Int,_ col:Int)->Bool {shape.row==row && shape.col==col}
+        func plausible(_ shape:StoneFootprint)->Bool {
+            shape.quality.isFinite && shape.quality>=0.82 &&
+                (0.36...0.57).contains(shape.radiusCol) && (0.36...0.60).contains(shape.radiusRow) &&
+                hypot(shape.center.x-Double(shape.col),shape.center.y-Double(shape.row))<=0.36
+        }
+        let ownShapes=shapes.filter{own($0,row,col)}
+        guard let target=ownShapes.max(by:{$0.quality<$1.quality}),target.quality>=0.86,
+              ownShapes.allSatisfy({plausible($0) && $0.contains(crossing)}),
+              let rim=OccupiedStoneOutline.fit(frame:frame,calibration:calibration,point:point,minimumContrast:0.018),
+              plausible(rim),rim.contains(crossing,padding:-0.08),
+              hypot(rim.center.x-crossing.x,rim.center.y-crossing.y)<=0.24,
+              hypot(target.center.x-rim.center.x,target.center.y-rim.center.y)<=0.20,
+              fit(frame,calibration,col:(target.center.x+rim.center.x)/2,row:(target.center.y+rim.center.y)/2,
+                  stencil:fullDisk)?.supportsWhite==true,
+              !observation.centeringEvidence.contains(where:{
+                  own($0.shape,row,col) || $0.shape.contains(crossing)
+              }) else {return nil}
+        if let (before,priorGrid)=prior {
+            guard priorGrid.size==size,supportsExposedBoard(before,priorGrid,at:point),
+                  let old=HistoryAppearancePatch.sample(before,priorGrid,point),
+                  let current=HistoryAppearancePatch.sample(frame,calibration,point),!old.matches(current) else {return nil}
+        }
+        var offsets=[ImagePoint]()
+        for r in max(0,row-1)...min(size-1,row+1) {
+            for c in max(0,col-1)...min(size-1,col+1) where r != row || c != col {
+                let q=r*size+c
+                let other=ImagePoint(x:Double(c),y:Double(r))
+                guard !ownShapes.contains(where:{$0.contains(other,padding:0.04)}),
+                      !rim.contains(other,padding:0.04) else {return nil}
+                let neighbors=shapes.filter{own($0,r,c)}
+                guard !neighbors.contains(where:{$0.contains(crossing,padding:0.04) ||
+                    hypot((target.center.x-$0.center.x)/(target.radiusCol+$0.radiusCol),
+                          (target.center.y-$0.center.y)/(target.radiusRow+$0.radiusRow))<0.85
+                }) else {return nil}
+                let reading=observation.readings[q]
+                if abs(r-row)+abs(c-col)==1,verified[q]=="white",!aliases.contains(q),
+                   reading.row==r,reading.col==c,reading.occupancy == .white,reading.confidence>=0.8,
+                   let neighbor=neighbors.filter({plausible($0) && $0.contains(other)}).max(by:{$0.quality<$1.quality}) {
+                    offsets.append(.init(x:neighbor.center.x-other.x,y:neighbor.center.y-other.y))
+                }
+            }
+        }
+        guard offsets.count>=2,offsets.allSatisfy({a in
+            offsets.allSatisfy{b in hypot(a.x-b.x,a.y-b.y)<=0.20}
+        }) else {return nil}
+        let dx=offsets.reduce(0){$0+$1.x}/Double(offsets.count)
+        let dy=offsets.reduce(0){$0+$1.y}/Double(offsets.count)
+        guard hypot(dx,dy)>=0.15,ownShapes.allSatisfy({
+            hypot($0.center.x-crossing.x-dx,$0.center.y-crossing.y-dy)<=0.22
+        }) else {return nil}
+        return .init(point:point,size:size,capturedAt:stamp,resolvesAssignment:true)
     }
 
     static func assess(observation: BoardObservation, expected: [String], point: Int,
