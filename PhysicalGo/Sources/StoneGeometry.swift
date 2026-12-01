@@ -69,7 +69,7 @@ enum StoneGeometry {
     private static func fit(_ reading:IntersectionReading,frame:GrayFrame,reference:GrayFrame,
                             calibration:BoardCalibration,referenceCalibration:BoardCalibration,
                             correction:Double,colorShift:BoardChroma,masking:[StoneFootprint]=[],minimumQuality:Double=0.78,
-                            occlusion:[ColoredNeighbor]=[],searchSteps:Int=11,shadedWhite:Bool=false,coolBlackBody:Bool=false,diagnostic:((StoneFitAttempt)->Void)?=nil,diagnosticStage:String="outline")->StoneFootprint? {
+                            occlusion:[ColoredNeighbor]=[],searchSteps:Int=11,shadedWhite:Bool=false,coolBlackBody:Bool=false,maskPadding:Double=0.04,diagnostic:((StoneFitAttempt)->Void)?=nil,diagnosticStage:String="outline")->StoneFootprint? {
         // An occlusion fit keeps the expected FULL stone size. Only the minimum
         // visible body shrinks, by the union of independently observed neighbors.
         // This avoids accepting a small shadow as an unusually small stone.
@@ -113,7 +113,7 @@ enum StoneGeometry {
                 // hidden by a stale or incorrectly colored neighbor mask.
                 let covered=contextual ? occlusion.contains {
                     $0.shape.contains(point,padding:0.04) && ($0.color == .black ? black : white)
-                } : masking.contains{$0.contains(point,padding:0.04)}
+                } : masking.contains{$0.contains(point,padding:maskPadding)}
                 maskedCount[offset+1]=maskedCount[offset]+(covered ? 1 : 0)
                 maskedVotes[offset+1]=maskedVotes[offset]+(covered ? vote : 0)
             }
@@ -141,6 +141,9 @@ enum StoneGeometry {
             // current fit even with a perfect ring; retain the original tie order.
             // Contextual fits first need their visible-body adjustment below.
             if !contextual && inside<=bestScore {continue}
+            // Require direct color support throughout the disk, including
+            // when fitting a provisional neighbor with no exterior masks.
+            if coolBlackBody,(inside<0.92 || sum(shape.disk,x,y,coolVotes)<shape.disk.count*0.88) {continue}
             let area=shape.outer.count-shape.inner.count
             var ringVotes=sum(shape.outer,x,y,prefix)-sum(shape.inner,x,y,prefix),visible=area
             if contextual {
@@ -157,9 +160,6 @@ enum StoneGeometry {
                 ringVotes -= sum(shape.outer,x,y,maskedVotes)-sum(shape.inner,x,y,maskedVotes)
             } else if !masking.isEmpty {
                 let center=ImagePoint(x:Double(reading.col)+Double(dx)*step,y:Double(reading.row)+Double(dy)*step)
-                // Saturated black pixels can be too dark to measure chroma.
-                // Their luma can fill in only a minority of the cool disk.
-                if coolBlackBody,sum(shape.disk,x,y,coolVotes)<shape.disk.count*0.88 {continue}
                 guard inside>=0.92,!masking.contains(where:{hypot((center.x-$0.center.x)/(shape.rx+$0.radiusCol),(center.y-$0.center.y)/(shape.ry+$0.radiusRow))<0.90}) else {continue}
                 visible -= sum(shape.outer,x,y,maskedCount)-sum(shape.inner,x,y,maskedCount)
                 guard visible>=area*0.50 else {continue}
@@ -417,19 +417,57 @@ enum StoneGeometry {
                         coolMasks.append(mask)
                     }
                 }
-                if !coolMasks.isEmpty,
-                   let coolFit=fit(reading,frame:frame,reference:reference,calibration:calibration,
-                       referenceCalibration:referenceCalibration,correction:correction,colorShift:colorShift,
-                       masking:coolMasks,minimumQuality:0.94,coolBlackBody:true,
-                       diagnostic:{fitAttempts.append($0)},diagnosticStage:"cool_black_placement"),
-                   tightlyCentered(coolFit),
-                   hypot(proposal.center.x-coolFit.center.x,proposal.center.y-coolFit.center.y)<=0.08+1e-9,
-                   !footprints.contains(where:{other in
-                       hypot((coolFit.center.x-other.center.x)/(coolFit.radiusCol+other.radiusCol),
-                             (coolFit.center.y-other.center.y)/(coolFit.radiusRow+other.radiusRow))<0.90
-                   }) {
-                    placementFits.append(coolFit)
+                func locatedFit(masking masks:[StoneFootprint],padding:Double=0.04,
+                                stage:String="cool_black_placement")->StoneFootprint? {
+                    guard let shape=fit(reading,frame:frame,reference:reference,calibration:calibration,
+                        referenceCalibration:referenceCalibration,correction:correction,colorShift:colorShift,
+                        masking:masks,minimumQuality:0.94,coolBlackBody:true,maskPadding:padding,
+                        diagnostic:{fitAttempts.append($0)},diagnosticStage:stage),
+                        tightlyCentered(shape),
+                        hypot(proposal.center.x-shape.center.x,proposal.center.y-shape.center.y)<=0.08+1e-9,
+                        !footprints.contains(where:{other in
+                            hypot((shape.center.x-other.center.x)/(shape.radiusCol+other.radiusCol),
+                                  (shape.center.y-other.center.y)/(shape.radiusRow+other.radiusRow))<0.90
+                        }) else {return nil}
+                    return shape
+                }
+                if !coolMasks.isEmpty,let shape=locatedFit(masking:coolMasks) {
+                    placementFits.append(shape)
                     continue
+                }
+
+                // Where the luma fit cannot bound a touching neighbor, use
+                // its independently bounded cool body only as an exterior mask.
+                var alternateMasks=[StoneFootprint]()
+                for row in max(0,reading.row-1)...min(calibration.size-1,reading.row+1) {
+                    for col in max(0,reading.col-1)...min(calibration.size-1,reading.col+1)
+                        where abs(row-reading.row)+abs(col-reading.col)==1 {
+                        let index=row*calibration.size+col
+                        let neighbor=result[index]
+                        guard !blocked.contains(index),neighbor.occupancy == .black,neighbor.confidence>=0.95,
+                              !coolMasks.contains(where:{$0.row==row && $0.col==col}),
+                              let attempt=initialAttempts[index],attempt.reason=="below_minimum_quality",
+                              let original=attempt.best,original.quality>=0.70,
+                              let mask=fit(neighbor,frame:frame,reference:reference,calibration:calibration,
+                                  referenceCalibration:referenceCalibration,correction:correction,colorShift:colorShift,
+                                  minimumQuality:0.78,coolBlackBody:true,diagnostic:{fitAttempts.append($0)},
+                                  diagnosticStage:"cool_black_neighbor"),tightlyCentered(mask) else {continue}
+                        alternateMasks.append(mask)
+                    }
+                }
+                if !alternateMasks.isEmpty {
+                    let whiteMasks=footprints.filter { shape in
+                        abs(shape.row-reading.row)+abs(shape.col-reading.col)==1 && shape.quality>=0.94 &&
+                        result[shape.row*calibration.size+shape.col].occupancy == .white && tightlyCentered(shape)
+                    }
+                    let masks=coolMasks+alternateMasks+whiteMasks
+                    // In a crowded ring, include the immediate collar of
+                    // each independently located neighbor. No mask can remove
+                    // body pixels, and at least half the rim must be visible.
+                    if masks.count>=2,let shape=locatedFit(masking:masks,padding:0.12,stage:"cool_black_placement_shadow") {
+                        placementFits.append(shape)
+                        continue
+                    }
                 }
             }
             guard !neighbors.isEmpty else {

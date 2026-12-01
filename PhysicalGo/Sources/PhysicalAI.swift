@@ -508,6 +508,27 @@ struct PhysicalAIGuidanceTarget: Equatable {
             frame:image.frame,calibration:image.calibration,priorFrame:anchor.image.frame,
             priorCalibration:anchor.image.calibration,priorExpected:anchor.cells)
     }
+    private func corroboratedBlackReply(_ observation:BoardObservation,image:AppearanceFrame)->Int? {
+        guard let verifiedCells,verifiedCameraContext==laser.cameraContext,observation.manualPoints.isEmpty else {return nil}
+        let additions=observation.readings.filter {reading in
+            let p=reading.row*size+reading.col
+            return reading.occupancy == .black && reading.confidence>=0.8 &&
+                cells.indices.contains(p) && cells[p]=="empty"
+        }
+        guard additions.count==1,let reading=additions.first,reading.confidence>=0.94 else {return nil}
+        let p=reading.row*size+reading.col
+        let crossing=ImagePoint(x:Double(reading.col),y:Double(reading.row))
+        guard verifiedCells[p]=="empty",!observation.coveredGridPoints.contains(p),
+              (observation.footprints+observation.placementFits).contains(where:{
+                  $0.row==reading.row && $0.col==reading.col &&
+                      PhysicalBoardTransitionEvidence.supportsCenteredOutline($0,at:crossing)
+              }),
+              let surface=KnownPendingWhiteEvidence.surface(image.frame,image.calibration,at:p),
+              surface.mean<=0.45*255,!KnownPendingWhiteEvidence.hasExposedRail(image.frame,image.calibration,at:p),
+              let rim=OccupiedStoneOutline.fit(frame:image.frame,calibration:image.calibration,point:p,minimumContrast:0.018),
+              rim.quality>=11.0/12,PhysicalBoardTransitionEvidence.supportsCenteredOutline(rim,at:crossing) else {return nil}
+        return p
+    }
     private func requalifyAppearance(_ image:AppearanceFrame,observation:BoardObservation)->Bool {
         guard let anchor=appearanceAnchor,anchor.epoch != image.epoch || appearanceNeedsRequalification else {return true}
         guard anchor.session==snapshot?.id,anchor.context==laser.cameraContext,
@@ -1029,12 +1050,18 @@ struct PhysicalAIGuidanceTarget: Equatable {
         }:nil
         let proof=image.map {opticalHistoryEvidence(observation,image:$0,weak:observationChallenges)}
         let anchoredComparison=image.flatMap {compareVerifiedPosition(observation,image:$0,exposed:proof?.empty ?? [])}
+        let earlyReplyColor=phase == .placing && turn == human ? Occupancy(rawValue:human.rawValue):nil
+        let coldPendingWhite=appearanceAnchor==nil && naturalWhite != nil && knownWhiteScope &&
+            verifiedCameraContext==laser.cameraContext
+        let corroboratedReply=coldPendingWhite && capturePoints.isEmpty ? image.flatMap {
+            corroboratedBlackReply(observation,image:$0)
+        }:nil
         let checkingEstablishedWhite=cameraOnly && [.human,.checking].contains(phase) &&
             snapshot?.pendingPlacement==false && snapshot?.captureIndication==nil && capturePoints.isEmpty &&
             verifiedCameraContext==laser.cameraContext && verifiedCells==cells && observation.manualPoints.isEmpty
         let placingWhiteCapture = !capturePoints.isEmpty && naturalWhite != nil
         var comparison=anchoredComparison
-        if comparison==nil,checkingEstablishedWhite || placingWhiteCapture,let image,let verifiedCells {
+        if comparison==nil,checkingEstablishedWhite || placingWhiteCapture || coldPendingWhite,let image,let verifiedCells {
             // A visible centered dome and rim can confirm a White stone the
             // current classifier missed. The expected and verified labels
             // must both agree before considering this current optical proof.
@@ -1069,7 +1096,8 @@ struct PhysicalAIGuidanceTarget: Equatable {
                 independentlyVerifiedPendingWhite:naturalWhite != nil,
                 independentlyOccupied:retained != nil ? proof?.occupied ?? []:[],
                 appearance:comparison,opticalWhiteTarget:opticalTarget,prisonerPoints:capturePoints,
-                stabilizedEmptyRestorations:restoredEmpty,markedWhiteFits:proof?.marked ?? [])
+                stabilizedEmptyRestorations:restoredEmpty,markedWhiteFits:proof?.marked ?? [],
+                earlyReplyColor:earlyReplyColor,opticallyCorroboratedReply:corroboratedReply)
         }
         var transition=reconcile()
         guard transition.valid else {interruptObservation(reason:"invalid_or_stale_frame");return}
@@ -1236,12 +1264,16 @@ struct PhysicalAIGuidanceTarget: Equatable {
             let needsCapturePlacementCheck = !capturePoints.isEmpty && naturalWhite != nil &&
                 transition.reusedPlacementNeighbors[point] != nil &&
                 !transition.uniquelyLocatedPoints.contains(point)
-            return !needsCapturePlacementCheck && !ambiguous.contains(point) && observation.readings.contains {
+            return !needsCapturePlacementCheck && transition.freshPoints.contains(point) &&
+                observation.trackedAssignments[point]==nil && !observation.trackedAssignments.values.contains(point) &&
+                capturePoints.allSatisfy {transition.freshPoints.contains($0) && transition.values[$0]=="empty"} &&
+                !ambiguous.contains(point) && observation.readings.contains {
                 $0.row*size+$0.col==point && $0.occupancy.rawValue==cells[point] && $0.confidence>=0.8
             }
         } == true
         if (phase == .human || resumingHumanMove || pendingAIPlaced),
            let p=PhysicalMoveInference.candidate(board:cells,observed:values,size:size,color:human.rawValue),
+           (!pendingAIPlaced || transition.earlyReplyPoints.contains(p)),
            captureGuidance.permitsReply(at:p) {
             let trial=player()
             if let rejection=trial.moveRejection(color:human,x:p%size,y:p/size) {

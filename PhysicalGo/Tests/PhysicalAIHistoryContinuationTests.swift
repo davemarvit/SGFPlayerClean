@@ -30,11 +30,16 @@ import Foundation
   check(KnownPendingWhiteEvidence.surface(original,cal,at:40)?.supportsWhite==true,"Synthetic target supplies actual optical White evidence")
   check(KnownPendingWhiteEvidence.supportsExposedBoard(original,cal,at:41),"Synthetic glare crossing has printed board evidence")
   check(!HistoryAppearancePatch.sample(original,cal,41)!.matches(HistoryAppearancePatch.sample(extraWhite,cal,41)!),"New disk changes fixed empty appearance")
-  func fixture(_ name:String,restoring:Bool=false,engineResponse:String?=nil,generate:PhysicalAI.Generate?=nil)->PhysicalAI {
+  func fixture(_ name:String,restoring:Bool=false,engineResponse:String?=nil,verifiedPendingBaseline:Bool=false,
+               generate:PhysicalAI.Generate?=nil)->PhysicalAI {
    let dir=root.appendingPathComponent(name);try! FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
    var settings=PhysicalAISettings();settings.size=9
-   let saved=PhysicalAI.Snapshot(id:UUID(),settings:settings,moves:[.init(point:10),.init(point:40,decisionReceivedAtUnix:999)],pendingPlacement:true,
+   var saved=PhysicalAI.Snapshot(id:UUID(),settings:settings,moves:[.init(point:10),.init(point:40,decisionReceivedAtUnix:999)],pendingPlacement:true,
       timing:PhysicalAITiming(blackSeconds:2602.56209045765,whiteSeconds:95.67349762585945))
+   if verifiedPendingBaseline {
+    var prior=Array(repeating:"empty",count:81);prior[10]="black"
+    saved.verifiedPosition = .init(cells:prior,cameraContext:"grid",historyReason:"camera_verified_transition")
+   }
    if !restoring {try! JSONEncoder().encode(saved).write(to:dir.appendingPathComponent("current.json"))}
    let laser=PhysicalLaserGuidance(directory:dir.appendingPathComponent("bridge"),automatic:false,wallTime:{wall},uptime:{now})
    return PhysicalAI(directory:dir,generate:generate ?? {_,_ in calls+=1;if let engineResponse {return engineResponse};try await Task.sleep(nanoseconds:60_000_000_000);return "pass"},laser:laser,uptime:{now},wallTime:{wall})
@@ -139,6 +144,37 @@ import Foundation
    for _ in 0..<5 {feed(ai,image:nextBlack,black:true,unknown:[30,31,32,33,39,50,51],shapeQuality:mode=="nonfinite-outline" ? .infinity:0.89,
        shapeOffset:mode=="wrong-center" ? 0.4:0,secondBlack:mode=="second-change")}
    check(ai.snapshot!.moves.count==2,"Anchored Black alternative rejects \(mode)")
+   ai.pause()
+  }
+  let earlyReplyExtra=pixels(white:[40,50],black:[10,42]),earlyReplyDouble=pixels(black:[10,42,43])
+  for mode in ["cold-pair","wrong-target-color","missing-target","late-target","no-black-body",
+               "double-reply","extra-white","moved-black","aliased-black","aliased-white","alias-then-clear","different-camera"] {
+   let ai=fixture("early-reply-"+mode,verifiedPendingBaseline:true)
+   prepare(ai);ai.resume()
+   let current=mode=="no-black-body" ? original:mode=="extra-white" ? earlyReplyExtra:mode=="double-reply" ? earlyReplyDouble:nextBlack
+   func pairedFrame(target:Occupancy = .white,advance:Bool=true,aliasTarget:Bool=false) {
+    feed(ai,image:current,target:target,glare:.uncertain,black:true,
+        unknown:mode=="double-reply" ? [41,50,51]:[41,43,50,51],shapeQuality:0.82,
+        shapeOffset:mode=="moved-black" ? 0.26:0,secondBlack:mode=="double-reply",
+        context:mode=="different-camera" ? "other-grid":"grid",
+        overrides:mode=="double-reply" ? [43:.black]:mode=="extra-white" ? [50:.white]:[:],
+        advance:advance,aliases:mode=="aliased-black" ? [42:43]:mode=="aliased-white" || aliasTarget ? [40:39]:[:])
+   }
+   if mode=="late-target" {for _ in 0..<6 {pairedFrame(target:.empty)}}
+   if mode=="alias-then-clear" {for _ in 0..<6 {pairedFrame(aliasTarget:true)}}
+   let target:Occupancy=mode=="wrong-target-color" ? .black:mode=="missing-target" ? .empty:.white
+   for _ in 0..<2 {pairedFrame(target:target)}
+   for _ in 0..<3 {pairedFrame(target:target,advance:false)}
+   check(ai.snapshot!.pendingPlacement && ai.snapshot!.moves.count==2,"Early reply needs fresh pair over the whole window: \(mode)")
+   for _ in 0..<6 {pairedFrame(target:target)}
+   if ["cold-pair","late-target","alias-then-clear"].contains(mode) {
+    check(ai.snapshot!.moves.count==3 && ai.snapshot!.moves.last?.point==42 && !ai.snapshot!.pendingPlacement,
+          "Cold camera baseline admits one centered Black with current White target: \(mode)")
+   } else {
+    check(ai.snapshot!.pendingPlacement && ai.snapshot!.moves.count==2,"Invalid early pair leaves White pending: \(mode)")
+   }
+   check(ai.snapshot!.moves.prefix(2).map(\.point)==[10,40] && ai.snapshot!.moves[1].decisionReceivedAtUnix==999 &&
+         ai.snapshot!.manualPlacementReceipts==nil,"Early reply preserves the existing decision and creates no manual receipt: \(mode)")
    ai.pause()
   }
   // A transport epoch does not erase immutable visual history; it does erase

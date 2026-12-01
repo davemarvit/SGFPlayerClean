@@ -24,6 +24,7 @@ enum PhysicalBoardTransitionEvidence {
         var freshOpticalTargetPoints=Set<Int>()
         var retainedPoints=Set<Int>()
         var candidatePoints=Set<Int>()
+        var earlyReplyPoints=Set<Int>()
         var changedPoints=Set<Int>()
         var uniquelyLocatedPoints=Set<Int>()
         var ambiguousPoints=Set<Int>()
@@ -63,7 +64,8 @@ enum PhysicalBoardTransitionEvidence {
                           appearance:AppearanceComparison?=nil,
                           opticalWhiteTarget:KnownPendingWhiteEvidence.OpticalTargetWitness?=nil,
                           prisonerPoints:Set<Int>=[],stabilizedEmptyRestorations:Set<Int>=[],
-                          markedWhiteFits:Set<Int>=[])->Result {
+                          markedWhiteFits:Set<Int>=[],earlyReplyColor:Occupancy?=nil,
+                          opticallyCorroboratedReply:Int?=nil)->Result {
         let size=observation.size,count=expected.count
         var result=Result(values:Array(repeating:nil,count:count))
         result.unresolvedPoints=Set(expected.indices)
@@ -179,6 +181,18 @@ enum PhysicalBoardTransitionEvidence {
             if effectiveColor(p).rawValue != expected[p] {result.changedPoints.insert(p)}
             if effectiveColor(p).stone != nil,effectiveColor(p)==expectedPlacementColor,
                expected[p]=="empty" || p==pendingPoint {result.candidatePoints.insert(p)}
+            if pendingPoint != nil,effectiveColor(p).stone != nil,effectiveColor(p)==earlyReplyColor,
+               expected[p]=="empty",accepted==nil || accepted?[p]=="empty",!prisonerPoints.contains(p) {
+                let center=ImagePoint(x:Double(p%size),y:Double(p/size))
+                let own=shapes.filter {$0.row*size+$0.col==p && $0.quality>=0.78}
+                if aliases.contains(p) || pendingPoint.map(aliases.contains)==true ||
+                   own.contains(where:{!supportsCenteredOutline($0,at:center)}) {
+                    result.ambiguousPoints.insert(p)
+                } else {
+                    result.earlyReplyPoints.insert(p)
+                    result.candidatePoints.insert(p)
+                }
+            }
         }
         for p in result.candidatePoints where !manual.contains(p) && !aliases.contains(p) {
             guard byPoint[p]!.confidence>=0.94,offsets[p]==0,
@@ -196,6 +210,17 @@ enum PhysicalBoardTransitionEvidence {
             let own=shapes.filter{$0.row*size+$0.col==p && $0.quality>=0.78}
             guard !own.isEmpty,own.allSatisfy({supportsCenteredOutline($0,at:center)}) else {continue}
             result.uniquelyLocatedPoints.insert(p)
+        }
+        // On a cold restore there is no earlier local image to compare. A
+        // current independent body witness can corroborate the ordinary fit
+        // for the one reply on a previously verified empty crossing.
+        if let p=opticallyCorroboratedReply,result.earlyReplyPoints.contains(p),accepted?[p]=="empty",
+           !result.ambiguousPoints.contains(p),!observation.coveredGridPoints.contains(p),
+           byPoint[p]!.confidence>=0.94 {
+            let crossing=ImagePoint(x:Double(p%size),y:Double(p/size))
+            if shapes.contains(where:{$0.row*size+$0.col==p && supportsCenteredOutline($0,at:crossing)}) {
+                result.uniquelyLocatedPoints.insert(p)
+            }
         }
         var geometricChallenges=occupied.filter {expected.indices.contains($0) && expected[$0]=="empty"}
         for p in expected.indices {
