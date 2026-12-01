@@ -1155,7 +1155,8 @@ enum PhysicalPlayMode: String, CaseIterable {
             var recovery:AutoGridDetector.RecoveryResult?
             do {
                 if recoveryPrevious != nil || !expected.isEmpty {
-                    recovery=try AutoGridDetector.recover(image:target,size:boardSize,previous:recoveryPrevious,expected:expected)
+                    recovery=try AutoGridDetector.recover(image:target,size:boardSize,previous:recoveryPrevious,
+                                                          expected:expected,checkPrintedPrecision:reportCheck || recovering)
                     result=recovery?.result
                 } else {result=try AutoGridDetector.detect(image:target,size:boardSize)}
             }
@@ -1185,6 +1186,34 @@ enum PhysicalPlayMode: String, CaseIterable {
                         return
                     }
                     self.gridStatus = "The full \(boardSize) × \(boardSize) grid was not found in this frame. Retry Detect grid, or choose Manual corners."
+                    return
+                }
+                if let retained = recovery?.retainedLattice {
+                    guard self.calibration == recoveryPrevious, self.recoveryExpected == expected else {
+                        outcome = "discarded stale printed-grid check"
+                        self.gridStatus = "The board context changed during the alignment check. Check alignment again."
+                        if reportCheck { self.alignmentCheck = .failed }
+                        return
+                    }
+                    // This correction preserves intersection identity, so update
+                    // only live geometry. Resetting would transiently invalidate
+                    // the reference camera identity used by laser qualification.
+                    outcome = retained == .aligned ? "retained grid verified" : "retained grid refined"
+                    self.image = target
+                    self.rectifiedImage = nil
+                    self.rectifiedGeometry = nil
+                    self.lastVerifiedLiveFrameAt = nil
+                    self.calibration = result.calibration
+                    self.corners = result.calibration.corners
+                    self.alignmentNeedsRecovery = false
+                    self.resetRecoverySearch()
+                    if recovering { self.alignmentRecoveries = previousRecoveries + 1 }
+                    self.showGridOverlay = true
+                    self.gridStatus = "Grid aligned to the printed lines and verified stones."
+                    if reportCheck { self.alignmentCheck = .passed }
+                    if self.hasReference { self.persistReference() }
+                    self.setTrackingAnchor()
+                    self.analyze()
                     return
                 }
                 outcome="grid acquired"

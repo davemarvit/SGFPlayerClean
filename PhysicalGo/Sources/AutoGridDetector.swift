@@ -64,6 +64,7 @@ enum AutoGridDetector {
         let usedStones:Bool
         let needsFullBoard:Bool
         let reason:String
+        var retainedLattice: PrintedGridPrecision.Assessment?
     }
     struct LandmarkEvidence {
         let fraction:Double
@@ -236,7 +237,8 @@ enum AutoGridDetector {
     }
     /// Recovery is deliberately separate from cheap per-frame tracking. The prior layout
     /// proposes translations; independently verified grid fits supply the homography.
-    static func recover(image:CGImage,size:Int,previous:BoardCalibration?,expected:[Occupancy]) throws -> RecoveryResult {
+    static func recover(image:CGImage,size:Int,previous:BoardCalibration?,expected:[Occupancy],
+                        checkPrintedPrecision:Bool=false) throws -> RecoveryResult {
         guard expected.count==size*size,expected.filter({$0.stone != nil}).count>=4,
               let frame=GrayFrame(image:image,includeColor:false) else {
             let found=try detect(image:image,size:size)
@@ -244,11 +246,33 @@ enum AutoGridDetector {
         }
         var candidates=[Result]()
         if let previous,previous.size==size {
-            // Stone-pattern agreement proves intersection identity, but its broad
-            // disk samples cannot center thin printed rails. Prefer the existing
-            // bounded, reverified outer-rail refinement when lines are exposed;
-            // keep occupied-pattern retention for boards without that line proof.
+            // Stone-pattern agreement establishes intersection identity.
+            // The explicit precision check measures distributed exposed ink.
+            // The legacy fallbacks remain available when evidence is limited.
             let evidence=landmarkEvidence(frame:frame,size:size,expected:expected) {previous.point(col:$0,row:$1)}
+            if checkPrintedPrecision, evidence.supported, evidence.fraction >= 0.8,
+               let precision = PrintedGridPrecision.assess(calibration: previous, expected: expected,
+                                                            brightness: { sample(frame, $0) }) {
+                let candidate: BoardCalibration
+                let reason: String
+                switch precision {
+                case .aligned:
+                    candidate = previous
+                    reason = "Existing grid centered on distributed printed lines"
+                case let .correction(refined):
+                    candidate = refined
+                    reason = "Grid refined from distributed printed lines and verified stones"
+                }
+                if let support = knownGridSupport(frame: frame, calibration: candidate, expected: expected) {
+                    let verified = landmarkEvidence(frame: frame, size: size, expected: expected) {
+                        candidate.point(col: $0, row: $1)
+                    }
+                    if verified.supported, verified.fraction >= max(0.8, evidence.fraction - 0.03) {
+                        return .init(result: .init(calibration: candidate, quality: support), usedStones: true,
+                                     needsFullBoard: false, reason: reason, retainedLattice: precision)
+                    }
+                }
+            }
             if evidence.supported,evidence.fraction>=0.8,
                let support=knownGridSupport(frame:frame,calibration:previous,expected:expected) {
                 var calibration=previous,quality=support

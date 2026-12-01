@@ -119,6 +119,7 @@ SUITES = {
     'async-diagnostics-test': Suite('AsyncDiagnosticsTests', 'app', ('Tests/AsyncDiagnosticsTests.swift',), optimized=False, extra=('Tests/Support/IsolatedExperimentModel.swift',)),
     'g18-rapid-play-test': Suite('G18RapidPlayTests', 'recorder', ('Tests/G18RapidPlayTests.swift',), optimized=False),
     'placement-timing-test': Suite('PlacementTimingTests', 'recorder', ('Tests/PlacementTimingTests.swift',), optimized=False),
+    'printed-grid-precision-test': Suite('PrintedGridPrecisionTests', 'vision', ('Tests/PrintedGridPrecisionTests.swift',), extra=('Sources/AutoGridDetector.swift',)),
     'resume-alignment-test': Suite('ResumeAlignmentTests', 'vision', ('Tests/ResumeAlignmentTests.swift',), extra=('Sources/AutoGridDetector.swift',)),
     'session-resume-test': Suite('SessionResumeTests', 'app', ('Tests/SessionResumeTests.swift',), optimized=False, extra=('Tests/Support/IsolatedExperimentModel.swift',)),
     'diagnostic-cleanup-test': Suite('DiagnosticCleanupTests', 'recorder', ('Tests/DiagnosticCleanupTests.swift',), extra=('Sources/DiagnosticArchiveStorage.swift',), optimized=False),
