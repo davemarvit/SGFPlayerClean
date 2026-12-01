@@ -55,6 +55,29 @@ struct PhysicalAISetupView: View {
     }
 }
 
+private struct PhysicalAIOffConfirmationButton: View {
+    let ai:PhysicalAI
+    @ObservedObject var laser:PhysicalLaserGuidance
+    @State private var confirming=false
+
+    var body:some View {
+        VStack(alignment:.leading,spacing:4) {
+            Button("Continue without laser") {confirming=true}
+                .disabled(!laser.physicalOffCameraReady)
+            if !laser.physicalOffCameraReady {
+                Text("Waiting for a clear camera view.").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .confirmationDialog("Switch the laser’s physical power switch OFF",isPresented:$confirming,titleVisibility:.visible) {
+            Button("I switched it off") {ai.confirmLaserPhysicallyOff()}
+                .disabled(!laser.physicalOffCameraReady)
+            Button("Cancel",role:.cancel) {}
+        } message: {
+            Text("Keep the stones in place. A fresh clear camera view is required before Resume. Driver acknowledgement and fault status are checked separately.")
+        }
+    }
+}
+
 struct PhysicalAIPlayView: View {
     @ObservedObject var ai: PhysicalAI
     let orientation: BoardOrientation
@@ -64,7 +87,6 @@ struct PhysicalAIPlayView: View {
     var practiceBoardSizeChanged:((Int)->Void)?=nil
     var openCameraSetup:(()->Void)?=nil
     @State private var ending=false
-    @State private var confirmingLaserOff=false
     @State private var exportError: String?
     private var humanHasMoved:Bool {
         (ai.snapshot?.moves.count ?? 0)>=(ai.human == .black ? 1:2)
@@ -111,12 +133,6 @@ struct PhysicalAIPlayView: View {
             }
             if let exportError {Text(exportError).foregroundStyle(.red)}
         }
-        .confirmationDialog("Switch the laser’s physical power switch OFF",isPresented:$confirmingLaserOff,titleVisibility:.visible) {
-            Button("I switched it off") {ai.confirmLaserPhysicallyOff()}
-            Button("Cancel",role:.cancel) {}
-        } message: {
-            Text("Keep the stones in place. A fresh clear camera view is required before Resume. This confirmation does not claim the driver acknowledged OFF or clear its fault.")
-        }
         .onChange(of:orientation.turns) {ai.cancelManualPlacement()}
         .confirmationDialog("Confirm White placement",isPresented:Binding(
             get:{ai.manualPlacementOffer != nil},set:{if !$0 {ai.cancelManualPlacement()}}),
@@ -141,7 +157,7 @@ struct PhysicalAIPlayView: View {
                 ViewThatFits(in:.horizontal) {
                     HStack {
                         if ai.canConfirmLaserPhysicallyOff,!ai.hasManualPhysicalOff {
-                            Button("Continue without laser") {confirmingLaserOff=true}
+                            PhysicalAIOffConfirmationButton(ai:ai,laser:ai.laser)
                         }
                         if ai.canManuallyConfirmPendingWhite,!ai.laser.enabled,ai.hasManualPhysicalOff {
                             Button("Confirm White placement…") {ai.beginManualPlacement(orientation:orientation.turns)}
@@ -153,7 +169,7 @@ struct PhysicalAIPlayView: View {
                     }
                     VStack(alignment:.leading) {
                         if ai.canConfirmLaserPhysicallyOff,!ai.hasManualPhysicalOff {
-                            Button("Continue without laser") {confirmingLaserOff=true}
+                            PhysicalAIOffConfirmationButton(ai:ai,laser:ai.laser)
                         }
                         if ai.canManuallyConfirmPendingWhite,!ai.laser.enabled,ai.hasManualPhysicalOff {
                             Button("Confirm White placement…") {ai.beginManualPlacement(orientation:orientation.turns)}

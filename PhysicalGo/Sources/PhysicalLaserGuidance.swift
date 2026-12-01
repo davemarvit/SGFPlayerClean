@@ -26,6 +26,7 @@ import CoreGraphics
     @Published private(set) var holdingInterrupted=false
     @Published private(set) var controllerResetRequired=false
     @Published private(set) var gameFaultNeedsRecheck=false
+    @Published private(set) var physicalOffCameraReady=false
     var gameFaultRecheckReason:String? {coordinator.gameFaultRecheckReason}
     var playSession:PlaySession? {coordinator.playSession}
     var mayHaveMotorSession:Bool {coordinator.mayHaveMotorSession}
@@ -191,6 +192,8 @@ import CoreGraphics
         if holdingInterrupted != coordinator.holdingInterrupted {holdingInterrupted=coordinator.holdingInterrupted}
         if controllerResetRequired != coordinator.controllerResetRequired {controllerResetRequired=coordinator.controllerResetRequired}
         if gameFaultNeedsRecheck != coordinator.gameFaultNeedsRecheck {gameFaultNeedsRecheck=coordinator.gameFaultNeedsRecheck}
+        let ready=canConfirmPhysicalOffWithCamera()
+        if physicalOffCameraReady != ready {physicalOffCameraReady=ready}
     }
     private func current(_ request:Request)->Bool {
         request.producer==producer && request.sequence==sequence && request.streamEpoch==coordinator.streamEpoch && request.action==coordinator.phase.action
@@ -254,6 +257,7 @@ import CoreGraphics
     func noteFrame(_ frame:PhysicalLaserFrameBroker.Frame?) {send(.frame(frame))}
     func suppress(_ why:String) {send(.suppress(why))}
     func showAgain() {send(.showAgain)}
+    func canConfirmPhysicalOffWithCamera()->Bool {coordinator.physicalOffCameraReady(now:uptime())}
     func confirmPhysicalLaserOff(session:PlaySession)->Bool {send(.confirmPhysicalOFF(session))}
     func hasManualPhysicalOff(session:PlaySession)->Bool {coordinator.hasManualPhysicalOff(session:session)}
     func manualPhysicalOffScope(session:PlaySession)->PhysicalGuidanceCoordinator.ManualPhysicalOffScope? {

@@ -746,9 +746,10 @@ struct PhysicalAIGuidanceTarget: Equatable {
     func confirmLaserPhysicallyOff() {
         guard canConfirmLaserPhysicallyOff,let saved=snapshot else {return}
         laser.setEnabled(false) // User confirmation is distinct from a driver OFF receipt.
-        if laser.confirmPhysicalLaserOff(session:.init(source:"ai",session:saved.id,size:saved.settings.size)) {
+        if laser.canConfirmPhysicalOffWithCamera(),
+           laser.confirmPhysicalLaserOff(session:.init(source:"ai",session:saved.id,size:saved.settings.size)) {
             status="Laser power-off confirmed by you. Waiting for a new clear camera frame before Resume; driver OFF remains unconfirmed."
-        } else {status="Camera view is unavailable. Keep laser power switched off, restore the camera, then confirm again. The game remains paused."}
+        } else {status="Wait for a fresh, clear camera view, then choose Continue without laser again. The game remains paused."}
     }
     func resume() {
         defer {syncGuidance()}

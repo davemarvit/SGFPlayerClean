@@ -47,6 +47,45 @@ import Combine
    frame(ai);ai.confirmLaserPhysicallyOff()
    observe(ai);observe(ai)
   }
+  let coldOff=try fixture("cold-start-off")
+  let coldTiming=coldOff.timing
+  check(coldOff.canConfirmLaserPhysicallyOff && !coldOff.laser.physicalOffCameraReady,
+        "Cold reload displays camera wait before offering an OFF assertion")
+  coldOff.confirmLaserPhysicallyOff()
+  check(!coldOff.hasManualPhysicalOff && coldOff.phase == .paused && coldOff.timing==coldTiming,
+        "Click before any camera view creates no OFF barrier and preserves the paused game")
+  frame(coldOff,valid:false)
+  check(!coldOff.laser.physicalOffCameraReady,"Camera context alone is insufficient while alignment is invalid")
+  frame(coldOff,hand:true)
+  check(!coldOff.laser.physicalOffCameraReady,"A hand blocks OFF assertion readiness")
+  frame(coldOff)
+  check(coldOff.laser.physicalOffCameraReady,"Fresh aligned clear camera enables OFF assertion")
+  coldOff.laser.invalidateCamera()
+  check(!coldOff.laser.physicalOffCameraReady,"Camera revocation disables an already-open OFF confirmation")
+  coldOff.confirmLaserPhysicallyOff()
+  check(!coldOff.hasManualPhysicalOff && coldOff.phase == .paused,"A delayed dialog action cannot assert OFF with revoked camera")
+  frame(coldOff)
+  now+=1.5;wall+=1.5
+  coldOff.confirmLaserPhysicallyOff()
+  check(!coldOff.hasManualPhysicalOff,"A stale clear camera cannot support an OFF assertion")
+  frame(coldOff);coldOff.confirmLaserPhysicallyOff()
+  check(coldOff.hasManualPhysicalOff && coldOff.phase == .paused && coldOff.timing==coldTiming,
+        "Retry after fresh camera succeeds without unpausing or changing clocks")
+  let offScope=PhysicalGuidanceContract.PlaySession(source:"ai",session:coldOff.snapshot!.id,size:9)
+  check(coldOff.laser.manualPlacementAuthority(session:offScope)==nil,"OFF assertion cannot reuse its pre-confirmation camera frame")
+  frame(coldOff)
+  check(coldOff.laser.manualPlacementAuthority(session:offScope)==nil,"OFF assertion still needs the existing flush delay")
+  frame(coldOff)
+  check(coldOff.laser.manualPlacementAuthority(session:offScope) != nil,"Fresh post-confirmation camera supplies ordinary dark authority")
+  coldOff.resume()
+  check(coldOff.phase == .placing && coldOff.snapshot!.moves.count==2,"Qualified Resume preserves the pending placement and move history")
+  coldOff.pause()
+
+  let ordinary=try fixture("cold-board-only-resume")
+  ordinary.resume()
+  check(ordinary.phase == .placing && !ordinary.hasManualPhysicalOff,
+        "Ordinary board-only Resume remains available without an OFF assertion")
+  ordinary.pause()
   func offer(_ ai:PhysicalAI)->PhysicalAI.ManualPlacementOffer {
    guard let value=ai.beginManualPlacement(orientation:0) else {fatalError("Expected eligible fixture")};return value
   }

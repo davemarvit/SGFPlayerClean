@@ -478,6 +478,10 @@ final class PhysicalGuidanceCoordinator {
         resetHandRecoveryEvidence()
         blockedMove=nil;suppressed=false;reason="explicit_show_again";sequence+=1;requestReconcile()
     }
+    func physicalOffCameraReady(now:Double)->Bool {
+        guard cameraContext != nil,let clearAt else {return false}
+        return (0..<1.5).contains(now-clearAt)
+    }
     /// Fault-paused games require an explicit native recheck plus a fresh
     /// healthy OFF receipt. This cannot reset firmware or start the game.
     private func confirmPhysicalLaserOff(session:PlaySession)->Bool {
