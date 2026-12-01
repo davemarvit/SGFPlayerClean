@@ -1101,19 +1101,20 @@ struct PhysicalAIGuidanceTarget: Equatable {
         let revalidatingHistory=image != nil && appearanceAnchor==nil && phase == .checking &&
             snapshot?.pendingPlacement == false && snapshot?.captureIndication==nil && !captureCleanupPending &&
             verifiedHistoryReason != nil && verifiedCameraContext==laser.cameraContext && verifiedCells==cells
-        let coldExposedHistory=revalidatingHistory || coldPendingWhite
-        // A pending move changes the target label. Check each other crossing
-        // against the verified physical board in the same camera context.
-        let hasVerifiedGridScope=(coldExposedHistory || anchoredComparison != nil) &&
-            verifiedCameraContext==laser.cameraContext && human == .black &&
-            (placementColor == .black || knownWhiteScope) &&
-            capturePoints.isEmpty && !captureCleanupPending && snapshot?.captureIndication==nil
+        // Recovery at an unchanged crossing needs its own current grid
+        // evidence. The pending stone and prisoners still have to be seen
+        // independently before the position or a reply can be accepted.
+        let hasVerifiedGridScope=image != nil && verifiedCameraContext != nil &&
+            verifiedCameraContext==laser.cameraContext && (pendingPoint==nil || cameraOnly) &&
+            observation.manualPoints.isEmpty
         if hasVerifiedGridScope,let image,let verifiedCells {
             var current=comparison ?? .init()
+            let aliases=Set(observation.trackedAssignments.keys).union(observation.trackedAssignments.values)
             for reading in observation.readings {
                 let p=reading.row*size+reading.col
-                guard cells.indices.contains(p),cells[p]=="empty",verifiedCells[p]=="empty",p != pendingPoint,
-                      coldExposedHistory || anchoredComparison?.matchedEmpty.contains(p)==true,
+                guard cells.indices.contains(p),cells[p]=="empty",verifiedCells[p]=="empty",
+                      p != pendingPoint,!capturePoints.contains(p),!current.possibleChanges.contains(p),
+                      !aliases.contains(p),!observation.coveredGridPoints.contains(p),
                       reading.occupancy == .uncertain || (reading.occupancy == .empty && reading.confidence<0.8) ||
                       (reading.occupancy == .white && reading.confidence<0.94),
                       observationChallenges.contains(p) || emptyRestorationWitnesses[p] != nil || reading.occupancy == .white,
@@ -1133,13 +1134,16 @@ struct PhysicalAIGuidanceTarget: Equatable {
         // A capture transition can reuse only previously verified unchanged
         // cells. Every prisoner must still be observed in the final position.
         let useExpectedBaseline=naturalWhite != nil && capturePoints.isEmpty
+        let opticalObjects=proof?.occupied ?? []
+        let independentlyOccupied=retained != nil ? opticalObjects :
+            opticalObjects.intersection(comparison?.exposedEmptyCrossings ?? [])
         func reconcile(restoredEmpty:Set<Int>=[]) -> PhysicalBoardTransitionEvidence.Result {
             PhysicalBoardTransitionEvidence.reconcile(observation:observation,
                 expected:cells,accepted:useExpectedBaseline ? cells:verifiedCells,pendingPoint:pendingPoint,
                 expectedPlacementColor:placementColor,quarantined:observationChallenges,
                 weakWhiteChallenges:observationWeakWhiteChallenges,retainedEmpty:retained,
                 independentlyVerifiedPendingWhite:naturalWhite != nil,
-                independentlyOccupied:retained != nil ? proof?.occupied ?? []:[],
+                independentlyOccupied:independentlyOccupied,
                 appearance:comparison,opticalWhiteTarget:opticalTarget,prisonerPoints:capturePoints,
                 stabilizedEmptyRestorations:restoredEmpty,markedWhiteFits:proof?.marked ?? [],
                 earlyReplyColor:earlyReplyColor,opticallyCorroboratedBlack:corroboratedBlack,opticallyCorroboratedEdgeBlack:edgeBlack)
@@ -1169,8 +1173,9 @@ struct PhysicalAIGuidanceTarget: Equatable {
         detail["verifiedAppearanceComparisonAvailable"]=anchoredComparison != nil
         if hasVerifiedGridScope {
             detail["exposedGridRestorationScope"]=anchoredComparison != nil ? "anchored":
-                coldPendingWhite ? "cold_pending_white":"cold_saved_position"
+                pendingPoint != nil ? "cold_pending_white":"cold_saved_position"
         } else {detail["exposedGridRestorationScope"]="none"}
+        detail["cameraOnlyAuthority"]=cameraOnly
         let exposedProposals=(comparison?.emptyRestorationCandidates ?? []).union(comparison?.exposedEmptyCrossings ?? [])
         if !exposedProposals.isEmpty {detail["exposedGridProposedPoints"]=exposedProposals.sorted()}
         if !transition.emptyRestorationCandidates.isEmpty {

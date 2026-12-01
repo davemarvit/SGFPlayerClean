@@ -10,7 +10,7 @@ import Foundation
   let root=FileManager.default.temporaryDirectory.appendingPathComponent("history-continuation-"+UUID().uuidString)
   defer {try? FileManager.default.removeItem(at:root)}
   let cal=BoardCalibration(size:9,corners:[.init(x:0.1,y:0.1),.init(x:0.9,y:0.1),.init(x:0.9,y:0.9),.init(x:0.1,y:0.9)])!
-  func pixels(white:Set<Int>=[40],black:Set<Int>=[10])->GrayFrame {
+  func pixels(white:Set<Int>=[40],black:Set<Int>=[10],texturedWhite:Set<Int>=[])->GrayFrame {
    let side=512
    var bytes=[UInt8](repeating:0,count:side*side)
    for y in 0..<side {for x in 0..<side {
@@ -20,7 +20,9 @@ import Foundation
     for p in black {if hypot(c-Double(p%9),r-Double(p/9))<0.45 {value=22}}
     for p in white {
      let d=hypot(c-Double(p%9),r-Double(p/9))
-     if d<0.46 {value=254-74*d*d/(0.46*0.46)}
+     if d<0.46 {
+      value=texturedWhite.contains(p) ? 226+28*sin(Double(x)*0.8)*cos(Double(y)*0.7):254-74*d*d/(0.46*0.46)
+     }
     }
     bytes[y*side+x]=UInt8(max(0,min(255,value.rounded())))
    }}
@@ -475,28 +477,36 @@ import Foundation
   // The persisted White decision changes its target to White in the
   // expected position. Scope recovery point by point against the verified
   // preceding physical board while White and the early Black reply settle.
-  for mode in ["clear","actual-extra-white","covered","missing-target"] {
+  let texturedPending=pixels(black:[10,42],texturedWhite:[40])
+  check(KnownPendingWhiteEvidence.surface(texturedPending,cal,at:40)?.supportsWhite==false &&
+        KnownPendingWhiteEvidence.showsExposedCrossing(texturedPending,cal,at:41),
+        "Textured White target lacks the specialized dome proof while its neighbor shows a visible printed crossing")
+  let whiteTargetFit=StoneFootprint(row:4,col:4,center:.init(x:4,y:4),radiusCol:0.43,radiusRow:0.43,quality:0.99)
+  for mode in ["clear","ordinary-white","actual-extra-white","covered","alias","missing-target","no-off-authority"] {
    var requests=0
    let ai=fixture("cold-pending-white-empty-"+mode,verifiedPendingBaseline:true,generate:{_,_ in
     requests+=1;try await Task.sleep(nanoseconds:60_000_000_000);return "pass"
    })
-   prepare(ai);ai.resume()
+   if mode != "no-off-authority" {prepare(ai)}
+   ai.resume()
    for _ in 0..<2 {feed(ai,target:.uncertain,glare:.uncertain)}
    feed(ai,target:.uncertain,glare:.white,covered:[41],confidenceOverrides:[41:0.84])
    let challenges=Mirror(reflecting:ai).children.first {$0.label=="observationChallenges"}?.value as? Set<Int>
    check(challenges?.contains(41)==true,"Cold pending White fixture records a strong challenge before optical recovery: \(mode)")
-   let current=mode=="actual-extra-white" ? coldExtra:nextBlack
+   let current=mode=="actual-extra-white" ? coldExtra:mode=="ordinary-white" ? texturedPending:nextBlack
    for sequence in 1...16 {
     feed(ai,image:current,target:mode=="missing-target" ? .empty:.white,
         glare:sequence%2==0 ? .white:.uncertain,black:true,
-        covered:mode=="covered" ? [41]:[],confidenceOverrides:[41:0.84])
+        covered:mode=="covered" ? [41]:[],aliases:mode=="alias" ? [41:51]:[:],
+        extraFootprints:mode=="missing-target" ? []:[whiteTargetFit],confidenceOverrides:[41:0.84])
     if sequence==2 {check(ai.snapshot!.pendingPlacement,"Cold pending White recovery requires the full optical window: \(mode)")}
    }
    for _ in 0..<20 {await Task.yield()}
-   check(ai.snapshot!.moves.count==(mode=="clear" ? 3:2) &&
-         ai.snapshot!.pendingPlacement==(mode != "clear") && requests==(mode=="clear" ? 1:0),
+   let acceptsPair=mode=="clear" || mode=="ordinary-white"
+   check(ai.snapshot!.moves.count==(acceptsPair ? 3:2) &&
+         ai.snapshot!.pendingPlacement == !acceptsPair && requests==(acceptsPair ? 1:0),
          "Cold empty restoration admits only the verified White and single legal Black reply: \(mode)")
-   if mode=="clear" {
+   if acceptsPair {
     check(ai.snapshot!.moves.map(\.point)==[10,40,42] && ai.snapshot!.moves[1].decisionReceivedAtUnix==999 &&
           ai.snapshot!.verifiedPosition?.cells[41]=="empty",
           "Cold empty restoration leaves the recorded White decision and the exposed crossing intact")
