@@ -1,5 +1,9 @@
 # Physical Go — current handoff
 
+**Installed checkpoint for the next attended B6 test.** The signed 0.283/build284 app and pinned launcher were independently verified. The app and driver are closed. The game is paused at 24 moves, White C7 last, with Black B6 physically present and unrecorded. Both placement receipts and elapsed clocks (Black 6735.726726624882 s, White 161.9427562507335 s) match the pre-install backup. Keep laser power disconnected. Physical acceptance is pending. [Installed verification](</Users/Dave/Documents/SGF PLayer/work/b6-release-0283-20261130/installed-review.json>).
+
+**Reference save on quit.** The outgoing 0.282 app persisted changed active grid corners and homography as well as the save time during normal quit. The reference PNG and its calibration were unchanged. Both snapshots were saved, and the exact pre-quit active calibration was restored. All 219 protected files then matched byte for byte. Check alignment from the board camera on the next session. [Calibration differences](</Users/Dave/Documents/SGF PLayer/work/b6-release-0283-20261130/rollback/reference-post-quit-diff.json>).
+
 ## Verified board and color to play
 
 Installed 0.282/build283 stalled on Black B6. The game is paused at 24 logical moves with B6 physically present, White C7 last in history, both clocks paused and laser power disconnected. The candidate is in [the tested worktree](</Users/Dave/SGFPlayerClean-worktrees/verified-board-continuity-20261130>). Use that worktree for changes. [Recognition policy](</Users/Dave/SGFPlayerClean-worktrees/verified-board-continuity-20261130/PhysicalGo/Documentation/AgentGuide/GameAIClocks.md>)
