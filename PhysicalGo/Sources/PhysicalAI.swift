@@ -682,6 +682,19 @@ struct PhysicalAIGuidanceTarget: Equatable {
         }
         return result
     }
+    private func exposedCornerBesideAcceptedBlack(_ point:Int,observation:BoardObservation,
+                                                    verified:[String],image:AppearanceFrame)->Bool {
+        let row=point/size,col=point%size,end=size-1
+        guard size>2,(row==0 || row==end),(col==0 || col==end) else {return false}
+        let insideRow=row+(row==0 ? 1:-1),insideCol=col+(col==0 ? 1:-1)
+        let neighbors=[insideRow*size+col,row*size+insideCol]
+        return neighbors.allSatisfy {p in
+            let reading=observation.readings[p]
+            return cells[p]=="black" && verified[p]=="black" &&
+                reading.occupancy == .black && reading.confidence>=0.8
+        } && KnownPendingWhiteEvidence.showsExposedCorner(image.frame,image.calibration,at:point)
+    }
+
     private func stableRestoredCrossings(_ points:Set<Int>,image:AppearanceFrame?) -> Set<Int> {
         guard let image else {emptyRestorationWitnesses.removeAll();return []}
         emptyRestorationWitnesses=emptyRestorationWitnesses.filter {points.contains($0.key)}
@@ -1203,9 +1216,14 @@ struct PhysicalAIGuidanceTarget: Equatable {
                       !aliases.contains(p),!observation.coveredGridPoints.contains(p),
                       reading.occupancy == .uncertain || (reading.occupancy == .empty && reading.confidence<0.8) ||
                       (reading.occupancy == .white && reading.confidence<0.94),
-                      observationChallenges.contains(p) || emptyRestorationWitnesses[p] != nil || reading.occupancy == .white,
-                      KnownPendingWhiteEvidence.showsExposedCrossing(image.frame,image.calibration,at:p) else {continue}
-                current.exposedEmptyCrossings.insert(p)
+                      observationChallenges.contains(p) || emptyRestorationWitnesses[p] != nil || reading.occupancy == .white else {continue}
+                let exposedCrossing=KnownPendingWhiteEvidence.showsExposedCrossing(image.frame,image.calibration,at:p)
+                let mayRestoreCorner=cameraOnly && capturePoints.isEmpty && !captureCleanupPending &&
+                    observationChallenges.contains(p) && (reading.occupancy == .uncertain || reading.occupancy == .empty)
+                if exposedCrossing || (mayRestoreCorner &&
+                    exposedCornerBesideAcceptedBlack(p,observation:observation,verified:verifiedCells,image:image)) {
+                    current.exposedEmptyCrossings.insert(p)
+                }
             }
             comparison=current
         }

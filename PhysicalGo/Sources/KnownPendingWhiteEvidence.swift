@@ -104,6 +104,42 @@ enum KnownPendingWhiteEvidence {
             hasExposedRail(frame,grid,at:point,vertical:false) && hasExposedRail(frame,grid,at:point,vertical:true)
     }
 
+    /// At a corner there are no outward rails. Two established neighboring
+    /// domes can also obscure one inward arm. Require visible wood immediately
+    /// outside the corner and a continuous printed arm close to the crossing.
+    static func showsExposedCorner(_ frame:GrayFrame,_ grid:BoardCalibration,at point:Int)->Bool {
+        let size=grid.size
+        guard size>2,(0..<size*size).contains(point) else {return false}
+        let row=point/size,col=point%size,end=size-1
+        guard (row==0 || row==end),(col==0 || col==end),
+              let surface=surface(frame,grid,at:point),surface.textured,!surface.supportsWhite else {return false}
+        let inwardX=col==0 ? 1.0:-1.0,inwardY=row==0 ? 1.0:-1.0
+        func position(_ x:Double,_ y:Double)->ImagePoint {
+            grid.point(col:Double(col)+x*inwardX,row:Double(row)+y*inwardY)
+        }
+        let outside=[(-0.10,-0.10),(-0.10,-0.17),(-0.17,-0.10),(-0.19,-0.19),
+                     (-0.27,-0.22),(-0.22,-0.27),(-0.30,-0.30)].map {position($0.0,$0.1)}
+        let wood=outside.compactMap(frame.patchMean),colors=outside.compactMap(frame.patchColor)
+        guard wood.count==outside.count,colors.count==outside.count,
+              let minimum=wood.min(),let maximum=wood.max(),
+              minimum>=0.45,maximum<=0.85,maximum-minimum<=0.10,let outerColor=colors.last,
+              colors.allSatisfy({($0-outerColor).magnitude<=0.025}) else {return false}
+        return [false,true].contains {vertical in
+            [-0.075,-0.05,-0.025,0,0.025,0.05,0.075].contains {offset in
+                let levels=[0.10,0.18,0.25,0.32].compactMap {distance -> Double? in
+                    func level(_ across:Double)->Double? {
+                        frame.sample(vertical ? position(across,distance):position(distance,across))
+                    }
+                    guard let rail=level(offset),let a=level(offset-0.10),let b=level(offset+0.10),
+                          rail>=0.32,min(a,b)>=minimum-0.12,min(a,b)-rail>=0.045 else {return nil}
+                    return rail
+                }
+                guard levels.count==4,let darkest=levels.min(),let brightest=levels.max() else {return false}
+                return brightest-darkest<=0.10
+            }
+        }
+    }
+
     private static func showsPrintedSurface(_ frame:GrayFrame,_ grid:BoardCalibration,at point:Int)->Bool {
         guard surface(frame,grid,at:point)?.textured==true,
               let center=fit(frame,grid,col:Double(point%grid.size),row:Double(point/grid.size),
