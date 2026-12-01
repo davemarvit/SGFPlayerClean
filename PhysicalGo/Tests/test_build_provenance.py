@@ -64,6 +64,29 @@ def concurrent_builder(repository, start, results):
         results.put(('error', repr(error)))
 
 
+def independent_runner_builder(repository, runner_name, start, runners_started, release_runners, results):
+    root, runtime, _ = fixture(Path(repository))
+    test = root / 'Tests' / (runner_name + '.swift')
+    test.write_text('import Foundation\n@main struct ' + runner_name + ' { static func main() {} }\n')
+    suite = Suite(runner_name, 'standalone', ())
+    def compile_and_gate(command, check=True):
+        if '-emit-library' not in command:
+            runners_started.put(os.getpid())
+            if not release_runners.wait(10):
+                raise TimeoutError('runner gate was not released')
+        return fake_compile(command, check)
+    try:
+        start.wait(5)
+        with patch.object(shared, 'resolve_sources', return_value=[runtime]), \
+             patch.object(shared, 'toolchain_identity', side_effect=fake_toolchain), \
+             patch.object(shared.subprocess, 'run', side_effect=compile_and_gate):
+            executable = shared.compile_suite(root, suite, [runtime, test],
+                                               root / '.build' / runner_name, 'fake-target')
+        results.put(('ok', str(executable)))
+    except BaseException as error:
+        results.put(('error', repr(error)))
+
+
 def release_lock_worker(build, results):
     lock = acquire_release_lock(Path(build))
     results.put('acquired')
@@ -71,6 +94,15 @@ def release_lock_worker(build, results):
 
 
 class SharedBuildTests(unittest.TestCase):
+    def test_swift_job_count_is_bounded_and_configurable(self):
+        self.assertEqual(shared.swift_job_count({}, cpu_count=32), 4)
+        self.assertEqual(shared.swift_job_count({}, cpu_count=2), 2)
+        self.assertEqual(shared.swift_job_count({}, cpu_count=0), 1)
+        self.assertEqual(shared.swift_job_count({'PHYSICAL_GO_SWIFT_JOBS': '6'}, cpu_count=1), 6)
+        for invalid in ('0', '9', 'fast'):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                shared.swift_job_count({'PHYSICAL_GO_SWIFT_JOBS': invalid})
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -325,6 +357,32 @@ class ProcessOwnershipTests(unittest.TestCase):
             calls = [json.loads(line) for line in (root / 'compiler-calls.jsonl').read_text().splitlines()]
             self.assertEqual(len(calls), 2)
             self.assertEqual(len({call['pid'] for call in calls}), 1)
+
+    def test_distinct_runners_compile_concurrently_after_one_shared_runtime(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root, _, _ = fixture(Path(folder))
+            ctx = multiprocessing.get_context('spawn')
+            start, release, runners_started, results = ctx.Event(), ctx.Event(), ctx.Queue(), ctx.Queue()
+            workers = [ctx.Process(target=independent_runner_builder,
+                                   args=(folder, name, start, runners_started, release, results))
+                       for name in ('ChecksA', 'ChecksB')]
+            try:
+                for worker in workers:
+                    worker.start()
+                start.set()
+                pids = {runners_started.get(timeout=15), runners_started.get(timeout=15)}
+            finally:
+                release.set()
+            received = [results.get(timeout=15) for _ in workers]
+            for worker in workers:
+                worker.join(timeout=15)
+                self.assertEqual(worker.exitcode, 0)
+            self.assertEqual(len(pids), 2)
+            self.assertTrue(all(kind == 'ok' for kind, _ in received), received)
+            # Both blocked runner events prove distinct runner compiles overlapped;
+            # the shared content-addressed cache still has exactly one runtime artifact.
+            self.assertEqual(len(list((root / '.build/RegressionModules/runtimes').glob('*/complete.json'))), 1)
+            self.assertEqual(len(list((root / '.build/RegressionModules/runners').glob('*/complete.json'))), 2)
 
     def test_release_output_lock_serializes_separate_processes(self):
         with tempfile.TemporaryDirectory() as folder:

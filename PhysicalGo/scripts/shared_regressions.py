@@ -1,7 +1,7 @@
 """Compile shared regressions from identified, private source snapshots.
 
-Only completed, hash-verified artifacts are published. A worktree-local lock
-serializes builders; each caller runs its immutable, identified executable.
+Only completed, hash-verified artifacts are published. Per-artifact locks let
+unrelated runners share a runtime build without blocking each other.
 Fixtures and runtime resources still live at their original source/build paths.
 """
 from contextlib import contextmanager
@@ -20,6 +20,8 @@ from scripts.build_sources import resolve_sources
 
 MODULE = 'PhysicalGoTestRuntime'
 FORMAT = 2
+DEFAULT_SWIFT_JOBS = 4
+MAX_SWIFT_JOBS = 8
 
 
 def file_hash(path):
@@ -33,6 +35,22 @@ def canonical_json(value):
 
 def identity(value):
     return hashlib.sha256(canonical_json(value)).hexdigest()
+
+
+def swift_job_count(environ=None, cpu_count=None):
+    """Choose bounded frontend parallelism, with an explicit environment override."""
+    environ = os.environ if environ is None else environ
+    cpu_count = os.cpu_count() if cpu_count is None else cpu_count
+    configured = environ.get('PHYSICAL_GO_SWIFT_JOBS')
+    if configured is None:
+        return max(1, min(DEFAULT_SWIFT_JOBS, cpu_count or 1))
+    try:
+        jobs = int(configured)
+    except (TypeError, ValueError):
+        raise ValueError('PHYSICAL_GO_SWIFT_JOBS must be an integer from 1 to 8') from None
+    if not 1 <= jobs <= MAX_SWIFT_JOBS:
+        raise ValueError('PHYSICAL_GO_SWIFT_JOBS must be an integer from 1 to 8')
+    return jobs
 
 
 def toolchain_identity():
@@ -97,8 +115,28 @@ def capture_inputs(repository, paths):
 
 @contextmanager
 def build_lock(cache):
+    """Legacy cache-wide lock for callers that intentionally serialize a whole operation."""
     cache.mkdir(parents=True, exist_ok=True)
     with (cache / 'build.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+@contextmanager
+def artifact_lock(cache, kind, artifact_identity):
+    """Serialize one content-addressed artifact without blocking other builds."""
+    if kind not in {'runtimes', 'runners'}:
+        raise ValueError(f'Unsupported regression artifact kind: {kind}')
+    if not isinstance(artifact_identity, str) or len(artifact_identity) != 64 or any(
+        character not in '0123456789abcdef' for character in artifact_identity
+    ):
+        raise ValueError('Artifact lock identity must be a lowercase SHA-256 digest')
+    locks = cache / 'locks'
+    locks.mkdir(parents=True, exist_ok=True)
+    with (locks / f'{kind}-{artifact_identity}.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:
             yield
@@ -156,7 +194,7 @@ def valid_artifact(directory, manifest, required):
 
 
 def publish_artifact(cache, kind, manifest, required, build):
-    """Called under build_lock. A failed compile never creates a complete entry."""
+    """Called under the matching artifact lock; failures never publish receipts."""
     parent = cache / kind
     parent.mkdir(exist_ok=True)
     destination = parent / identity(manifest)
@@ -192,77 +230,81 @@ def compile_suite(root, suite, sources, executable, target, debug=False):
     root = root.resolve()
     repository = root.parent
     cache = root / '.build' / 'RegressionModules'
-    with build_lock(cache):
-        runtime = [p.resolve() for p in resolve_sources(root, Suite('runtime', 'app', ()).sources(root))
-                   if p.name != 'TestArtifacts.swift']
-        tests = [p.resolve() for p in sources if p.resolve() not in set(runtime)]
-        all_inputs = capture_inputs(repository, [*runtime, *tests])
-        runtime_inputs, test_inputs = all_inputs[:len(runtime)], all_inputs[len(runtime):]
-        # Catch added/removed runtime inputs during capture as well as changed bytes.
-        current = [p.resolve() for p in resolve_sources(root, Suite('runtime', 'app', ()).sources(root))
-                   if p.name != 'TestArtifacts.swift']
-        if current != runtime:
-            raise RuntimeError('Runtime source inventory changed while taking build snapshot')
-        toolchain = toolchain_identity()
-        common = [toolchain['compiler'], '-swift-version', '5', '-D', 'PHYSICAL_GO',
-                  '-target', target, '-sdk', toolchain['sdk']]
-        configuration = {'format': FORMAT, 'builderSHA256': file_hash(__file__),
-                         'toolchain': toolchain, 'commonArguments': common}
+    runtime = [p.resolve() for p in resolve_sources(root, Suite('runtime', 'app', ()).sources(root))
+               if p.name != 'TestArtifacts.swift']
+    tests = [p.resolve() for p in sources if p.resolve() not in set(runtime)]
+    all_inputs = capture_inputs(repository, [*runtime, *tests])
+    runtime_inputs, test_inputs = all_inputs[:len(runtime)], all_inputs[len(runtime):]
+    # Catch added/removed runtime inputs during capture as well as changed bytes.
+    current = [p.resolve() for p in resolve_sources(root, Suite('runtime', 'app', ()).sources(root))
+               if p.name != 'TestArtifacts.swift']
+    if current != runtime:
+        raise RuntimeError('Runtime source inventory changed while taking build snapshot')
+    toolchain = toolchain_identity()
+    common = [toolchain['compiler'], '-swift-version', '5', '-D', 'PHYSICAL_GO',
+              '-target', target, '-sdk', toolchain['sdk'], '-j', str(swift_job_count())]
+    configuration = {'format': FORMAT, 'builderSHA256': file_hash(__file__),
+                     'toolchain': toolchain, 'commonArguments': common}
 
-        def verify_builder():
-            if file_hash(__file__) != configuration['builderSHA256'] or toolchain_identity() != toolchain:
-                raise RuntimeError('Build implementation or toolchain changed during compilation')
-        runtime_manifest = {**configuration, 'kind': 'runtime', 'module': MODULE,
-                            'optimization': '-Onone' if debug else '-O',
-                            'inputs': [p.record() for p in runtime_inputs]}
-        library_name = 'lib' + MODULE + '.dylib'
-        required = (library_name, MODULE + '.swiftmodule')
+    def verify_builder():
+        if file_hash(__file__) != configuration['builderSHA256'] or toolchain_identity() != toolchain:
+            raise RuntimeError('Build implementation or toolchain changed during compilation')
 
-        def build_runtime(staging):
-            print('Building shared regression runtime ' + identity(runtime_manifest)[:12], flush=True)
-            prepared = stage_inputs(staging, runtime_inputs)
-            subprocess.run([*common, runtime_manifest['optimization'], '-enable-testing',
-                            '-emit-library', '-emit-module', '-module-name', MODULE,
-                            '-emit-module-path', str(staging / (MODULE + '.swiftmodule')),
-                            '-Xlinker', '-install_name', '-Xlinker', '@rpath/' + library_name,
-                            *map(str, prepared), '-o', str(staging / library_name)], check=True)
-            verify_staged_inputs(staging, runtime_inputs)
-            verify_builder()
+    runtime_manifest = {**configuration, 'kind': 'runtime', 'module': MODULE,
+                        'optimization': '-Onone' if debug else '-O',
+                        'inputs': [p.record() for p in runtime_inputs]}
+    library_name = 'lib' + MODULE + '.dylib'
+    required = (library_name, MODULE + '.swiftmodule')
 
+    def build_runtime(staging):
+        print('Building shared regression runtime ' + identity(runtime_manifest)[:12], flush=True)
+        prepared = stage_inputs(staging, runtime_inputs)
+        subprocess.run([*common, runtime_manifest['optimization'], '-enable-testing',
+                        '-emit-library', '-emit-module', '-module-name', MODULE,
+                        '-emit-module-path', str(staging / (MODULE + '.swiftmodule')),
+                        '-Xlinker', '-install_name', '-Xlinker', '@rpath/' + library_name,
+                        *map(str, prepared), '-o', str(staging / library_name)], check=True)
+        verify_staged_inputs(staging, runtime_inputs)
+        verify_builder()
+
+    runtime_key = identity(runtime_manifest)
+    with artifact_lock(cache, 'runtimes', runtime_key):
         runtime_dir = publish_artifact(cache, 'runtimes', runtime_manifest, required, build_runtime)
-        runner_manifest = {**configuration, 'kind': 'runner', 'runtime': runtime_dir.name,
-                           'runtimeArtifacts': {name: file_hash(runtime_dir / name) for name in required},
-                           'executable': suite.executable,
-                           'parseAsLibrary': True,
-                           'optimization': '-Onone' if debug or not suite.optimized else '-O',
-                           'inputs': [p.record(test=True) for p in test_inputs]}
+    runner_manifest = {**configuration, 'kind': 'runner', 'runtime': runtime_dir.name,
+                       'runtimeArtifacts': {name: file_hash(runtime_dir / name) for name in required},
+                       'executable': suite.executable,
+                       'parseAsLibrary': True,
+                       'optimization': '-Onone' if debug or not suite.optimized else '-O',
+                       'inputs': [p.record(test=True) for p in test_inputs]}
 
-        def build_runner(staging):
-            prepared = stage_inputs(staging, test_inputs, test=True)
-            subprocess.run([*common, runner_manifest['optimization'], '-parse-as-library',
-                            '-I', str(runtime_dir), '-L', str(runtime_dir), '-l' + MODULE,
-                            '-Xlinker', '-rpath', '-Xlinker', str(runtime_dir),
-                            *map(str, prepared), '-o', str(staging / suite.executable)], check=True)
-            verify_staged_inputs(staging, test_inputs, test=True)
-            verify_builder()
+    def build_runner(staging):
+        prepared = stage_inputs(staging, test_inputs, test=True)
+        subprocess.run([*common, runner_manifest['optimization'], '-parse-as-library',
+                        '-I', str(runtime_dir), '-L', str(runtime_dir), '-l' + MODULE,
+                        '-Xlinker', '-rpath', '-Xlinker', str(runtime_dir),
+                        *map(str, prepared), '-o', str(staging / suite.executable)], check=True)
+        verify_staged_inputs(staging, test_inputs, test=True)
+        verify_builder()
 
+    runner_key = identity(runner_manifest)
+    with artifact_lock(cache, 'runners', runner_key):
         runner_dir = publish_artifact(cache, 'runners', runner_manifest,
                                       (suite.executable,), build_runner)
-        # Keep executables in .build so Bundle.main still finds prepared resources.
-        # The conventional name is retained for manual use; build.py runs the
-        # identified name, avoiding a race when another caller publishes a new suite.
-        identified = executable.with_name(executable.name + '-' + runner_dir.name)
-        atomic_copy(runner_dir / suite.executable, identified)
-        pointer = {'schemaVersion': 1, 'runnerReceipt': str(runner_dir / 'complete.json'),
-                   'runtimeReceipt': str(runtime_dir / 'complete.json'),
-                   'runnerIdentity': runner_dir.name,
-                   'executableSHA256': file_hash(identified)}
-        with tempfile.NamedTemporaryFile(dir=cache, delete=False) as f:
-            pointer_file = Path(f.name)
-            f.write(canonical_json(pointer))
-        try:
-            atomic_copy(pointer_file, identified.with_name(identified.name + '.build.json'))
-        finally:
-            pointer_file.unlink(missing_ok=True)
-        atomic_copy(runner_dir / suite.executable, executable)
-        return identified
+    # Keep executables in .build so Bundle.main still finds prepared resources.
+    # The conventional name is retained for manual use; build.py runs the
+    # identified name, avoiding a race when another caller publishes a new suite.
+    identified = executable.with_name(executable.name + '-' + runner_dir.name)
+    atomic_copy(runner_dir / suite.executable, identified)
+    pointer = {'schemaVersion': 1, 'runnerReceipt': str(runner_dir / 'complete.json'),
+               'runtimeReceipt': str(runtime_dir / 'complete.json'),
+               'runnerIdentity': runner_dir.name,
+               'executableSHA256': file_hash(identified)}
+    with tempfile.NamedTemporaryFile(dir=cache, delete=False) as f:
+        pointer_file = Path(f.name)
+        f.write(canonical_json(pointer))
+    try:
+        atomic_copy(pointer_file, identified.with_name(identified.name + '.build.json'))
+    finally:
+        pointer_file.unlink(missing_ok=True)
+    atomic_copy(runner_dir / suite.executable, executable)
+    return identified
