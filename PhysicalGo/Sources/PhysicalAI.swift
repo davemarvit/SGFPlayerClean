@@ -1074,25 +1074,45 @@ struct PhysicalAIGuidanceTarget: Equatable {
                       verifiedCells.count==cells.count,cells[point]=="white" else {return false}
                 return cells.indices.allSatisfy {$0==point || verifiedCells[$0]==cells[$0]}
             } == true
-        let edgeBlack: Int? = cameraOnly && (standaloneEdgeReply || earlyEdgeReply) &&
-            turn == .black && human == .black && snapshot?.moves.isEmpty == false &&
-            snapshot?.captureIndication==nil && capturePoints.isEmpty && !captureCleanupPending &&
-            verifiedCameraContext==laser.cameraContext
-            ? image.flatMap { image in
-                guard let verifiedCells else {return nil}
-                let additions=observation.readings.filter {
-                    let p=$0.row*size+$0.col
-                    return $0.occupancy == .black && $0.confidence>=0.8 && cells.indices.contains(p) && cells[p]=="empty"
-                }
-                guard additions.count==1,let reading=additions.first else {return nil}
-                let point=reading.row*size+reading.col
-                if EdgeBlackPlacementEvidence.supports(observation:observation,point:point,verified:verifiedCells,
-                    frame:image.frame,calibration:image.calibration) {return point}
-                guard earlyEdgeReply else {return nil}
-                return EdgeBlackPlacementEvidence.supportsOccludedCornerReply(observation:observation,point:point,
-                    verified:verifiedCells,frame:image.frame,calibration:image.calibration,
-                    prior:appearanceAnchor.map{($0.image.frame,$0.image.calibration)}) ? point:nil
-            }:nil
+        let edgeBlack: Int? = {
+            guard [.placing,.human,.checking].contains(phase),turn == .black,human == .black,
+                  snapshot?.moves.isEmpty == false else {return nil}
+            guard cameraOnly else {detail["edgeReplyDecision"]="noCameraOnlyAuthority";return nil}
+            guard snapshot?.captureIndication==nil,capturePoints.isEmpty,!captureCleanupPending else {
+                detail["edgeReplyDecision"]="capturePending";return nil
+            }
+            guard verifiedCameraContext==laser.cameraContext,let verifiedCells else {
+                detail["edgeReplyDecision"]="noVerifiedCameraPosition";return nil
+            }
+            guard standaloneEdgeReply || earlyEdgeReply else {
+                detail["edgeReplyDecision"]="baselineMismatch";return nil
+            }
+            guard let image else {detail["edgeReplyDecision"]="noCurrentAppearance";return nil}
+            let additions=observation.readings.filter {
+                let p=$0.row*size+$0.col
+                return $0.occupancy == .black && $0.confidence>=0.8 && cells.indices.contains(p) && cells[p]=="empty"
+            }
+            guard additions.count==1,let reading=additions.first else {
+                if !additions.isEmpty {detail["edgeReplyDecision"]="competingBlackAdditions"}
+                return nil
+            }
+            let point=reading.row*size+reading.col
+            if EdgeBlackPlacementEvidence.supports(observation:observation,point:point,verified:verifiedCells,
+                frame:image.frame,calibration:image.calibration) {
+                detail["edgeReplyPoint"]=point
+                detail["edgeReplyDecision"]="visibleCorner"
+                return point
+            }
+            guard earlyEdgeReply else {return nil}
+            let decision=EdgeBlackPlacementEvidence.occludedCornerReply(observation:observation,point:point,
+                verified:verifiedCells,frame:image.frame,calibration:image.calibration,
+                prior:appearanceAnchor.map{($0.image.frame,$0.image.calibration)})
+            if decision != .awayFromCorner {
+                detail["edgeReplyPoint"]=point
+                detail["edgeReplyDecision"]=decision.rawValue
+            }
+            return decision == .confirmed ? point:nil
+        }()
         let checkingEstablishedWhite=cameraOnly && [.human,.checking].contains(phase) &&
             snapshot?.pendingPlacement==false && snapshot?.captureIndication==nil && capturePoints.isEmpty &&
             verifiedCameraContext==laser.cameraContext && verifiedCells==cells && observation.manualPoints.isEmpty
@@ -1106,7 +1126,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
             for reading in observation.readings where reading.occupancy == .empty || reading.occupancy == .uncertain {
                 let point=reading.row*size+reading.col
                 guard cells.indices.contains(point),cells[point]=="white",verifiedCells[point]=="white",
-                      KnownPendingWhiteEvidence.hasCenteredWhiteBody(image.frame,image.calibration,at:point) else {continue}
+                      KnownPendingWhiteEvidence.hasCenteredEstablishedWhiteBody(image.frame,image.calibration,at:point) else {continue}
                 current.matchedWhiteSurface.insert(point)
             }
             if !current.matchedWhiteSurface.isEmpty {comparison=current}

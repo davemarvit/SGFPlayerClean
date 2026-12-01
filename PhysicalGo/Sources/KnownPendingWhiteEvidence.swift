@@ -218,11 +218,24 @@ enum KnownPendingWhiteEvidence {
     /// Independent samples of the dome and rim establish a current centered
     /// White body when the camera's color classifier cannot resolve it.
     static func hasCenteredWhiteBody(_ frame:GrayFrame,_ calibration:BoardCalibration,at point:Int)->Bool {
+        centeredWhiteOutline(frame,calibration,at:point).map {(0.38...0.54).contains($0.radiusCol)} == true
+    }
+
+    /// An established stone has a verified crossing as well as current
+    /// optics. Allow the fitter's full radius range if its inner ellipse
+    /// contains that crossing and the ordinary center bounds still hold.
+    static func hasCenteredEstablishedWhiteBody(_ frame:GrayFrame,_ calibration:BoardCalibration,at point:Int)->Bool {
+        guard let outline=centeredWhiteOutline(frame,calibration,at:point) else {return false}
+        let crossing=ImagePoint(x:Double(point%calibration.size),y:Double(point/calibration.size))
+        return PhysicalBoardTransitionEvidence.supportsCenteredOutline(outline,at:crossing)
+    }
+
+    private static func centeredWhiteOutline(_ frame:GrayFrame,_ calibration:BoardCalibration,at point:Int)->StoneFootprint? {
         guard surface(frame,calibration,at:point)?.supportsWhite==true,
               !hasExposedRail(frame,calibration,at:point),
               let outline=OccupiedStoneOutline.fit(frame:frame,calibration:calibration,point:point,minimumContrast:0.018),
-              outline.quality>=11.0/12, (0.38...0.54).contains(outline.radiusCol) else {return false}
-        return true
+              outline.quality>=11.0/12 else {return nil}
+        return outline
     }
 
     static func centeredWhiteTarget(observation:BoardObservation,point:Int,
