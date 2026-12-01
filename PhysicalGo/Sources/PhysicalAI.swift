@@ -1005,11 +1005,17 @@ struct PhysicalAIGuidanceTarget: Equatable {
                 expected:cells,point:$0,frame:image.frame,calibration:image.calibration)}
         }:nil
         let proof=image.map {opticalHistoryEvidence(observation,image:$0,weak:observationChallenges)}
-        var comparison=image.flatMap {compareVerifiedPosition(observation,image:$0,exposed:proof?.empty ?? [],
+        let anchoredComparison=image.flatMap {compareVerifiedPosition(observation,image:$0,exposed:proof?.empty ?? [],
             opticallyOccupied:proof?.occupied ?? [])}
-        if comparison==nil,!capturePoints.isEmpty,naturalWhite != nil,let image,let verifiedCells {
-            // Reconcile a false empty label on a previously verified White
-            // only when a distinct White body is independently visible now.
+        let checkingEstablishedWhite=cameraOnly && [.human,.checking].contains(phase) &&
+            snapshot?.pendingPlacement==false && snapshot?.captureIndication==nil && capturePoints.isEmpty &&
+            verifiedCameraContext==laser.cameraContext && verifiedCells==cells && observation.manualPoints.isEmpty
+        let placingWhiteCapture = !capturePoints.isEmpty && naturalWhite != nil
+        var comparison=anchoredComparison
+        if comparison==nil,checkingEstablishedWhite || placingWhiteCapture,let image,let verifiedCells {
+            // A visible centered dome and rim can confirm a White stone the
+            // current classifier missed. The expected and verified labels
+            // must both agree before considering this current optical proof.
             var current=PhysicalBoardTransitionEvidence.AppearanceComparison()
             for reading in observation.readings where reading.occupancy == .empty || reading.occupancy == .uncertain {
                 let point=reading.row*size+reading.col
@@ -1017,7 +1023,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
                       KnownPendingWhiteEvidence.hasCenteredWhiteBody(image.frame,image.calibration,at:point) else {continue}
                 current.matchedWhiteSurface.insert(point)
             }
-            comparison=current
+            if !current.matchedWhiteSurface.isEmpty {comparison=current}
         }
         let revalidatingHistory=image != nil && appearanceAnchor==nil && phase == .checking &&
             snapshot?.pendingPlacement == false && snapshot?.captureIndication==nil && !captureCleanupPending &&
@@ -1025,8 +1031,8 @@ struct PhysicalAIGuidanceTarget: Equatable {
         let retained:PhysicalBoardTransitionEvidence.RetainedEmptyEvidence?
         if let naturalWhite {
             retained = .init(points:naturalWhite.union(proof?.empty ?? []),source:.knownPendingWhiteHistory)
-        } else if let comparison {
-            retained = .init(points:comparison.supportedEmpty,source:.appearanceMatchedOrExposedBoard)
+        } else if let anchoredComparison {
+            retained = .init(points:anchoredComparison.supportedEmpty,source:.appearanceMatchedOrExposedBoard)
         } else if revalidatingHistory {
             retained = .init(points:proof?.empty ?? [],source:.revalidatedSavedHistory)
         } else {retained=nil}

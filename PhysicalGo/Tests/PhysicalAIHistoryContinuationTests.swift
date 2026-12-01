@@ -42,7 +42,8 @@ import Foundation
   @discardableResult func feed(_ ai:PhysicalAI,image:GrayFrame?=nil,target:Occupancy = .white,glare:Occupancy = .white,
        black:Bool=false,unknown:Set<Int>=[],shape:Bool=true,shapeQuality:Double=0.99,shapeOffset:Double=0,secondBlack:Bool=false,context:String="grid",hand:Bool?=false,
        metadataMode:String="current",overrides:[Int:Occupancy]=[:],advance:Bool=true,malformed:Bool=false,
-       grid:BoardCalibration?=nil,valid:Bool=true,lighting:Bool=false,covered:Set<Int>=[])->BoardObservation {
+       grid:BoardCalibration?=nil,valid:Bool=true,lighting:Bool=false,covered:Set<Int>=[],
+       manual:Set<Int>=[],aliases:[Int:Int]=[:],extraFootprints:[StoneFootprint]=[])->BoardObservation {
    if advance {now+=0.25;wall+=0.25}
    let l=ai.laser
    let f=l.frames.frame(capturedAt:now,timestamp:.init(capturedAt:now,arrivedAt:now,source:"cameraPresentation",presentationSeconds:now),now:now,wall:wall)
@@ -54,6 +55,9 @@ import Foundation
    if malformed {o.readings[1]=o.readings[0]}
    if black && shape {o.footprints=[.init(row:4,col:6,center:.init(x:6+shapeOffset,y:4),radiusCol:0.43,radiusRow:0.43,quality:shapeQuality)]}
    o.coveredGridPoints=covered
+   o.manualPoints=manual
+   o.trackedAssignments=aliases
+   o.footprints+=extraFootprints
    o.lightingBlocked=lighting
    var metadata=f
    if metadataMode=="foreign" {metadata = .init(streamEpoch:UUID(),frameID:f.frameID,capturedAtUptime:now,arrivedAtUptime:now,capturedAtUnix:wall,timestampSource:"cameraPresentation",presentationSeconds:now)}
@@ -175,6 +179,51 @@ import Foundation
   for _ in 0..<3 {feed(restarted,image:nextBlack,black:true,unknown:[30,31,32,33,39,50,51],shapeQuality:0.89)}
   check(restarted.snapshot!.moves.count==3 && restarted.snapshot!.moves.last!.point==42,"Re-earned anchor permits fresh Black after reload")
   restarted.pause()
+
+  let whiteRemoved=pixels(white:[],black:[10,42])
+  let wrongReply=pixels(white:[40,42])
+  let twoReplies=pixels(black:[10,42,43])
+  let displacedWhite=StoneFootprint(row:4,col:4,center:.init(x:4.4,y:4),radiusCol:0.43,radiusRow:0.43,quality:0.96)
+  check(KnownPendingWhiteEvidence.hasCenteredWhiteBody(nextBlack,cal,at:40) &&
+        !KnownPendingWhiteEvidence.hasCenteredWhiteBody(whiteRemoved,cal,at:40),"Established White fixture has independent dome and rim evidence")
+  for mode in ["human","checking","missing-white","wrong-old-color","covered","alias","shape","manual","different-camera","wrong-reply","extra-reply"] {
+   let name="established-white-"+mode
+   let source=fixture(name);prepare(source);source.resume()
+   for _ in 0..<5 {feed(source,image:original,glare:.empty)}
+   source.pause()
+   let ai=fixture(name,restoring:true);prepare(ai);ai.resume()
+   if mode != "checking" {
+    // First accept the fresh classifications without an image to exercise
+    // live human play with verified labels and no retained pixel anchor.
+    for _ in 0..<5 {feed(ai,glare:.empty)}
+    check(ai.phase == .human,"\(mode): live fallback fixture starts from verified history")
+   }
+   // A current false empty label followed by UNKNOWN must not erase the
+   // challenge. The next move still needs the actual White body in each frame.
+   feed(ai,target:.empty,glare:.empty)
+   feed(ai,target:.uncertain,glare:.empty)
+   let image=mode=="missing-white" ? whiteRemoved:mode=="wrong-reply" ? wrongReply:mode=="extra-reply" ? twoReplies:nextBlack
+   let context=mode=="different-camera" ? "different-grid":"grid"
+   for _ in 0..<2 {
+    feed(ai,image:image,target:.empty,glare:.empty,black:true,context:context)
+   }
+   check(ai.snapshot!.moves.count==2,"\(mode): two frames do not complete the next move")
+   // Reset the pending cohort before switching to the control board.
+   feed(ai,target:.uncertain,glare:.empty,hand:true)
+   let target:Occupancy=mode=="wrong-old-color" ? .black:.empty
+   let overrides:[Int:Occupancy]=mode=="wrong-reply" ? [42:.white]:[:]
+   for _ in 0..<6 {
+    feed(ai,image:image,target:target,glare:.empty,black:true,secondBlack:mode=="extra-reply",context:context,
+         overrides:overrides,covered:mode=="covered" ? [40]:[],manual:mode=="manual" ? [40]:[],
+         aliases:mode=="alias" ? [40:39]:[:],extraFootprints:mode=="shape" ? [displacedWhite]:[])
+   }
+   let accepted=["human","checking"].contains(mode)
+   check(ai.snapshot!.moves.count==(accepted ? 3:2) && ai.snapshot!.moves.last?.point==(accepted ? 42:40),
+         "\(mode): fresh established White proof permits only the legal Black reply")
+   check(ai.snapshot!.manualPlacementReceipts==source.snapshot!.manualPlacementReceipts,
+         "\(mode): recovery preserves manual receipts")
+   ai.pause()
+  }
 
   let retryExtra=pixels(white:[40,41],black:[10,42]),retryMissing=pixels(white:[],black:[10,42])
   for mode in ["restored-board","extra-white","missing-white","covered","no-pixels","different-camera"] {

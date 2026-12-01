@@ -14,7 +14,7 @@ struct PhysicalAIPlayHeading:View {
         case .failed:return "Game needs attention"
         }
     }
-    var body:some View {Text(title).font(.largeTitle.bold())}
+    var body:some View {Text(title).font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.7)}
 }
 
 /// Matches the local two-player clock panel while retaining AI practice's

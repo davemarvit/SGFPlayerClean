@@ -84,58 +84,21 @@ struct PhysicalAIPlayView: View {
                 if ai.phase == .thinking {ProgressView().controlSize(.small)}
                 Text("Move \(ai.snapshot?.moves.count ?? 0)").monospacedDigit()
             }
-            if ai.hasGame {PhysicalAIClockPanel(ai:ai)}
-            if let point=ai.placementGuidancePoint {
-                Label("Place \(ai.human.opponent.rawValue.capitalized) at \(coordinate(point))",systemImage:"scope")
-                    .font(.title.bold()).foregroundStyle(.blue)
-            }
-            if let point=ai.captureGuidancePoint {
-                Label("Remove captured stone at \(coordinate(point)) · \(ai.remainingCapturedStones) remaining",systemImage:"minus.circle")
-                    .font(.title.bold()).foregroundStyle(.orange)
-            }
-            PhysicalCalibrationProgressView()
-            PhysicalAILaserControls(laser:ai.laser,clockRunning:ai.timing.anchor != nil)
-            if ai.centeringStone != nil {
-                Label("Center the highlighted stone on the intersection you intended",systemImage:"scope").foregroundStyle(.orange)
-            }
-            Text(ai.status).font(.title3).accessibilityIdentifier("ai-game-status")
-            if let help=ai.checkingHelp {
-                VStack(alignment:.leading,spacing:6) {
-                    Label("Board check needs attention",systemImage:"viewfinder").font(.headline)
-                    Text(help.explanation {BoardCoordinates.name(point:$0,size:ai.size,orientation:orientation)})
-                    Text(help.recovery).font(.callout)
-                    if let openCameraSetup {Button("Camera & setup",action:openCameraSetup)}
-                }.foregroundStyle(.orange).accessibilityIdentifier("ai-checking-explanation")
-            }
-            if let cameraNotice {
-                VStack(alignment:.leading,spacing:4) {
-                    if ai.phase == .thinking {Text(humanHasMoved ? "Your move was accepted. AI is thinking.":"AI is thinking.")}
-                    if ai.phase == .placing {Text(humanHasMoved ? "Your move was accepted. Place the AI stone at the blue ring.":"AI move ready. Place the stone at the blue ring.")}
-                    Text(cameraNotice)
-                }.foregroundStyle(.orange)
-            }
-            if let error=ai.error {Text(error).foregroundStyle(.red).textSelection(.enabled)}
             if ai.hasGame {
-                HStack {
-                    if ai.canConfirmLaserPhysicallyOff,!ai.hasManualPhysicalOff {
-                        Button("Continue without laser") {confirmingLaserOff=true}
+                ViewThatFits(in:.horizontal) {
+                    HStack(alignment:.top,spacing:20) {
+                        board.frame(width:min(650,boardHeight),height:min(650,boardHeight))
+                        playInformation.frame(width:360,alignment:.leading)
                     }
-                    if ai.canManuallyConfirmPendingWhite,!ai.laser.enabled,ai.hasManualPhysicalOff {
-                        Button("Confirm White placement…") {ai.beginManualPlacement(orientation:orientation.turns)}
-                            .disabled(!ai.manualPlacementAvailable)
+                    VStack(alignment:.leading,spacing:12) {
+                        board.frame(maxWidth:min(650,boardHeight),maxHeight:boardHeight).frame(maxWidth:.infinity)
+                        playInformation
                     }
-                    Button("Pass") {ai.pass()}.disabled(!ai.canPass)
-                    Button("End game…") {ending=true}.disabled(ai.phase == .finished)
-                    Spacer()
-                    Button("Save SGF file") {export()}
                 }
-                board.frame(maxWidth:650,maxHeight:boardHeight).frame(maxWidth:.infinity)
-                if let issue=ai.mismatch {
-                    Text("Match the board: \(issue.remove.map{coordinate($0)}.joined(separator:", "))\(issue.remove.isEmpty ? "":" — remove marked stones. ")\(issue.place.map{coordinate($0)}.joined(separator:", "))\(issue.place.isEmpty ? "":" — place required stones.")")
-                        .foregroundStyle(.orange)
-                }
-                Text("Center dot: last move. Blue ring: AI move to place. Red ×: remove or correct. Games save automatically; two passes finish without assigning a score.").font(.caption).foregroundStyle(.secondary)
-            } else {Text("Choose your settings in Setup, then Start AI game.")}
+            } else {
+                Text("Choose your settings in Setup, then Start AI game.")
+                playInformation
+            }
             DisclosureGroup("Timing, sound & practice options") {
                 VStack(alignment:.leading,spacing:12) {
                     Text("Elapsed time · your clock starts when the AI move arrives, including aiming and placement. Captures of two or more stones pause the clock until placement and capture removal are confirmed. Single-stone captures keep the clock running.")
@@ -169,6 +132,77 @@ struct PhysicalAIPlayView: View {
             Button("Resign") {ai.finish(resign:true)}
             Button("End without a result") {ai.finish()}
             Button("Cancel",role:.cancel) {}
+        }
+    }
+    private var playInformation: some View {
+        VStack(alignment:.leading,spacing:12) {
+            if ai.hasGame {
+                PhysicalAIClockPanel(ai:ai)
+                ViewThatFits(in:.horizontal) {
+                    HStack {
+                        if ai.canConfirmLaserPhysicallyOff,!ai.hasManualPhysicalOff {
+                            Button("Continue without laser") {confirmingLaserOff=true}
+                        }
+                        if ai.canManuallyConfirmPendingWhite,!ai.laser.enabled,ai.hasManualPhysicalOff {
+                            Button("Confirm White placement…") {ai.beginManualPlacement(orientation:orientation.turns)}
+                                .disabled(!ai.manualPlacementAvailable)
+                        }
+                        Button("Pass") {ai.pass()}.disabled(!ai.canPass)
+                        Button("End game…") {ending=true}.disabled(ai.phase == .finished)
+                        Button("Save SGF file") {export()}
+                    }
+                    VStack(alignment:.leading) {
+                        if ai.canConfirmLaserPhysicallyOff,!ai.hasManualPhysicalOff {
+                            Button("Continue without laser") {confirmingLaserOff=true}
+                        }
+                        if ai.canManuallyConfirmPendingWhite,!ai.laser.enabled,ai.hasManualPhysicalOff {
+                            Button("Confirm White placement…") {ai.beginManualPlacement(orientation:orientation.turns)}
+                                .disabled(!ai.manualPlacementAvailable)
+                        }
+                        Button("Pass") {ai.pass()}.disabled(!ai.canPass)
+                        Button("End game…") {ending=true}.disabled(ai.phase == .finished)
+                        Button("Save SGF file") {export()}
+                    }
+                }
+            }
+            if let point=ai.placementGuidancePoint {
+                Label("Place \(ai.human.opponent.rawValue.capitalized) at \(coordinate(point))",systemImage:"scope")
+                    .font(.title.bold()).foregroundStyle(.blue)
+            }
+            if let point=ai.captureGuidancePoint {
+                Label("Remove captured stone at \(coordinate(point)) · \(ai.remainingCapturedStones) remaining",systemImage:"minus.circle")
+                    .font(.title.bold()).foregroundStyle(.orange)
+            }
+            PhysicalCalibrationProgressView()
+            PhysicalAILaserControls(laser:ai.laser,clockRunning:ai.timing.anchor != nil)
+            if ai.centeringStone != nil {
+                Label("Center the highlighted stone on the intersection you intended",systemImage:"scope").foregroundStyle(.orange)
+            }
+            Text(ai.status).font(.title3).accessibilityIdentifier("ai-game-status")
+            if let help=ai.checkingHelp {
+                VStack(alignment:.leading,spacing:6) {
+                    Label("Board check needs attention",systemImage:"viewfinder").font(.headline)
+                    Text(help.explanation {BoardCoordinates.name(point:$0,size:ai.size,orientation:orientation)})
+                    Text(help.recovery).font(.callout)
+                    if let openCameraSetup {Button("Camera & setup",action:openCameraSetup)}
+                }.foregroundStyle(.orange).accessibilityIdentifier("ai-checking-explanation")
+            }
+            if let cameraNotice {
+                VStack(alignment:.leading,spacing:4) {
+                    if ai.phase == .thinking {Text(humanHasMoved ? "Your move was accepted. AI is thinking.":"AI is thinking.")}
+                    if ai.phase == .placing {Text(humanHasMoved ? "Your move was accepted. Place the AI stone at the blue ring.":"AI move ready. Place the stone at the blue ring.")}
+                    Text(cameraNotice)
+                }.foregroundStyle(.orange)
+            }
+            if let error=ai.error {Text(error).foregroundStyle(.red).textSelection(.enabled)}
+            if ai.hasGame,let issue=ai.mismatch {
+                Text("Match the board: \(issue.remove.map{coordinate($0)}.joined(separator:", "))\(issue.remove.isEmpty ? "":" — remove marked stones. ")\(issue.place.map{coordinate($0)}.joined(separator:", "))\(issue.place.isEmpty ? "":" — place required stones.")")
+                    .foregroundStyle(.orange)
+            }
+            if ai.hasGame {
+                Text("Center dot: last move. Blue ring: AI move to place. Red ×: remove or correct. Games save automatically; two passes finish without assigning a score.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
     private var starPoints:[Int] {
