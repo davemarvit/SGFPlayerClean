@@ -424,6 +424,53 @@ enum KnownPendingWhiteEvidence {
                      permitsUncertainClassification:true)
     }
 
+    /// Along the perimeter, two neighboring White domes can have the same
+    /// apparent displacement. Locate them as separate disks using both the
+    /// color contours and the independently sampled rims at their crossings.
+    private static func distinctEdgeWhitePair(_ observation:BoardObservation,point:Int,verified:[String],
+                                              frame:GrayFrame,grid:BoardCalibration) -> Bool {
+        let size=grid.size,row=point/size,col=point%size
+        let horizontal=row==0 || row==size-1
+        let vertical=col==0 || col==size-1
+        guard horizontal != vertical else {return false}
+        let shapes=observation.footprints+observation.placementFits
+        let aliases=Set(observation.trackedAssignments.keys).union(observation.trackedAssignments.values)
+        func evidence(_ p:Int) -> (body:StoneFootprint,rim:StoneFootprint)? {
+            let r=p/size,c=p%size,center=ImagePoint(x:Double(c),y:Double(r))
+            let reading=observation.readings[p]
+            guard reading.row==r,reading.col==c,reading.occupancy == .white,reading.confidence>=0.8,
+                  !aliases.contains(p),!observation.coveredGridPoints.contains(p),
+                  !observation.hasFreshEmptyCrossingEvidence(at:p) else {return nil}
+            let own=shapes.filter{$0.row==r && $0.col==c}
+            guard let body=own.max(by:{$0.quality<$1.quality}),body.quality>=0.86,
+                  own.allSatisfy({shape in
+                      (0.36...0.60).contains(shape.radiusCol) && (0.36...0.64).contains(shape.radiusRow) &&
+                      shape.contains(center) && max(abs(shape.center.x-center.x),abs(shape.center.y-center.y))<0.45
+                  }),
+                  !shapes.contains(where:{($0.row != r || $0.col != c) && $0.quality>=0.78 && $0.contains(center,padding:0.04)}),
+                  !observation.centeringEvidence.contains(where:{$0.shape.contains(center,padding:0.04) &&
+                      ($0.shape.row != r || $0.shape.col != c || !$0.shape.contains(center))}),
+                  surface(frame,grid,at:body.center)?.supportsWhite==true,
+                  let rim=OccupiedStoneOutline.fit(frame:frame,calibration:grid,point:p,minimumContrast:0.018),
+                  rim.quality>=11.0/12,PhysicalBoardTransitionEvidence.supportsCenteredOutline(rim,at:center)
+                  else {return nil}
+            return (body,rim)
+        }
+        guard observation.readings[point].confidence>=0.95,let target=evidence(point) else {return false}
+        let stride=horizontal ? 1:size
+        for q in [point-stride,point+stride] where verified[q]=="white" {
+            guard let neighbor=evidence(q) else {continue}
+            let dx=Double(q%size-col),dy=Double(q/size-row)
+            func agrees(_ a:StoneFootprint,_ b:StoneFootprint) -> Bool {
+                hypot(b.center.x-a.center.x-dx,b.center.y-a.center.y-dy)<=0.20 &&
+                    hypot((b.center.x-a.center.x)/(a.radiusCol+b.radiusCol),
+                          (b.center.y-a.center.y)/(a.radiusRow+b.radiusRow))>=0.85
+            }
+            if agrees(target.body,neighbor.body),agrees(target.rim,neighbor.rim) {return true}
+        }
+        return false
+    }
+
     /// The apparent dome centers in an oblique view can share an offset from
     /// their contact intersections. Corroborate the target against local,
     /// independently outlined stones already verified on this board.
@@ -448,6 +495,10 @@ enum KnownPendingWhiteEvidence {
             decision?("pendingWhiteLabelOrAlias");return nil
         }
         let edge=row==0 || col==0 || row==size-1 || col==size-1
+        if edge,prior==nil,distinctEdgeWhitePair(observation,point:point,verified:verified,frame:frame,grid:calibration) {
+            decision?("pendingWhiteDistinctEdgePair")
+            return .init(point:point,size:size,capturedAt:stamp,resolvesAssignment:true)
+        }
         let shapes=observation.footprints+observation.placementFits
         func own(_ shape:StoneFootprint,_ row:Int,_ col:Int)->Bool {shape.row==row && shape.col==col}
         func plausible(_ shape:StoneFootprint)->Bool {
