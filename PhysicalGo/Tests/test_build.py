@@ -32,7 +32,11 @@ class BuildTests(unittest.TestCase):
 
     def test_all_regression_entry_points_are_registered(self):
         registered = {ROOT / name for suite in SUITES.values() for name in suite.tests}
-        tools = {'InspectSample.swift', 'KokoroVoiceTests.swift', 'Preview.swift'}
+        tools = {
+            'InspectSample.swift', 'KokoroVoiceTests.swift', 'Preview.swift',
+            # The recorder probe reads stdin and its checkpoint tool requires an explicit work directory.
+            'RecorderOrderProbe.swift', 'RecorderOrderCheckpointTests.swift',
+        }
         for path in (ROOT / 'Tests').glob('*.swift'):
             if re.search(r'@main\b', path.read_text()) and path.name not in tools:
                 self.assertIn(path, registered, f'Unregistered regression: {path.name}')
@@ -63,17 +67,18 @@ class BuildTests(unittest.TestCase):
     def test_all_tests_includes_registry_checks_and_all_suites(self):
         code, calls, _ = self.invoke(['--all-tests'])
         self.assertEqual(0, code)
-        self.assertEqual(len(SUITES) + 3, len(calls))
+        self.assertEqual(len(SUITES) + 4, len(calls))
         self.assertEqual(str(ROOT / 'Tests/test_build.py'), calls[0][1])
         self.assertEqual(str(ROOT / 'Tests/test_build_provenance.py'), calls[1][1])
         self.assertEqual(str(ROOT / 'Tests/test_build_provenance_review.py'), calls[2][1])
-        self.assertEqual({'--' + name for name in SUITES}, {call[2] for call in calls[3:]})
+        self.assertEqual(str(ROOT / 'Tests/test_capture_storage.py'), calls[3][1])
+        self.assertEqual({'--' + name for name in SUITES}, {call[2] for call in calls[4:]})
 
     def test_aggregate_uses_tracked_shared_runtime(self):
         code, calls, _ = self.invoke(['--all-tests'])
         self.assertEqual(0, code)
         self.assertTrue(all(env.get('PHYSICAL_GO_SHARED_REGRESSIONS') == '1'
-                            for env in self.environments[3:]))
+                            for env in self.environments[4:]))
 
     def test_invalid_tool_combinations_do_not_build(self):
         for arguments in [ ['--test', '--preview'], ['--test', '--camera-test', '--saved-observations'] ]:

@@ -2,6 +2,7 @@
 """Build an independent app, referencing authoritative Go models without copying them."""
 from pathlib import Path
 import argparse, hashlib, os, plistlib, re, subprocess, shutil, sys
+from scripts.capture_storage import capture_root
 from scripts.test_suites import SUITES
 from scripts.build_sources import resolve_sources
 root = Path(__file__).resolve().parent
@@ -33,7 +34,7 @@ if args.all_tests or len(selected) > 1:
     failures = []
     total = len(selected)
     if args.all_tests:
-        build_checks = ('test_build.py', 'test_build_provenance.py', 'test_build_provenance_review.py')
+        build_checks = ('test_build.py', 'test_build_provenance.py', 'test_build_provenance_review.py', 'test_capture_storage.py')
         total += len(build_checks)
         for check in build_checks:
             result = subprocess.run([sys.executable, str(root / 'Tests' / check)])
@@ -79,12 +80,13 @@ elif args.preview:
 else:
     from scripts.build_provenance import acquire_release_lock
     release_build_lock = acquire_release_lock(build)
+    capture_directory = capture_root(root)
     app = build / 'Physical Go.app'
     (app / 'Contents/MacOS').mkdir(parents=True, exist_ok=True)
     (app / 'Contents/Resources').mkdir(exist_ok=True)
     executable = app / 'Contents/MacOS/PhysicalGo'
     sources = shared + [root.parent / 'SGFPlayerClean/Models/SGFPlayerEngine.swift'] + sorted((root / 'Sources').glob('*.swift'))
-    plist = dict(CFBundleIdentifier='com.davemarvit.PhysicalGo', CFBundleName='Physical Go', CFBundleDisplayName='Physical Go', CFBundleExecutable='PhysicalGo', CFBundlePackageType='APPL', CFBundleIconFile='PhysicalGo.icns', CFBundleShortVersionString='0.301', CFBundleVersion='302', LSMinimumSystemVersion='14.0', NSHighResolutionCapable=True, NSCameraUsageDescription='Physical Go uses your camera to recognize stones on your Go board. Images are processed on this Mac.', NSCameraUseContinuityCameraDeviceType=True, PhysicalGoCaptureDirectory=str(root / 'Captures'), PhysicalGoSourceHash=hashlib.sha256(b''.join((p.read_bytes() for p in sources))).hexdigest())
+    plist = dict(CFBundleIdentifier='com.davemarvit.PhysicalGo', CFBundleName='Physical Go', CFBundleDisplayName='Physical Go', CFBundleExecutable='PhysicalGo', CFBundlePackageType='APPL', CFBundleIconFile='PhysicalGo.icns', CFBundleShortVersionString='0.302', CFBundleVersion='303', LSMinimumSystemVersion='14.0', NSHighResolutionCapable=True, NSCameraUsageDescription='Physical Go uses your camera to recognize stones on your Go board. Images are processed on this Mac.', NSCameraUseContinuityCameraDeviceType=True, PhysicalGoCaptureDirectory=str(capture_directory), PhysicalGoSourceHash=hashlib.sha256(b''.join((p.read_bytes() for p in sources))).hexdigest())
     (app / 'Contents/Info.plist').write_bytes(plistlib.dumps(plist))
 sources = resolve_sources(root, sources)
 if executable.name == 'PhysicalGo':
