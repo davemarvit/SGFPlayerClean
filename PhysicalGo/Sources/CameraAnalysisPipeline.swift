@@ -63,6 +63,41 @@ final class CameraAnalysisPipeline {
         let rawResult:BoardObservation?
         let preparedReferenceBytes:Int
     }
+    private enum RawDetectorMode:Equatable {case reference(adaptLighting:Bool),appearance}
+    private struct RawDetectorKey {
+        let image:CGImage
+        let scope:String
+        let capturedAt:Double
+        let calibration:BoardCalibration
+        let thresholdBits:UInt64
+        let referenceIdentity:UUID?
+        let referenceCalibration:BoardCalibration?
+        let preparedReferenceBytes:Int
+        let mode:RawDetectorMode
+        func matches(_ other:Self)->Bool {
+            image === other.image && scope==other.scope && capturedAt.bitPattern==other.capturedAt.bitPattern &&
+            calibration==other.calibration && thresholdBits==other.thresholdBits &&
+            referenceIdentity==other.referenceIdentity && referenceCalibration==other.referenceCalibration &&
+            preparedReferenceBytes==other.preparedReferenceBytes && mode==other.mode
+        }
+    }
+    /// One immutable image/detector result may bridge a pending-safety pass to
+    /// its later full analysis. Queue confined; retaining the CGImage prevents
+    /// object-identity reuse while the entry exists.
+    private struct RawDetectorEntry {
+        let key:RawDetectorKey
+        let frame:GrayFrame
+        let observation:BoardObservation
+    }
+    private struct Processed {
+        let output:Output
+        let rawEntry:RawDetectorEntry?
+        let cacheOutcome:String
+    }
+    private var rawDetectorEntry:RawDetectorEntry?
+    private var rawDetectorCacheHits=0
+    private var rawDetectorCacheMisses=0
+    private var rawDetectorCacheKeyMisses=0
     private let queue = DispatchQueue(label: "PhysicalGo.detection", qos: .userInitiated)
     private let preparationQueue = DispatchQueue(label:"PhysicalGo.referencePreparation",qos:.utility)
     // Accessed only on the detection queue. Keep one ready reference and at
@@ -103,16 +138,28 @@ final class CameraAnalysisPipeline {
         guard pendingSafety.offer(job,generation:generation) else {return}
         queue.async { [self] in
             guard let job=pendingSafety.take(generation:generation),job.current(),
-                  let captured=job.input.originalCaptureUptime else {return}
+                  let captured=job.input.originalCaptureUptime else {
+                self.rawDetectorEntry=nil
+                return
+            }
             let age=ProcessInfo.processInfo.systemUptime-captured
-            guard age.isFinite,age>=0,age<=0.2 else {return}
-            if let previous=handContinuation,previous.scope==job.scope,previous.capturedAt>=captured {return}
-            let input=continuing(job.input,scope:job.scope)
-            let output=Self.process(input,safetyOnly:true,safety:{evidence in
+            guard age.isFinite,age>=0,age<=0.2 else {self.rawDetectorEntry=nil;return}
+            if let previous=handContinuation,previous.scope==job.scope,previous.capturedAt>=captured {
+                self.rawDetectorEntry=nil;return
+            }
+            var input=continuing(job.input,scope:job.scope)
+            if let prepared=self.preparedReference,
+               prepared.patchIdentity==input.reference?.patchIdentity {input.reference=prepared}
+            let candidate=self.takeRawDetectorEntry(image:input.target,scope:job.scope,capturedAt:captured)
+            let processed=Self.processed(input,safetyOnly:true,scope:job.scope,reusable:candidate,safety:{evidence in
                 guard job.current() else {return}
                 job.publish(evidence)
             })
-            if job.current() {rememberHand(output,input:input,scope:job.scope)}
+            if job.current() {
+                if let entry=processed.rawEntry {self.rawDetectorEntry=entry}
+                self.recordRawDetectorCache(processed.cacheOutcome,input:input)
+                rememberHand(processed.output,input:input,scope:job.scope)
+            }
         }
     }
     func submit(_ input: Input, safetyScope:String?=nil, safetyCurrent:(()->Bool)?=nil, workerSafety: ((CameraSafety)->Void)? = nil, safety: (@MainActor (CameraSafety)->Void)? = nil, completion: @escaping @MainActor (Output) -> Void) {
@@ -123,7 +170,14 @@ final class CameraAnalysisPipeline {
             self.latestReference=input.reference
             if self.preparedReference?.patchIdentity != input.reference?.patchIdentity {self.preparedReference=nil}
             if let prepared=self.preparedReference {input.reference=prepared}
-            let output = Self.process(input,safety:{ evidence in
+            let cacheScope=safetyScope
+            let reusable:RawDetectorEntry?
+            if let cacheScope {
+                reusable=self.takeRawDetectorEntry(image:input.target,scope:cacheScope,capturedAt:input.originalCaptureUptime)
+            } else {
+                self.rawDetectorEntry=nil;reusable=nil
+            }
+            let processed = Self.processed(input,scope:cacheScope,reusable:reusable,safety:{ evidence in
                 let ready=ProcessInfo.processInfo.systemUptime,captured=input.trackingTime
                 if let workerSafety {
                     PhysicalLatencyTrace.shared?.record("camera_safety_ready",fields:input.traceFields.merging(["delivery":"worker"],uniquingKeysWith:{$1}),metrics:[
@@ -139,7 +193,8 @@ final class CameraAnalysisPipeline {
                     safety(evidence)
                 }}
             })
-            if safetyCurrent?() == true {self.rememberHand(output,input:input,scope:safetyScope)}
+            if cacheScope != nil {self.recordRawDetectorCache(processed.cacheOutcome,input:input)}
+            if safetyCurrent?() == true {self.rememberHand(processed.output,input:input,scope:safetyScope)}
             let completed=CameraStageTiming.enabled ? ProcessInfo.processInfo.systemUptime:nil
             DispatchQueue.main.async {
                 let timing=CameraStageTiming.start("camera_completion_apply",capturedAt:input.originalCaptureUptime,fields:input.traceFields)
@@ -149,23 +204,46 @@ final class CameraAnalysisPipeline {
                     // Keep the verdict that precedes a possible main-actor scope reset.
                     // Bounded text only: no image, readings, checkpoint or new IO.
                     let fields=input.traceFields.merging([
-                        "aligned":String(output.aligned != nil),
-                        "handObstructed":output.handObstructed.map {String($0)} ?? "unknown",
-                        "exposureFailure":String(output.exposureFailure),
-                        "lightingBlocked":output.result.map {String($0.lightingBlocked)} ?? "unknown",
-                        "possibleBoardShift":String(output.trackingResult.report.possibleBoardShift),
-                        "alignmentOutcome":String(String.UnicodeScalarView((output.alignmentReport["outcome"] as? String ?? "unknown").unicodeScalars.prefix(96))),
-                        "alignmentRejection":String(String.UnicodeScalarView((output.alignmentReport["rejectionReason"] as? String ?? "none").unicodeScalars.prefix(96)))
+                        "aligned":String(processed.output.aligned != nil),
+                        "handObstructed":processed.output.handObstructed.map {String($0)} ?? "unknown",
+                        "exposureFailure":String(processed.output.exposureFailure),
+                        "lightingBlocked":processed.output.result.map {String($0.lightingBlocked)} ?? "unknown",
+                        "possibleBoardShift":String(processed.output.trackingResult.report.possibleBoardShift),
+                        "alignmentOutcome":String(String.UnicodeScalarView((processed.output.alignmentReport["outcome"] as? String ?? "unknown").unicodeScalars.prefix(96))),
+                        "alignmentRejection":String(String.UnicodeScalarView((processed.output.alignmentReport["rejectionReason"] as? String ?? "none").unicodeScalars.prefix(96)))
                     ],uniquingKeysWith:{$1})
                     PhysicalLatencyTrace.shared?.record("camera_completion_delivery",fields:fields,metrics:metrics)
                 }
-                completion(output)
+                completion(processed.output)
                 timing?.mark("apply");timing?.finish()
             }
             // The current camera result never waits for preparation. The next
             // observations use ordinary exact sampling until the cache is ready.
             self.prepareReferenceIfNeeded()
         }
+    }
+    private func takeRawDetectorEntry(image:CGImage,scope:String,capturedAt:Double?)->RawDetectorEntry? {
+        defer {rawDetectorEntry=nil}
+        guard let entry=rawDetectorEntry,let capturedAt,capturedAt.isFinite,
+              entry.key.image === image,entry.key.scope==scope,
+              entry.key.capturedAt.bitPattern==capturedAt.bitPattern else {return nil}
+        return entry
+    }
+    private func recordRawDetectorCache(_ outcome:String,input:Input) {
+        switch outcome {
+        case "hit":rawDetectorCacheHits+=1
+        case "key_miss":rawDetectorCacheKeyMisses+=1
+        default:rawDetectorCacheMisses+=1
+        }
+        guard CameraStageTiming.enabled else {return}
+        PhysicalLatencyTrace.shared?.record("camera_raw_detector_cache",
+            fields:input.traceFields.merging(["outcome":outcome],uniquingKeysWith:{$1}))
+    }
+    func rawDetectorCacheSnapshotForTesting()->(hits:Int,misses:Int,keyMisses:Int,entries:Int) {
+        queue.sync { (rawDetectorCacheHits,rawDetectorCacheMisses,rawDetectorCacheKeyMisses,rawDetectorEntry == nil ? 0:1) }
+    }
+    func referencePreparedForTesting(_ identity:UUID)->Bool {
+        queue.sync { preparedReference?.patchIdentity==identity && (preparedReference?.preparedPatchBytes ?? 0)>0 }
     }
     private func prepareReferenceIfNeeded() {
         guard !preparationInFlight,preparedReference==nil,let reference=latestReference else {return}
@@ -180,6 +258,13 @@ final class CameraAnalysisPipeline {
         }
     }
     static func process(_ input: Input,safetyOnly:Bool=false,safety:((CameraSafety)->Void)?=nil) -> Output {
+        processed(input,safetyOnly:safetyOnly,scope:nil,safety:safety).output
+    }
+    private static func processed(_ input:Input,safetyOnly:Bool=false,scope:String?,reusable:RawDetectorEntry?=nil,
+                                  safety:((CameraSafety)->Void)?=nil)->Processed {
+        var cacheOutcome=scope == nil ? "disabled" : (reusable == nil ? "miss":"key_miss")
+        var reusedEntry:RawDetectorEntry?
+        var newEntry:RawDetectorEntry?
         let target = input.target
         let calibration = input.calibration
         let threshold = input.threshold
@@ -200,7 +285,7 @@ final class CameraAnalysisPipeline {
         let trackingFresh = input.trackingFresh
         let trackingTime = input.trackingTime
         let timing=CameraStageTiming.start("camera_analysis_stages",capturedAt:input.originalCaptureUptime,fields:input.traceFields)
-        let frame=GrayFrame(image:target)
+        let frame=reusable?.frame ?? GrayFrame(image:target)
         timing?.mark("gray")
         let exposureFailure=frame.map {LightingCompensation.exposureFailure(frame:$0,calibration:calibration)} ?? false
         timing?.mark("exposure")
@@ -217,11 +302,31 @@ final class CameraAnalysisPipeline {
             },size:calibration.size,notice:"The board is too dark or overexposed to read.",lightingBlocked:true)
             : aligned.flatMap { current in
             frame.flatMap { frame -> BoardObservation? in
-                if let reference {
-                    return BoardDetector.detect(frame:frame,reference:reference,calibration:current,
-                        threshold:threshold,referenceCalibration:referenceCalibration,capturedAt:input.originalCaptureUptime)
+                guard let scope,let capturedAt=input.originalCaptureUptime,capturedAt.isFinite else {
+                    if let reference {
+                        return BoardDetector.detect(frame:frame,reference:reference,calibration:current,
+                            threshold:threshold,referenceCalibration:referenceCalibration,capturedAt:input.originalCaptureUptime)
+                    }
+                    return BoardAppearanceDetector.detect(frame:frame,calibration:current,threshold:threshold)
                 }
-                return BoardAppearanceDetector.detect(frame:frame,calibration:current,threshold:threshold)
+                let mode:RawDetectorMode=reference == nil ? .appearance:.reference(adaptLighting:true)
+                let key=RawDetectorKey(image:target,scope:scope,capturedAt:capturedAt,calibration:current,
+                    thresholdBits:threshold.bitPattern,referenceIdentity:reference?.patchIdentity,
+                    referenceCalibration:referenceCalibration,preparedReferenceBytes:reference?.preparedPatchBytes ?? 0,
+                    mode:mode)
+                if let reusable,reusable.key.matches(key) {
+                    cacheOutcome="hit";reusedEntry=reusable;return reusable.observation
+                }
+                if reusable != nil {cacheOutcome="key_miss"}
+                let raw:BoardObservation?
+                if let reference {
+                    raw=BoardDetector.detect(frame:frame,reference:reference,calibration:current,
+                        threshold:threshold,referenceCalibration:referenceCalibration,adaptLighting:true,capturedAt:capturedAt)
+                } else {
+                    raw=BoardAppearanceDetector.detect(frame:frame,calibration:current,threshold:threshold)
+                }
+                if safetyOnly,let raw {newEntry=RawDetectorEntry(key:key,frame:frame,observation:raw)}
+                return raw
             }
         }
         timing?.mark("detect")
@@ -258,11 +363,12 @@ final class CameraAnalysisPipeline {
         // A pending safety job must not spend its capture budget on display or
         // stone tracking work whose result has no main-owner application.
         if safetyOnly {
-            return Output(handPose:handPose,handObstructed:handObstructed,handOutline:handOutline,
+            let output=Output(handPose:handPose,handObstructed:handObstructed,handOutline:handOutline,
                 handTracking:handTracking,frame:frame,exposureFailure:exposureFailure,
                 alignmentReport:alignmentReport,aligned:aligned,result:result,trackedObservation:nil,
                 trackingResult:trackingState,stoneAspect:nil,applyAspect:false,geometry:nil,corrected:nil,
                 emptyLighting:emptyLighting,rawResult:rawResult,preparedReferenceBytes:reference?.preparedPatchBytes ?? 0)
+            return Processed(output:output,rawEntry:reusedEntry ?? newEntry,cacheOutcome:cacheOutcome)
         }
         let post=CameraStageTiming.start("camera_post_safety_stages",capturedAt:input.originalCaptureUptime,fields:input.traceFields)
         var tracker=trackingState
@@ -288,6 +394,9 @@ final class CameraAnalysisPipeline {
         let geometry = straighten ? BoardRectifiedGeometry(calibration:aligned ?? calibration,longAxisRows:displayRows) : nil
         let corrected = geometry.flatMap { BoardRectifier.render(target,geometry:$0) }
         post?.mark("rectify");post?.finish()
-        return Output(handPose:handPose,handObstructed:handObstructed,handOutline:handOutline,handTracking:handTracking,frame: frame, exposureFailure: exposureFailure, alignmentReport: alignmentReport, aligned: aligned, result: result, trackedObservation: trackedObservation, trackingResult:trackingResult, stoneAspect:stoneAspect, applyAspect:applyAspect, geometry:geometry, corrected:corrected,emptyLighting:emptyLighting,rawResult:rawResult,preparedReferenceBytes:reference?.preparedPatchBytes ?? 0)
+        let output=Output(handPose:handPose,handObstructed:handObstructed,handOutline:handOutline,handTracking:handTracking,frame: frame, exposureFailure: exposureFailure, alignmentReport: alignmentReport, aligned: aligned, result: result, trackedObservation: trackedObservation, trackingResult:trackingResult, stoneAspect:stoneAspect, applyAspect:applyAspect, geometry:geometry, corrected:corrected,emptyLighting:emptyLighting,rawResult:rawResult,preparedReferenceBytes:reference?.preparedPatchBytes ?? 0)
+        // The full pass consumes the cache but never retains its previous entry
+        // until the main-queue completion. Only a pending safety pass can seed it.
+        return Processed(output:output,rawEntry:nil,cacheOutcome:cacheOutcome)
     }
 }
