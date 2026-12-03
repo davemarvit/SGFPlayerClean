@@ -339,7 +339,10 @@ final class PhysicalGuidanceCoordinator {
         if let value,let blocked=blockedMove,(value.session != blocked.session || value.moveNumber != blocked.number) {blockedMove=nil}
         let retainFault=value.map {value in blockedMove.map {$0.session==value.session && $0.number==value.moveNumber} ?? false} ?? false
         let previousReason=blockedMove?.reason ?? reason
-        target=value;suppressed=retainFault;sequence+=1
+        target=value;suppressed=retainFault
+        // Standby carries no target. Reconcile still advances the revision
+        // whenever the resulting action or retain-only permission changes.
+        if lastAction != "standby" {sequence+=1}
         resetHandRecoveryEvidence()
         targetEmptyAt=nil;emptyEvidenceAfter=clockNow
         reason=retainFault ? previousReason:value == nil ? "no_pending_move":value?.purpose=="centering" ? "centering_requested":value?.purpose=="capture" ? "capture_requested":"move_received"

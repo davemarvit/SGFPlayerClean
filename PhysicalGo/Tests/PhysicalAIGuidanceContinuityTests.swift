@@ -28,12 +28,12 @@ import Foundation
    l.noteFrame(.init(streamEpoch:l.frames.streamEpoch,frameID:frameID,capturedAtUptime:now,arrivedAtUptime:now,capturedAtUnix:wall,timestampSource:"cameraPresentation",presentationSeconds:now))
    l.observeCamera(hand:false,valid:true,capturedAt:now,now:now,context:"grid")
   }
+  func consume(_ ai:PhysicalAI,_ cells:[String]) {
+   var observation=BoardObservation(readings:cells.enumerated().map{.init(row:$0.offset/9,col:$0.offset%9,occupancy:Occupancy(rawValue:$0.element)!,confidence:1,delta:0)},size:9)
+   observation.capturedAt=now;observation.handObstructed=false;ai.consume(observation,now:now)
+  }
   func feed(_ ai:PhysicalAI,_ cells:[String],count:Int=3) {
-   for _ in 0..<count {
-    camera(ai.laser)
-    var o=BoardObservation(readings:cells.enumerated().map{.init(row:$0.offset/9,col:$0.offset%9,occupancy:Occupancy(rawValue:$0.element)!,confidence:1,delta:0)},size:9)
-    o.capturedAt=now;o.handObstructed=false;ai.consume(o,now:now)
-   }
+   for _ in 0..<count {camera(ai.laser);consume(ai,cells)}
   }
   // Closing the app uses this same shutdown() path. Delayed cancellation must
   // never be charged as play time, and a nested pause cannot restart cleanup.
@@ -172,6 +172,65 @@ import Foundation
    let evidence=PhysicalLaserGuidance.EvidenceAfter(streamEpoch:l.frames.streamEpoch,frameID:0,timestampSource:"cameraPresentation")
    var d=PhysicalLaserGuidance.DriverStatus(schemaVersion:r.schemaVersion,producer:l.producer,sequence:r.sequence,updatedAtUnix:wall,mode:"hardware",state:state,laserOn:false,offSinceUnix:state=="off" ? wall-1:nil,detail:state,evidenceAfter:state=="off" ? evidence:nil,setupId:"setup",reasonCode:state=="fault" ? "controller_fault":nil,requiresNewRevision:state=="fault",capabilities:["darkMotorStandbyV1"],playSession:r.playSession,cameraContext:r.cameraContext,streamEpoch:r.streamEpoch,motorsHeld:dark,motorBusPowered:dark,beamOffSinceUnix:dark ? wall-1:nil,darkEvidenceAfter:dark ? evidence:nil,thermal:.init(policy:"warm_hold",sampleSequence:1,receivedAtUnix:wall,sampleAgeUpperMs:100,baseC:20,tiltC:20,unavailableReason:dark ? nil:"power_off"))
    mutate?(&d);try JSONEncoder().encode(d).write(to:l.directory.appendingPathComponent("status.json"),options:.atomic);l.tick()
+  }
+  do {
+   let folder=root.appendingPathComponent("ordinary-warm-turns")
+   let laser=PhysicalLaserGuidance(directory:folder.appendingPathComponent("bridge"),automatic:false,wallTime:{wall},uptime:{now})
+   let ai=PhysicalAI(directory:folder,generate:{game,_ in game.moves.count==1 ? "C3":"G7"},laser:laser,uptime:{now},wallTime:{wall})
+   func feedHolding(_ cells:[String])throws {
+    for _ in 0..<3 {camera(laser);try v2status(laser,state:"holding");consume(ai,cells)}
+   }
+   func finishThinking()async {
+    for _ in 0..<10 {if ai.phase != .thinking {break};await Task.yield()}
+   }
+   ai.draft.size=9;ai.draft.humanBlack=true;check(ai.start(),"Start ordinary warm-turn fixture")
+   laser.setStandbyEnabled(true);laser.setEnabled(true);camera(laser)
+   try v2status(laser);try v2status(laser);try feedHolding(ai.cells)
+   let parked=try request(laser)
+   check(ai.phase == .human && parked.action=="standby","Initial dark confirmation enters the human turn with motors held")
+   var turnRequests=[PhysicalLaserGuidance.Request]()
+   laser.onRequestPublished={turnRequests.append($0)}
+   var blackMove=ai.cells;blackMove[30]="black";try feedHolding(blackMove)
+   try feedHolding(ai.cells)
+   let firstPreparation=try request(laser)
+   check(ai.phase == .thinking && firstPreparation.action=="standby" && firstPreparation.sequence>parked.sequence &&
+    firstPreparation.alignmentPreparation?.moveNumber==2,"First AI preparation changes the standby request")
+   await finishThinking()
+   let waitingForFirstPoint=try request(laser)
+   check(ai.phase == .placing && laser.target?.moveNumber==2 && waitingForFirstPoint.target==nil &&
+    waitingForFirstPoint.sequence==firstPreparation.sequence,"An internal pending White target preserves the existing standby revision")
+   camera(laser);try v2status(laser,state:"holding");laser.verifyMoveTarget(capturedAt:now,now:now)
+   let firstPoint=try request(laser)
+   check(firstPoint.action=="point" && firstPoint.target?.moveNumber==2 && firstPoint.sequence>waitingForFirstPoint.sequence,
+    "Fresh dark evidence sends the first White target on a new point revision")
+   laser.observeCamera(hand:true,valid:true,capturedAt:now,now:now,context:"grid")
+   let handStandby=try request(laser)
+   check(handStandby.action=="standby" && handStandby.retainOnly==true && handStandby.sequence>firstPoint.sequence,
+    "A qualified hand observation changes the point request to retain-only standby")
+   try v2status(laser,state:"holding");camera(laser)
+   let clearStandby=try request(laser)
+   check(clearStandby.action=="standby" && clearStandby.retainOnly==false && clearStandby.sequence>handStandby.sequence,
+    "Hand clearance sends a distinct clear standby revision")
+   try feedHolding(ai.cells)
+   let placed=try request(laser)
+   check(ai.phase == .human && ai.snapshot?.pendingPlacement==false && laser.target==nil && placed.action=="standby" &&
+    placed.alignmentPreparation==nil && placed.sequence==clearStandby.sequence+1,
+    "White placement clears alignment preparation with one revision while retiring the internal target")
+   var blackReply=ai.cells;blackReply[40]="black";try feedHolding(blackReply)
+   try feedHolding(ai.cells)
+   let secondPreparation=try request(laser)
+   check(ai.phase == .thinking && secondPreparation.action=="standby" && secondPreparation.sequence>placed.sequence &&
+    secondPreparation.alignmentPreparation?.moveNumber==4,"The next confirmed Black move prepares White without releasing standby")
+   await finishThinking()
+   check(try request(laser).sequence==secondPreparation.sequence && laser.target?.moveNumber==4,
+    "The next pending White target also preserves the standby revision")
+   camera(laser);try v2status(laser,state:"holding");laser.verifyMoveTarget(capturedAt:now,now:now)
+   let nextPoint=try request(laser)
+   check(nextPoint.action=="point" && nextPoint.target?.moveNumber==4 && nextPoint.target?.row==2 && nextPoint.target?.col==6 &&
+    nextPoint.sequence>secondPreparation.sequence && nextPoint.playSession==firstPoint.playSession && nextPoint.streamEpoch==firstPoint.streamEpoch,
+    "The second White point has fresh authority in the same game and camera stream")
+   check(!turnRequests.isEmpty && turnRequests.allSatisfy {$0.action != "off" && $0.playSession==parked.playSession && $0.streamEpoch==parked.streamEpoch},
+    "Every request across ordinary turns remains in the same active game and camera stream")
   }
   for field in ["current","session","context","epoch","setup"] {
    let ai=try fixture("v2-"+field,pending:true),l=ai.laser;l.setStandbyEnabled(true);l.setEnabled(true);camera(l)
