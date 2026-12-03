@@ -1,3 +1,7 @@
+# December 3 — offline camera progress diagnostics
+
+See [CameraPublicationGapDiagnostics.md](CameraPublicationGapDiagnostics.md). Diagnostics are implemented and offline-tested, not installed. No hardware/game policy changes. Current physical state remains in the shared canonical checklist.
+
 # Physical Go issue register
 
 **PG-03 / T2 offline candidate, December 1.** Both exact 0.296 T2 hand-stall checkpoints reproduce a new black edge stone being tracked as a hand: one solid core sample lies only 0.010594 cell outside the calibrated wood edge. The candidate requires exterior core support matching the existing interior support rule; it preserves pose/unknown inhibition and two-observation clearance. Existing 623 hand and 384 physical-boundary checks, plus 166 new exact/synthetic controls, pass. A counterfactual A19 perimeter transfer remains conservatively blocked on both baseline and candidate; its original actual-hand fixture passes. Nothing installed; physical acceptance pending. [Mechanism, provenance and limits](T2HandClearance.md).

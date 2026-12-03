@@ -1362,6 +1362,7 @@ enum PhysicalPlayMode: String, CaseIterable {
     func analyze(_ supplied: CGImage? = nil,diagnosticTicket suppliedTicket:DiagnosticRecorder.Ticket?=nil,captureUptime:Double?=nil,frameTimestamp:CameraFrameTimestamp?=nil,laserFrame:PhysicalLaserFrameBroker.Frame?=nil) {
         if processingBusy,playMode == .ai,running,!frozen,cameraState == .live,
            let supplied,let captureUptime,let laserFrame {
+            var pendingSafetyOutcome="template_unavailable_or_changed"
             // The immutable snapshot already delivered to this owner can keep
             // worker safety advancing even if the previous UI completion waits.
             // Full recognition and all mutable game state retain their owner.
@@ -1370,6 +1371,7 @@ enum PhysicalPlayMode: String, CaseIterable {
                 let broker=ai.laser.frames
                 let encoder=JSONEncoder();encoder.outputFormatting=[.sortedKeys]
                 let geometryID=(try? encoder.encode(template.input.referenceCalibration ?? template.input.calibration).base64EncodedString()) ?? "unknown"
+                pendingSafetyOutcome="worker_ticket_unavailable"
                 if let ticket=ai.laser.workerPublicationTicket(frame:laserFrame,cameraID:cameraID,
                     context:cameraID+"/"+geometryID,reference:template.input.referenceCalibration,
                     alignmentNeedsRecovery:alignmentNeedsRecovery) {
@@ -1381,6 +1383,7 @@ enum PhysicalPlayMode: String, CaseIterable {
                         current:{broker.workerTicketIsCurrent(ticket)},
                         publish:{broker.offerWorker(supplied,ticket:ticket,evidence:$0,
                             inputCalibration:input.calibration,caller:"analyze.pendingSafety")})
+                    pendingSafetyOutcome="submitted"
                 }
             }
             waitingLaserAnalysis.offer(.init(image:supplied,ticket:suppliedTicket,capturedAt:captureUptime,
@@ -1388,7 +1391,8 @@ enum PhysicalPlayMode: String, CaseIterable {
                 traceOfferedAt:CameraStageTiming.enabled ? ProcessInfo.processInfo.systemUptime:nil),capturedAt:captureUptime,revision:revision)
             if CameraStageTiming.enabled {
                 PhysicalLatencyTrace.shared?.record("camera_latest_slot_offer",fields:[
-                    "frameID":String(laserFrame.frameID),"streamEpoch":laserFrame.streamEpoch.uuidString],metrics:["captureUptime":captureUptime])
+                    "frameID":String(laserFrame.frameID),"streamEpoch":laserFrame.streamEpoch.uuidString,
+                    "pendingSafety":pendingSafetyOutcome],metrics:["captureUptime":captureUptime])
             }
             return
         }

@@ -88,6 +88,26 @@ import Foundation
         let clock=CameraStageTiming.Sample.read()
         check(clock.wall.isFinite && clock.threadCPU.map {$0.isFinite && $0>=0} == true,"macOS thread CPU clock unavailable")
 
+        // An unfinished analysis must leave evidence of where it stopped.
+        // No finish(), timeout, camera, or filesystem is needed to see progress.
+        var progressRows=[Data]()
+        let progressSink=PhysicalLatencyTrace {progressRows.append($0)}
+        var progressTicks=0
+        let unfinished=CameraStageTiming(event:"camera_analysis_stages",capturedAt:8,
+            fields:["frameID":"3136"],trace:progressSink,progress:true,clock:{
+                defer {progressTicks+=1}
+                return .init(wall:10+Double(progressTicks),threadCPU:nil)
+            })
+        unfinished.mark("gray");unfinished.mark("alignment")
+        check(progressSink.waitForTesting(),"Unfinished progress did not drain")
+        let breadcrumbs=rows(progressRows)
+        check(breadcrumbs.count==3,"Unfinished operation lost its progress")
+        check(breadcrumbs.map {($0["fields"] as! [String:String])["completedStage"]!} == ["started","gray","alignment"],"Stage ordering lost")
+        check(breadcrumbs.allSatisfy {($0["fields"] as! [String:String])["frameID"]=="3136" && ($0["metrics"] as! [String:Double])["captureUptime"]==8},"Progress changed frame provenance")
+        for n in 0..<30 {unfinished.mark("extra"+String(n))}
+        check(progressSink.waitForTesting(),"Bounded progress did not drain")
+        check(progressRows.count==11,"Progress exceeded start plus ten stage bound")
+
         // Real rotating-writer path remains confined to a temporary directory.
         // Control characters expand during JSON encoding despite fitting the
         // bounded field input, so oversized encoding must report a failure.

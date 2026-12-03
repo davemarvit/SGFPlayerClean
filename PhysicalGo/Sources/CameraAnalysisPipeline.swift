@@ -108,10 +108,19 @@ final class CameraAnalysisPipeline {
     private struct PendingSafety {
         let input:Input
         let scope:String
+        let submitted:Double
         let current:()->Bool
         let publish:(CameraSafety)->Void
     }
     private let pendingSafety=LatestCameraDelivery<PendingSafety>()
+    private func traceJob(_ input:Input,route:String,outcome:String,submitted:Double) {
+        guard CameraStageTiming.progressEnabled else {return}
+        let now=ProcessInfo.processInfo.systemUptime
+        var metrics=["queueOrElapsedSeconds":now-submitted]
+        if let captured=input.originalCaptureUptime {metrics["captureAgeSeconds"]=now-captured}
+        PhysicalLatencyTrace.shared?.record("camera_analysis_job",fields:input.traceFields.merging([
+            "route":route,"outcome":outcome],uniquingKeysWith:{$1}),metrics:metrics)
+    }
     // Detection-queue owned. Continue hand history from completed pixel work,
     // never from a main completion that may still be waiting. Lighting/tracker
     // state remains the immutable main-accepted snapshot (lit frames cannot
@@ -133,18 +142,34 @@ final class CameraAnalysisPipeline {
     /// tracking, lighting, reference or UI result, and never renews capture time.
     func submitPendingSafety(_ input:Input,scope:String,current:@escaping ()->Bool,
                              publish:@escaping (CameraSafety)->Void) {
-        let job=PendingSafety(input:input,scope:scope,current:current,publish:publish)
+        let submitted=ProcessInfo.processInfo.systemUptime
+        let job=PendingSafety(input:input,scope:scope,submitted:submitted,current:current,publish:publish)
         let generation=pendingSafety.generation
-        guard pendingSafety.offer(job,generation:generation) else {return}
+        guard pendingSafety.offer(job,generation:generation) else {
+            // False means no new callback ownership, not necessarily rejection:
+            // the latest payload normally replaces the already queued job.
+            traceJob(input,route:"pending",outcome:"coalesced_or_generation_changed",submitted:submitted);return
+        }
+        traceJob(input,route:"pending",outcome:"queued",submitted:submitted)
         queue.async { [self] in
-            guard let job=pendingSafety.take(generation:generation),job.current(),
-                  let captured=job.input.originalCaptureUptime else {
+            guard let job=pendingSafety.take(generation:generation) else {
+                traceJob(input,route:"pending",outcome:"empty_or_superseded",submitted:submitted)
                 self.rawDetectorEntry=nil
                 return
             }
+            let submitted=job.submitted
+            traceJob(job.input,route:"pending",outcome:"started",submitted:submitted)
+            guard job.current(),let captured=job.input.originalCaptureUptime else {
+                traceJob(job.input,route:"pending",outcome:"revoked_or_missing_capture",submitted:submitted)
+                self.rawDetectorEntry=nil;return
+            }
             let age=ProcessInfo.processInfo.systemUptime-captured
-            guard age.isFinite,age>=0,age<=0.2 else {self.rawDetectorEntry=nil;return}
+            guard age.isFinite,age>=0,age<=0.2 else {
+                traceJob(job.input,route:"pending",outcome:"capture_age_rejected",submitted:submitted)
+                self.rawDetectorEntry=nil;return
+            }
             if let previous=handContinuation,previous.scope==job.scope,previous.capturedAt>=captured {
+                traceJob(job.input,route:"pending",outcome:"already_analyzed",submitted:submitted)
                 self.rawDetectorEntry=nil;return
             }
             var input=continuing(job.input,scope:job.scope)
@@ -152,8 +177,11 @@ final class CameraAnalysisPipeline {
                prepared.patchIdentity==input.reference?.patchIdentity {input.reference=prepared}
             let candidate=self.takeRawDetectorEntry(image:input.target,scope:job.scope,capturedAt:captured)
             let processed=Self.processed(input,safetyOnly:true,scope:job.scope,reusable:candidate,safety:{evidence in
-                guard job.current() else {return}
+                guard job.current() else {
+                    self.traceJob(input,route:"pending",outcome:"revoked_before_publish",submitted:submitted);return
+                }
                 job.publish(evidence)
+                self.traceJob(input,route:"pending",outcome:"publication_offered",submitted:submitted)
             })
             if job.current() {
                 if let entry=processed.rawEntry {self.rawDetectorEntry=entry}
@@ -164,8 +192,10 @@ final class CameraAnalysisPipeline {
     }
     func submit(_ input: Input, safetyScope:String?=nil, safetyCurrent:(()->Bool)?=nil, workerSafety: ((CameraSafety)->Void)? = nil, safety: (@MainActor (CameraSafety)->Void)? = nil, completion: @escaping @MainActor (Output) -> Void) {
         let submitted=ProcessInfo.processInfo.systemUptime
+        traceJob(input,route:"full",outcome:"queued",submitted:submitted)
         queue.async {
             let began=ProcessInfo.processInfo.systemUptime
+            self.traceJob(input,route:"full",outcome:"started",submitted:submitted)
             var input=self.continuing(input,scope:safetyScope)
             self.latestReference=input.reference
             if self.preparedReference?.patchIdentity != input.reference?.patchIdentity {self.preparedReference=nil}

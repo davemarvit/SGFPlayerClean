@@ -128,9 +128,14 @@ final class CameraStageTiming {
         }
     }
     static let enabled=ProcessInfo.processInfo.environment["PHYSICAL_GO_CAMERA_STAGE_TRACE"] == "1"
+    // Separate opt-in: aggregate timings alone disappear when work never
+    // finishes. Progress breadcrumbs identify the last completed stage without
+    // waiting for finish(), using the same bounded, nonblocking trace writer.
+    static let progressEnabled=enabled && ProcessInfo.processInfo.environment["PHYSICAL_GO_CAMERA_PROGRESS_TRACE"] == "1"
     static func start(_ event:String,capturedAt:Double?,fields:[String:String]=[:])->CameraStageTiming? {
         guard enabled,let trace=PhysicalLatencyTrace.shared else {return nil}
-        return CameraStageTiming(event:event,capturedAt:capturedAt,fields:fields,trace:trace)
+        return CameraStageTiming(event:event,capturedAt:capturedAt,fields:fields,trace:trace,
+            progress:progressEnabled && (event=="camera_analysis_stages" || event=="camera_post_safety_stages"))
     }
     private let event:String,fields:[String:String],trace:PhysicalLatencyTrace
     private let clock:()->Sample
@@ -138,14 +143,24 @@ final class CameraStageTiming {
     private var previous:Sample
     private var metrics:[String:Double]
     private var count=0,finished=false
+    private let progress:Bool
     // Injectable clock/sink keep CPU accounting and event bounds testable without
     // sleeping, camera acquisition, application startup or global configuration.
     init(event:String,capturedAt:Double?,fields:[String:String]=[:],trace:PhysicalLatencyTrace,
-         clock:@escaping ()->Sample=Sample.read) {
+         progress:Bool=false,clock:@escaping ()->Sample=Sample.read) {
         self.event=event;self.fields=fields;self.trace=trace;self.clock=clock
+        self.progress=progress
         let now=clock();began=now;previous=now
         metrics=["stageStartUptime":now.wall]
         if let capturedAt {metrics["captureUptime"]=capturedAt}
+        emitProgress("started",at:now)
+    }
+    private func emitProgress(_ stage:String,at sample:Sample) {
+        guard progress else {return}
+        var values=["stageStartUptime":began.wall,"elapsedSeconds":sample.wall-began.wall]
+        if let captured=metrics["captureUptime"] {values["captureUptime"]=captured}
+        trace.record("camera_stage_progress",fields:fields.merging([
+            "operation":event,"completedStage":stage],uniquingKeysWith:{$1}),metrics:values)
     }
     func mark(_ name:String) {
         guard !finished,count<10,name.utf8.count<=40 else {return}
@@ -155,6 +170,7 @@ final class CameraStageTiming {
             metrics[name+"ThreadCPUSeconds"]=current-prior
         }
         previous=now;count+=1
+        emitProgress(name,at:now)
     }
     func finish() {
         guard !finished else {return};finished=true
