@@ -72,6 +72,26 @@ import Foundation
         check(changed[4] == .requestOFF && changed[5] == .none && changed.last! == .recovered(at:1.5,cause:.hand),"Retarget earns new OFF and independent witnesses")
         let foreign=replay(ready+[.retarget(scope,.init(target:"foreign",owner:"other"),cause:.hand,permitted:true,at:0.8)],"foreign target")
         check(foreign.last! == .none,"Active session cannot disguise target's foreign owner")
+        var warm=R()
+        check(warm.reduce(.beginRetainedCamera(scope,operation,setup:"setup",at:0)) == .requestRetainedStandby &&
+              warm.isRetainedCameraPending,"Warm camera path is explicit and starts with a dark handoff")
+        let held=R.Receipt(scope:scope,setup:"setup",offSince:0.1,watermark:9,retainedHold:true)
+        func warmObserve(_ stamp:Double)->R.Event {
+            .observe(.init(scope:scope,target:"E5",enabled:true,cause:.camera,receipt:held,
+                clearAt:stamp,frameAdmissible:true,now:stamp+0.1))
+        }
+        _=warm.reduce(warmObserve(0.25));_=warm.reduce(warmObserve(0.5));_=warm.reduce(warmObserve(0.75))
+        check(warm.reduce(.verify(.init(enabled:true,hasTarget:true,capturedAt:0.75,clearAt:0.75,
+              healthyOFF:false,frameAdmissible:true,now:0.85,retainedReceipt:held))) == .recovered(at:0.75,cause:.camera),
+              "Only a fresh held-dark receipt plus post-dark target verification consumes warm recovery")
+        var expired=R();_=expired.reduce(.beginRetainedCamera(scope,operation,setup:"setup",at:0))
+        check(expired.reduce(warmObserve(1.4)) == .requestOFF && expired.isPending && !expired.isRetainedCameraPending,
+              "Nonrenewable 1.5-second warm recovery deadline discards retained authority")
+        var wrongReceipt=R();_=wrongReceipt.reduce(.beginRetainedCamera(scope,operation,setup:"setup",at:0))
+        let full=R.Receipt(scope:scope,setup:"setup",offSince:0.1,watermark:9)
+        let noWarm=wrongReceipt.reduce(.observe(.init(scope:scope,target:"E5",enabled:true,cause:.camera,
+            receipt:full,clearAt:0.25,frameAdmissible:true,now:0.35)))
+        check(noWarm == .none && wrongReceipt.isPending,"Full-OFF receipt cannot masquerade as retained warm proof")
         let noOwner=R.Scope(schema:1,session:nil,context:"camera",epoch:epoch)
         let noOwnerTrace=replay([.begin(noOwner,.init(target:nil,owner:nil),setup:nil,cause:.hand,at:0),.retarget(noOwner,.init(target:"E5",owner:nil),cause:.hand,permitted:true,at:1)],"missing owner")
         check(noOwnerTrace.last! == .none,"Absent owner cannot authorize a new target")

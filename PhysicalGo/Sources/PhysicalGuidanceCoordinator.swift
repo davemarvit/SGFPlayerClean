@@ -20,12 +20,13 @@ final class PhysicalGuidanceCoordinator {
         case waitingForOFF(String)
         case waitingForEvidence(String)
         case recovering(String)
+        case cameraRecovery(Target)
         case standby(retainOnly:Bool)
         case aiming(Target)
         case indicating(Target)
         case stopped(String)
         var action:String {
-            switch self {case .aiming,.indicating:return "point";case .standby:return "standby";default:return "off"}
+            switch self {case .aiming,.indicating:return "point";case .standby,.cameraRecovery:return "standby";default:return "off"}
         }
     }
     enum Verification {case empty,move,centering,capture}
@@ -293,7 +294,10 @@ final class PhysicalGuidanceCoordinator {
     private func setStandbyEnabled(_ value: Bool) {
         guard value != standbyEnabled else {return}
         standbyEnabled=value
-        if !value {closeMotorLifecycle()}
+        if !value {
+            if transientRecovery.isRetainedCameraPending {transientRecovery.reduce(.cancel)}
+            closeMotorLifecycle()
+        }
         targetEmptyAt=nil;emptyEvidenceAfter=clockNow;sequence+=1;requestReconcile()
     }
     private func setPlaySession(_ value: PlaySession?) {
@@ -402,9 +406,12 @@ final class PhysicalGuidanceCoordinator {
     }
     private func verifyTarget(capturedAt:Double,now:Double) {
         if transientRecovery.isPending {
+            let now=transientRecovery.isRetainedCameraPending ? clockNow:now
             let effect=transientRecovery.reduce(.verify(.init(enabled:enabled,hasTarget:target != nil,
-                capturedAt:capturedAt,clearAt:clearAt,healthyOFF:driver.map {fullOff($0,wall:clockWall)}==true,
-                frameAdmissible:enabled && acceptsObservation(capturedAt:capturedAt,now:now,requireDarkEvidence:true),now:now)))
+                capturedAt:capturedAt,clearAt:clearAt,
+                healthyOFF:driver.map {fullOff($0,wall:clockWall)}==true,
+                frameAdmissible:enabled && acceptsObservation(capturedAt:capturedAt,now:now,requireDarkEvidence:true),
+                now:now,retainedReceipt:driver.flatMap {retainedCameraReceipt($0,wall:clockWall)})))
             guard case .recovered=effect else {return}
             finishTransientRecovery(effect)
             targetEmptyAt=capturedAt;requestReconcile();return
@@ -656,23 +663,31 @@ final class PhysicalGuidanceCoordinator {
         guard enabled,!gameFaultNeedsRecheck,!controllerResetRequired,
               let d,d.producer==producer,d.sequence==sequence,d.schemaVersion==wireSchema,
               ["hardware","simulation"].contains(d.mode),(0..<0.75).contains(wall-d.updatedAtUnix),
-              let code=d.reasonCode,Self.transientReasons.contains(code),
-              d.state=="fault" || d.requiresNewRevision==true || (d.state=="off" && (reason=="driver_link_lost" || standbyFault=="driver_link_lost")),
+              let code=d.reasonCode,let cause=Recovery.Cause(rawValue:code),
               cameraContext != nil,blockedMove==nil,
               standbyFault==nil || standbyFault=="driver_link_lost",
               !suppressed || (["hand_entered_board","capture_evidence_changed","driver_link_lost"]+Self.transientReasons).contains(reason) else {return}
         if wireSchema==2 {guard currentHardFaultScope(d,wall:wall) != nil else {return}}
+        let hostCameraStop=cause == .camera && wireSchema==2 && lastAction=="point" &&
+            ["transitioning","holding","cooling","off"].contains(d.state)
+        guard d.state=="fault" || d.requiresNewRevision==true || hostCameraStop ||
+                (d.state=="off" && (reason=="driver_link_lost" || standbyFault=="driver_link_lost")) else {return}
+        // The host can publish the old point revision during its priority SB.
+        // Joining that handoff does not count the transitional status as dark.
+        let joiningTransition=d.state=="transitioning" && d.laserOn && d.illuminationConfirmed==false &&
+            d.offSinceUnix==nil && d.evidenceAfter==nil && d.beamOffSinceUnix==nil && d.darkEvidenceAfter==nil
+        let joiningHold=d.state=="holding" && !d.laserOn && d.motorsHeld==true
+        let retainWarm=hostCameraStop && (joiningTransition || joiningHold) && canRetainCameraHold(d,wall:wall)
         // Retry deliberately leaves a fault-paused game targetless until the
         // user resumes. Its OFF heartbeat can still expire in that interval.
         // Retain that explicit retry intent so a rejected OFF revision can earn
         // a new receipt/witness streak, without creating a play session/target.
         guard playSession != nil || target != nil || awaitingFaultResume else {return}
-        enterTransientRecovery(cause:Recovery.Cause(rawValue:code)!,setup:d.setupId,now:now)
+        enterTransientRecovery(cause:cause,setup:d.setupId,now:now,retainWarm:retainWarm)
     }
     /// The camera gate can expire before the host's matching timeout reaches
     /// the status mailbox. Classify that local event BEFORE changing revision,
-    /// so both orderings use the same OFF/witness/target recovery state machine.
-    /// This revokes permission; it does not assert OFF or authorize a restart.
+    /// so both orderings use the same receipt/witness/target recovery state machine.
     private func beginLocalCameraRecovery(now:Double,wall:Double) {
         guard wireSchema==2,lastAction=="point",target != nil,!suppressed,
               !transientRecovery.isPending,!gameFaultNeedsRecheck,!controllerResetRequired,
@@ -680,15 +695,25 @@ final class PhysicalGuidanceCoordinator {
               let stamp=cameraAt,stamp.isFinite,now-stamp>=0.7,
               let d=driver,currentHardFaultScope(d,wall:wall) != nil,
               d.reasonCode==nil,d.requiresNewRevision != true,
-              ["approaching","adequate","refining","spot_not_found"].contains(d.state) else {return}
-        enterTransientRecovery(cause:.camera,setup:d.setupId,now:now)
+              ["approaching","adequate","refining","spot_not_found","holding"].contains(d.state) else {return}
+        let eligiblePose=d.state != "holding" || (!d.laserOn && d.motorsHeld==true)
+        enterTransientRecovery(cause:.camera,setup:d.setupId,now:now,retainWarm:eligiblePose && canRetainCameraHold(d,wall:wall))
     }
-    private func enterTransientRecovery(cause:Recovery.Cause,setup:String?,now:Double) {
-        transientRecovery.reduce(.begin(recoveryScope,recoveryOperation(target),setup:setup,cause:cause,at:now))
+    private func canRetainCameraHold(_ d:DriverStatus,wall:Double)->Bool {
+        standbyEnabled && standbyReady && standbyFault==nil && target != nil &&
+            cameraHand==false && matchedStandby(d) && d.mode=="hardware" && d.requiresNewRevision != true &&
+            d.motorBusPowered==true && d.thermal?.policy=="warm_hold" &&
+            d.thermal?.admissible(statusAge:wall-d.updatedAtUnix,updatedAtUnix:d.updatedAtUnix)==true
+    }
+    private func enterTransientRecovery(cause:Recovery.Cause,setup:String?,now:Double,retainWarm:Bool=false) {
+        if retainWarm {
+            transientRecovery.reduce(.beginRetainedCamera(recoveryScope,recoveryOperation(target),setup:setup,at:now))
+        } else {
+            transientRecovery.reduce(.begin(recoveryScope,recoveryOperation(target),setup:setup,cause:cause,at:now))
+        }
         standbyFault=nil;holdingInterrupted=false;suppressed=target != nil;reason=cause.rawValue
         targetEmptyAt=nil;emptyEvidenceAfter=now;resetHandRecoveryEvidence()
-        // A rejected revision cannot be renewed. This one-time OFF revision
-        // obtains independent healthy evidence; the host need not echo the cause.
+        // The new OFF or retained standby revision must earn its own receipt.
         sequence+=1
     }
     private func advanceTransientRecovery(now:Double,wall:Double) {
@@ -700,6 +725,9 @@ final class PhysicalGuidanceCoordinator {
             receipt = .init(scope:.init(schema:d.schemaVersion,session:d.playSession,context:d.cameraContext,
                 epoch:d.streamEpoch),setup:d.setupId,offSince:d.offSinceUnix,watermark:d.evidenceAfter)
         }
+        if receipt == nil,transientRecovery.isRetainedCameraPending,let d=driver {
+            receipt=retainedCameraReceipt(d,wall:wall)
+        }
         let effect=transientRecovery.reduce(.observe(.init(scope:recoveryScope,target:target,enabled:enabled,
             cause:Recovery.Cause(rawValue:reason),receipt:receipt,clearAt:clearAt,
             frameAdmissible:enabled && clearAt.map {acceptsObservation(capturedAt:$0,now:now,requireDarkEvidence:true)}==true,now:now)))
@@ -707,6 +735,19 @@ final class PhysicalGuidanceCoordinator {
             suppressed=target != nil;reason="recovery_scope_changed"
             if wireSchema==2 {latchStandby("recovery_scope_changed")}
         } else {finishTransientRecovery(effect)}
+    }
+    private func retainedCameraReceipt(_ d:DriverStatus,wall:Double)->Recovery.Receipt? {
+        guard transientRecovery.isRetainedCameraPending,
+           !gameFaultNeedsRecheck,!controllerResetRequired,standbyFault==nil,
+           matchedStandby(d),d.mode=="hardware",d.sequence==sequence,
+           (0..<0.75).contains(wall-d.updatedAtUnix),d.state=="holding",d.laserOn==false,
+           d.motorsHeld==true,d.motorBusPowered==true,d.requiresNewRevision != true,
+           d.reasonCode==nil,d.thermal?.policy=="warm_hold",d.offSinceUnix==nil,d.evidenceAfter==nil,
+           d.thermal?.admissible(statusAge:wall-d.updatedAtUnix,updatedAtUnix:d.updatedAtUnix)==true,
+           let since=d.beamOffSinceUnix,since.isFinite,since<=d.updatedAtUnix,
+           let watermark=d.darkEvidenceAfter else {return nil}
+        return .init(scope:.init(schema:d.schemaVersion,session:d.playSession,context:d.cameraContext,
+            epoch:d.streamEpoch),setup:d.setupId,offSince:since,watermark:watermark,retainedHold:true)
     }
     private func finishTransientRecovery(_ effect:Recovery.Effect) {
         guard case let .recovered(stamp,cause)=effect else {return}
@@ -918,7 +959,8 @@ final class PhysicalGuidanceCoordinator {
         }
         // This is the single action-selection transition. No caller or effect
         // handler can independently insert standby, restart a target or revise it.
-        if transientRecovery.isPending {phase = .recovering(reason)}
+        if transientRecovery.isRetainedCameraPending,let target {phase = .cameraRecovery(target)}
+        else if transientRecovery.isPending {phase = .recovering(reason)}
         else if controllerResetRequired || gameFaultNeedsRecheck || standbyFault != nil {phase = .stopped(standbyFault ?? gameFaultRecheckReason ?? reason)}
         else if negotiating || (wireSchema==2 && admissionBlocker != nil) {
             phase = .waitingForOFF(admissionBlocker?.code ?? "schema_negotiation")
@@ -930,7 +972,12 @@ final class PhysicalGuidanceCoordinator {
         else {phase = .waitingForEvidence(reason)}
         let action=phase.action
         let retainOnly:Bool?
-        if case let .standby(value)=phase {retainOnly=value}else {retainOnly=nil}
+        let recoveryTarget:String?
+        switch phase {
+        case let .standby(value):retainOnly=value;recoveryTarget=nil
+        case let .cameraRecovery(target):retainOnly=true;recoveryTarget=target.cameraRecoveryIdentity
+        default:retainOnly=nil;recoveryTarget=nil
+        }
         if retainOnly != lastRetainOnly {sequence+=1;lastRetainOnly=retainOnly}
         if action != lastAction {
             if action != "point" {targetEmptyAt=nil;emptyEvidenceAfter=now}
@@ -971,7 +1018,8 @@ final class PhysicalGuidanceCoordinator {
                             action:action,reason:!clear && enabled ? "camera_unverified":enabled && target==nil && alignmentPreparation != nil ? "ai_thinking":reason,
                             target:(wireSchema==2 && action=="off") || action=="standby" || target?.purpose=="capture" && !capable ? nil:target,cameraContext:cameraContext,streamEpoch:streamEpoch,
                             alignmentPreparation:enabled && !(wireSchema==2 && action=="off") ? alignmentPreparation:nil,
-                            playSession:wireSchema==2 ? playSession:nil,retainOnly:retainOnly)
+                            playSession:wireSchema==2 ? playSession:nil,retainOnly:retainOnly,
+                            cameraRecovery:recoveryTarget != nil ? true:nil,cameraRecoveryTarget:recoveryTarget)
         hasPendingPublication=true;effects.append(.publish(request))
         if let driver,driver.schemaVersion==wireSchema,driver.producer==producer,driver.sequence==sequence,
            (0..<0.75).contains(wall-driver.updatedAtUnix) {

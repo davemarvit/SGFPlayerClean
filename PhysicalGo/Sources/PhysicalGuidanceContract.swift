@@ -77,6 +77,17 @@ enum PhysicalGuidanceContract {
         var purpose:String?=nil
         var stoneCenter:ImagePoint?=nil
         var id: String {"\(source)/\(session)/\(moveNumber)"+(purpose.map {"/\($0)/\(row)/\(col)"} ?? "")}
+        var cameraRecoveryIdentity: String {
+            // Match bridge_lease.target_identity on values decoded from the
+            // point JSON. Python decodes the encoder's "-0" as integer zero.
+            func number(_ value: Double?) -> String {
+                guard let value else {return "-"}
+                return value == 0 ? "0" : String(format:"%.17g",value)
+            }
+            return [source,session.uuidString,String(moveNumber),String(size),String(row),String(col),
+                    black ? "1":"0",purpose ?? "-",number(stoneCenter?.x),number(stoneCenter?.y),
+                    number(decisionReceivedAtUnix)].joined(separator:"|")
+        }
     }
     struct Request: Codable {
         let schemaVersion: Int
@@ -92,6 +103,8 @@ enum PhysicalGuidanceContract {
         var alignmentPreparation: AlignmentPreparation?
         var playSession: PlaySession?
         var retainOnly: Bool?
+        var cameraRecovery: Bool? = nil
+        var cameraRecoveryTarget: String? = nil
     }
     struct EvidenceAfter: Codable, Equatable {
         let streamEpoch: UUID

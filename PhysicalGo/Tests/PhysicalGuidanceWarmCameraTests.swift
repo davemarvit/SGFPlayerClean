@@ -1,0 +1,195 @@
+import Foundation
+
+/// Drives the production coordinator via its normal synchronous events and
+/// serializes the resulting host requests. No camera, process or broker runs.
+@main struct PhysicalGuidanceWarmCameraTests {
+    typealias C=PhysicalGuidanceCoordinator
+    typealias R=C.Request
+
+    final class Rig {
+        let coordinator=C(producer:UUID(),streamEpoch:UUID(),automatic:false)
+        let session=C.PlaySession(source:"ai",session:UUID(),size:19)
+        let context="warm-camera"
+        let setup="commissioned"
+        let target:C.Target
+        var now=100.0
+        var wall:Double {1796338960.0+(now-100)}
+        var status:C.DriverStatus?
+        var frameID:UInt64=10
+        var request:R!
+
+        init(centering:Bool=false) throws {
+            target = .init(source:session.source,session:session.session,moveNumber:6,size:19,
+                           row:centering ? 0:2,col:centering ? 0:16,black:false,
+                           decisionReceivedAtUnix:1796338957.703370,
+                           purpose:centering ? "centering":nil,stoneCenter:centering ? .init(x:0.1,y:-0.0):nil)
+            send(.playSession(session))
+            send(.standby(true))
+            send(.enabled(true))
+            camera()
+            try deliver("off")
+            try deliver("off")
+            try deliver("holding")
+            send(.target(target))
+            camera()
+            try deliver("holding")
+            verify(now)
+            precondition(request.action=="point" && request.schemaVersion==2,"Fixture must first earn schema-2 point")
+        }
+
+        @discardableResult func send(_ event:C.Event) -> R? {
+            let result=coordinator.reduce(event,input:.init(now:now,wall:wall,driver:status,
+                streamEpoch:coordinator.streamEpoch,frameAuthorityActive:false,statusBytes:nil,provenance:nil))
+            for effect in result.effects {
+                if case let .publish(value)=effect {request=value;return value}
+            }
+            return nil
+        }
+
+        func driver(_ state:String,reason:String?=nil,offSince:Double?=nil,
+                    watermark:UInt64=1,setup:String?=nil,sequence:Int?=nil) throws -> C.DriverStatus {
+            let held=state=="holding",off=state=="off",lit=state=="adequate",transitioning=state=="transitioning"
+            let mark=C.EvidenceAfter(streamEpoch:coordinator.streamEpoch,frameID:watermark,timestampSource:"cameraPresentation")
+            let value=C.DriverStatus(schemaVersion:request.schemaVersion,producer:coordinator.producer,
+                sequence:sequence ?? request.sequence,updatedAtUnix:wall,mode:"hardware",state:state,
+                laserOn:lit || transitioning,offSinceUnix:off ? wall-1:nil,detail:"Offline host status",
+                evidenceAfter:off ? mark:nil,setupId:setup ?? self.setup,reasonCode:reason,requiresNewRevision:false,
+                illuminationConfirmed:lit,capabilities:["darkMotorStandbyV1","stoneCenteringWiggle"],
+                playSession:request.playSession,cameraContext:request.cameraContext,streamEpoch:request.streamEpoch,
+                motorsHeld:held ? true:off ? false:nil,motorBusPowered:!off,
+                beamOffSinceUnix:held ? offSince ?? wall-1:nil,darkEvidenceAfter:held ? mark:nil,
+                thermal:.init(policy:"warm_hold",sampleSequence:1,receivedAtUnix:wall,sampleAgeUpperMs:0,
+                              baseC:23,tiltC:24,unavailableReason:off ? "power_off":nil,
+                              controllerSession:"ABCDEF01",controllerGeneration:1,controllerEpoch:3))
+            return try JSONDecoder().decode(C.DriverStatus.self,from:JSONEncoder().encode(value))
+        }
+
+        func deliver(_ state:String,reason:String?=nil,offSince:Double?=nil,watermark:UInt64=1,
+                     setup:String?=nil,sequence:Int?=nil) throws {
+            status=try driver(state,reason:reason,offSince:offSince,watermark:watermark,setup:setup,sequence:sequence)
+            send(.tick)
+        }
+
+        @discardableResult func camera(hand:Bool=false,valid:Bool=true,id:UInt64?=nil) -> Double {
+            frameID+=1
+            let capturedAt=now
+            send(.frame(.init(streamEpoch:coordinator.streamEpoch,frameID:id ?? frameID,
+                capturedAtUptime:capturedAt,arrivedAtUptime:now,capturedAtUnix:wall,
+                timestampSource:"cameraPresentation",presentationSeconds:capturedAt)))
+            send(.camera(hand:hand,valid:valid,capturedAt:capturedAt,now:now,context:context))
+            return capturedAt
+        }
+
+        @discardableResult func verify(_ capture:Double,asOf:Double?=nil) -> R? {
+            send(.verify(target.purpose=="centering" ? .centering:.move,capturedAt:capture,now:asOf ?? now))
+        }
+
+        func interrupt(_ entry:String) throws -> (point:R,standby:R,began:Double) {
+            let point=request!
+            now+=entry=="native" ? 0.71:0.61
+            let state=entry=="native" ? "adequate":entry
+            try deliver(state,reason:entry=="native" ? nil:"camera_frame_stale")
+            return (point,request,now)
+        }
+    }
+
+    static func main() throws {
+        var checks=0
+        let encoder=JSONEncoder()
+        func check(_ ok:Bool,_ message:String) {precondition(ok,message);checks+=1}
+        func json(_ r:R) throws -> [String:Any] {
+            try JSONSerialization.jsonObject(with:encoder.encode(r)) as! [String:Any]
+        }
+        var wire=[[String:[String:Any]]]()
+        for entry in ["native","transitioning","holding"] {
+            let rig=try Rig(centering:entry=="holding")
+            let (point,standby,began)=try rig.interrupt(entry)
+            let fields=try json(standby)
+            let suffix=entry=="holding" ? "|0|0|0|centering|0.10000000000000001|0|1796338957.7033701"
+                :"|2|16|0|-|-|-|1796338957.7033701"
+            check(standby.action=="standby" && standby.sequence>point.sequence &&
+                  fields["retainOnly"] as? Bool==true && fields["cameraRecovery"] as? Bool==true && fields["target"]==nil,
+                  "\(entry) must emit a newer recovery standby with no ordinary target")
+            check(fields["cameraRecoveryTarget"] as? String=="ai|\(rig.session.session.uuidString)|6|19"+suffix,
+                  "The wire identity must match Python formatting for the original target")
+            rig.now=began+0.10
+            let dark=rig.wall
+            let watermark=rig.frameID
+            try rig.deliver("transitioning")
+            let duringTransition=rig.camera()
+            check(!rig.coordinator.acceptsObservation(capturedAt:duringTransition,now:rig.now,requireDarkEvidence:true),
+                  "Transitional host status provides no darkness proof")
+            rig.now=began+0.17
+            try rig.deliver("holding",offSince:dark,watermark:watermark,sequence:point.sequence)
+            let oldRevision=rig.camera()
+            check(!rig.coordinator.acceptsObservation(capturedAt:oldRevision,now:rig.now,requireDarkEvidence:true),
+                  "The old point revision cannot supply the retained receipt after adoption")
+            rig.now=began+0.25
+            try rig.deliver("holding",offSince:dark,watermark:watermark)
+            let unflushed=rig.camera()
+            check(rig.verify(unflushed)==nil && rig.request.sequence==standby.sequence,
+                  "A current held receipt without a flushed observation cannot resume")
+            var stamp=0.0
+            for offset in [0.45,0.69,0.93] {
+                rig.now=began+offset
+                try rig.deliver("holding",offSince:dark,watermark:watermark)
+                stamp=rig.camera()
+                check(rig.request.action=="standby" && rig.request.sequence==standby.sequence &&
+                      rig.request.cameraRecoveryTarget==standby.cameraRecoveryTarget,
+                      "Fresh evidence must preserve the recovery revision until verified")
+            }
+            if entry=="native" {
+                rig.status=try rig.driver("holding",offSince:dark,watermark:watermark+1)
+                check(rig.verify(stamp)==nil,"A replaced receipt cannot consume witnesses from its predecessor")
+                rig.status=try rig.driver("holding",offSince:dark,watermark:watermark)
+            }
+            let resumed=try require(rig.verify(stamp))
+            let resumeFields=try json(resumed)
+            check(resumed.action=="point" && resumed.sequence>standby.sequence && resumed.target==point.target &&
+                  resumed.playSession==point.playSession && resumed.streamEpoch==point.streamEpoch &&
+                  resumed.cameraContext==point.cameraContext && resumeFields["cameraRecovery"]==nil &&
+                  resumeFields["cameraRecoveryTarget"]==nil && resumeFields["retainOnly"]==nil,
+                  "The exact verified target must resume in the same scope on a newer point revision")
+            wire.append(["point":try json(point),"standby":fields,"resume":resumeFields])
+        }
+        for obstruction in ["hand","geometry","old-frame","wrong-setup","deadline","retarget"] {
+            let rig=try Rig()
+            let (_,standby,began)=try rig.interrupt("transitioning")
+            let dark=rig.wall
+            let watermark=rig.frameID
+            let offsets=obstruction=="deadline" ? [0.70,0.95,1.20]:[0.40,0.66,0.92]
+            for offset in offsets {
+                rig.now=began+offset
+                try rig.deliver("holding",offSince:dark,watermark:watermark,setup:obstruction=="wrong-setup" ? "foreign":nil)
+                let stamp=rig.camera(hand:obstruction=="hand",valid:obstruction != "geometry",
+                                     id:obstruction=="old-frame" ? watermark:nil)
+                if obstruction != "deadline" && obstruction != "retarget" {
+                    check(rig.verify(stamp)==nil,"\(obstruction) must never produce a point")
+                }
+            }
+            if obstruction=="retarget" {
+                let old=rig.target
+                rig.send(.target(.init(source:old.source,session:old.session,moveNumber:old.moveNumber,
+                    size:old.size,row:old.row,col:old.col-1,black:old.black,decisionReceivedAtUnix:old.decisionReceivedAtUnix)))
+            } else {
+                let stamp=rig.now
+                rig.now=began+1.5
+                rig.status=try rig.driver("holding",offSince:dark,watermark:watermark)
+                check(rig.verify(stamp,asOf:stamp)==nil,"Elapsed recovery deadline cannot use a stale verifier clock")
+                rig.send(.tick)
+            }
+            check(rig.request.action=="off" && rig.request.sequence>standby.sequence && rig.request.target==nil &&
+                  rig.request.cameraRecovery==nil,"\(obstruction) must reach full OFF with no retained authority")
+        }
+        if CommandLine.arguments.contains("--wire-json") {
+            print(String(decoding:try JSONSerialization.data(withJSONObject:wire,options:.sortedKeys),as:UTF8.self))
+        }
+        print("PASS \(checks) native coordinator and wire-contract checks")
+    }
+
+    static func require<T>(_ value:T?) throws -> T {
+        guard let value else {throw Validation.missingRequest}
+        return value
+    }
+    enum Validation:Error {case missingRequest}
+}

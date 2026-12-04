@@ -24,6 +24,7 @@ struct GuidanceRecoveryBaseline {
         case let .begin(scope,operation,setup,cause,at):
             state=State(scope:scope,operation:operation,setup:setup,cause:cause,began:at)
             return .requestOFF
+        case .beginRetainedCamera:preconditionFailure("Retained camera recovery has no legacy baseline")
         case .cancel:state=nil;return .none
         case let .retarget(scope,operation,cause,permitted,at):
             if var recovery=state,let cause,permitted,

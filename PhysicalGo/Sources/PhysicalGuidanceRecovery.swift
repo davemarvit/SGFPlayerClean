@@ -32,13 +32,16 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
         let setup:String?
         let offSince:Double?
         let watermark:Watermark?
+        /// True only for a fresh, authenticated schema-2 SB receipt that still
+        /// reports the same monitored stationary holding state.
+        var retainedHold:Bool=false
     }
     struct Observation {
         let scope:Scope
         let target:Target?
         let enabled:Bool
         let cause:Cause?
-        /// Nil means no currently authenticated, healthy full-OFF receipt.
+        /// Nil means no currently authenticated receipt for this recovery.
         let receipt:Receipt?
         let clearAt:Double?
         let frameAdmissible:Bool
@@ -52,17 +55,20 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
         let healthyOFF:Bool
         let frameAdmissible:Bool
         let now:Double
+        var retainedReceipt:Receipt?=nil
     }
     enum Event {
         case begin(Scope,Operation,setup:String?,cause:Cause,at:Double)
         case retarget(Scope,Operation,cause:Cause?,permitted:Bool,at:Double)
         case observe(Observation)
         case verify(Verification)
+        case beginRetainedCamera(Scope,Operation,setup:String?,at:Double)
         case cancel
     }
     enum Effect:Equatable {
         case none
         case requestOFF
+        case requestRetainedStandby
         case scopeChanged
         case recovered(at:Double,cause:Cause)
     }
@@ -77,23 +83,32 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
         var first:Double?
         var last:Double?
         var count=0
+        var retainsWarmHold=false
+        var deadline:Double {began+1.5}
         mutating func resetWitnesses() {first=nil;last=nil;count=0}
         var ready:Bool {count>=3 && first != nil && last != nil && last!-first!>=0.45}
     }
     private var pending:Pending?
     var isPending:Bool {pending != nil}
+    var isRetainedCameraPending:Bool {pending?.retainsWarmHold == true}
 
     @discardableResult mutating func reduce(_ event:Event)->Effect {
         switch event {
         case let .begin(scope,operation,setup,cause,at):
             pending=Pending(scope:scope,operation:operation,setup:setup,cause:cause,began:at)
             return .requestOFF
+        case let .beginRetainedCamera(scope,operation,setup,at):
+            var p=Pending(scope:scope,operation:operation,setup:setup,cause:.camera,began:at)
+            p.retainsWarmHold=scope.schema==2 && setup != nil && operation.target != nil
+            pending=p
+            return p.retainsWarmHold ? .requestRetainedStandby:.requestOFF
         case .cancel:
             pending=nil;return .none
         case let .retarget(scope,operation,cause,permitted,at):
             guard var p=pending,permitted,let cause,p.scope.sameCameraSession(as:scope),
                   operation.target==nil || (p.scope.session ?? p.operation.owner).map({$0==operation.owner})==true else {return .none}
             p.operation=operation;p.cause=cause;p.began=at
+            p.retainsWarmHold=false
             p.resetWitnesses();p.offSince=nil;p.watermark=nil;pending=p
             return .requestOFF
         case let .observe(o):
@@ -101,10 +116,18 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
             guard o.enabled,o.scope==p.scope,o.target==p.operation.target else {
                 pending=nil;return .scopeChanged
             }
+            guard !p.retainsWarmHold || o.now < p.deadline else {
+                // A new OFF revision gets its own independent receipt and
+                // witnesses. The retained deadline is never extended.
+                p.retainsWarmHold=false;p.began=o.now
+                p.resetWitnesses();p.offSince=nil;p.watermark=nil;pending=p
+                return .requestOFF
+            }
             guard let cause=o.cause else {pending=nil;return .none}
             p.cause=cause
             guard let receipt=o.receipt,receipt.setup==p.setup,
                   p.scope.schema==1 || receipt.scope.sameCameraSession(as:p.scope),
+                  (!p.retainsWarmHold || receipt.retainedHold),
                   let stamp=o.clearAt,stamp>p.began,(0..<0.5).contains(o.now-stamp) else {
                 p.resetWitnesses();pending=p;return .none
             }
@@ -124,9 +147,14 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
             guard let p=pending,v.enabled,v.hasTarget,p.ready,let last=p.last,
                   abs(last-v.capturedAt)<0.000001,(0..<0.5).contains(v.now-v.capturedAt),
                   v.clearAt.map({abs($0-v.capturedAt)<0.000001})==true,
-                  v.healthyOFF,v.frameAdmissible else {return .none}
-            // Targetful recovery stays OFF until its purpose-specific verifier
-            // uses this exact frame. Never publish an intermediate standby.
+                  v.frameAdmissible else {return .none}
+            if p.retainsWarmHold {
+                guard v.now<p.deadline,let receipt=v.retainedReceipt,receipt.retainedHold,
+                      receipt.scope==p.scope,receipt.setup==p.setup,
+                      receipt.offSince==p.offSince,receipt.watermark==p.watermark else {return .none}
+            } else if !v.healthyOFF {return .none}
+            // The purpose-specific verifier must use the exact frame that
+            // completed the independent post-dark witness streak.
             pending=nil;return .recovered(at:v.capturedAt,cause:p.cause)
         }
     }
