@@ -63,8 +63,8 @@ import Foundation
   check(request(diagnostic).action=="off","Retry revokes old admission and still requests OFF")
   try status(diagnostic);try status(diagnostic);try status(diagnostic);frame(diagnostic)
   check(diagnostic.admissionBlocker==nil && request(diagnostic).action=="standby","Explicit Retry plus newly matched OFF can re-admit the current scope")
-  // Replay O15's ordering: the native camera gate expires before the host's
-  // old-revision timeout arrives. Recovery must not briefly arm standby.
+  // Replay O15's ordering with expired thermal evidence: native sees the
+  // camera timeout first, and recovery must obtain full OFF before rearming.
   let localDelay=fixture("native-camera-delay");try activate(localDelay)
   let pendingTarget=PhysicalLaserGuidance.Target(source:"ai",session:session.session,moveNumber:14,size:9,row:5,col:4,black:false,decisionReceivedAtUnix:clock.wall)
   localDelay.setTarget(pendingTarget);frame(localDelay);try status(localDelay,state:"holding")
@@ -73,8 +73,12 @@ import Foundation
   try status(localDelay,state:"adequate",mutate:{$0.motorBusPowered=true;$0.thermal?.unavailableReason=nil})
   let failedRevision=localDelay.sequence
   clock.now+=0.71;clock.wall+=0.71
-  try status(localDelay,state:"adequate",mutate:{$0.motorBusPowered=true;$0.thermal?.unavailableReason=nil})
-  check(localDelay.recoveringCamera && request(localDelay).action=="off" && request(localDelay).reason=="camera_frame_stale","Native-first timeout enters the shared recovery instead of an unclassified OFF")
+  try status(localDelay,state:"adequate",mutate:{
+   $0.motorBusPowered=true;$0.thermal?.unavailableReason=nil;$0.thermal?.sampleAgeUpperMs=751
+  })
+  let coldRecovery=request(localDelay)
+  check(localDelay.recoveringCamera && coldRecovery.action=="off" && coldRecovery.reason=="camera_frame_stale" &&
+        coldRecovery.cameraRecovery==nil,"Native-first timeout without fresh thermal evidence enters cold recovery")
   let recoveryRevision=localDelay.sequence
   try status(localDelay,state:"fault",mutate:{change(&$0,["sequence":failedRevision]);$0.reasonCode="camera_frame_stale";$0.requiresNewRevision=true})
   check(localDelay.sequence==recoveryRevision && localDelay.recoveringCamera,"Late old-revision fault cannot restart recovery")
