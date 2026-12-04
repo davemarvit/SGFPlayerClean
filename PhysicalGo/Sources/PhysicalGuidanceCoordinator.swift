@@ -677,12 +677,19 @@ final class PhysicalGuidanceCoordinator {
         let joiningTransition=d.state=="transitioning" && d.laserOn && d.illuminationConfirmed==false &&
             d.offSinceUnix==nil && d.evidenceAfter==nil && d.beamOffSinceUnix==nil && d.darkEvidenceAfter==nil
         let joiningHold=d.state=="holding" && !d.laserOn && d.motorsHeld==true
-        let retainWarm=hostCameraStop && (joiningTransition || joiningHold) && canRetainCameraHold(d,wall:wall)
+        let eligiblePose=hostCameraStop && (joiningTransition || joiningHold)
+        var thermalRejection:ThermalStatus.Rejection?
+        let retainWarm=eligiblePose && canRetainCameraHold(d,wall:wall,
+            observeThermalRejection:input.tracing ? {thermalRejection=$0}:nil)
         // Retry deliberately leaves a fault-paused game targetless until the
         // user resumes. Its OFF heartbeat can still expire in that interval.
         // Retain that explicit retry intent so a rejected OFF revision can earn
         // a new receipt/witness streak, without creating a play session/target.
         guard playSession != nil || target != nil || awaitingFaultResume else {return}
+        if cause == .camera {
+            traceCameraRecoveryAdmission(d,wall:wall,trigger:"host",retainWarm:retainWarm,thermalRejection:thermalRejection,
+                                         preconditionRejection:eligiblePose ? "standby_precondition":"no_retained_host_handoff")
+        }
         enterTransientRecovery(cause:cause,setup:d.setupId,now:now,retainWarm:retainWarm)
     }
     /// The camera gate can expire before the host's matching timeout reaches
@@ -697,13 +704,37 @@ final class PhysicalGuidanceCoordinator {
               d.reasonCode==nil,d.requiresNewRevision != true,
               ["approaching","adequate","refining","spot_not_found","holding"].contains(d.state) else {return}
         let eligiblePose=d.state != "holding" || (!d.laserOn && d.motorsHeld==true)
-        enterTransientRecovery(cause:.camera,setup:d.setupId,now:now,retainWarm:eligiblePose && canRetainCameraHold(d,wall:wall))
+        var thermalRejection:ThermalStatus.Rejection?
+        let retainWarm=eligiblePose && canRetainCameraHold(d,wall:wall,
+            observeThermalRejection:input.tracing ? {thermalRejection=$0}:nil)
+        traceCameraRecoveryAdmission(d,wall:wall,trigger:"native",retainWarm:retainWarm,thermalRejection:thermalRejection,
+                                     preconditionRejection:eligiblePose ? "standby_precondition":"invalid_held_pose")
+        enterTransientRecovery(cause:.camera,setup:d.setupId,now:now,retainWarm:retainWarm)
     }
-    private func canRetainCameraHold(_ d:DriverStatus,wall:Double)->Bool {
+    private func canRetainCameraHold(_ d:DriverStatus,wall:Double,
+                                    observeThermalRejection:((ThermalStatus.Rejection?) -> Void)?)->Bool {
         standbyEnabled && standbyReady && standbyFault==nil && target != nil &&
             cameraHand==false && matchedStandby(d) && d.mode=="hardware" && d.requiresNewRevision != true &&
             d.motorBusPowered==true && d.thermal?.policy=="warm_hold" &&
-            d.thermal?.admissible(statusAge:wall-d.updatedAtUnix,updatedAtUnix:d.updatedAtUnix)==true
+            d.thermal?.admissible(statusAge:wall-d.updatedAtUnix,updatedAtUnix:d.updatedAtUnix,
+                                  observeRejection:observeThermalRejection)==true
+    }
+    private func traceCameraRecoveryAdmission(_ d:DriverStatus,wall:Double,trigger:String,retainWarm:Bool,
+                                               thermalRejection:ThermalStatus.Rejection?,preconditionRejection:String) {
+        guard input.tracing else {return}
+        let statusAgeMs=(wall-d.updatedAtUnix)*1000
+        var fields=["producer":producer.uuidString,"statusSequence":String(d.sequence),"statusState":d.state,
+                    "trigger":trigger,"retainWarm":String(retainWarm),
+                    "warmRejection":retainWarm ? "none":thermalRejection?.rawValue ?? preconditionRejection]
+        if let sample=d.thermal?.sampleSequence {fields["thermalSampleSequence"]=String(sample)}
+        var metrics=["statusUpdatedAtUnix":d.updatedAtUnix,"statusAgeMs":statusAgeMs]
+        if let received=d.thermal?.receivedAtUnix,received.isFinite {metrics["thermalReceivedAtUnix"]=received}
+        if let age=d.thermal?.sampleAgeUpperMs,age.isFinite {
+            metrics["thermalSampleAgeUpperMs"]=age
+            let causalAge=age+statusAgeMs
+            if causalAge.isFinite {metrics["thermalCausalAgeUpperMs"]=causalAge}
+        }
+        effects.append(.trace("camera_recovery_admission",fields:fields,metrics:metrics))
     }
     private func enterTransientRecovery(cause:Recovery.Cause,setup:String?,now:Double,retainWarm:Bool=false) {
         if retainWarm {

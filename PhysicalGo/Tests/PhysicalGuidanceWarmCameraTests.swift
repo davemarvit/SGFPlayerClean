@@ -17,6 +17,8 @@ import Foundation
         var status:C.DriverStatus?
         var frameID:UInt64=10
         var request:R!
+        var tracing=false
+        private(set) var effects=[C.Effect]()
 
         init(centering:Bool=false) throws {
             target = .init(source:session.source,session:session.session,moveNumber:6,size:19,
@@ -39,26 +41,28 @@ import Foundation
 
         @discardableResult func send(_ event:C.Event) -> R? {
             let result=coordinator.reduce(event,input:.init(now:now,wall:wall,driver:status,
-                streamEpoch:coordinator.streamEpoch,frameAuthorityActive:false,statusBytes:nil,provenance:nil))
-            for effect in result.effects {
+                streamEpoch:coordinator.streamEpoch,frameAuthorityActive:false,statusBytes:nil,provenance:nil,tracing:tracing))
+            effects=result.effects
+            for effect in effects {
                 if case let .publish(value)=effect {request=value;return value}
             }
             return nil
         }
 
         func driver(_ state:String,reason:String?=nil,offSince:Double?=nil,
-                    watermark:UInt64=1,setup:String?=nil,sequence:Int?=nil) throws -> C.DriverStatus {
+                    watermark:UInt64=1,setup:String?=nil,sequence:Int?=nil,statusAge:Double=0) throws -> C.DriverStatus {
             let held=state=="holding",off=state=="off",lit=state=="adequate",transitioning=state=="transitioning"
             let mark=C.EvidenceAfter(streamEpoch:coordinator.streamEpoch,frameID:watermark,timestampSource:"cameraPresentation")
+            let updatedAt=wall-statusAge
             let value=C.DriverStatus(schemaVersion:request.schemaVersion,producer:coordinator.producer,
-                sequence:sequence ?? request.sequence,updatedAtUnix:wall,mode:"hardware",state:state,
+                sequence:sequence ?? request.sequence,updatedAtUnix:updatedAt,mode:"hardware",state:state,
                 laserOn:lit || transitioning,offSinceUnix:off ? wall-1:nil,detail:"Offline host status",
                 evidenceAfter:off ? mark:nil,setupId:setup ?? self.setup,reasonCode:reason,requiresNewRevision:false,
                 illuminationConfirmed:lit,capabilities:["darkMotorStandbyV1","stoneCenteringWiggle"],
                 playSession:request.playSession,cameraContext:request.cameraContext,streamEpoch:request.streamEpoch,
                 motorsHeld:held ? true:off ? false:nil,motorBusPowered:!off,
                 beamOffSinceUnix:held ? offSince ?? wall-1:nil,darkEvidenceAfter:held ? mark:nil,
-                thermal:.init(policy:"warm_hold",sampleSequence:1,receivedAtUnix:wall,sampleAgeUpperMs:0,
+                thermal:.init(policy:"warm_hold",sampleSequence:1,receivedAtUnix:updatedAt,sampleAgeUpperMs:0,
                               baseC:23,tiltC:24,unavailableReason:off ? "power_off":nil,
                               controllerSession:"ABCDEF01",controllerGeneration:1,controllerEpoch:3))
             return try JSONDecoder().decode(C.DriverStatus.self,from:JSONEncoder().encode(value))
@@ -180,6 +184,45 @@ import Foundation
             }
             check(rig.request.action=="off" && rig.request.sequence>standby.sequence && rig.request.target==nil &&
                   rig.request.cameraRecovery==nil,"\(obstruction) must reach full OFF with no retained authority")
+        }
+        let thermalCases:[(tracing:Bool,sampleAge:Double?,action:String)]=[
+            (true,240,"standby"),(true,300,"off"),(false,300,"off"),(true,nil,"off"),
+        ]
+        for trigger in ["native","host"] {
+            for (tracing,sampleAge,action) in thermalCases {
+                let rig=try Rig()
+                rig.tracing=tracing
+                rig.now+=trigger=="native" ? 0.71:0.61
+                var consumed=try rig.driver(trigger=="native" ? "adequate":"transitioning",
+                    reason:trigger=="native" ? nil:"camera_frame_stale",statusAge:0.5)
+                if let sampleAge {
+                    let receivedAt=consumed.updatedAtUnix-0.17
+                    consumed.thermal?.sampleSequence=1055
+                    consumed.thermal?.receivedAtUnix=receivedAt
+                    consumed.thermal?.sampleAgeUpperMs=sampleAge
+                } else {consumed.thermal=nil}
+                rig.status=consumed
+                let request=try require(rig.send(.tick))
+                check(request.action==action && request.sequence>consumed.sequence,
+                      "The same thermal limit selects recovery with tracing enabled or disabled")
+                let admission=rig.effects.compactMap {effect -> ([String:String],[String:Double])? in
+                    guard case let .trace(name,fields,metrics)=effect,name=="camera_recovery_admission" else {return nil}
+                    return (fields,metrics)
+                }
+                check(admission.count==(tracing ? 1:0),"The recovery admission trace is opt-in")
+                if let (fields,metrics)=admission.first {
+                    let sampleSequence=sampleAge.map {_ in "1055"}
+                    check(fields["statusSequence"]==String(consumed.sequence) && fields["thermalSampleSequence"]==sampleSequence &&
+                          fields["trigger"]==trigger && metrics["statusUpdatedAtUnix"]==consumed.updatedAtUnix &&
+                          metrics["thermalReceivedAtUnix"]==consumed.thermal?.receivedAtUnix,
+                          "The trace identifies the status and thermal sample consumed by the decision")
+                    let rejection=sampleAge==nil ? "standby_precondition":action=="standby" ? "none":"expiredCausalAge"
+                    check(metrics["statusAgeMs"]==500 && metrics["thermalSampleAgeUpperMs"]==sampleAge &&
+                          metrics["thermalCausalAgeUpperMs"]==sampleAge.map {$0+500} && fields["warmRejection"]==rejection &&
+                          fields["retainWarm"]==String(action=="standby"),
+                          "The trace reports the same thermal age bound and rejection that selected the wire action")
+                }
+            }
         }
         if CommandLine.arguments.contains("--wire-json") {
             print(String(decoding:try JSONSerialization.data(withJSONObject:wire,options:.sortedKeys),as:UTF8.self))

@@ -55,8 +55,11 @@ enum PhysicalGuidanceContract {
         func fresh(statusAge: Double, updatedAtUnix: Double) -> Bool {
             rejection(statusAge:statusAge,updatedAtUnix:updatedAtUnix,requireAdmissible:false)==nil
         }
-        func admissible(statusAge: Double, updatedAtUnix: Double) -> Bool {
-            rejection(statusAge:statusAge,updatedAtUnix:updatedAtUnix)==nil
+        func admissible(statusAge: Double, updatedAtUnix: Double,
+                        observeRejection: ((Rejection?) -> Void)?=nil) -> Bool {
+            let result=rejection(statusAge:statusAge,updatedAtUnix:updatedAtUnix)
+            observeRejection?(result)
+            return result==nil
         }
     }
     struct AlignmentPreparation: Codable, Equatable {
