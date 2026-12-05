@@ -36,6 +36,24 @@ import Foundation
         lock.lock();let result=written;lock.unlock()
         precondition(result.map(\.sequence)==[1,3],"superseded pending point must never publish after OFF")
         precondition(result.map(\.expires)==[1,3],"background delivery must not renew original deadlines")
+        // A revocation can arrive before its replacement request is available.
+        // Explicitly discard the pending point while the first write is held.
+        let entered=DispatchSemaphore(value:0),release=DispatchSemaphore(value:0),done=DispatchSemaphore(value:0)
+        var revokedWrites=[Int]()
+        let revoking=LatestFileExchange<Int>(read:{nil},write:{value in
+            if value==1 {entered.signal();release.wait()}
+            lock.lock();revokedWrites.append(value);lock.unlock()
+        },completed:{_,_ in done.signal()})
+        revoking.submit(1)
+        precondition(entered.wait(timeout:.now()+2) == .success)
+        revoking.submit(2);revoking.discardPendingWrite();release.signal()
+        precondition(done.wait(timeout:.now()+2) == .success)
+        precondition(done.wait(timeout:.now()+0.05) == .timedOut,"Revoked queued point entered writer")
+        revoking.submit(3)
+        precondition(done.wait(timeout:.now()+2) == .success)
+        lock.lock();let revokedResult=revokedWrites;lock.unlock()
+        precondition(revokedResult==[1,3],"Queued point survived authority revocation")
+        revoking.close()
         readRelease.signal()
         var data:Data?
         for _ in 0..<1000 {

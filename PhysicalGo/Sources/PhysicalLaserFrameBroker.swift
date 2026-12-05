@@ -56,6 +56,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         let context:String
         let reference:BoardCalibration?
         let alignmentNeedsRecovery:Bool
+        let capturedAfterUptime:Double
     }
     private struct FrameIdentity: Hashable {
         let streamEpoch: UUID
@@ -120,18 +121,18 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     }
     /// Called only by the main owner after checking current session permissions.
     func workerTicket(frame:Frame,cameraID:String,context:String,reference:BoardCalibration?,
-                      alignmentNeedsRecovery:Bool)->WorkerTicket? {
+                      alignmentNeedsRecovery:Bool,capturedAfterUptime:Double=0)->WorkerTicket? {
         lock.lock();defer {lock.unlock()}
-        guard frame.streamEpoch==epoch else {return nil}
+        guard frame.streamEpoch==epoch,frame.capturedAtUptime>=capturedAfterUptime else {return nil}
         workerAuthorityIssued=true
         return .init(frame:frame,cameraID:cameraID,context:context,reference:reference,
-                     alignmentNeedsRecovery:alignmentNeedsRecovery)
+                     alignmentNeedsRecovery:alignmentNeedsRecovery,capturedAfterUptime:capturedAfterUptime)
     }
     /// Read-only revocation/ordering check for queued analysis work. Publication
     /// still repeats the atomic fence in offer(); this grants no new authority.
     func workerTicketIsCurrent(_ ticket:WorkerTicket)->Bool {
         lock.lock();defer {lock.unlock()}
-        guard ticket.frame.streamEpoch==epoch else {return false}
+        guard ticket.frame.streamEpoch==epoch,ticket.frame.capturedAtUptime>=ticket.capturedAfterUptime else {return false}
         return lastOffered.map {$0.streamEpoch != epoch || $0.frameID<=ticket.frame.frameID} ?? true
     }
     /// The same frame's completed safety verdict admits BOTH metadata and pixels.
@@ -140,13 +141,13 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     func offerWorker(_ image:CGImage,ticket:WorkerTicket,evidence:CameraAnalysisPipeline.CameraSafety,
                      inputCalibration:BoardCalibration?=nil,caller:String="offerWorker") {
         let age=ProcessInfo.processInfo.systemUptime-ticket.frame.capturedAtUptime
-        guard age.isFinite,age>=0,age<=1.5 else {return}
+        guard age.isFinite,age>=0,age<=1.5,ticket.frame.capturedAtUptime>=ticket.capturedAfterUptime else {return}
         offer(image,frame:ticket.frame,cameraID:ticket.cameraID,context:ticket.context,
               reference:ticket.reference,current:evidence.aligned,hand:evidence.handObstructed,
               aligned:evidence.aligned != nil && !evidence.exposureFailure &&
-                !ticket.alignmentNeedsRecovery && evidence.lightingBlocked == false,
+                !ticket.alignmentNeedsRecovery && evidence.lightingBlocked == false && !evidence.possibleBoardShift,
               qualification:qualificationObservation(image,ticket:ticket,evidence:evidence,
-                  inputCalibration:inputCalibration,caller:caller,possibleBoardShift:false))
+                  inputCalibration:inputCalibration,caller:caller,possibleBoardShift:evidence.possibleBoardShift))
     }
     private func qualificationObservation(_ image:CGImage,ticket:WorkerTicket,
             evidence:CameraAnalysisPipeline.CameraSafety,inputCalibration:BoardCalibration?,

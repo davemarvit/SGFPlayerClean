@@ -19,6 +19,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         let request:Int
         let stream:Int
         let enqueued:Double?
+        let laserFrame:PhysicalLaserFrameBroker.Frame?
     }
     private let delivery=LatestCameraDelivery<Delivery>()
     private var lastPTS: CMTime?
@@ -34,6 +35,15 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     private var queueRequest = 0
     var onFrame: ((CGImage, Double) -> Void)?
     var onTimedFrame:((CGImage,CameraFrameTimestamp)->Void)?
+    var onScopedFrame:((CGImage,CameraFrameTimestamp,PhysicalLaserFrameBroker.Frame?)->Void)?
+    private let safetyLock=NSLock()
+    private var safetyLane:CameraSafetyLane?
+    func configureSafetyLane(_ lane:CameraSafetyLane) {
+        safetyLock.lock();safetyLane=lane;safetyLock.unlock()
+    }
+    private func currentSafetyLane()->CameraSafetyLane? {
+        safetyLock.lock();defer {safetyLock.unlock()};return safetyLane
+    }
     var onStatus: ((String, CameraState) -> Void)?
     private var observers = [NSObjectProtocol]()
     private var wakeObserver:NSObjectProtocol?
@@ -125,6 +135,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         self.timer = timer; timer.resume()
     }
     private func endSession() {
+        currentSafetyLane()?.invalidate()
         stream += 1
         delivery.invalidate()
         retryPending = false
@@ -196,6 +207,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     }
     func stop() {
         dispatchPrecondition(condition: .onQueue(.main))
+        currentSafetyLane()?.invalidate()
         request += 1
         delivery.invalidate()
         let token = request
@@ -246,8 +258,18 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         // Continue sampling at the existing cadence while the main owner is
         // occupied. Replace one pending detached image; never queue a backlog
         // or renew the original capture timestamp when delivering it later.
-        let payload=Delivery(image:image,timestamp:timestamp,request:queueRequest,stream:stream,
+        offerDetachedFrame(image,timestamp:timestamp,generation:deliveryGeneration,
             enqueued:timing != nil ? ProcessInfo.processInfo.systemUptime:nil)
+    }
+    /// Production post-conversion handoff and hardware-free test seam. Safety
+    /// submission precedes Main delivery and does not require a Main callback.
+    func offerDetachedFrame(_ image:CGImage,timestamp:CameraFrameTimestamp) {
+        offerDetachedFrame(image,timestamp:timestamp,generation:delivery.generation,enqueued:nil)
+    }
+    private func offerDetachedFrame(_ image:CGImage,timestamp:CameraFrameTimestamp,generation deliveryGeneration:UInt64,enqueued:Double?) {
+        let laserFrame=currentSafetyLane()?.submit(image,timestamp:timestamp)
+        let payload=Delivery(image:image,timestamp:timestamp,request:queueRequest,stream:stream,
+            enqueued:enqueued,laserFrame:laserFrame)
         guard delivery.offer(payload,generation:deliveryGeneration) else {return}
         DispatchQueue.main.async { [weak self] in
             guard let self,let latest=self.delivery.take(generation:deliveryGeneration),
@@ -259,7 +281,8 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
                     "captureUptime":latest.timestamp.capturedAt,"mainDeliverySeconds":ProcessInfo.processInfo.systemUptime-enqueued])
             }
             defer {delivered?.mark("callback");delivered?.finish()}
-            if let callback=self.onTimedFrame {callback(latest.image,latest.timestamp)}
+            if let callback=self.onScopedFrame {callback(latest.image,latest.timestamp,latest.laserFrame)}
+            else if let callback=self.onTimedFrame {callback(latest.image,latest.timestamp)}
             else {self.onFrame?(latest.image,latest.timestamp.capturedAt)}
         }
     }

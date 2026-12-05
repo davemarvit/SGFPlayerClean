@@ -1,0 +1,146 @@
+import Foundation
+
+@main struct PhysicalGuidanceSafetyJoinTests {
+    typealias Coordinator=PhysicalGuidanceCoordinator
+    typealias Frame=PhysicalLaserFrameBroker.Frame
+    typealias Recovery=PhysicalGuidanceRecovery<String,String,Int>
+
+    final class Fixture {
+        let control=Coordinator(producer:UUID(),streamEpoch:UUID(),automatic:true)
+        let session=Coordinator.PlaySession(source:"ai",session:UUID(),size:19)
+        var now=100.0
+        var wall:Double {now+900}
+        var driver:Coordinator.DriverStatus?
+        var hasFrameAuthority=false
+
+        @discardableResult func send(_ event:Coordinator.Event)->Coordinator.Transition {
+            control.reduce(event,input:.init(now:now,wall:wall,driver:driver,streamEpoch:control.streamEpoch,
+                frameAuthorityActive:hasFrameAuthority,statusBytes:nil,provenance:nil))
+        }
+        func target(_ move:Int)->Coordinator.Target {
+            .init(source:"ai",session:session.session,moveNumber:move,size:19,row:3,col:4,black:false,decisionReceivedAtUnix:wall)
+        }
+        func frame(_ id:UInt64,at stamp:Double,epoch:UUID?=nil)->Frame {
+            .init(streamEpoch:epoch ?? control.streamEpoch,frameID:id,capturedAtUptime:stamp,
+                arrivedAtUptime:stamp,capturedAtUnix:stamp+900,timestampSource:"cameraPresentation",presentationSeconds:stamp)
+        }
+        func safety(_ frame:Frame,hand:Bool?=false,valid:Bool=true) {
+            send(.cameraFrame(frame,hand:hand,valid:valid,now:now,context:"camera/board"))
+        }
+        func receipt(watermark:UInt64) {
+            driver = .init(schemaVersion:1,producer:control.producer,sequence:control.sequence,updatedAtUnix:wall-0.01,
+                mode:"hardware",state:"off",laserOn:false,offSinceUnix:999.9,detail:"off",
+                evidenceAfter:.init(streamEpoch:control.streamEpoch,frameID:watermark,timestampSource:"cameraPresentation"))
+            send(.tick)
+        }
+        func accepts(_ frame:Frame,diagnosing:Bool=false)->Bool {
+            control.acceptsObservation(capturedAt:frame.capturedAtUptime,now:now,requireDarkEvidence:true,
+                wall:wall,allowCurrentInvalidFrame:diagnosing)
+        }
+    }
+
+    static func main() {
+        let joined=Fixture()
+        let a=joined.frame(10,at:100.4),b=joined.frame(11,at:100.5)
+        joined.now=100.55
+        // A's pending safety check was superseded. Full A supplies its exact
+        // clear verdict after B without assigning A as the latest native frame.
+        joined.safety(b)
+        joined.safety(a)
+        joined.receipt(watermark:9)
+        precondition(joined.accepts(a) && joined.accepts(b),"Full A must join its own clear verdict behind B")
+        precondition(joined.control.diagnosticFrame(capturedAt:a.capturedAtUptime)==a,"Appearance metadata must stay exact")
+        joined.receipt(watermark:a.frameID)
+        precondition(!joined.accepts(a) && joined.accepts(b),"A must never borrow B's post-dark watermark")
+
+        let invalid=joined.frame(12,at:100.6)
+        joined.now=100.65
+        joined.safety(invalid,valid:false)
+        joined.receipt(watermark:9)
+        precondition(joined.accepts(invalid,diagnosing:true),"A current dark frame can diagnose invalid geometry")
+        precondition(!joined.accepts(invalid),"The same current frame cannot authorize a game observation")
+        precondition(!joined.accepts(a,diagnosing:true),"Historical clear proof cannot cross newer invalidity")
+        let hand=joined.frame(13,at:100.7)
+        joined.now=100.75
+        joined.safety(hand,hand:true)
+        joined.receipt(watermark:9)
+        precondition(!joined.accepts(hand,diagnosing:true),"Observed hand must fence even a current dark diagnostic frame")
+
+        let hazard=Fixture()
+        hazard.send(.target(hazard.target(8)))
+        let older=hazard.frame(21,at:100.4),newer=hazard.frame(22,at:100.5)
+        hazard.now=100.55
+        hazard.safety(newer)
+        hazard.safety(older,hand:true)
+        precondition(hazard.control.suppressed && !hazard.control.physicalOffCameraReady(now:hazard.now),
+            "Late positive hand must inhibit with no rollback to its older frame")
+        hazard.safety(newer)
+        precondition(!hazard.control.physicalOffCameraReady(now:hazard.now),"Duplicate clear cannot reverse a newly discovered hazard")
+
+        let escalation=Fixture()
+        escalation.send(.target(escalation.target(8)))
+        let uncertain=escalation.frame(21,at:100.4)
+        escalation.now=100.45
+        escalation.safety(uncertain,hand:nil,valid:false)
+        precondition(!escalation.control.suppressed,"Unknown must not claim a positive hand")
+        escalation.safety(uncertain,hand:true)
+        precondition(escalation.control.suppressed,"Same-frame positive hand must escalate a prior unknown verdict")
+
+        let scoped=Fixture()
+        scoped.send(.enabled(true))
+        scoped.safety(scoped.frame(1,at:100))
+        scoped.hasFrameAuthority=true
+        let oldEpoch=scoped.control.streamEpoch
+        scoped.now=100.5
+        scoped.send(.target(scoped.target(8)))
+        precondition(scoped.control.streamEpoch != oldEpoch,"Target replacement must revoke old capture authority")
+        scoped.now=100.7
+        scoped.safety(scoped.frame(2,at:100.6,epoch:oldEpoch))
+        scoped.safety(scoped.frame(3,at:100.4))
+        precondition(!scoped.control.physicalOffCameraReady(now:scoped.now),"Old epoch or pre-scope pixels must not qualify")
+        scoped.safety(scoped.frame(4,at:100.6))
+        precondition(scoped.control.physicalOffCameraReady(now:scoped.now),"Current frame can requalify after scope change")
+        let neededEpoch=scoped.control.streamEpoch
+        scoped.send(.playSession(scoped.session))
+        precondition(scoped.control.streamEpoch != neededEpoch,"Game replacement must revoke frame authority")
+
+        let manual=Fixture()
+        manual.safety(manual.frame(1,at:100))
+        precondition(manual.send(.confirmPhysicalOFF(manual.session)).confirmedPhysicalOFF)
+        manual.now=100.55
+        let review=manual.frame(2,at:100.4)
+        manual.safety(review)
+        manual.safety(manual.frame(3,at:100.5))
+        precondition(manual.control.manualPlacementAuthority(session:manual.session,now:manual.now,
+            capturedAt:review.capturedAtUptime)?.frameID==review.frameID,"A manual review must retain its original capture")
+        manual.hasFrameAuthority=true
+        let manualEpoch=manual.control.streamEpoch
+        manual.now=100.6
+        manual.send(.target(manual.target(8)))
+        precondition(manual.control.streamEpoch==manualEpoch,"A disabled camera-only cue has no publication scope to revoke")
+        precondition(manual.control.manualPlacementAuthority(session:manual.session,now:manual.now,
+            capturedAt:review.capturedAtUptime)==nil,"The earlier joined review belongs to the prior target")
+        manual.now=100.75
+        let postTarget=manual.frame(4,at:100.7)
+        manual.safety(postTarget)
+        precondition(manual.control.manualPlacementAuthority(session:manual.session,now:manual.now,
+            capturedAt:postTarget.capturedAtUptime)?.frameID==postTarget.frameID,"A camera-only cue leaves the physical-OFF barrier in force")
+
+        let scope=Recovery.Scope(schema:1,session:"game",context:"camera",epoch:UUID())
+        let receipt=Recovery.Receipt(scope:scope,setup:nil,offSince:0.8,watermark:2)
+        var recovery=Recovery()
+        recovery.reduce(.begin(scope,.init(target:"Q17",owner:"game"),setup:nil,cause:.camera,at:1))
+        for stamp in [1.1,1.35,1.6,1.7] {
+            recovery.reduce(.observe(.init(scope:scope,target:"Q17",enabled:true,cause:.camera,receipt:receipt,
+                clearAt:stamp,frameAdmissible:true,now:stamp+0.01)))
+        }
+        func verify(_ stamp:Double)->Recovery.Verification {
+            .init(enabled:true,hasTarget:true,capturedAt:stamp,clearAt:stamp,healthyOFF:true,
+                frameAdmissible:true,now:1.72,allowEarlierQualifiedFrame:true)
+        }
+        precondition(recovery.reduce(.verify(verify(1.35))) == .none,"A frame before qualification cannot be rescued by a later streak")
+        precondition(recovery.reduce(.verify(verify(1.6))) == .recovered(at:1.6,cause:.camera),
+            "The exact earlier frame may recover once it completed the same witness streak")
+        print("Physical guidance safety join passed")
+    }
+}

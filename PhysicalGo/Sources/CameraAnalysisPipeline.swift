@@ -5,6 +5,12 @@ import CoreGraphics
 /// clock, persistence or UI dependencies. ExperimentModel checks its revision
 /// before applying a result, so a stopped or reconfigured session stays isolated.
 final class CameraAnalysisPipeline {
+    private let handPose: (CGImage, BoardCalibration) -> HandMotionPose?
+
+    init(handPose: @escaping (CGImage, BoardCalibration) -> HandMotionPose? = BoardHandDetector.pose) {
+        self.handPose = handPose
+    }
+
     struct Input {
         var target: CGImage
         let calibration: BoardCalibration
@@ -20,6 +26,7 @@ final class CameraAnalysisPipeline {
         let alignmentExpected: [Occupancy]
         let checkAlignment: Bool
         let trackingState: EstablishedStoneTracker
+        var safetyMovement:EstablishedStoneTracker?=nil
         let trackingExpected: [Occupancy]
         let trackingContext: String
         let trackingManualPoints: Set<Int>
@@ -42,6 +49,7 @@ final class CameraAnalysisPipeline {
         let lightingBlocked:Bool?
         var alignmentOutcome:String?=nil
         var alignmentRejection:String?=nil
+        var possibleBoardShift=false
     }
     struct Output {
         let handPose:HandMotionPose?
@@ -62,6 +70,7 @@ final class CameraAnalysisPipeline {
         let emptyLighting:KnownEmptyLighting
         let rawResult:BoardObservation?
         let preparedReferenceBytes:Int
+        var safetyMovementDetected=false
     }
     private enum RawDetectorMode:Equatable {case reference(adaptLighting:Bool),appearance}
     private struct RawDetectorKey {
@@ -93,6 +102,7 @@ final class CameraAnalysisPipeline {
         let output:Output
         let rawEntry:RawDetectorEntry?
         let cacheOutcome:String
+        let movementState:EstablishedStoneTracker
     }
     private var rawDetectorEntry:RawDetectorEntry?
     private var rawDetectorCacheHits=0
@@ -125,17 +135,19 @@ final class CameraAnalysisPipeline {
     // never from a main completion that may still be waiting. Lighting/tracker
     // state remains the immutable main-accepted snapshot (lit frames cannot
     // silently become a new lighting/reference baseline).
-    private var handContinuation:(scope:String,capturedAt:Double,tracking:HandOutlineTracker)?
+    private var handContinuation:(scope:String,capturedAt:Double,tracking:HandOutlineTracker,movement:EstablishedStoneTracker)?
     private func continuing(_ input:Input,scope:String?)->Input {
         var value=input
         if let scope,let previous=handContinuation,previous.scope==scope,
-           input.trackingTime>previous.capturedAt {value.handTracking=previous.tracking}
+           input.trackingTime>previous.capturedAt {
+            value.handTracking=previous.tracking;value.safetyMovement=previous.movement
+        }
         return value
     }
-    private func rememberHand(_ output:Output,input:Input,scope:String?) {
+    private func rememberHand(_ output:Output,input:Input,scope:String?,movement:EstablishedStoneTracker) {
         guard let scope else {return}
         if let previous=handContinuation,previous.scope==scope,previous.capturedAt>=input.trackingTime {return}
-        handContinuation=(scope,input.trackingTime,output.handTracking)
+        handContinuation=(scope,input.trackingTime,output.handTracking,movement)
     }
     /// An already-delivered latest frame may earn its own safety verdict while
     /// UI application of the previous frame waits. This never applies a game,
@@ -176,7 +188,7 @@ final class CameraAnalysisPipeline {
             if let prepared=self.preparedReference,
                prepared.patchIdentity==input.reference?.patchIdentity {input.reference=prepared}
             let candidate=self.takeRawDetectorEntry(image:input.target,scope:job.scope,capturedAt:captured)
-            let processed=Self.processed(input,safetyOnly:true,scope:job.scope,reusable:candidate,safety:{evidence in
+            let processed=Self.processed(input,safetyOnly:true,scope:job.scope,reusable:candidate,handPose:self.handPose,safety:{evidence in
                 guard job.current() else {
                     self.traceJob(input,route:"pending",outcome:"revoked_before_publish",submitted:submitted);return
                 }
@@ -186,7 +198,7 @@ final class CameraAnalysisPipeline {
             if job.current() {
                 if let entry=processed.rawEntry {self.rawDetectorEntry=entry}
                 self.recordRawDetectorCache(processed.cacheOutcome,input:input)
-                rememberHand(processed.output,input:input,scope:job.scope)
+                rememberHand(processed.output,input:input,scope:job.scope,movement:processed.movementState)
             }
         }
     }
@@ -207,7 +219,7 @@ final class CameraAnalysisPipeline {
             } else {
                 self.rawDetectorEntry=nil;reusable=nil
             }
-            let processed = Self.processed(input,scope:cacheScope,reusable:reusable,safety:{ evidence in
+            let processed = Self.processed(input,scope:cacheScope,reusable:reusable,handPose:self.handPose,safety:{ evidence in
                 let ready=ProcessInfo.processInfo.systemUptime,captured=input.trackingTime
                 if let workerSafety {
                     PhysicalLatencyTrace.shared?.record("camera_safety_ready",fields:input.traceFields.merging(["delivery":"worker"],uniquingKeysWith:{$1}),metrics:[
@@ -224,7 +236,7 @@ final class CameraAnalysisPipeline {
                 }}
             })
             if cacheScope != nil {self.recordRawDetectorCache(processed.cacheOutcome,input:input)}
-            if safetyCurrent?() == true {self.rememberHand(processed.output,input:input,scope:safetyScope)}
+            if safetyCurrent?() == true {self.rememberHand(processed.output,input:input,scope:safetyScope,movement:processed.movementState)}
             let completed=CameraStageTiming.enabled ? ProcessInfo.processInfo.systemUptime:nil
             DispatchQueue.main.async {
                 let timing=CameraStageTiming.start("camera_completion_apply",capturedAt:input.originalCaptureUptime,fields:input.traceFields)
@@ -291,6 +303,7 @@ final class CameraAnalysisPipeline {
         processed(input,safetyOnly:safetyOnly,scope:nil,safety:safety).output
     }
     private static func processed(_ input:Input,safetyOnly:Bool=false,scope:String?,reusable:RawDetectorEntry?=nil,
+                                  handPose detectHandPose: (CGImage, BoardCalibration) -> HandMotionPose? = BoardHandDetector.pose,
                                   safety:((CameraSafety)->Void)?=nil)->Processed {
         var cacheOutcome=scope == nil ? "disabled" : (reusable == nil ? "miss":"key_miss")
         var reusedEntry:RawDetectorEntry?
@@ -361,7 +374,7 @@ final class CameraAnalysisPipeline {
         }
         timing?.mark("detect")
         let rawResult=result
-        let handPose=input.checkHands ? BoardHandDetector.pose(image:target,calibration:aligned ?? calibration):nil
+        let handPose=input.checkHands ? detectHandPose(target,aligned ?? calibration):nil
         timing?.mark("pose")
         var handTracking=input.handTracking
         let handOutline:HandOutlineTracker.Result?
@@ -382,34 +395,45 @@ final class CameraAnalysisPipeline {
                 appearanceThreshold:threshold)
         } else {emptyLighting.suspend()}
         timing?.mark("lighting")
-        // Publish only the same-frame hand, exposure, alignment and lighting
-        // verdict. Stone tracking and display rendering cannot improve these
-        // checks and should not delay the laser's camera stream.
-        safety?(.init(aligned:aligned,handObstructed:handObstructed,
-                      exposureFailure:exposureFailure,lightingBlocked:result?.lightingBlocked,
-                      alignmentOutcome:alignmentReport["outcome"] as? String,
-                      alignmentRejection:alignmentReport["rejectionReason"] as? String))
-        timing?.mark("safetyDispatch");timing?.finish()
-        // A pending safety job must not spend its capture budget on display or
-        // stone tracking work whose result has no main-owner application.
-        if safetyOnly {
-            let output=Output(handPose:handPose,handObstructed:handObstructed,handOutline:handOutline,
-                handTracking:handTracking,frame:frame,exposureFailure:exposureFailure,
-                alignmentReport:alignmentReport,aligned:aligned,result:result,trackedObservation:nil,
-                trackingResult:trackingState,stoneAspect:nil,applyAspect:false,geometry:nil,corrected:nil,
-                emptyLighting:emptyLighting,rawResult:rawResult,preparedReferenceBytes:reference?.preparedPatchBytes ?? 0)
-            return Processed(output:output,rawEntry:reusedEntry ?? newEntry,cacheOutcome:cacheOutcome)
-        }
-        let post=CameraStageTiming.start("camera_post_safety_stages",capturedAt:input.originalCaptureUptime,fields:input.traceFields)
+        // Retain only the movement streak across worker frames. The anchor is
+        // the Main owner's dark-approved tracker snapshot; safety pixels never
+        // train the game tracker or become recognition/placement evidence.
+        var movement=input.safetyMovement ?? trackingState
+        let movementHazard:Bool
+        if scope != nil,input.checkAlignment,var raw=result {
+            raw.manualPoints.formUnion(trackingManualPoints)
+            movementHazard=movement.observeSafetyMovement(raw,anchor:trackingState,
+                expected:trackingExpected,context:trackingContext,now:trackingTime,
+                valid:trackingFresh && aligned != nil && handObstructed == false)
+        } else {movement.reset();movementHazard=false}
         var tracker=trackingState
         let trackedObservation:BoardObservation?
-        if var raw=result {
+        if !safetyOnly,var raw=result {
             raw.manualPoints.formUnion(trackingManualPoints)
             trackedObservation=tracker.observe(raw,expected:trackingExpected,context:trackingContext,
                 now:trackingTime,valid:trackingFresh && aligned != nil)
-        } else {tracker.reset();trackedObservation=nil}
-        post?.mark("tracking")
+        } else {if !safetyOnly {tracker.reset()};trackedObservation=nil}
         let trackingResult=tracker
+        timing?.mark("tracking")
+        // Publish this frame's required safety results before presentation.
+        // Game recognition keeps its own Main-approved tracking snapshot.
+        safety?(.init(aligned:aligned,handObstructed:handObstructed,
+                      exposureFailure:exposureFailure,lightingBlocked:result?.lightingBlocked,
+                      alignmentOutcome:alignmentReport["outcome"] as? String,
+                      alignmentRejection:alignmentReport["rejectionReason"] as? String,
+                      possibleBoardShift:input.checkAlignment && (movementHazard || trackingResult.report.possibleBoardShift)))
+        timing?.mark("safetyDispatch");timing?.finish()
+        // A pending safety job does no presentation work.
+        if safetyOnly {
+            var output=Output(handPose:handPose,handObstructed:handObstructed,handOutline:handOutline,
+                handTracking:handTracking,frame:frame,exposureFailure:exposureFailure,
+                alignmentReport:alignmentReport,aligned:aligned,result:result,trackedObservation:trackedObservation,
+                trackingResult:trackingResult,stoneAspect:nil,applyAspect:false,geometry:nil,corrected:nil,
+                emptyLighting:emptyLighting,rawResult:rawResult,preparedReferenceBytes:reference?.preparedPatchBytes ?? 0)
+            output.safetyMovementDetected=input.checkAlignment && movementHazard
+            return Processed(output:output,rawEntry:reusedEntry ?? newEntry,cacheOutcome:cacheOutcome,movementState:movement)
+        }
+        let post=CameraStageTiming.start("camera_post_safety_stages",capturedAt:input.originalCaptureUptime,fields:input.traceFields)
         let stoneAspect:StoneAspectEstimator.Estimate?
         if checkStoneAspect,let frame,let aligned,let result,!result.lightingBlocked {
             stoneAspect=StoneAspectEstimator.estimate(frame:frame,calibration:aligned,readings:result.readings)
@@ -424,9 +448,10 @@ final class CameraAnalysisPipeline {
         let geometry = straighten ? BoardRectifiedGeometry(calibration:aligned ?? calibration,longAxisRows:displayRows) : nil
         let corrected = geometry.flatMap { BoardRectifier.render(target,geometry:$0) }
         post?.mark("rectify");post?.finish()
-        let output=Output(handPose:handPose,handObstructed:handObstructed,handOutline:handOutline,handTracking:handTracking,frame: frame, exposureFailure: exposureFailure, alignmentReport: alignmentReport, aligned: aligned, result: result, trackedObservation: trackedObservation, trackingResult:trackingResult, stoneAspect:stoneAspect, applyAspect:applyAspect, geometry:geometry, corrected:corrected,emptyLighting:emptyLighting,rawResult:rawResult,preparedReferenceBytes:reference?.preparedPatchBytes ?? 0)
+        var output=Output(handPose:handPose,handObstructed:handObstructed,handOutline:handOutline,handTracking:handTracking,frame: frame, exposureFailure: exposureFailure, alignmentReport: alignmentReport, aligned: aligned, result: result, trackedObservation: trackedObservation, trackingResult:trackingResult, stoneAspect:stoneAspect, applyAspect:applyAspect, geometry:geometry, corrected:corrected,emptyLighting:emptyLighting,rawResult:rawResult,preparedReferenceBytes:reference?.preparedPatchBytes ?? 0)
         // The full pass consumes the cache but never retains its previous entry
         // until the main-queue completion. Only a pending safety pass can seed it.
-        return Processed(output:output,rawEntry:nil,cacheOutcome:cacheOutcome)
+        output.safetyMovementDetected=input.checkAlignment && movementHazard
+        return Processed(output:output,rawEntry:nil,cacheOutcome:cacheOutcome,movementState:movement)
     }
 }

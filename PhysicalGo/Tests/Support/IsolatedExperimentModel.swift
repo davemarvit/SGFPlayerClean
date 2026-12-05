@@ -24,7 +24,8 @@ import Foundation
                      restoreViewSettings:Bool=true,referenceArchive:ReferenceArchive?=nil,
                      recordingStorage:URL?=nil,settings suppliedSettings:UserDefaults?=nil,
                      diagnosticRoot:URL?=nil,moveEvidenceRoot:URL?=nil,
-                     recoveryAudio:(any RecoverySpeechOutput)?=nil,ai suppliedAI:PhysicalAI?=nil)->ExperimentModel {
+                     recoveryAudio:(any RecoverySpeechOutput)?=nil,ai suppliedAI:PhysicalAI?=nil,
+                     cameraAnalysis:CameraAnalysisPipeline?=nil)->ExperimentModel {
         precondition(!discoverCameras,"Offline regression cannot discover camera devices")
         [referenceArchive?.url,recordingStorage,diagnosticRoot,moveEvidenceRoot,suppliedAI?.savedURL,suppliedAI?.laser.directory].forEach(privatePath)
         let root=FileManager.default.temporaryDirectory.appendingPathComponent("isolated-model-"+UUID().uuidString)
@@ -52,7 +53,7 @@ import Foundation
             recoveryAudio:recoveryAudio ?? SilentRecovery(),stoneSetLibraryURL:root.appendingPathComponent("stone-sets.json"),
             ai:ai,onlineBoard:online,woodenBoardPerimeterURL:nil,
             stoneCalibrationArchiveRoot:root.appendingPathComponent("Stone Calibration"),
-            occupiedReferenceRoot:root.appendingPathComponent("Occupied References"))
+            occupiedReferenceRoot:root.appendingPathComponent("Occupied References"),cameraAnalysis:cameraAnalysis)
         return model
     }
     static func cleanup() {

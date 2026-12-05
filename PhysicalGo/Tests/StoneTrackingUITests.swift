@@ -1,5 +1,4 @@
 import AppKit
-import CoreImage
 
 @main struct StoneTrackingUITests {
     @MainActor static func main() throws {
@@ -26,12 +25,17 @@ import CoreImage
         sgf += ")"
         let file=root.appendingPathComponent("game.sgf");try sgf.write(to:file,atomically:true,encoding:.utf8)
         try model.recorder.restoreSavedGame(from:file)
-        let saved=model.recorder.sgf(),image=model.image!,context=CIContext(),input=CIImage(cgImage:model.image!)
+        let saved=model.recorder.sgf(),image=model.image!
         model.running=true;model.cameraState = .live;model.frozen=false
         var now=ProcessInfo.processInfo.systemUptime
         func frame() {
             now += 0.6
-            let fresh=context.createCGImage(input,from:input.extent)!
+            // CPU-owned immutable fixture pixels; the lifecycle test does not
+            // require a GPU/IOSurface context to produce a new image identity.
+            let fresh=CGImage(width:image.width,height:image.height,bitsPerComponent:image.bitsPerComponent,
+                bitsPerPixel:image.bitsPerPixel,bytesPerRow:image.bytesPerRow,space:image.colorSpace!,
+                bitmapInfo:image.bitmapInfo,provider:image.dataProvider!,decode:image.decode,
+                shouldInterpolate:image.shouldInterpolate,intent:image.renderingIntent)!
             model.receive(fresh,capturedAt:now)
             wait {model.image === fresh}
         }

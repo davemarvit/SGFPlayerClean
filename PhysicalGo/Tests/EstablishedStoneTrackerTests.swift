@@ -87,6 +87,20 @@ import Foundation
         _=motion.observe(shifted,expected:expectedGroup,context:"group",now:2.04)
         check(motion.report.possibleBoardShift,"Coordinated motion was assimilated as independent nudges")
         check(motion.tracks[20]!.shape.center.x==2,"Coordinated shift overwrote anchored geometry")
+        // The safety lane carries movement timing, never new stone tracks.
+        var anchor=EstablishedStoneTracker()
+        for n in 0..<3 {_=anchor.observe(view(group),expected:expectedGroup,context:"guard",now:Double(n)*0.51)}
+        var guardState=anchor
+        check(!guardState.observeSafetyMovement(shifted,anchor:anchor,expected:expectedGroup,
+            context:"guard",now:1.53,valid:true),"Safety movement skipped the existing observation interval")
+        check(guardState.observeSafetyMovement(shifted,anchor:anchor,expected:expectedGroup,
+            context:"guard",now:2.04,valid:true),"Safety movement streak waited for Main application")
+        check(guardState.tracks[20]!.shape.center==anchor.tracks[20]!.shape.center &&
+            guardState.tracks[20]!.lastSeen==anchor.tracks[20]!.lastSeen,"Safety pixels renewed dark-approved anchors")
+        check(!guardState.observeSafetyMovement(shifted,anchor:anchor,expected:expectedGroup,
+            context:"guard",now:2.14,valid:false),"Invalid safety preserved motion authority")
+        check(!guardState.observeSafetyMovement(shifted,anchor:anchor,expected:expectedGroup,
+            context:"guard",now:3.1,valid:true),"Expired dark-approved anchors were treated as current")
         // Ambiguous same-color neighbors cannot share a disk.
         var shared=EstablishedStoneTracker()
         var expectedPair=expected;expectedPair[41] = .white

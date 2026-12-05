@@ -30,6 +30,21 @@ struct EstablishedStoneTracker {
     private(set) var report=Report()
     static let scanInterval=0.5
 
+    /// Safety-only continuation: reuse dark-approved anchors with their
+    /// original lastSeen limits and carry only the coherent-motion streak.
+    /// Never transfer safety-derived tracks/proposals into game recognition.
+    mutating func observeSafetyMovement(_ raw:BoardObservation,anchor:Self,
+            expected:[Occupancy],context newContext:String,now:Double,valid:Bool)->Bool {
+        let previousContext=context,previousShift=shiftStarted,previousFrame=lastFrame
+        self=anchor
+        if previousContext==newContext {
+            shiftStarted=previousShift;lastFrame=previousFrame
+        }
+        _=observe(raw,expected:expected,context:newContext,now:now,valid:valid)
+        let hazard=report.possibleBoardShift
+        tracks=anchor.tracks;proposals=anchor.proposals;lastScan=anchor.lastScan
+        return hazard
+    }
     mutating func reset() {self=Self()}
     private func distance(_ a:ImagePoint,_ b:ImagePoint)->Double {hypot(a.x-b.x,a.y-b.y)}
     private func disks(_ observation:BoardObservation)->[Disk] {

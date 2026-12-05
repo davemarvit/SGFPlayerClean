@@ -2,8 +2,7 @@ import Foundation
 import Combine
 import CoreGraphics
 
-/// Main-actor UI/IO adapter for the pure guidance lifecycle owner. Reentrant UI
-/// and callback inputs are queued; no observer can mutate a half-finished decision.
+/// Main-actor facade for UI state, game commands and presentation callbacks.
 @MainActor final class PhysicalLaserGuidance: ObservableObject {
     typealias PlaySession=PhysicalGuidanceContract.PlaySession
     typealias HardFault=PhysicalGuidanceContract.HardFault
@@ -27,40 +26,280 @@ import CoreGraphics
     @Published private(set) var controllerResetRequired=false
     @Published private(set) var gameFaultNeedsRecheck=false
     @Published private(set) var physicalOffCameraReady=false
-    var gameFaultRecheckReason:String? {coordinator.gameFaultRecheckReason}
-    var playSession:PlaySession? {coordinator.playSession}
-    var mayHaveMotorSession:Bool {coordinator.mayHaveMotorSession}
-    var admissionBlocker:PhysicalMotorAdmission.Blocker? {coordinator.admissionBlocker}
-    var recoveringCamera:Bool {coordinator.recoveringCamera}
-    var interrupted:Bool {coordinator.interrupted}
-    var target:Target? {coordinator.target}
-    var alignmentPreparation:AlignmentPreparation? {coordinator.alignmentPreparation}
-    var sequence:Int {coordinator.sequence}
-    var cameraContext:String? {coordinator.cameraContext}
-    var lifecyclePhase:LifecyclePhase {coordinator.phase}
+    @Published private(set) var recoveringCamera=false
+    @Published private(set) var interrupted=false
+    var gameFaultRecheckReason:String? {control.inspect { $0.gameFaultRecheckReason }}
+    var playSession:PlaySession? {control.inspect { $0.playSession }}
+    var mayHaveMotorSession:Bool {control.inspect { $0.mayHaveMotorSession }}
+    var admissionBlocker:PhysicalMotorAdmission.Blocker? {control.inspect { $0.admissionBlocker }}
+    var target:Target? {control.inspect { $0.target }}
+    var alignmentPreparation:AlignmentPreparation? {control.inspect { $0.alignmentPreparation }}
+    var sequence:Int {control.inspect { $0.sequence }}
+    var cameraContext:String? {control.inspect { $0.cameraContext }}
+    var lifecyclePhase:LifecyclePhase {control.inspect { $0.phase }}
     let producer:UUID
     let directory:URL
     let frames:PhysicalLaserFrameBroker
     var onHardFault:((HardFault)->Void)?
     var onTargetIndicated:((Target)->Void)?
     var onRequestPublished:((Request)->Void)?
-    private let coordinator:PhysicalGuidanceCoordinator
-    private let wallTime:()->Double
-    private let uptime:()->Double
-    private let automatic:Bool
-    private var timer:AnyCancellable?
-    private var draining=false
-    private var events=[PhysicalGuidanceCoordinator.Event]()
-    private struct PendingEffect {
+
+    private let control:PhysicalGuidanceControl
+    private var appliedViewRevision:UInt64=0
+    private var applyingView=false
+    private var pendingView:PhysicalGuidanceControl.ViewState?
+
+    init(directory:URL?=nil,automatic:Bool=true,frameBroker:PhysicalLaserFrameBroker?=nil,
+         wallTime:@escaping ()->Double={Date().timeIntervalSince1970},
+         uptime:@escaping ()->Double={ProcessInfo.processInfo.systemUptime}) {
+        let directory=directory ?? FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("Physical Go/LaserBridge")
+        let broker=frameBroker ?? PhysicalLaserFrameBroker(directory:directory.appendingPathComponent("frames"))
+        let producer=UUID()
+        self.directory=directory;frames=broker;self.producer=producer
+        control=PhysicalGuidanceControl(directory:directory,frames:broker,producer:producer,
+            automatic:automatic,wallTime:wallTime,uptime:uptime)
+        if automatic {
+            control.scheduleUI = { [weak self] in
+                DispatchQueue.main.async { [weak self] in self?.updateFromControl() }
+            }
+        }
+    }
+
+    var firstHealthSnapshotURL:URL {control.firstHealthSnapshotURL}
+
+    @discardableResult private func send(_ event:PhysicalGuidanceCoordinator.Event)->Bool {
+        if control.automatic {
+            let (confirmed,view)=control.synchronize {
+                let confirmed=control.send([event])
+                return (confirmed,control.view())
+            }
+            // Commands update bindings before returning. Timer/safety/IO events
+            // continue even if MainActor is occupied applying this snapshot.
+            apply(view)
+            return confirmed
+        }
+        // The deterministic manual driver retains synchronous delivery and
+        // queues reentrant events ahead of the remaining effects.
+        return control.send([event],manualView:apply,manualEffect:deliver)
+    }
+
+    private func updateFromControl() {
+        let update=control.synchronize {control.takeUIUpdate()}
+        apply(update.view)
+        for effect in update.effects {
+            if let current=control.synchronize({control.admitNotification(effect)}) {deliver(current)}
+        }
+    }
+
+    private func deliver(_ notification:PhysicalGuidanceControl.Notification) {
+        switch notification {
+        case let .published(request):onRequestPublished?(request)
+        case let .indicated(target):onTargetIndicated?(target)
+        case let .hardFault(event):onHardFault?(event)
+        }
+    }
+
+    private func apply(_ view:PhysicalGuidanceControl.ViewState) {
+        guard view.revision>appliedViewRevision,
+              pendingView.map({view.revision>$0.revision}) ?? true else {return}
+        pendingView=view
+        guard !applyingView else {return}
+        applyingView=true
+        defer {applyingView=false}
+        while let latest=pendingView {
+            pendingView=nil
+            appliedViewRevision=latest.revision
+            publishView(latest)
+        }
+    }
+
+    private func publishView(_ view:PhysicalGuidanceControl.ViewState) {
+        if enabled != view.enabled {enabled=view.enabled}
+        if message != view.message {message=view.message}
+        if suppressed != view.suppressed {suppressed=view.suppressed}
+        if standbyEnabled != view.standbyEnabled {standbyEnabled=view.standbyEnabled}
+        if motorMessage != view.motorMessage {motorMessage=view.motorMessage}
+        if temperatureMessage != view.temperatureMessage {temperatureMessage=view.temperatureMessage}
+        if standbyAvailable != view.standbyAvailable {standbyAvailable=view.standbyAvailable}
+        if holdingInterrupted != view.holdingInterrupted {holdingInterrupted=view.holdingInterrupted}
+        if controllerResetRequired != view.controllerResetRequired {controllerResetRequired=view.controllerResetRequired}
+        if gameFaultNeedsRecheck != view.gameFaultNeedsRecheck {gameFaultNeedsRecheck=view.gameFaultNeedsRecheck}
+        if physicalOffCameraReady != view.physicalOffCameraReady {physicalOffCameraReady=view.physicalOffCameraReady}
+        if recoveringCamera != view.recoveringCamera {recoveringCamera=view.recoveringCamera}
+        if interrupted != view.interrupted {interrupted=view.interrupted}
+    }
+
+    nonisolated var usesAutomaticControl:Bool {control.automatic}
+
+    nonisolated func receiveSafety(frame:PhysicalLaserFrameBroker.Frame,evidence:CameraAnalysisPipeline.CameraSafety,
+                                  context:String,alignmentNeedsRecovery:Bool) {
+        control.receiveSafety(frame:frame,hand:evidence.handObstructed,
+            valid:evidence.aligned != nil && !evidence.exposureFailure && !alignmentNeedsRecovery &&
+                evidence.lightingBlocked == false && !evidence.possibleBoardShift,
+            context:context)
+    }
+
+    nonisolated func invalidateWorkerCamera() {
+        control.invalidateWorkerCamera()
+    }
+
+    func restoreGameFaultRequirement(_ reason:String) {send(.restoreFault(reason))}
+    func setStandbyEnabled(_ value:Bool) {send(.standby(value))}
+    func setPlaySession(_ value:PlaySession?) {send(.playSession(value))}
+    func setEnabled(_ value:Bool) {send(.enabled(value))}
+    func setTarget(_ value:Target?) {send(.target(value))}
+    func prepareAlignment(session:UUID,moveNumber:Int,size:Int) {send(.prepareAlignment(session:session,moveNumber:moveNumber,size:size))}
+    func clearAlignmentPreparation() {send(.clearAlignment)}
+    func observeCamera(hand:Bool?,valid:Bool,capturedAt:Double,now:Double,context:String) {send(.camera(hand:hand,valid:valid,capturedAt:capturedAt,now:now,context:context))}
+    func observeCameraFrame(_ frame:PhysicalLaserFrameBroker.Frame,hand:Bool?,valid:Bool,now:Double,context:String) {
+        send(.cameraFrame(frame,hand:hand,valid:valid,now:now,context:context))
+    }
+    func verifyEmptyTarget(capturedAt:Double,now:Double) {send(.verify(.empty,capturedAt:capturedAt,now:now))}
+    func verifyMoveTarget(capturedAt:Double,now:Double) {send(.verify(.move,capturedAt:capturedAt,now:now))}
+    func verifyCenteringTarget(capturedAt:Double,now:Double) {send(.verify(.centering,capturedAt:capturedAt,now:now))}
+    func verifyCaptureTarget(capturedAt:Double,now:Double) {send(.verify(.capture,capturedAt:capturedAt,now:now))}
+    func resetHandRecoveryEvidence() {send(.resetHandEvidence)}
+    func invalidateCamera(cause:String = #function) {send(.invalidateCamera(cause))}
+    func cameraStreamChanged() {send(.streamChanged)}
+    func diagnosticFrame(capturedAt:Double)->PhysicalLaserFrameBroker.Frame? {control.inspect {$0.diagnosticFrame(capturedAt:capturedAt)}}
+    func noteFrame(_ frame:PhysicalLaserFrameBroker.Frame?) {send(.frame(frame))}
+    func suppress(_ why:String) {send(.suppress(why))}
+    func showAgain() {send(.showAgain)}
+    func canConfirmPhysicalOffWithCamera()->Bool {control.inspect {$0.physicalOffCameraReady(now:control.uptime())}}
+    func confirmPhysicalLaserOff(session:PlaySession)->Bool {send(.confirmPhysicalOFF(session))}
+    func hasManualPhysicalOff(session:PlaySession)->Bool {control.inspect {$0.hasManualPhysicalOff(session:session)}}
+    func manualPhysicalOffScope(session:PlaySession)->PhysicalGuidanceCoordinator.ManualPhysicalOffScope? {
+        control.inspect {$0.manualPhysicalOffScope(session:session)}
+    }
+    func manualPlacementAuthority(session:PlaySession,capturedAt:Double?=nil)->PhysicalGuidanceCoordinator.ManualPlacementAuthority? {
+        control.inspect {$0.manualPlacementAuthority(session:session,now:control.uptime(),capturedAt:capturedAt)}
+    }
+    func readyToResumeFaultPausedGame(session:UUID)->Bool {control.inspect {$0.readyToResumeFaultPausedGame(session:session,now:control.uptime(),wall:control.wallTime())}}
+    func acceptsObservation(capturedAt:Double,now:Double,requireDarkEvidence:Bool=false,
+                            allowCurrentInvalidFrame:Bool=false)->Bool {
+        if control.automatic {
+            let (accepted,view)=control.synchronize {
+                let accepted=control.acceptsObservation(capturedAt:capturedAt,now:now,requireDarkEvidence:requireDarkEvidence,
+                    allowCurrentInvalidFrame:allowCurrentInvalidFrame)
+                return (accepted,control.view())
+            }
+            apply(view)
+            return accepted
+        }
+        let (accepted,enabled)=control.inspect {
+            ($0.acceptsObservation(capturedAt:capturedAt,now:now,requireDarkEvidence:requireDarkEvidence,wall:control.wallTime()),$0.enabled)
+        }
+        if accepted,!enabled {send(.consumedDarkObservation(capturedAt:capturedAt,now:now))}
+        return accepted
+    }
+    func tick() {send(.tick)}
+    func workerPublicationTicket(frame:PhysicalLaserFrameBroker.Frame?,cameraID:String,context:String,
+                                 reference:BoardCalibration?,alignmentNeedsRecovery:Bool)->PhysicalLaserFrameBroker.WorkerTicket? {
+        control.inspect { coordinator in
+            guard coordinator.mayPublishFrames,let frame else {return nil}
+            return frames.workerTicket(frame:frame,cameraID:cameraID,context:context,reference:reference,
+                                       alignmentNeedsRecovery:alignmentNeedsRecovery,capturedAfterUptime:coordinator.cameraScopeBeganAt)
+        }
+    }
+    func publishFrame(_ image:CGImage,frame:PhysicalLaserFrameBroker.Frame?,cameraID:String,
+                      context:String,reference:BoardCalibration?,current:BoardCalibration?,hand:Bool?,aligned:Bool) {
+        guard control.inspect({$0.mayPublishFrames}),let frame else {return}
+        frames.offer(image,frame:frame,cameraID:cameraID,context:context,reference:reference,current:current,hand:hand,aligned:aligned)
+    }
+}
+
+
+/// Automatic control owns all mutable reducer and transport state on one
+/// dispatch queue. The manual mode uses the same state machine and mailbox
+/// inline for deterministic fixtures with synchronous injected clocks and IO.
+private final class PhysicalGuidanceControl: @unchecked Sendable {
+    typealias Coordinator=PhysicalGuidanceCoordinator
+    typealias HardFault=PhysicalGuidanceContract.HardFault
+    typealias Target=PhysicalGuidanceContract.Target
+    typealias Request=PhysicalGuidanceContract.Request
+    typealias DriverStatus=PhysicalGuidanceContract.DriverStatus
+
+    struct ViewState:Equatable, Sendable {
+        var revision:UInt64=0
+        let enabled:Bool,message:String,suppressed:Bool,standbyEnabled:Bool
+        let motorMessage:String,temperatureMessage:String,standbyAvailable:Bool,holdingInterrupted:Bool
+        let controllerResetRequired:Bool,gameFaultNeedsRecheck:Bool,physicalOffCameraReady:Bool
+        let recoveringCamera:Bool,interrupted:Bool
+    }
+    enum Notification {
+        case published(Request),indicated(Target),hardFault(HardFault)
+    }
+    struct PendingEffect {
         let sequence:Int
         let epoch:UUID
-        let effect:PhysicalGuidanceCoordinator.Effect
+        let effect:Coordinator.Effect
     }
+
+    private let queue=DispatchQueue(label:"PhysicalGo.guidanceControl",qos:.userInitiated)
+    let automatic:Bool
+    let uptime:()->Double
+    let wallTime:()->Double
+    private let directory:URL
+    private let frames:PhysicalLaserFrameBroker
+    private let producer:UUID
+    private let coordinator:Coordinator
+    private var timer:DispatchSourceTimer?
+    private var scheduledTick:Double?
+    private var draining=false
+    private var events=[Coordinator.Event]()
     private var effects=[PendingEffect]()
     private var lastStatusBytes:Data?
     private var lastStatusProvenance:FileReadProvenance?
     private var lastDriver:DriverStatus?
     private var lastLatencyDriverKey:String?
+    private var viewRevision:UInt64=0
+    private var lastView:ViewState?
+    private var uiScheduled=false
+    private var pendingPublication:PendingEffect?
+    private var pendingIndication:PendingEffect?
+    private var pendingHardFault:PendingEffect?
+    // Installed once before the automatic control queue receives any work.
+    var scheduleUI:(@Sendable ()->Void)?
+
+    init(directory:URL,frames:PhysicalLaserFrameBroker,producer:UUID,automatic:Bool,
+         wallTime:@escaping ()->Double,uptime:@escaping ()->Double) {
+        self.directory=directory;self.frames=frames;self.producer=producer
+        self.automatic=automatic;self.wallTime=wallTime;self.uptime=uptime
+        coordinator=Coordinator(producer:producer,streamEpoch:frames.streamEpoch,automatic:automatic)
+    }
+
+    deinit {
+        timer?.cancel()
+        fileExchangeStorage?.close()
+    }
+
+    func synchronize<T>(_ body:()->T)->T {automatic ? queue.sync(execute:body):body()}
+    func inspect<T>(_ body:(Coordinator)->T)->T {synchronize {body(coordinator)}}
+
+    func acceptsObservation(capturedAt:Double,now:Double,requireDarkEvidence:Bool,allowCurrentInvalidFrame:Bool)->Bool {
+        let now=max(now,uptime())
+        let accepted=coordinator.acceptsObservation(capturedAt:capturedAt,now:now,
+            requireDarkEvidence:requireDarkEvidence,wall:wallTime(),allowCurrentInvalidFrame:allowCurrentInvalidFrame)
+        if accepted,!coordinator.enabled,!allowCurrentInvalidFrame {
+            send([.consumedDarkObservation(capturedAt:capturedAt,now:now)])
+        }
+        return accepted
+    }
+
+    func receiveSafety(frame:PhysicalLaserFrameBroker.Frame,hand:Bool?,valid:Bool,context:String) {
+        guard automatic else {return}
+        queue.async { [self] in
+            let now=uptime()
+            guard frame.streamEpoch==coordinator.streamEpoch,frame.streamEpoch==frames.streamEpoch,
+                  (0..<1.5).contains(now-frame.capturedAtUptime) else {return}
+            send([.cameraFrame(frame,hand:hand,valid:valid,now:now,context:context)])
+        }
+    }
+
+    func invalidateWorkerCamera() {
+        guard automatic else {return}
+        queue.async { [self] in send([.invalidateCamera("capture stream ended")]) }
+    }
     var firstHealthSnapshotURL:URL {
         directory.appendingPathComponent("first-health-\(producer.uuidString).json")
     }
@@ -86,40 +325,26 @@ import CoreGraphics
         },write:{request in
             try Self.writeRequest(request,directory:directory)
         },completed:{[weak self] request,error in
-            DispatchQueue.main.async {
-                guard let self else {return}
-                if let error {
-                    guard request.sequence==self.sequence else {return}
-                    self.send(.publicationCompleted(request,error:error.localizedDescription))
-                } else {self.send(.publicationCompleted(request,error:nil))}
-            }
+            let message=error?.localizedDescription
+            self?.queue.async { [weak self] in self?.send([.publicationCompleted(request,error:message)]) }
         })
         fileExchangeStorage=exchange
         return exchange
     }
-    nonisolated private static func writeRequest(_ request:Request,directory:URL)throws {
+    private static func writeRequest(_ request:Request,directory:URL)throws {
         let began=ProcessInfo.processInfo.systemUptime
         try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
-        // Preserve the main-thread decision's sent/expiry times, even if IO is
+        // Preserve the control decision's sent/expiry times, even if IO is
         // delayed. The driver independently rejects expired requests.
         try EphemeralAtomicFile.write(JSONEncoder().encode(request),to:directory.appendingPathComponent("request.json"))
+        let publishedAt=Date().timeIntervalSince1970
         PhysicalLatencyTrace.shared?.record("request_published",fields:[
             "producer":request.producer.uuidString,"sequence":String(request.sequence),
-            "action":request.action,"reason":request.reason],metrics:[
+            "streamEpoch":request.streamEpoch?.uuidString ?? "none","action":request.action,"reason":request.reason],metrics:[
                 "writeSeconds":ProcessInfo.processInfo.systemUptime-began,
-                "decisionAgeSeconds":Date().timeIntervalSince1970-request.sentAtUnix])
+                "decisionAgeSeconds":publishedAt-request.sentAtUnix,
+                "remainingLeaseSeconds":request.expiresAtUnix-publishedAt])
     }
-    init(directory:URL?=nil,automatic:Bool=true,frameBroker:PhysicalLaserFrameBroker?=nil,
-         wallTime:@escaping ()->Double={Date().timeIntervalSince1970},
-         uptime:@escaping ()->Double={ProcessInfo.processInfo.systemUptime}) {
-        let directory=directory ?? FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("Physical Go/LaserBridge")
-        let broker=frameBroker ?? PhysicalLaserFrameBroker(directory:directory.appendingPathComponent("frames"))
-        let producer=UUID()
-        self.directory=directory;frames=broker;self.producer=producer
-        self.automatic=automatic;self.wallTime=wallTime;self.uptime=uptime
-        coordinator=PhysicalGuidanceCoordinator(producer:producer,streamEpoch:broker.streamEpoch,automatic:automatic)
-    }
-    deinit {fileExchangeStorage?.close()}
     private func snapshot(readStatus:Bool)->PhysicalGuidanceCoordinator.Input {
         if readStatus {
             let began=ProcessInfo.processInfo.systemUptime
@@ -145,12 +370,11 @@ import CoreGraphics
             frameAuthorityActive:frames.hasRevocableFrames,statusBytes:lastStatusBytes,provenance:lastStatusProvenance,
             tracing:PhysicalLatencyTrace.shared != nil)
     }
-    /// Input mutations have priority over remaining observable effects. In
-    /// particular a callback's Pause invalidates the old batch before another
-    /// callback or request can issue an obsolete point. The outer call drains
-    /// the entire mailbox before returning; recursive setters never recurse.
-    @discardableResult private func send(_ event:PhysicalGuidanceCoordinator.Event)->Bool {
-        events.append(event)
+
+    @discardableResult func send(_ incoming:[Coordinator.Event],manualView:((ViewState)->Void)?=nil,
+                                 manualEffect:((Notification)->Void)?=nil)->Bool {
+        if automatic {dispatchPrecondition(condition:.onQueue(queue))}
+        events.append(contentsOf:incoming)
         guard !draining else {return false}
         draining=true;defer {draining=false}
         var confirmed=false
@@ -163,48 +387,108 @@ import CoreGraphics
                 case .enabled(true):readStatus=true
                 default:readStatus=coordinator.requiresDriverObservation
                 }
+                let previousSequence=coordinator.sequence,previousEpoch=coordinator.streamEpoch
                 let transition=coordinator.reduce(next,input:snapshot(readStatus:readStatus))
                 confirmed = confirmed || transition.confirmedPhysicalOFF
-                // Internal authority changes execute before publishing UI state
-                // or accepting another event. They perform no synchronous IO.
                 for effect in transition.effects {
                     if case let .resetFrames(epoch)=effect {frames.resetStream(to:epoch)}
                     else {effects.append(.init(sequence:transition.sequence,epoch:coordinator.streamEpoch,effect:effect))}
                 }
-                publishView()
+                if previousSequence != coordinator.sequence || previousEpoch != coordinator.streamEpoch {
+                    fileExchangeStorage?.discardPendingWrite()
+                }
+                if let manualView {manualView(view())}
+                else if updateView() {scheduleNotificationDelivery()}
             } else {
-                let pending=effects.removeFirst()
-                perform(pending)
+                perform(effects.removeFirst(),manualEffect:manualEffect)
             }
         }
         return confirmed
     }
-    private func publishView() {
-        // State is already committed when Combine sends synchronous will-change.
-        // Only write changed values, avoiding observer-driven no-op event loops.
-        if enabled != coordinator.enabled {enabled=coordinator.enabled}
-        if message != coordinator.message {message=coordinator.message}
-        if suppressed != coordinator.suppressed {suppressed=coordinator.suppressed}
-        if standbyEnabled != coordinator.standbyEnabled {standbyEnabled=coordinator.standbyEnabled}
-        if motorMessage != coordinator.motorMessage {motorMessage=coordinator.motorMessage}
-        if temperatureMessage != coordinator.temperatureMessage {temperatureMessage=coordinator.temperatureMessage}
-        if standbyAvailable != coordinator.standbyAvailable {standbyAvailable=coordinator.standbyAvailable}
-        if holdingInterrupted != coordinator.holdingInterrupted {holdingInterrupted=coordinator.holdingInterrupted}
-        if controllerResetRequired != coordinator.controllerResetRequired {controllerResetRequired=coordinator.controllerResetRequired}
-        if gameFaultNeedsRecheck != coordinator.gameFaultNeedsRecheck {gameFaultNeedsRecheck=coordinator.gameFaultNeedsRecheck}
-        let ready=canConfirmPhysicalOffWithCamera()
-        if physicalOffCameraReady != ready {physicalOffCameraReady=ready}
+
+    private func updateView()->Bool {
+        let state=ViewState(enabled:coordinator.enabled,message:coordinator.message,
+            suppressed:coordinator.suppressed,standbyEnabled:coordinator.standbyEnabled,
+            motorMessage:coordinator.motorMessage,temperatureMessage:coordinator.temperatureMessage,
+            standbyAvailable:coordinator.standbyAvailable,holdingInterrupted:coordinator.holdingInterrupted,
+            controllerResetRequired:coordinator.controllerResetRequired,gameFaultNeedsRecheck:coordinator.gameFaultNeedsRecheck,
+            physicalOffCameraReady:coordinator.physicalOffCameraReady(now:uptime()),
+            recoveringCamera:coordinator.recoveringCamera,interrupted:coordinator.interrupted)
+        guard state != lastView else {return false}
+        lastView=state;viewRevision &+= 1
+        return true
     }
+
+    func view()->ViewState {
+        if lastView==nil || !automatic {_ = updateView()}
+        var state=lastView!
+        state.revision=viewRevision
+        return state
+    }
+
+    private func scheduleNotificationDelivery() {
+        guard !uiScheduled else {return}
+        uiScheduled=true;scheduleUI?()
+    }
+
+    func takeUIUpdate()->(view:ViewState,effects:[PendingEffect]) {
+        let pending=[pendingIndication,pendingHardFault,pendingPublication].compactMap {$0}
+        pendingIndication=nil;pendingHardFault=nil;pendingPublication=nil;uiScheduled=false
+        return (view(),pending)
+    }
+
     private func current(_ request:Request)->Bool {
-        request.producer==producer && request.sequence==sequence && request.streamEpoch==coordinator.streamEpoch && request.action==coordinator.phase.action
+        request.producer==producer && request.sequence==coordinator.sequence &&
+            request.streamEpoch==coordinator.streamEpoch && request.action==coordinator.phase.action
     }
-    private func perform(_ pending:PendingEffect) {
+
+    func admitNotification(_ pending:PendingEffect)->Notification? {
         switch pending.effect {
-        case .resetFrames:preconditionFailure("Frame authority effects are committed before UI publication")
-        case .timer:
-            if coordinator.timerRequested && automatic {
-                if timer==nil {timer=Timer.publish(every:0.2,on:.main,in:.common).autoconnect().sink {[weak self] _ in self?.tick()}}
-            } else {timer?.cancel();timer=nil}
+        case let .published(request):
+            return current(request) ? .published(request):nil
+        case let .indicated(target):
+            guard pending.sequence==coordinator.sequence,pending.epoch==coordinator.streamEpoch,
+                  coordinator.phase.action=="point",coordinator.target==target,
+                  coordinator.needsIndicationCue(target) else {return nil}
+            let event=Coordinator.Event.indicationDelivered(target,sequence:pending.sequence)
+            if automatic {send([event])} else {events.append(event)}
+            return .indicated(target)
+        case let .hardFault(event):
+            // The fault itself may advance request sequence/epoch when it
+            // revokes the output. Validate the reducer's latched fault identity.
+            guard coordinator.shouldDeliverHardFault(event) else {return nil}
+            let delivered=Coordinator.Event.hardFaultDelivered(event)
+            if automatic {send([delivered])} else {events.append(delivered)}
+            return .hardFault(event)
+        default:return nil
+        }
+    }
+
+    private func setTimer() {
+        guard automatic,coordinator.timerRequested else {
+            timer?.cancel();timer=nil;scheduledTick=nil;return
+        }
+        guard timer==nil else {return}
+        let timer=DispatchSource.makeTimerSource(queue:queue)
+        timer.schedule(deadline:.now()+0.2,repeating:0.2)
+        scheduledTick=uptime()+0.2
+        timer.setEventHandler { [weak self] in
+            guard let self else {return}
+            let now=self.uptime()
+            if let scheduled=self.scheduledTick {
+                self.scheduledTick=scheduled+max(1,floor((now-scheduled)/0.2)+1)*0.2
+                PhysicalLatencyTrace.shared?.record("guidance_control_tick",fields:["sequence":String(self.coordinator.sequence)],
+                    metrics:["scheduledUptime":scheduled,"actualUptime":now,"delaySeconds":now-scheduled])
+            }
+            self.send([.tick])
+        }
+        self.timer=timer;timer.resume()
+    }
+
+    private func perform(_ pending:PendingEffect,manualEffect:((Notification)->Void)?) {
+        switch pending.effect {
+        case .resetFrames:preconditionFailure("Frame authority effects are committed during reduction")
+        case .timer:setTimer()
         case .reader:
             if automatic {
                 if coordinator.readerRequested {fileExchange.resumeReading()}else {fileExchangeStorage?.stopReading()}
@@ -216,19 +500,18 @@ import CoreGraphics
                 do {try Self.writeRequest(request,directory:directory);events.append(.publicationCompleted(request,error:nil))}
                 catch {events.append(.publicationCompleted(request,error:error.localizedDescription))}
             }
-        case let .published(request):
-            guard current(request) else {return}
-            onRequestPublished?(request)
-        case let .indicated(target):
-            guard pending.sequence==sequence,pending.epoch==coordinator.streamEpoch,
-                  coordinator.phase.action=="point",coordinator.target==target,
-                  coordinator.needsIndicationCue(target) else {return}
-            events.append(.indicationDelivered(target,sequence:sequence))
-            onTargetIndicated?(target)
-        case let .hardFault(event):
-            guard coordinator.shouldDeliverHardFault(event) else {return}
-            events.append(.hardFaultDelivered(event))
-            onHardFault?(event)
+        case .published,.indicated,.hardFault:
+            if let manualEffect {
+                if let notification=admitNotification(pending) {manualEffect(notification)}
+            } else {
+                switch pending.effect {
+                case .published:pendingPublication=pending
+                case .indicated:pendingIndication=pending
+                case .hardFault:pendingHardFault=pending
+                default:break
+                }
+                scheduleNotificationDelivery()
+            }
         case let .healthSnapshot(snapshot):
             firstHealthWriter.submit {
                 let encoder=JSONEncoder()
@@ -237,51 +520,5 @@ import CoreGraphics
             }
         case let .trace(name,fields,metrics):PhysicalLatencyTrace.shared?.record(name,fields:fields,metrics:metrics)
         }
-    }
-    func restoreGameFaultRequirement(_ reason:String) {send(.restoreFault(reason))}
-    func setStandbyEnabled(_ value:Bool) {send(.standby(value))}
-    func setPlaySession(_ value:PlaySession?) {send(.playSession(value))}
-    func setEnabled(_ value:Bool) {send(.enabled(value))}
-    func setTarget(_ value:Target?) {send(.target(value))}
-    func prepareAlignment(session:UUID,moveNumber:Int,size:Int) {send(.prepareAlignment(session:session,moveNumber:moveNumber,size:size))}
-    func clearAlignmentPreparation() {send(.clearAlignment)}
-    func observeCamera(hand:Bool?,valid:Bool,capturedAt:Double,now:Double,context:String) {send(.camera(hand:hand,valid:valid,capturedAt:capturedAt,now:now,context:context))}
-    func verifyEmptyTarget(capturedAt:Double,now:Double) {send(.verify(.empty,capturedAt:capturedAt,now:now))}
-    func verifyMoveTarget(capturedAt:Double,now:Double) {send(.verify(.move,capturedAt:capturedAt,now:now))}
-    func verifyCenteringTarget(capturedAt:Double,now:Double) {send(.verify(.centering,capturedAt:capturedAt,now:now))}
-    func verifyCaptureTarget(capturedAt:Double,now:Double) {send(.verify(.capture,capturedAt:capturedAt,now:now))}
-    func resetHandRecoveryEvidence() {send(.resetHandEvidence)}
-    func invalidateCamera(cause:String = #function) {send(.invalidateCamera(cause))}
-    func cameraStreamChanged() {send(.streamChanged)}
-    func diagnosticFrame(capturedAt:Double)->PhysicalLaserFrameBroker.Frame? {coordinator.diagnosticFrame(capturedAt:capturedAt)}
-    func noteFrame(_ frame:PhysicalLaserFrameBroker.Frame?) {send(.frame(frame))}
-    func suppress(_ why:String) {send(.suppress(why))}
-    func showAgain() {send(.showAgain)}
-    func canConfirmPhysicalOffWithCamera()->Bool {coordinator.physicalOffCameraReady(now:uptime())}
-    func confirmPhysicalLaserOff(session:PlaySession)->Bool {send(.confirmPhysicalOFF(session))}
-    func hasManualPhysicalOff(session:PlaySession)->Bool {coordinator.hasManualPhysicalOff(session:session)}
-    func manualPhysicalOffScope(session:PlaySession)->PhysicalGuidanceCoordinator.ManualPhysicalOffScope? {
-        coordinator.manualPhysicalOffScope(session:session)
-    }
-    func manualPlacementAuthority(session:PlaySession)->PhysicalGuidanceCoordinator.ManualPlacementAuthority? {
-        coordinator.manualPlacementAuthority(session:session,now:uptime())
-    }
-    func readyToResumeFaultPausedGame(session:UUID)->Bool {coordinator.readyToResumeFaultPausedGame(session:session,now:uptime(),wall:wallTime())}
-    func acceptsObservation(capturedAt:Double,now:Double,requireDarkEvidence:Bool=false)->Bool {
-        let accepted=coordinator.acceptsObservation(capturedAt:capturedAt,now:now,requireDarkEvidence:requireDarkEvidence,wall:wallTime())
-        if accepted,!enabled {send(.consumedDarkObservation(capturedAt:capturedAt,now:now))}
-        return accepted
-    }
-    func tick() {send(.tick)}
-    func workerPublicationTicket(frame:PhysicalLaserFrameBroker.Frame?,cameraID:String,context:String,
-                                 reference:BoardCalibration?,alignmentNeedsRecovery:Bool)->PhysicalLaserFrameBroker.WorkerTicket? {
-        guard coordinator.mayPublishFrames,let frame else {return nil}
-        return frames.workerTicket(frame:frame,cameraID:cameraID,context:context,reference:reference,
-                                   alignmentNeedsRecovery:alignmentNeedsRecovery)
-    }
-    func publishFrame(_ image:CGImage,frame:PhysicalLaserFrameBroker.Frame?,cameraID:String,
-                      context:String,reference:BoardCalibration?,current:BoardCalibration?,hand:Bool?,aligned:Bool) {
-        guard coordinator.mayPublishFrames,let frame else {return}
-        frames.offer(image,frame:frame,cameraID:cameraID,context:context,reference:reference,current:current,hand:hand,aligned:aligned)
     }
 }

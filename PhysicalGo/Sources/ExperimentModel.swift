@@ -99,7 +99,7 @@ enum PhysicalPlayMode: String, CaseIterable {
     @Published var playMode: PhysicalPlayMode = .local {
         didSet {
             guard oldValue != playMode else { return }
-            ai.laser.invalidateCamera()
+            movementRecoveryPending=false;ai.laser.invalidateCamera()
             // Preserve the local game's checkpoints; returning requires an explicit Resume.
             ai.shutdown()
             recorder.pause()
@@ -119,6 +119,7 @@ enum PhysicalPlayMode: String, CaseIterable {
         didSet { if persistViewSettings { settings.set(showDiagnostics,forKey:"PhysicalGo.showDiagnostics") } }
     }
     private var establishedStones=EstablishedStoneTracker()
+    private var movementRecoveryPending=false
     @Published private(set) var stoneTrackingReport=EstablishedStoneTracker.Report()
     @Published private(set) var trackedBoardObservation:BoardObservation?
     private var stoneTrackingExpected:[Occupancy] {
@@ -214,7 +215,7 @@ enum PhysicalPlayMode: String, CaseIterable {
         recorder.logClockDiagnostic(details,now:change.observedAt)
     }
     let boardCorrections = ManualBoardCorrections()
-    @Published var stoneCalibrationSession: StoneCalibrationSession?
+    @Published var stoneCalibrationSession: StoneCalibrationSession? {didSet {ai.laser.invalidateCamera()}}
     @Published var savingStoneCalibration = false
     @Published var stoneCalibrationError = ""
     @Published var stoneCalibrationFolder: URL?
@@ -339,7 +340,7 @@ enum PhysicalPlayMode: String, CaseIterable {
     private var diagnosticAnchorRevision=0
     struct CameraOption: Identifiable { let id: String; let name: String }
     @Published var cameras = [CameraOption]()
-    @Published var cameraID = "" {didSet {if oldValue != cameraID {ai.laser.invalidateCamera()}}}
+    @Published var cameraID = "" {didSet {if oldValue != cameraID {movementRecoveryPending=false;ai.laser.invalidateCamera()}}}
     @Published var cameraStatus = "Choose a camera, or open a photo to begin."
     @Published var running = false {didSet {if oldValue != running {ai.laser.invalidateCamera()}}}
     @Published var cameraState: CameraState = .failed {didSet {if oldValue != cameraState {ai.laser.invalidateCamera()}}}
@@ -400,7 +401,7 @@ enum PhysicalPlayMode: String, CaseIterable {
     @Published var observation: BoardObservation?
     var visibleObservation: BoardObservation? { observation?.lightingBlocked == true ? nil : observation }
     @Published var stable = false
-    @Published var threshold = 0.13
+    @Published var threshold = 0.13 {didSet {if oldValue != threshold {ai.laser.invalidateCamera()}}}
     @Published var labels = [Int: Occupancy]()
     @Published var sampleName = "Board 1 · even light"
     @Published var message = ""
@@ -518,11 +519,17 @@ enum PhysicalPlayMode: String, CaseIterable {
     private var referenceCameraID: String?
     private var referenceCameraName = ""
 
-    private let cameraAnalysis = CameraAnalysisPipeline()
+    private let cameraAnalysis:CameraAnalysisPipeline
     private var handOutlineTracking=HandOutlineTracker()
     private var emptyLighting=KnownEmptyLighting()
     private var processingBusy = false
-    private var pendingSafetyTemplate:(revision:Int,epoch:UUID,input:CameraAnalysisPipeline.Input)?
+    private lazy var cameraSafetyLane:CameraSafetyLane = {
+        let guidance=ai.laser
+        return CameraSafetyLane(pipeline:cameraAnalysis,broker:guidance.frames,
+            publish:{frame,evidence,context,recovery in
+                guidance.receiveSafety(frame:frame,evidence:evidence,context:context,alignmentNeedsRecovery:recovery)
+            },revoked:{guidance.invalidateWorkerCamera()})
+    }()
     private struct WaitingLaserAnalysis {
         let image:CGImage
         let ticket:DiagnosticRecorder.Ticket?
@@ -553,6 +560,7 @@ enum PhysicalPlayMode: String, CaseIterable {
     }}
     private var lightingRevision=0
     private func invalidateAnalysis(preservingLighting:Bool=false) {
+        movementRecoveryPending=false
         revision += 1
         if preservingLighting {emptyLighting.suspend()}
         else {lightingRevision += 1;emptyLighting.reset()}
@@ -564,7 +572,7 @@ enum PhysicalPlayMode: String, CaseIterable {
     var lookingForGrid: Bool { detectingGrid || automaticGridArmed }
     var selectingCorners: Bool { calibration == nil && !lookingForGrid }
     // Injectable for synthetic classifier fixtures that deliberately contain no printed grid.
-    var tracksCameraMotion = true
+    var tracksCameraMotion = true {didSet {if oldValue != tracksCameraMotion {ai.laser.invalidateCamera()}}}
     private let automaticGridEnabled: Bool
     private let persistViewSettings: Bool
     private let settings:UserDefaults
@@ -596,7 +604,8 @@ enum PhysicalPlayMode: String, CaseIterable {
         let names = ["top-left", "top-right", "bottom-right", "bottom-left"]
         return corners.count < 4 ? "Hover to magnify · Click the \(names[corners.count]) corner intersection" : "Grid aligned"
     }
-    init(discoverCameras: Bool = true, automaticGridDetection: Bool = true, restoreViewSettings: Bool = true, referenceArchive: ReferenceArchive? = .standard, recordingStorage: URL? = GameRecorder.recordingsDirectory, settings:UserDefaults = .standard, diagnosticRoot:URL = CaptureFolders.diagnostics, moveEvidenceRoot:URL = MoveEvidenceCapture.directory, recoveryAudio:(any RecoverySpeechOutput)?=nil, stoneSetLibraryURL:URL = StoneSetProfileStore.defaultLibraryURL, ai suppliedAI:PhysicalAI?=nil, onlineBoard suppliedOnlineBoard:PhysicalOnlineBoard?=nil,woodenBoardPerimeterURL:URL?=WoodenBoardPerimeter.defaultURL,stoneCalibrationArchiveRoot:URL=StoneCalibrationArchive.directory,occupiedReferenceRoot:URL?=nil) {
+    init(discoverCameras: Bool = true, automaticGridDetection: Bool = true, restoreViewSettings: Bool = true, referenceArchive: ReferenceArchive? = .standard, recordingStorage: URL? = GameRecorder.recordingsDirectory, settings:UserDefaults = .standard, diagnosticRoot:URL = CaptureFolders.diagnostics, moveEvidenceRoot:URL = MoveEvidenceCapture.directory, recoveryAudio:(any RecoverySpeechOutput)?=nil, stoneSetLibraryURL:URL = StoneSetProfileStore.defaultLibraryURL, ai suppliedAI:PhysicalAI?=nil, onlineBoard suppliedOnlineBoard:PhysicalOnlineBoard?=nil,woodenBoardPerimeterURL:URL?=WoodenBoardPerimeter.defaultURL,stoneCalibrationArchiveRoot:URL=StoneCalibrationArchive.directory,occupiedReferenceRoot:URL?=nil,cameraAnalysis suppliedCameraAnalysis:CameraAnalysisPipeline?=nil) {
+        self.cameraAnalysis=suppliedCameraAnalysis ?? CameraAnalysisPipeline()
         self.occupiedReferenceRoot=occupiedReferenceRoot
         self.stoneCalibrationArchiveRoot=stoneCalibrationArchiveRoot
         self.resumableStoneCalibrationFolder=StoneCalibrationArchive.latestIncomplete(root:stoneCalibrationArchiveRoot)
@@ -615,7 +624,9 @@ enum PhysicalPlayMode: String, CaseIterable {
         self.referenceArchive = referenceArchive
         automaticGridEnabled = automaticGridDetection
         persistViewSettings = restoreViewSettings
-        correctionSubscription=boardCorrections.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        correctionSubscription=boardCorrections.objectWillChange.sink { [weak self] _ in
+            self?.ai.laser.invalidateCamera();self?.objectWillChange.send()
+        }
         recorder.$autosaveURL.compactMap {$0}.sink { [weak self] url in
             guard let self,self.persistViewSettings else {return}
             LastLocalGame(settings:self.settings).remember(url)
@@ -791,9 +802,10 @@ enum PhysicalPlayMode: String, CaseIterable {
 
         }
         automaticGridArmed = automaticGridDetection
-        camera.onTimedFrame = { [weak self] image,stamp in
+        camera.configureSafetyLane(cameraSafetyLane)
+        camera.onScopedFrame = { [weak self] image,stamp,laserFrame in
             guard let self, self.acceptsFrames else { return }
-            self.receiveCameraFrame(image,capturedAt:stamp.capturedAt,frameTimestamp:stamp)
+            self.receiveCameraFrame(image,capturedAt:stamp.capturedAt,frameTimestamp:stamp,laserFrame:laserFrame)
         }
         camera.onStatus = { [weak self] status, state in
             guard let self, self.acceptsFrames else { return }
@@ -1318,7 +1330,7 @@ enum PhysicalPlayMode: String, CaseIterable {
         message="Detecting without an empty-board reference."
         analyze()
     }
-    func receiveCameraFrame(_ image:CGImage,capturedAt:Double,frameTimestamp:CameraFrameTimestamp?=nil) {
+    func receiveCameraFrame(_ image:CGImage,capturedAt:Double,frameTimestamp:CameraFrameTimestamp?=nil,laserFrame capturedLaserFrame:PhysicalLaserFrameBroker.Frame?=nil) {
         frameCount += 1
         // Reject old buffers before image conversion, grid recovery or optional
         // capture storage. Analysis also rechecks freshness after its worker ends.
@@ -1338,7 +1350,9 @@ enum PhysicalPlayMode: String, CaseIterable {
                 diagnostics.event("frame skipped",ticket:ticket,details:["reason":"View is frozen"])
             }
         } else {
-            let laserFrame=playMode == .ai ? ai.laser.frames.frame(capturedAt:capturedAt,timestamp:frameTimestamp,now:arrival,wall:Date().timeIntervalSince1970):nil
+            let directFrame=capturedLaserFrame ?? (playMode == .ai ? cameraSafetyLane.submit(image,
+                timestamp:frameTimestamp ?? .init(capturedAt:capturedAt,arrivedAt:arrival,source:"callback",presentationSeconds:nil)):nil)
+            let laserFrame=playMode == .ai ? directFrame ?? ai.laser.frames.frame(capturedAt:capturedAt,timestamp:frameTimestamp,now:arrival,wall:Date().timeIntervalSince1970):nil
             receive(image,capturedAt:capturedAt,frameTimestamp:frameTimestamp,laserFrame:laserFrame)
         }
     }
@@ -1362,37 +1376,15 @@ enum PhysicalPlayMode: String, CaseIterable {
     func analyze(_ supplied: CGImage? = nil,diagnosticTicket suppliedTicket:DiagnosticRecorder.Ticket?=nil,captureUptime:Double?=nil,frameTimestamp:CameraFrameTimestamp?=nil,laserFrame:PhysicalLaserFrameBroker.Frame?=nil) {
         if processingBusy,playMode == .ai,running,!frozen,cameraState == .live,
            let supplied,let captureUptime,let laserFrame {
-            var pendingSafetyOutcome="template_unavailable_or_changed"
-            // The immutable snapshot already delivered to this owner can keep
-            // worker safety advancing even if the previous UI completion waits.
-            // Full recognition and all mutable game state retain their owner.
-            if let template=pendingSafetyTemplate,template.revision==revision,
-               template.epoch==laserFrame.streamEpoch {
-                let broker=ai.laser.frames
-                let encoder=JSONEncoder();encoder.outputFormatting=[.sortedKeys]
-                let geometryID=(try? encoder.encode(template.input.referenceCalibration ?? template.input.calibration).base64EncodedString()) ?? "unknown"
-                pendingSafetyOutcome="worker_ticket_unavailable"
-                if let ticket=ai.laser.workerPublicationTicket(frame:laserFrame,cameraID:cameraID,
-                    context:cameraID+"/"+geometryID,reference:template.input.referenceCalibration,
-                    alignmentNeedsRecovery:alignmentNeedsRecovery) {
-                    var input=template.input
-                    input.target=supplied;input.trackingTime=captureUptime;input.originalCaptureUptime=captureUptime
-                    input.handTimestampSource=frameTimestamp?.source ?? "callback"
-                    input.traceFields=CameraStageTiming.enabled ? ["frameID":String(laserFrame.frameID),"streamEpoch":laserFrame.streamEpoch.uuidString,"purpose":"pending-safety"]:[:]
-                    cameraAnalysis.submitPendingSafety(input,scope:"\(revision)/\(laserFrame.streamEpoch)",
-                        current:{broker.workerTicketIsCurrent(ticket)},
-                        publish:{broker.offerWorker(supplied,ticket:ticket,evidence:$0,
-                            inputCalibration:input.calibration,caller:"analyze.pendingSafety")})
-                    pendingSafetyOutcome="submitted"
-                }
-            }
+            // Direct capture already submitted the latest safety input before
+            // this UI callback. Full recognition keeps only its newest input.
             waitingLaserAnalysis.offer(.init(image:supplied,ticket:suppliedTicket,capturedAt:captureUptime,
                 timestamp:frameTimestamp,laserFrame:laserFrame,
                 traceOfferedAt:CameraStageTiming.enabled ? ProcessInfo.processInfo.systemUptime:nil),capturedAt:captureUptime,revision:revision)
             if CameraStageTiming.enabled {
                 PhysicalLatencyTrace.shared?.record("camera_latest_slot_offer",fields:[
                     "frameID":String(laserFrame.frameID),"streamEpoch":laserFrame.streamEpoch.uuidString,
-                    "pendingSafety":pendingSafetyOutcome],metrics:["captureUptime":captureUptime])
+                    "pendingSafety":"direct-capture"],metrics:["captureUptime":captureUptime])
             }
             return
         }
@@ -1458,12 +1450,16 @@ enum PhysicalPlayMode: String, CaseIterable {
             perimeter:perimeter,originalCaptureUptime:captureUptime,
             traceFields:CameraStageTiming.enabled ? laserFrame.map { ["frameID":String($0.frameID),"streamEpoch":$0.streamEpoch.uuidString] } ?? [:]:[:])
         let safetyScope=laserFrame.map {"\(token)/\($0.streamEpoch)"}
-        if let laserFrame,safetyTicket != nil {pendingSafetyTemplate=(token,laserFrame.streamEpoch,analysisInput)}
-        else {pendingSafetyTemplate=nil}
+        if let safetyTicket {
+            cameraSafetyLane.install(.init(input:analysisInput,revision:token,ticket:safetyTicket))
+        }
+        let safetyGuidance=ai.laser
         cameraAnalysis.submit(analysisInput,safetyScope:safetyScope,safetyCurrent:{
                 safetyTicket.map{safetyBroker.workerTicketIsCurrent($0)} ?? false
             },workerSafety:{ evidence in
                 guard let safetyTicket else {return}
+                safetyGuidance.receiveSafety(frame:safetyTicket.frame,evidence:evidence,
+                    context:safetyTicket.context,alignmentNeedsRecovery:safetyTicket.alignmentNeedsRecovery)
                 safetyBroker.offerWorker(target,ticket:safetyTicket,evidence:evidence,
                     inputCalibration:calibration,caller:"analyze.workerSafety")
             }) { [weak self] analysis in
@@ -1528,10 +1524,20 @@ enum PhysicalPlayMode: String, CaseIterable {
             if freshView,let captureUptime,ProcessInfo.processInfo.systemUptime-captureUptime>1.5 {
                 diagnosticOutcome="stale analysis frame discarded";return
             }
+            // A completed movement hazard must request recovery even though
+            // its safety verdict correctly prevents game-dark admission below.
+            if self.playMode == .ai,self.tracksCameraMotion,!self.movementRecoveryPending,
+               self.stoneTrackingContext==trackingContext,self.stoneTrackingExpected==trackingExpected,
+               analysis.safetyMovementDetected || trackingResult.report.possibleBoardShift {
+                diagnosticOutcome="established stones suggest board movement"
+                self.movementRecoveryPending=true;self.alignmentNeedsRecovery=true
+                self.image=target;self.rectifiedImage=corrected;self.rectifiedGeometry=geometry
+                return
+            }
             // Recognition gates must not freeze the camera preview. The worker
             // rectifies current pixels using the retained grid even when a hand
             // or a marginal alignment prevents accepting a board observation.
-            if self.playMode == .ai {self.ai.laser.noteFrame(laserFrame)}
+            if self.playMode == .ai,!safetyGuidance.usesAutomaticControl {self.ai.laser.noteFrame(laserFrame)}
             self.image=target
             self.rectifiedGeometry=corrected == nil ? nil : geometry
             self.rectifiedImage=corrected
@@ -1549,19 +1555,31 @@ enum PhysicalPlayMode: String, CaseIterable {
                 let valid=freshView && aligned != nil && !exposureFailure && !self.alignmentNeedsRecovery && result?.lightingBlocked == false
                 // The worker already published this immutable frame. Main applies
                 // game/UI state only; it cannot revive a revoked or duplicate result.
-                self.ai.laser.observeCamera(hand:analysis.handObstructed,valid:valid,
-                    capturedAt:alignmentTime,now:ProcessInfo.processInfo.systemUptime,context:context)
+                if safetyTicket == nil || !safetyGuidance.usesAutomaticControl {
+                    if safetyGuidance.usesAutomaticControl,let laserFrame {
+                        self.ai.laser.observeCameraFrame(laserFrame,hand:analysis.handObstructed,valid:valid,
+                            now:ProcessInfo.processInfo.systemUptime,context:context)
+                    } else {
+                        self.ai.laser.observeCamera(hand:analysis.handObstructed,valid:valid,
+                            capturedAt:alignmentTime,now:ProcessInfo.processInfo.systemUptime,context:context)
+                    }
+                }
             }
             // Manual dark proof requires this exact frame's clear verdict.
             // Query only after observeCamera has applied it, not while clearAt
             // still describes the previous image. Either call can revoke scope.
-            let darkForEvidence=self.playMode != .ai || self.ai.laser.acceptsObservation(
+            let darkForGame=self.playMode != .ai || self.ai.laser.acceptsObservation(
                 capturedAt:alignmentTime,now:ProcessInfo.processInfo.systemUptime)
+            let needsDiagnostic=self.alignmentNeedsRecovery || aligned==nil || exposureFailure || result?.lightingBlocked != false
+            let diagnosticOnly = !darkForGame && needsDiagnostic && analysis.handObstructed != true &&
+                self.ai.laser.acceptsObservation(capturedAt:alignmentTime,now:ProcessInfo.processInfo.systemUptime,
+                    allowCurrentInvalidFrame:true)
+            let darkForEvidence=darkForGame || diagnosticOnly
             // Do not consume that frame after its epoch is revoked.
             if let laserFrame,laserFrame.streamEpoch != self.ai.laser.frames.streamEpoch {
                 diagnosticOutcome="camera authority changed while applying safety";return
             }
-            if darkForEvidence {
+            if darkForGame {
                 if self.stoneTrackingContext==trackingContext && self.stoneTrackingExpected==trackingExpected {
                     self.emptyLighting=analysis.emptyLighting
                 } else {self.emptyLighting.reset()}
@@ -1611,13 +1629,18 @@ enum PhysicalPlayMode: String, CaseIterable {
                 // A raw candidate may only request OFF; consume still requires dark proof.
                 if var raw=analysis.rawResult {
                     raw.capturedAt=alignmentTime;raw.handObstructed=analysis.handObstructed
-                    self.ai.consume(raw,now:ProcessInfo.processInfo.systemUptime)
+                    self.ai.observeForInhibition(raw,now:ProcessInfo.processInfo.systemUptime)
                 }
                 self.ai.interruptObservation(reason:"camera_waiting_for_dark_evidence")
                 self.observation=nil;self.trackedBoardObservation=nil
                 self.lastVerifiedLiveFrameAt=nil;self.stable=false;self.stability.reset();self.emptyBoardVerifier.reset()
                 diagnosticOutcome="laser guidance; waiting for confirmed dark camera evidence"
                 return
+            }
+            if self.movementRecoveryPending,self.playMode == .ai,freshView {
+                // Search only after this new frame passes the existing dark
+                // evidence barrier; the interrupting lit pixels never calibrate.
+                self.movementRecoveryPending=false;self.detectGrid(recovering:true);return
             }
             if freshView,aligned==nil,BoardAlignmentGate.likelyObstruction(alignmentReport) {
                 self.recoveryLikelyObstruction=true
@@ -1644,7 +1667,7 @@ enum PhysicalPlayMode: String, CaseIterable {
                 self.boardAlignmentGate.reset()
             }
             let trackingCurrent=self.stoneTrackingContext==trackingContext && self.stoneTrackingExpected==trackingExpected
-            if trackingCurrent {
+            if trackingCurrent,!diagnosticOnly {
                 self.establishedStones=trackingResult
                 if trackingResult.report.scanned || trackingResult.report.possibleBoardShift || !trackingFresh {
                     self.stoneTrackingReport=trackingResult.report
@@ -1656,7 +1679,7 @@ enum PhysicalPlayMode: String, CaseIterable {
             }
             self.observation = result
             self.trackedBoardObservation=trackingCurrent && result?.lightingBlocked == false ? trackedObservation:result
-            if checkStoneAspect {
+            if checkStoneAspect,!diagnosticOnly {
                 self.pendingStoneAxis=stoneAspect?.longAxisRows
                 if applyAspect,let stoneAspect {
                     self.rectifiedLongAxisRows=stoneAspect.longAxisRows; self.aspectConfident=true
@@ -1719,6 +1742,9 @@ enum PhysicalPlayMode: String, CaseIterable {
                 self.alignmentRecoveries += 1; self.stability.reset(); self.stable=false; self.emptyBoardVerifier.reset()
                 self.gridStatus=self.hasReference ? "Grid realigned automatically. The empty-board reference is preserved." : "Grid realigned automatically. Detecting without a reference."
                 // Labels belong to the frozen frame's board coordinates, which do not change.
+            }
+            if diagnosticOnly {
+                diagnosticOutcome="dark diagnostic frame; awaiting fresh qualified game evidence";return
             }
             if reference==nil,let result,let frame {
                 let fresh=self.automaticReferenceAllowed && supplied != nil && self.running && self.cameraState == .live && !self.frozen

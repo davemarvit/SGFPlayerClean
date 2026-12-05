@@ -97,6 +97,12 @@ final class LatestFileExchange<Value>: @unchecked Sendable {
         let start = !writing;writing=true;lock.unlock()
         if start {writes.async { [self] in drain()}}
     }
+    /// Revocation removes work that has not entered the serial writer. A write
+    /// already in flight finishes before its replacement OFF, never after it.
+    /// Its original epoch and expiry remain independently checked by the host.
+    func discardPendingWrite() {
+        lock.lock();pending=nil;lock.unlock()
+    }
     private func drain() {
         while true {
             lock.lock()

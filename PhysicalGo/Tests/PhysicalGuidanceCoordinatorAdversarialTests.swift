@@ -38,7 +38,7 @@ import Combine
             laser.observeCamera(hand:hand,valid:valid,capturedAt:now,now:now,context:"synthetic-board")
         }
         func status(_ state:String="off",sequence:Int?=nil,reason:String?=nil,proofTarget:L.Target?=nil,
-                    offSince:Double?=nil,watermark:UInt64=1,tick:Bool=true)throws {
+                    offSince:Double?=nil,watermark:UInt64=1,tick:Bool=true,thermalAvailable:Bool=true)throws {
             let r=try request(),off=state=="off",holding=state=="holding",lit=["adequate","approaching","refining"].contains(state)
             let epoch=laser.frames.streamEpoch
             let mark=L.EvidenceAfter(streamEpoch:epoch,frameID:watermark,timestampSource:"cameraPresentation")
@@ -51,6 +51,7 @@ import Combine
                 darkEvidenceAfter:holding ? mark:nil,
                 thermal:.init(policy:"warm_hold",sampleSequence:1,receivedAtUnix:wall,sampleAgeUpperMs:50,
                     baseC:20,tiltC:21,unavailableReason:off ? "power_off":nil))
+            if !thermalAvailable {s.thermal=nil}
             s.thermal?.controllerSession="ABCDEF01";s.thermal?.controllerGeneration=1
             if lit,let t=proofTarget ?? r.target,let context=r.cameraContext,let stream=r.streamEpoch {
                 s.opticalEvidence = .init(policy:"captured_optical_result_v1",producer:laser.producer,
@@ -70,9 +71,9 @@ import Combine
             precondition(r.schemaVersion==2 && r.action=="point" && r.target==t,"Adversarial fixture never admitted its starting point")
             return t
         }
-        func beginRecovery(nativeFirst:Bool)throws->Int {
+        func beginRecovery(nativeFirst:Bool,cold:Bool=false)throws->Int {
             let old=laser.sequence
-            if nativeFirst {advance(0.71);try status("adequate")}
+            if nativeFirst {advance(0.71);try status("adequate",thermalAvailable:!cold)}
             else {try status("fault",reason:"camera_frame_stale")}
             return old
         }
@@ -121,7 +122,9 @@ import Combine
                 f.advance(event.offsetSeconds-previousOffset);previousOffset=event.offsetSeconds
                 switch event.kind {
                 case "native_camera_expiry":
-                    f.advance(0.71);try f.status("adequate");revision=f.laser.sequence
+                    // The trace recorded full OFF, with no thermal sample
+                    // establishing eligibility to retain the warm hold.
+                    f.advance(0.71);try f.status("adequate",thermalAvailable:false);revision=f.laser.sequence
                 case "late_host_camera_fault":
                     try f.status("fault",sequence:old,reason:"camera_frame_stale")
                     check(f.laser.sequence==revision,"Recorded old host fault leaves current recovery identity intact")
@@ -142,13 +145,14 @@ import Combine
             check(try f.request().action=="point" && f.laser.target==target,"Recorded prefix plus explicit synthetic witnesses resumes O15 directly")
         }
 
-        // Preserved policy: two reporters and delayed duplicates must converge
-        // on one OFF/witness/target recovery; never a fresh standby detour.
+        // A camera expiry without a qualified thermal sample must converge on
+        // full OFF, fresh witnesses, and the original target in either ordering.
+        // Dedicated warm-camera tests supply the separate retained-hold proof.
         for nativeFirst in [false,true] {
             for duplicateAfterOFF in [false,true] {
                 try run("ordering") {
                     let f=Fixture();defer {f.close()};let t=try f.admit()
-                    let old=try f.beginRecovery(nativeFirst:nativeFirst),revision=f.laser.sequence
+                    let old=try f.beginRecovery(nativeFirst:nativeFirst,cold:true),revision=f.laser.sequence
                     check(try f.laser.recoveringCamera && f.request().action=="off","Both timeout reporters classify recovery")
                     if duplicateAfterOFF {try f.status()}
                     for _ in 0..<3 {try f.status("fault",sequence:old,reason:"camera_frame_stale")}

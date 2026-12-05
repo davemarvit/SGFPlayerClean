@@ -452,7 +452,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
     }
     private var reviewedManualAuthority:PhysicalGuidanceCoordinator.ManualPlacementAuthority? {
         guard canManuallyConfirmPendingWhite,let s=snapshot,let review=manualReview,
-              let current=laser.manualPlacementAuthority(session:.init(source:"ai",session:s.id,size:s.settings.size)),
+              let current=laser.manualPlacementAuthority(session:.init(source:"ai",session:s.id,size:s.settings.size),capturedAt:review.capturedAt),
               current==review else {return nil}
         return current
     }
@@ -465,7 +465,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
     }
     private func manualCameraAuthority(capturedAt:Double)->PhysicalGuidanceCoordinator.ManualPlacementAuthority? {
         guard let s=snapshot,s.settings.humanBlack,
-              let authority=laser.manualPlacementAuthority(session:.init(source:"ai",session:s.id,size:s.settings.size)),
+              let authority=laser.manualPlacementAuthority(session:.init(source:"ai",session:s.id,size:s.settings.size),capturedAt:capturedAt),
               abs(authority.capturedAt-capturedAt)<0.000001 else {return nil}
         return authority
     }
@@ -756,7 +756,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
             if manualPlacementAvailable != available {manualPlacementAvailable=available}
         }
         guard canManuallyConfirmPendingWhite,let s=snapshot,
-              let authority=laser.manualPlacementAuthority(session:.init(source:"ai",session:s.id,size:s.settings.size)),
+              let authority=laser.manualPlacementAuthority(session:.init(source:"ai",session:s.id,size:s.settings.size),capturedAt:observation.capturedAt),
               observation.capturedAt.map({abs($0-authority.capturedAt)<0.000001})==true,
               now.isFinite,(0..<1.5).contains(now-authority.capturedAt),
               observation.size==size,observation.handObstructed==false,!observation.lightingBlocked,
@@ -1058,6 +1058,26 @@ struct PhysicalAIGuidanceTarget: Equatable {
     private func player()->SGFPlayer {
         let p=SGFPlayer();if let s=snapshot {p.load(game:Self.game(s));p.seek(to:s.moves.count)};return p
     }
+    /// Raw/lit candidates may only request inhibition. A newly arriving dark
+    /// receipt cannot turn this call into move acceptance or manual review.
+    func observeForInhibition(_ observation:BoardObservation,now:Double) {
+        guard active else {return}
+        let stamp=observation.capturedAt ?? now
+        if observation.handObstructed == true {laser.suppress("hand_entered_board")}
+        if laser.target?.purpose==nil,let point=pendingPoint, now>=stamp,now-stamp<1.5,
+           observation.size==size,!observation.lightingBlocked,
+           observation.readings.contains(where:{(0..<size).contains($0.row) && (0..<size).contains($0.col) && $0.row*size+$0.col==point && ($0.occupancy == .black || $0.occupancy == .white) && $0.confidence>=0.8}) {
+            laser.suppress("stone_seen_at_target")
+        }
+        if let target=laser.target,target.purpose=="capture",now>=stamp,now-stamp<1.5,
+           observation.size==size,!observation.lightingBlocked,
+           observation.readings.contains(where:{$0.row==target.row && $0.col==target.col &&
+                ($0.occupancy == .empty || ($0.occupancy.stone != nil && $0.occupancy.rawValue != (target.black ? "black":"white"))) && $0.confidence>=0.8}) {
+            // A lit-frame suspicion only requests OFF. Dark stable evidence below
+            // is still required before removal is accepted or another target wins.
+            laser.suppress("capture_evidence_changed")
+        }
+    }
     func consume(_ observation: BoardObservation, now: Double,appearance:AppearanceFrame?=nil) {
         defer {syncGuidance()}
         opticalProofCache=nil
@@ -1089,20 +1109,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
             detail["witnesses"]=witnesses;traceRecognition(outcome,details:detail)
             updateCheckingProgress(outcome:outcome,points:checkingPoints,locatedStone:checkingLocatedStone,capturedAt:stamp,now:now)
         }
-        if observation.handObstructed == true {laser.suppress("hand_entered_board")}
-        if laser.target?.purpose==nil,let point=pendingPoint, now>=stamp,now-stamp<1.5,
-           observation.size==size,!observation.lightingBlocked,
-           observation.readings.contains(where:{(0..<size).contains($0.row) && (0..<size).contains($0.col) && $0.row*size+$0.col==point && ($0.occupancy == .black || $0.occupancy == .white) && $0.confidence>=0.8}) {
-            laser.suppress("stone_seen_at_target")
-        }
-        if let target=laser.target,target.purpose=="capture",now>=stamp,now-stamp<1.5,
-           observation.size==size,!observation.lightingBlocked,
-           observation.readings.contains(where:{$0.row==target.row && $0.col==target.col &&
-                ($0.occupancy == .empty || ($0.occupancy.stone != nil && $0.occupancy.rawValue != (target.black ? "black":"white"))) && $0.confidence>=0.8}) {
-            // A lit-frame suspicion only requests OFF. Dark stable evidence below
-            // is still required before removal is accepted or another target wins.
-            laser.suppress("capture_evidence_changed")
-        }
+        observeForInhibition(observation,now:now)
         guard active,generation==observationGeneration else {return}
         guard laser.acceptsObservation(capturedAt:stamp,now:now) else {outcome="waiting_for_dark_laser_evidence";interruptObservation(reason:outcome);return}
         guard stamp.isFinite,now-stamp>=0,now-stamp<1.5,

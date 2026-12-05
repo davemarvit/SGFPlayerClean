@@ -82,7 +82,14 @@ import Foundation
                     if r.schemaVersion==2 && r.action=="off" {try check(r.target==nil,"Full OFF request cannot retain an actionable target")}
                     if r.action=="standby" {
                         try check(c.enabled && c.standbyEnabled && c.playSession != nil && r.target==nil,"Standby requires explicit active motor intent and no target payload")
-                        try check(!c.recoveringCamera,"Targetful recovery inserted standby")
+                        if case let .cameraRecovery(target)=c.phase {
+                            try check(c.recoveringCamera && c.target==target && r.retainOnly==true &&
+                                r.cameraRecovery==true && r.cameraRecoveryTarget==target.cameraRecoveryIdentity,
+                                "Recovery standby must retain only the existing monitored pose for the same pending target")
+                        } else {
+                            try check(!c.recoveringCamera && r.cameraRecovery != true && r.cameraRecoveryTarget==nil,
+                                "Targetful recovery cannot insert ordinary targetless standby")
+                        }
                     }
                 case let .indicated(target):
                     try check(c.phase.action=="point" && target==c.target && c.enabled,"Cue effect must belong to committed active target")

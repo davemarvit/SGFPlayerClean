@@ -56,6 +56,7 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
         let frameAdmissible:Bool
         let now:Double
         var retainedReceipt:Receipt?=nil
+        var allowEarlierQualifiedFrame=false
     }
     enum Event {
         case begin(Scope,Operation,setup:String?,cause:Cause,at:Double)
@@ -73,7 +74,7 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
         case recovered(at:Double,cause:Cause)
     }
     private struct Pending {
-        let scope:Scope
+        var scope:Scope
         var operation:Operation
         let setup:String?
         var cause:Cause
@@ -83,14 +84,30 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
         var first:Double?
         var last:Double?
         var count=0
+        var qualifiedFrames=[Double]()
         var retainsWarmHold=false
         var deadline:Double {began+1.5}
-        mutating func resetWitnesses() {first=nil;last=nil;count=0}
+        mutating func resetWitnesses() {first=nil;last=nil;count=0;qualifiedFrames.removeAll(keepingCapacity:true)}
         var ready:Bool {count>=3 && first != nil && last != nil && last!-first!>=0.45}
     }
     private var pending:Pending?
     var isPending:Bool {pending != nil}
     var isRetainedCameraPending:Bool {pending?.retainsWarmHold == true}
+
+    mutating func retarget(_ scope:Scope,operation:Operation,cause:Cause?,permitted:Bool,
+                           at:Double,replacementScope:Scope?=nil)->Effect {
+        guard var p=pending,permitted,let cause,p.scope.sameCameraSession(as:scope),
+              operation.target==nil || (p.scope.session ?? p.operation.owner).map({$0==operation.owner})==true else {return .none}
+        if let replacementScope {
+            guard replacementScope.schema==p.scope.schema,replacementScope.session==p.scope.session,
+                  replacementScope.context==p.scope.context else {return .none}
+            p.scope=replacementScope
+        }
+        p.operation=operation;p.cause=cause;p.began=at
+        p.retainsWarmHold=false
+        p.resetWitnesses();p.offSince=nil;p.watermark=nil;pending=p
+        return .requestOFF
+    }
 
     @discardableResult mutating func reduce(_ event:Event)->Effect {
         switch event {
@@ -105,12 +122,7 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
         case .cancel:
             pending=nil;return .none
         case let .retarget(scope,operation,cause,permitted,at):
-            guard var p=pending,permitted,let cause,p.scope.sameCameraSession(as:scope),
-                  operation.target==nil || (p.scope.session ?? p.operation.owner).map({$0==operation.owner})==true else {return .none}
-            p.operation=operation;p.cause=cause;p.began=at
-            p.retainsWarmHold=false
-            p.resetWitnesses();p.offSince=nil;p.watermark=nil;pending=p
-            return .requestOFF
+            return retarget(scope,operation:operation,cause:cause,permitted:permitted,at:at)
         case let .observe(o):
             guard var p=pending else {return .none}
             guard o.enabled,o.scope==p.scope,o.target==p.operation.target else {
@@ -138,14 +150,22 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
             // adds no witness, but must not erase the already counted streak.
             if let last=p.last,stamp<=last {pending=p;return .none}
             guard o.frameAdmissible else {p.resetWitnesses();pending=p;return .none}
-            if let last=p.last,stamp-last>0.6 {p.first=nil;p.count=0}
+            if let last=p.last,stamp-last>0.6 {p.resetWitnesses()}
             if p.first==nil {p.first=stamp}
-            p.last=stamp;p.count+=1;pending=p
+            p.last=stamp;p.count+=1
+            if p.ready {
+                p.qualifiedFrames.removeAll {o.now-$0>=0.5}
+                if p.qualifiedFrames.count==16 {p.qualifiedFrames.removeFirst()}
+                p.qualifiedFrames.append(stamp)
+            }
+            pending=p
             guard p.ready,p.operation.target==nil else {return .none}
             pending=nil;return .recovered(at:stamp,cause:p.cause)
         case let .verify(v):
             guard let p=pending,v.enabled,v.hasTarget,p.ready,let last=p.last,
-                  abs(last-v.capturedAt)<0.000001,(0..<0.5).contains(v.now-v.capturedAt),
+                  (abs(last-v.capturedAt)<0.000001 || v.allowEarlierQualifiedFrame &&
+                    p.qualifiedFrames.contains(where:{abs($0-v.capturedAt)<0.000001})),
+                  (0..<0.5).contains(v.now-v.capturedAt),
                   v.clearAt.map({abs($0-v.capturedAt)<0.000001})==true,
                   v.frameAdmissible else {return .none}
             if p.retainsWarmHold {
@@ -153,8 +173,8 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
                       receipt.scope==p.scope,receipt.setup==p.setup,
                       receipt.offSince==p.offSince,receipt.watermark==p.watermark else {return .none}
             } else if !v.healthyOFF {return .none}
-            // The purpose-specific verifier must use the exact frame that
-            // completed the independent post-dark witness streak.
+            // The verifier must use an exact frame for which the post-dark
+            // streak had already qualified under this receipt.
             pending=nil;return .recovered(at:v.capturedAt,cause:p.cause)
         }
     }

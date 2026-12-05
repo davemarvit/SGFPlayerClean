@@ -110,7 +110,14 @@ import CoreGraphics
   let modelCal=try JSONDecoder().decode(Metadata.self,from:Data(contentsOf:fixture.appendingPathComponent("metadata.json"))).calibration
   func photo(_ name:String)->CGImage {CGImageSourceCreateImageAtIndex(CGImageSourceCreateWithURL(fixture.appendingPathComponent(name) as CFURL,nil)!,0,nil)!}
   let clear=photo("000001.png"),hand=photo("000011.png")
-  let model=IsolatedExperimentModel.make(automaticGridDetection:false,restoreViewSettings:false)
+  // This is a lifecycle/authority test, not a Vision model qualification.
+  // Deterministic poses keep it runnable where sandboxed Vision cannot allocate
+  // its pixel buffer; the production detector and outline worker still run.
+  let pipeline=CameraAnalysisPipeline(handPose:{image,_ in
+   image === hand ? .init(hands:[(0..<8).map{.init(id:String($0),x:8,y:8,confidence:1)}],reliable:true)
+                  : .init(hands:[],reliable:true)
+  })
+  let model=IsolatedExperimentModel.make(automaticGridDetection:false,restoreViewSettings:false,cameraAnalysis:pipeline)
   model.playMode = .ai;model.soundMode = .off;model.recoverySpeechEnabled=false;model.recorder.clock.audible=false
   model.diagnosticSettings.enabled=false;model.tracksCameraMotion=false
   model.calibration=modelCal;model.corners=modelCal.corners;model.running=true;model.cameraState = .live;model.frozen=false

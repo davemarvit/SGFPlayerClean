@@ -34,6 +34,7 @@ final class PhysicalGuidanceCoordinator {
         case restoreFault(String),standby(Bool),playSession(PlaySession?),enabled(Bool),target(Target?)
         case prepareAlignment(session:UUID,moveNumber:Int,size:Int),clearAlignment
         case camera(hand:Bool?,valid:Bool,capturedAt:Double,now:Double,context:String)
+        case cameraFrame(PhysicalLaserFrameBroker.Frame,hand:Bool?,valid:Bool,now:Double,context:String)
         case verify(Verification,capturedAt:Double,now:Double)
         case resetHandEvidence,invalidateCamera(String),streamChanged,frame(PhysicalLaserFrameBroker.Frame?)
         case suppress(String),showAgain,confirmPhysicalOFF(PlaySession),tick
@@ -90,6 +91,7 @@ final class PhysicalGuidanceCoordinator {
         let previousSequence=sequence
         if streamEpoch != input.streamEpoch {
             streamEpoch=input.streamEpoch;currentFrame=nil;cameraAt=nil;cameraHand=nil;clearAt=nil;targetEmptyAt=nil
+            resetSafetyFrameScope()
             resetHandRecoveryEvidence();refreshManualDarkBarrier();sequence+=1
             if wireSchema==2 {latchStandby("camera_stream_changed")}
             if target != nil {suppressed=true;reason="camera_stream_changed"}
@@ -108,6 +110,8 @@ final class PhysicalGuidanceCoordinator {
         case let .prepareAlignment(session,move,size):prepareAlignment(session:session,moveNumber:move,size:size)
         case .clearAlignment:clearAlignmentPreparation()
         case let .camera(hand,valid,capturedAt,now,context):observeCamera(hand:hand,valid:valid,capturedAt:capturedAt,now:now,context:context)
+        case let .cameraFrame(frame,hand,valid,now,context):
+            observeCameraFrame(frame,hand:hand,valid:valid,now:now,context:context)
         case let .verify(kind,capturedAt,now):
             switch kind {
             case .empty:verifyEmptyTarget(capturedAt:capturedAt,now:now)
@@ -165,6 +169,7 @@ final class PhysicalGuidanceCoordinator {
     private func requestReconcile() {dirty=true}
     private func resetFrameStream() {
         streamEpoch=UUID();frameAuthorityActive=false;currentFrame=nil
+        resetSafetyFrameScope()
         // Manual physical-off confirmation survives a Resume/view authority
         // change, but its camera proof must restart in the new epoch. Never
         // carry an old frame counter into the newly reset broker.
@@ -265,6 +270,15 @@ final class PhysicalGuidanceCoordinator {
     private(set) var sequence=0
     let producer:UUID
     private var currentFrame: PhysicalLaserFrameBroker.Frame?
+    // Full recognition may finish after a later safety verdict. Retain only
+    // exact clear frames from this uninterrupted scope, with a fixed bound at
+    // the existing maximum 10 Hz capture cadence.
+    private var clearSafetyFrames=[PhysicalLaserFrameBroker.Frame]()
+    private var hasPairedCameraEvidence=false
+    private(set) var cameraScopeBeganAt=0.0
+    private var lastHazardFrameID:UInt64?
+    private var lastPositiveHandFrameID:UInt64?
+    private var currentFrameFencedByLateHazard=false
     private var clearAt: Double?
     private var targetEmptyAt: Double?
     private var handEmptyFirst: Double?
@@ -303,6 +317,8 @@ final class PhysicalGuidanceCoordinator {
     private func setPlaySession(_ value: PlaySession?) {
         let value=value?.valid == true ? value:nil
         guard value != playSession else {return}
+        resetSafetyFrameScope()
+        revokeWorkerPublication()
         closeMotorLifecycle()
         // Explicit game suspension revokes transient proof. It is not a
         // contradictory camera scope or a retry of any retained hard fault.
@@ -330,8 +346,14 @@ final class PhysicalGuidanceCoordinator {
     }
     private func setTarget(_ value: Target?) {
         guard target != value else {return}
-        let retarget=transientRecovery.reduce(.retarget(recoveryScope,recoveryOperation(value),
-            cause:Recovery.Cause(rawValue:reason),permitted:!gameFaultNeedsRecheck && !controllerResetRequired && standbyFault==nil,at:clockNow))
+        let previousScope=recoveryScope
+        resetSafetyFrameScope()
+        // Camera-only play can change its displayed placement/capture cue
+        // while the independent physical-OFF assertion remains in force.
+        if mayPublishFrames {revokeWorkerPublication()}
+        let retarget=transientRecovery.retarget(previousScope,operation:recoveryOperation(value),
+            cause:Recovery.Cause(rawValue:reason),permitted:!gameFaultNeedsRecheck && !controllerResetRequired && standbyFault==nil,
+            at:clockNow,replacementScope:recoveryScope)
         if retarget == .requestOFF {
             target=value;suppressed=value != nil;targetEmptyAt=nil;emptyEvidenceAfter=clockNow
             resetHandRecoveryEvidence();sequence+=1;requestReconcile();return
@@ -364,20 +386,102 @@ final class PhysicalGuidanceCoordinator {
     /// A hand means "stop illuminating", never "stone accepted". Unknown hands
     /// or alignment loss inhibit output too, but only actual hand entry latches.
     private func observeCamera(hand: Bool?, valid: Bool, capturedAt: Double, now: Double, context: String) {
-        guard capturedAt.isFinite,now>=capturedAt,now-capturedAt<1.5 else {cameraAt=nil;cameraHand=nil;clearAt=nil;resetHandRecoveryEvidence();requestReconcile();return}
+        guard capturedAt.isFinite,now>=capturedAt,now-capturedAt<1.5 else {
+            clearSafetyFrames.removeAll(keepingCapacity:true)
+            cameraAt=nil;cameraHand=nil;clearAt=nil;resetHandRecoveryEvidence();requestReconcile();return
+        }
         if let old=cameraContext,old != context {
             // suppress() publishes immediately: revoke the old scope before
             // that callback can issue an intermediate clear standby request.
             refreshManualDarkBarrier(context:context);cameraAt=nil;cameraHand=nil;clearAt=nil;targetEmptyAt=nil
+            clearSafetyFrames.removeAll(keepingCapacity:true)
             if wireSchema==2 {latchStandby("camera_context_changed")}
             if target != nil {suppress("camera_context_changed")}
         }
         if cameraContext != context {sequence+=1}
         cameraContext=context;cameraAt=valid && hand != nil ? capturedAt:nil;cameraHand=hand
         clearAt=valid && hand == false ? capturedAt:nil
-        if clearAt == nil {resetHandRecoveryEvidence()}
+        if clearAt == nil {
+            clearSafetyFrames.removeAll(keepingCapacity:true)
+            resetHandRecoveryEvidence()
+        }
         if hand == true {suppress("hand_entered_board")}
         requestReconcile()
+    }
+    private func observeCameraFrame(_ frame:PhysicalLaserFrameBroker.Frame,hand:Bool?,valid:Bool,now:Double,context:String) {
+        let stamp=frame.capturedAtUptime
+        guard frame.streamEpoch==streamEpoch,stamp>=cameraScopeBeganAt,(0..<1.5).contains(now-stamp) else {return}
+        let clear=valid && hand==false
+        if let recent=currentFrame,recent.streamEpoch==streamEpoch,
+           (frame.frameID<=recent.frameID || stamp<=recent.capturedAtUptime) {
+            if clear {
+                // A full result may supply the only safety verdict for its
+                // capture after the pending slot replaced it. Join it behind
+                // the latest clear frame without renewing current authority.
+                guard context==cameraContext,frame.frameID<recent.frameID,
+                      (0..<0.7).contains(recent.capturedAtUptime-stamp),
+                      clearAt==recent.capturedAtUptime,
+                      (0..<0.7).contains(now-recent.capturedAtUptime),
+                      lastHazardFrameID.map({frame.frameID>$0}) ?? true else {return}
+                rememberClearFrame(frame,now:now)
+                return
+            }
+            // Postponed full recognition can still discover a hazard after a
+            // newer lightweight verdict. Inhibit without restoring old times.
+            let covered=hand==true ? lastPositiveHandFrameID:lastHazardFrameID
+            guard context==cameraContext,covered.map({frame.frameID>$0}) ?? true else {return}
+            noteHazard(frame,hand:hand)
+            currentFrameFencedByLateHazard=true
+            clearSafetyFrames.removeAll(keepingCapacity:true)
+            cameraAt=nil;cameraHand=hand;clearAt=nil;resetHandRecoveryEvidence()
+            if hand==true {suppress("hand_entered_board")}
+            requestReconcile()
+            return
+        }
+        hasPairedCameraEvidence=true
+        currentFrame=frame
+        currentFrameFencedByLateHazard=false
+        if let clearAt,stamp-clearAt>=0.7 {clearSafetyFrames.removeAll(keepingCapacity:true)}
+        observeCamera(hand:hand,valid:valid,capturedAt:stamp,now:now,context:context)
+        if clear {rememberClearFrame(frame,now:now)}
+        else {noteHazard(frame,hand:hand)}
+        if input.tracing {
+            effects.append(.trace("camera_safety_applied",fields:[
+                "producer":producer.uuidString,"sequence":String(sequence),
+                "streamEpoch":frame.streamEpoch.uuidString,"frameID":String(frame.frameID),
+                "handObstructed":hand.map {String($0)} ?? "unknown","valid":String(valid)],
+                metrics:["captureUptime":stamp,"captureAgeSeconds":now-stamp]))
+        }
+    }
+    private func rememberClearFrame(_ frame:PhysicalLaserFrameBroker.Frame,now:Double) {
+        clearSafetyFrames.removeAll {now-$0.capturedAtUptime>=1.5}
+        let insertion=clearSafetyFrames.firstIndex(where:{$0.frameID>=frame.frameID}) ?? clearSafetyFrames.endIndex
+        guard insertion==clearSafetyFrames.endIndex || clearSafetyFrames[insertion].frameID != frame.frameID else {return}
+        clearSafetyFrames.insert(frame,at:insertion)
+        if clearSafetyFrames.count>16 {clearSafetyFrames.removeFirst()}
+    }
+    private func noteHazard(_ frame:PhysicalLaserFrameBroker.Frame,hand:Bool?) {
+        lastHazardFrameID=max(frame.frameID,lastHazardFrameID ?? 0)
+        if hand==true {lastPositiveHandFrameID=frame.frameID}
+    }
+    private func resetSafetyFrameScope() {
+        clearSafetyFrames.removeAll(keepingCapacity:true)
+        cameraScopeBeganAt=clockNow
+        lastHazardFrameID=nil;lastPositiveHandFrameID=nil
+        currentFrameFencedByLateHazard=false
+    }
+    private func pairedClearFrame(capturedAt:Double,now:Double)->PhysicalLaserFrameBroker.Frame? {
+        guard let clearAt,(0..<1.5).contains(now-capturedAt) else {return nil}
+        let latestAgeLimit=abs(clearAt-capturedAt)<0.000001 ? 1.5:0.7
+        guard (0..<latestAgeLimit).contains(now-clearAt) else {return nil}
+        return clearSafetyFrames.last {frame in
+            frame.streamEpoch==streamEpoch && abs(frame.capturedAtUptime-capturedAt)<0.000001
+        }
+    }
+    private func clearEvidenceAt(capturedAt:Double,now:Double)->Double? {
+        if hasPairedCameraEvidence {return pairedClearFrame(capturedAt:capturedAt,now:now)?.capturedAtUptime}
+        guard let clearAt,abs(clearAt-capturedAt)<0.000001 else {return nil}
+        return clearAt
     }
     /// Called only for a positive, unambiguous EMPTY reading in a validated
     /// observation. Prior-to-decision or illuminated frames cannot authorize aim.
@@ -405,20 +509,26 @@ final class PhysicalGuidanceCoordinator {
         verifyTarget(capturedAt:capturedAt,now:now)
     }
     private func verifyTarget(capturedAt:Double,now:Double) {
+        let now=hasPairedCameraEvidence ? max(now,clockNow):now
+        let matchingClearAt=clearEvidenceAt(capturedAt:capturedAt,now:now)
+        // A delayed full result without an exact match is not a new loss of
+        // clearance. Safety invalidation already revoked the affected streak.
+        if hasPairedCameraEvidence,matchingClearAt==nil {return}
         if transientRecovery.isPending {
             let now=transientRecovery.isRetainedCameraPending ? clockNow:now
             let effect=transientRecovery.reduce(.verify(.init(enabled:enabled,hasTarget:target != nil,
-                capturedAt:capturedAt,clearAt:clearAt,
+                capturedAt:capturedAt,clearAt:matchingClearAt,
                 healthyOFF:driver.map {fullOff($0,wall:clockWall)}==true,
                 frameAdmissible:enabled && acceptsObservation(capturedAt:capturedAt,now:now,requireDarkEvidence:true),
-                now:now,retainedReceipt:driver.flatMap {retainedCameraReceipt($0,wall:clockWall)})))
+                now:now,retainedReceipt:driver.flatMap {retainedCameraReceipt($0,wall:clockWall)},
+                allowEarlierQualifiedFrame:hasPairedCameraEvidence)))
             guard case .recovered=effect else {return}
             finishTransientRecovery(effect)
             targetEmptyAt=capturedAt;requestReconcile();return
         }
         let recovering=suppressed && (["hand_entered_board","camera_frame_stale","request_lease_expired"].contains(reason) || (target?.purpose=="capture" && reason=="capture_evidence_changed"))
         guard enabled,target != nil,(!suppressed || recovering),capturedAt>=emptyEvidenceAfter,
-              (0..<1.5).contains(now-capturedAt),clearAt.map({abs($0-capturedAt)<0.000001}) == true,
+              (0..<1.5).contains(now-capturedAt),matchingClearAt != nil,
               acceptsObservation(capturedAt:capturedAt,now:now,requireDarkEvidence:recovering) else {resetHandRecoveryEvidence();return}
         if recovering {
             guard let driver,driver.requiresNewRevision != true else {resetHandRecoveryEvidence();return}
@@ -439,7 +549,11 @@ final class PhysicalGuidanceCoordinator {
         targetEmptyAt=capturedAt;requestReconcile()
     }
     private func resetHandRecoveryEvidence() {handEmptyFirst=nil;handEmptyLast=nil;handEmptyCount=0}
-    private func invalidateCamera() {revokeWorkerPublication();cameraAt=nil;cameraHand=nil;clearAt=nil;targetEmptyAt=nil;resetHandRecoveryEvidence();emptyEvidenceAfter=clockNow;requestReconcile()}
+    private func invalidateCamera() {
+        resetSafetyFrameScope()
+        revokeWorkerPublication();cameraAt=nil;cameraHand=nil;clearAt=nil;targetEmptyAt=nil
+        resetHandRecoveryEvidence();emptyEvidenceAfter=clockNow;requestReconcile()
+    }
     private func cameraStreamChanged() {
         resetFrameStream();cameraAt=nil;cameraHand=nil;clearAt=nil;sequence+=1
         if wireSchema==2 {latchStandby("camera_stream_changed")}
@@ -448,12 +562,11 @@ final class PhysicalGuidanceCoordinator {
         if target != nil {suppressed=true;reason="camera_stream_changed"}
         requestReconcile()
     }
-    /// Metadata-only lookup. Never substitute a newer broker frame for the
-    /// observation being diagnosed, and never use this accessor for admission.
+    /// Exact metadata used for optical history and diagnostics. Hardware
+    /// admission additionally checks the current receipt and its watermark.
     func diagnosticFrame(capturedAt:Double)->PhysicalLaserFrameBroker.Frame? {
-        guard capturedAt.isFinite,let frame=currentFrame,frame.streamEpoch==streamEpoch,
-              abs(frame.capturedAtUptime-capturedAt)<0.000001 else {return nil}
-        return frame
+        if let frame=currentFrame,frame.streamEpoch==streamEpoch,abs(frame.capturedAtUptime-capturedAt)<0.000001 {return frame}
+        return pairedClearFrame(capturedAt:capturedAt,now:clockNow)
     }
     private func noteFrame(_ frame: PhysicalLaserFrameBroker.Frame?) {
         currentFrame=frame?.streamEpoch == streamEpoch ? frame:nil
@@ -473,6 +586,7 @@ final class PhysicalGuidanceCoordinator {
         // Recoverable hand/capture observations must not downgrade an existing
         // different latch, including camera/lease faults with stricter recovery.
         if ["hand_entered_board","capture_evidence_changed"].contains(why),suppressed,reason != why {return}
+        clearSafetyFrames.removeAll(keepingCapacity:true)
         suppressed=true;reason=why;targetEmptyAt=nil;emptyEvidenceAfter=clockNow;requestReconcile()
     }
     private func showAgain() {
@@ -509,14 +623,15 @@ final class PhysicalGuidanceCoordinator {
             epoch:streamEpoch,frameID:currentFrame.flatMap {$0.streamEpoch==streamEpoch ? $0.frameID:nil} ?? 0,
             uptime:clockNow,wall:clockWall)
     }
-    private func manualDarkEvidence(capturedAt:Double,now:Double,session:UUID?=nil)->Bool {
+    private func manualDarkFrame(capturedAt:Double,now:Double,session:UUID?=nil)->PhysicalLaserFrameBroker.Frame? {
+        let candidate=hasPairedCameraEvidence ? pairedClearFrame(capturedAt:capturedAt,now:now):currentFrame
         guard !enabled,let barrier=manualDarkBarrier,session==nil || session==barrier.session.session,
               barrier.context==cameraContext,barrier.epoch==streamEpoch,
-              let frame=currentFrame,frame.streamEpoch==barrier.epoch,frame.frameID>barrier.frameID,
+              let frame=candidate,frame.streamEpoch==barrier.epoch,frame.frameID>barrier.frameID,
               frame.timestampSource=="cameraPresentation",abs(frame.capturedAtUptime-capturedAt)<0.000001,
-              (0..<1.5).contains(now-capturedAt),clearAt.map({abs($0-capturedAt)<0.000001})==true,
-              frame.capturedAtUptime>=barrier.uptime+0.3,frame.capturedAtUnix>=barrier.wall+0.3 else {return false}
-        return true
+              (0..<1.5).contains(now-capturedAt),clearEvidenceAt(capturedAt:capturedAt,now:now) != nil,
+              frame.capturedAtUptime>=barrier.uptime+0.3,frame.capturedAtUnix>=barrier.wall+0.3 else {return nil}
+        return frame
     }
     func hasManualPhysicalOff(session:PlaySession)->Bool {
         !enabled && manualDarkBarrier?.session == session && manualDarkBarrier?.assertedSession == session
@@ -526,15 +641,16 @@ final class PhysicalGuidanceCoordinator {
               barrier.context==cameraContext,barrier.epoch==streamEpoch else {return nil}
         return .init(confirmationID:barrier.confirmationID,session:session,context:barrier.context,epoch:barrier.epoch)
     }
-    func manualPlacementAuthority(session:PlaySession,now:Double)->ManualPlacementAuthority? {
-        guard hasManualPhysicalOff(session:session),let barrier=manualDarkBarrier,let frame=currentFrame,
-              manualDarkEvidence(capturedAt:frame.capturedAtUptime,now:now,session:session.session) else {return nil}
+    func manualPlacementAuthority(session:PlaySession,now:Double,capturedAt:Double?=nil)->ManualPlacementAuthority? {
+        guard hasManualPhysicalOff(session:session),let barrier=manualDarkBarrier,
+              let stamp=capturedAt ?? currentFrame?.capturedAtUptime,
+              let frame=manualDarkFrame(capturedAt:stamp,now:now,session:session.session) else {return nil}
         return .init(confirmationID:barrier.confirmationID,session:session,context:barrier.context,
                      epoch:barrier.epoch,frameID:frame.frameID,capturedAt:frame.capturedAtUptime)
     }
     func readyToResumeFaultPausedGame(session:UUID,now:Double,wall:Double)->Bool {
         if !enabled,manualDarkBarrier != nil,let frame=currentFrame {
-            return manualDarkEvidence(capturedAt:frame.capturedAtUptime,now:now,session:session)
+            return manualDarkFrame(capturedAt:frame.capturedAtUptime,now:now,session:session) != nil
         }
         guard !gameFaultNeedsRecheck,!controllerResetRequired,!holdingInterrupted,!transientRecovery.isPending,
               let clearAt,(0..<1.5).contains(now-clearAt),let driver,
@@ -603,8 +719,24 @@ final class PhysicalGuidanceCoordinator {
     /// Darkness permits recognition; only a genuine full OFF permits shutdown.
     /// Powered darkness also requires a fresh thermal sample and exact session,
     /// camera, setup and optical watermark. A request is never an acknowledgement.
-    func acceptsObservation(capturedAt: Double, now: Double,requireDarkEvidence: Bool=false,wall:Double?=nil)->Bool {
-        if !enabled,manualDarkBarrier != nil {return manualDarkEvidence(capturedAt:capturedAt,now:now)}
+    func acceptsObservation(capturedAt:Double,now:Double,requireDarkEvidence:Bool=false,wall:Double?=nil,
+                            allowCurrentInvalidFrame:Bool=false)->Bool {
+        if !enabled,manualDarkBarrier != nil {return manualDarkFrame(capturedAt:capturedAt,now:now) != nil}
+        var observationFrame=currentFrame
+        if hasPairedCameraEvidence {
+            if allowCurrentInvalidFrame,cameraHand != true,let currentFrame,!currentFrameFencedByLateHazard,
+               currentFrame.streamEpoch==streamEpoch,
+               currentFrame.capturedAtUptime>=cameraScopeBeganAt,
+               (0..<1.5).contains(now-capturedAt),
+               abs(currentFrame.capturedAtUptime-capturedAt)<0.000001 {
+                // This query certifies darkness. The current frame can show
+                // invalid alignment and still let the model diagnose/recover it.
+                observationFrame=currentFrame
+            } else {
+                guard let exact=pairedClearFrame(capturedAt:capturedAt,now:now) else {return false}
+                observationFrame=exact
+            }
+        }
         guard mayHaveIlluminated || mayHaveMotorSession || requireDarkEvidence else {return true}
         let wall=wall ?? clockWall
         guard let driver,driver.producer==producer,driver.sequence==sequence,
@@ -624,7 +756,7 @@ final class PhysicalGuidanceCoordinator {
         }
         guard off<=driver.updatedAtUnix,wall-(now-capturedAt)>=off+0.3 else {return false}
         if driver.mode == "hardware" {
-            guard let frame=currentFrame,let watermark,
+            guard let frame=observationFrame,let watermark,
                   frame.streamEpoch==streamEpoch,frame.streamEpoch==watermark.streamEpoch,
                   frame.frameID>watermark.frameID,abs(frame.capturedAtUptime-capturedAt)<0.000001,
                   frame.timestampSource==watermark.timestampSource else {return false}
