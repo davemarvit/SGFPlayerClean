@@ -317,6 +317,41 @@ import Foundation
    })
    check(x.holdingInterrupted && request(x).action=="off","Invalid current evidence cannot earn deadline grace: \(invalid)")
   }
+  for example in ["authenticated","replayed","unexplained","unmatched-state","expired-proof"] {
+   let x=try beginArming("cold-ga-to-sb-"+example)
+   for sample in 46...69 {
+    clock.now+=0.4;clock.wall+=0.4;frame(x);try monitoredArming(x,sample,mutate:{$0.thermal?.controllerEpoch=4})
+   }
+   clock.now+=0.396;clock.wall+=0.396;frame(x)
+   let requestBefore=request(x)
+   try monitoredArming(x,70,mutate:{d in
+    d.thermal?.controllerGeneration=2;d.thermal?.controllerEpoch=7;d.thermal?.sampleAgeUpperMs=137
+    if example != "unexplained" {
+     d.admissionSuccessor = .init(version:1,controllerSession:"ABCDEF01",fromGeneration:1,fromThermalEpoch:4,
+      fromSampleSequence:69,gaReceiptEpoch:5,successorGeneration:2,successorThermalEpoch:7,successorSampleSequence:70,
+      sbReceiptEpoch:7,sbReceiptState:example=="unmatched-state" ? "RN10":"HN10",
+      stateVerifiedAtUnix:clock.wall-(example=="expired-proof" ? 0.751:0.035))
+    }
+   })
+   if example=="authenticated" || example=="replayed" {
+    check(!x.holdingInterrupted && request(x).action=="standby" && request(x).sequence==requestBefore.sequence,
+     "Authenticated same-operation successor preserves dark arming across observed 12.496s boundary")
+    check(!x.acceptsObservation(capturedAt:clock.now,now:clock.now),"Successor proof does not establish darkness for board recognition")
+    if example=="replayed" {
+     clock.now+=0.17;clock.wall+=0.17;x.tick()
+     check(x.holdingInterrupted && request(x).action=="off","Exact successor status replay cannot recharge preceding monitor freshness")
+    } else {
+     frame(x)
+     try status(x,state:"holding",mutate:{d in
+      d.thermal?.controllerGeneration=2;d.thermal?.controllerEpoch=7;d.thermal?.sampleSequence=71
+     })
+     check(!x.holdingInterrupted && request(x).action=="standby","Only authenticated holding ends the arming deadline")
+    }
+   } else {
+    check(x.gameFaultRecheckReason=="arming_timeout" && request(x).action=="off",
+     "Unexplained or invalid successor retains timeout at 12.496s: \(example)")
+   }
+  }
   let boot=try beginArming("bootstrap")
   check(!boot.holdingInterrupted && request(boot).action=="standby","Bounded dark cold arming may await first causal sample")
   check(!boot.acceptsObservation(capturedAt:clock.now,now:clock.now),"Arming never supplies dark recognition evidence")
@@ -507,6 +542,31 @@ import Foundation
     } else if s.state=="transitioning" {
      check(s.laserOn && s.illuminationConfirmed==false && s.offSinceUnix==nil && s.evidenceAfter==nil && s.beamOffSinceUnix==nil && s.darkEvidenceAfter==nil,"Host transition conservatively retains unknown light and no darkness evidence")
     } else {check(s.state=="arming" && !s.laserOn && s.darkEvidenceAfter==nil,"Host cold bootstrap is dark without recognition receipt")}
+    if let successor=s.admissionSuccessor {
+     check(s.state=="arming" && s.motorBusPowered==true && s.illuminationConfirmed==false &&
+      s.playSession?.valid==true && s.cameraContext != nil && s.streamEpoch != nil && s.setupId != nil,
+      "Host successor fixture is authenticated current dark arming scope")
+     check(s.thermal?.admissible(statusAge:0,updatedAtUnix:s.updatedAtUnix)==true &&
+      s.thermal?.controllerSession==successor.controllerSession && s.thermal?.controllerGeneration==successor.successorGeneration &&
+      s.thermal?.controllerEpoch==successor.successorThermalEpoch && s.thermal?.sampleSequence==successor.successorSampleSequence &&
+      successor.successorThermalEpoch==successor.sbReceiptEpoch && ["HN10","CN10","CP10"].contains(successor.sbReceiptState) &&
+      successor.current(statusAt:s.updatedAtUnix,wall:s.updatedAtUnix,episodeAge:12.496),
+      "Host successor fixture joins acknowledged SB and exact causal thermal receipt")
+     let priorFilename=file.lastPathComponent=="host-admission-successor-after-ga.json" ?
+      "host-admission-arming-after-ga-predecessor.json":"host-admission-arming.json"
+     let priorURL=file.deletingLastPathComponent().appendingPathComponent(priorFilename)
+     let prior=try JSONDecoder().decode(PhysicalLaserGuidance.DriverStatus.self,from:Data(contentsOf:priorURL))
+     func monitor(_ receipt:PhysicalLaserGuidance.DriverStatus)->PhysicalMotorAdmission.Monitor? {
+      guard let t=receipt.thermal,let session=t.controllerSession,let generation=t.controllerGeneration,
+            let epoch=t.controllerEpoch,let sequence=t.sampleSequence,let age=t.sampleAgeUpperMs else {return nil}
+      return .init(session:session,generation:generation,epoch:epoch,sequence:sequence,
+       acquiredAfter:receipt.updatedAtUnix-age/1000)
+     }
+     check(prior.producer==s.producer && prior.sequence==s.sequence && prior.playSession==s.playSession &&
+      prior.cameraContext==s.cameraContext && prior.streamEpoch==s.streamEpoch && prior.setupId==s.setupId &&
+      monitor(prior).flatMap { previous in monitor(s).map { successor.matches(previous:previous,sample:$0) } }==true,
+      "Production host fixture binds the exact previous monitor and current successor status")
+    }
    }
   }
   print("PASS \(checks) monitored standby checks (real app types; no hardware)")

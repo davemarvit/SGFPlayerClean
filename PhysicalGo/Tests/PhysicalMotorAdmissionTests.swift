@@ -114,6 +114,91 @@ import Foundation
         var resetGrace=progressing();resetGrace.reduce(.confirmedFullOFF);resetGrace.reduce(.motorRequest(at:112))
         resetGrace.observeMonitor(monitor(4,111.9),now:112.1)
         check(resetGrace.armingTimedOut(now:124,transientRecovery:false,currentMonitor:monitor(4,111.9)),"Previous episode cannot seed new grace")
+        let producer=UUID(),session=UUID(),epoch=UUID()
+        func operation(_ revision:Int=13,producer owner:UUID?=nil,session game:UUID?=nil,
+                       source:String="ai",size:Int=19,context:String="camera/grid",streamEpoch:UUID?=nil,setup:String="setup-1")->Admission.Operation {
+            .init(producer:owner ?? producer,requestSequence:revision,session:game ?? session,source:source,size:size,
+                  context:context,streamEpoch:streamEpoch ?? epoch,setup:setup)
+        }
+        func successor(version:Int=1,nonce:String="ABCDEF01",from:Int=1,fromEpoch:Int=4,fromSequence:Int=69,
+                       ga:Int=5,to:Int=2,toEpoch:Int=7,toSequence:Int=70,sb:Int=7,state:String="HN10",
+                       verified:Double=1000.1)->Admission.Successor {
+            .init(version:version,controllerSession:nonce,fromGeneration:from,fromThermalEpoch:fromEpoch,fromSampleSequence:fromSequence,
+                  gaReceiptEpoch:ga,successorGeneration:to,successorThermalEpoch:toEpoch,successorSampleSequence:toSequence,
+                  sbReceiptEpoch:sb,sbReceiptState:state,stateVerifiedAtUnix:verified)
+        }
+        func scopedProgress(advance:Bool=true,sameOperation:Bool=true)->Admission {
+            var a=Admission();a.reduce(.motorRequest(at:100))
+            a.observeMonitor(monitor(68,111.9,epoch:4),now:112,operation:operation(sameOperation ? 13:12))
+            if advance {a.observeMonitor(monitor(69,112.1,epoch:4),now:112.2,operation:operation())}
+            return a
+        }
+        let next=monitor(70,112.4,generation:2,epoch:7)
+        var carried=scopedProgress()
+        carried.observeMonitor(next,now:112.496,operation:operation(),successor:successor())
+        check(!carried.armingTimedOut(now:112.496,transientRecovery:false,currentMonitor:next),"Only a scoped verified GA-to-SB successor carries fresh progress past 12s")
+        carried.observeMonitor(next,now:112.8,operation:operation(),successor:successor())
+        check(carried.armingTimedOut(now:112.851,transientRecovery:false,currentMonitor:next),"An identical successor receipt cannot renew the predecessor's causal freshness")
+        check(carried.armingStartedAt==100,"A verified successor does not restart cold arming")
+        let afterIntermediate=monitor(71,112.4,generation:2,epoch:7)
+        var skippedPublication=scopedProgress()
+        skippedPublication.observeMonitor(afterIntermediate,now:112.496,operation:operation(),
+            successor:successor(fromEpoch:5,fromSequence:70,toSequence:71))
+        check(!skippedPublication.armingTimedOut(now:112.496,transientRecovery:false,currentMonitor:afterIntermediate),
+              "Native can miss the last GA sample when the verified predecessor advances both epoch and sequence")
+        for proof in [successor(fromEpoch:3,fromSequence:70,toSequence:71),
+                      successor(fromEpoch:5,fromSequence:69,toSequence:71),
+                      successor(fromEpoch:6,fromSequence:70,toSequence:71)] {
+            var a=scopedProgress()
+            a.observeMonitor(afterIntermediate,now:112.496,operation:operation(),successor:proof)
+            check(a.armingTimedOut(now:112.496,transientRecovery:false,currentMonitor:afterIntermediate),
+                  "A missed predecessor claim must advance causally without going beyond the acknowledged GA epoch")
+        }
+        let advances=monitor(71,112.75,generation:2,epoch:7)
+        carried.observeMonitor(advances,now:112.8,operation:operation())
+        check(!carried.armingTimedOut(now:113.1,transientRecovery:false,currentMonitor:advances),"A genuinely advancing successor-generation sample can renew ordinary liveness")
+        var second=carried
+        let third=monitor(72,113,generation:3,epoch:9)
+        second.observeMonitor(third,now:113.2,operation:operation(),successor:successor(from:2,fromEpoch:7,fromSequence:71,ga:8,to:3,toEpoch:9,toSequence:72,sb:9))
+        check(second.armingTimedOut(now:113.2,transientRecovery:false,currentMonitor:third),"The same arming episode cannot adopt a second generation")
+        var anyStep=Admission();anyStep.reduce(.motorRequest(at:100))
+        anyStep.observeMonitor(monitor(68,111.9,generation:5,epoch:4),now:112,operation:operation())
+        anyStep.observeMonitor(monitor(69,112.1,generation:5,epoch:4),now:112.2,operation:operation())
+        let sixth=monitor(70,112.4,generation:6,epoch:7)
+        anyStep.observeMonitor(sixth,now:112.496,operation:operation(),successor:successor(from:5,to:6))
+        check(anyStep.armingTimedOut(now:112.496,transientRecovery:false,currentMonitor:sixth),"Typed successor cannot authorize a generic positive generation increment")
+        let boundary=monitor(72,115.9,generation:2,epoch:7)
+        carried.observeMonitor(boundary,now:115.95,operation:operation())
+        check(!carried.armingTimedOut(now:115.999,transientRecovery:false,currentMonitor:boundary) &&
+              carried.armingTimedOut(now:116,transientRecovery:false,currentMonitor:boundary),"The original sixteen-second boundary remains absolute")
+
+        let invalid:[Admission.Successor?] = [nil,successor(version:2),successor(nonce:"ABCDEF02"),successor(from:2),
+            successor(fromEpoch:3),successor(fromSequence:68),successor(fromSequence:70),successor(ga:3),successor(ga:7),
+            successor(to:3),successor(toEpoch:6),successor(toSequence:71),successor(sb:8),successor(state:"RN10")]
+        for proof in invalid {
+            var a=scopedProgress();a.observeMonitor(next,now:112.496,operation:operation(),successor:proof)
+            a.observeMonitor(next,now:112.5,operation:operation(),successor:successor())
+            check(a.armingTimedOut(now:112.5,transientRecovery:false,currentMonitor:next),"Unproved generation changes still permanently deny grace")
+        }
+        for start in [scopedProgress(advance:false),scopedProgress(sameOperation:false)] {
+            var a=start;a.observeMonitor(next,now:112.496,operation:operation(),successor:successor())
+            check(a.armingTimedOut(now:112.496,transientRecovery:false,currentMonitor:next),"The same operation must already have advancing native evidence")
+        }
+        let foreignScopes:[Admission.Operation?] = [nil,operation(14),operation(producer:UUID()),operation(session:UUID()),
+            operation(source:"online"),operation(size:13),operation(context:"camera/other"),operation(streamEpoch:UUID()),operation(setup:"setup-2")]
+        for scope in foreignScopes {
+            var a=scopedProgress();a.observeMonitor(next,now:112.496,operation:scope,successor:successor())
+            check(a.armingTimedOut(now:112.496,transientRecovery:false,currentMonitor:next),"A successor cannot cross native-operation scope")
+        }
+        var expiredPrior=scopedProgress()
+        let lateNext=monitor(70,112.9,generation:2,epoch:7)
+        expiredPrior.observeMonitor(lateNext,now:112.9,operation:operation(),successor:successor())
+        check(expiredPrior.armingTimedOut(now:112.9,transientRecovery:false,currentMonitor:lateNext),"A fresh successor cannot revive stale predecessor evidence")
+        for time in [Double.nan,0,999.2,1000.3] {
+            check(!successor(verified:time).current(statusAt:1000.2,wall:1000.2,episodeAge:12.496),"Invalid, stale or post-publication state proof is unavailable")
+        }
+        check(!successor().current(statusAt:1000.2,wall:1000.2,episodeAge:0.05),"Proof observed before the cold episode is unavailable")
+        check(successor().current(statusAt:1000.2,wall:1000.2,episodeAge:12.496),"Fresh receipt time qualifies inside the original operation")
         print("PASS:4096 episode sequences,1024 gate combinations and scoped deadline/reset cases (\(checks) assertions)")
     }
 }

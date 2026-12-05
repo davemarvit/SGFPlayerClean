@@ -168,6 +168,7 @@ enum PhysicalGuidanceContract {
         var darkEvidenceAfter: EvidenceAfter?
         var thermal: ThermalStatus?
         var opticalEvidence: OpticalEvidence?
+        var admissionSuccessor: PhysicalMotorAdmission.Successor?
     }
     struct FirstHealthSnapshot:Codable {
         let schemaVersion:Int

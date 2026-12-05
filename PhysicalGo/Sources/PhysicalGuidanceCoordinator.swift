@@ -1002,6 +1002,8 @@ final class PhysicalGuidanceCoordinator {
                     // Arming never grants light or recognition authority. A
                     // bounded grace requires independent current camera and
                     // same-controller causal monitor liveness, not JSON ticks.
+                    var operation:PhysicalMotorAdmission.Operation?
+                    var successor:PhysicalMotorAdmission.Successor?
                     if currentHealthFault==nil,standbyFault==nil,!gameFaultNeedsRecheck,enabled,
                        cameraHand==false,cameraAt.map({(0..<0.7).contains(now-$0)})==true,
                        d.motorBusPowered==true,d.illuminationConfirmed==false,let t=d.thermal,
@@ -1010,8 +1012,16 @@ final class PhysicalGuidanceCoordinator {
                        let epoch=t.controllerEpoch,let sample=t.sampleSequence,let age=t.sampleAgeUpperMs {
                         admissionMonitor = .init(session:session,generation:generation,epoch:epoch,sequence:sample,
                             acquiredAfter:now-((wall-d.updatedAtUnix)+age/1000))
+                        if lastAction=="standby",lastRetainOnly==false,d.requiresNewRevision != true,d.reasonCode==nil,
+                           let playSession=d.playSession,let context=d.cameraContext,let epoch=d.streamEpoch,let setup=d.setupId {
+                            operation = .init(producer:d.producer,requestSequence:d.sequence,session:playSession.session,
+                                source:playSession.source,size:playSession.size,
+                                context:context,streamEpoch:epoch,setup:setup)
+                            if let proof=d.admissionSuccessor,let since=motorAdmission.armingStartedAt,
+                               proof.current(statusAt:d.updatedAtUnix,wall:wall,episodeAge:now-since) {successor=proof}
+                        }
                     }
-                    motorAdmission.observeMonitor(admissionMonitor,now:now)
+                    motorAdmission.observeMonitor(admissionMonitor,now:now,operation:operation,successor:successor)
                 }
             }
             if connected,let d=driver,d.sequence==sequence,

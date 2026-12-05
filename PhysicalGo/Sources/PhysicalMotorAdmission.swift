@@ -24,21 +24,61 @@ struct PhysicalMotorAdmission {
             session==other.session && generation==other.generation
         }
     }
+    struct Operation:Equatable {
+        let producer:UUID,requestSequence:Int,session:UUID,source:String,size:Int
+        let context:String,streamEpoch:UUID,setup:String
+    }
+    /// One acknowledged cold GA-to-SB transition for the same controller.
+    /// The receipt can carry forward prior liveness, but is not a second sample.
+    struct Successor:Codable {
+        let version:Int,controllerSession:String,fromGeneration:Int,fromThermalEpoch:Int,fromSampleSequence:Int
+        let gaReceiptEpoch:Int,successorGeneration:Int,successorThermalEpoch:Int,successorSampleSequence:Int
+        let sbReceiptEpoch:Int,sbReceiptState:String,stateVerifiedAtUnix:Double
+
+        func matches(previous:Monitor,sample:Monitor)->Bool {
+            version==1 && controllerSession==previous.session && controllerSession==sample.session &&
+            fromGeneration==1 && successorGeneration==2 && fromGeneration==previous.generation &&
+            successorGeneration==sample.generation && fromThermalEpoch>=previous.epoch &&
+            (previous.sequence..<sample.sequence).contains(fromSampleSequence) &&
+            (fromThermalEpoch==previous.epoch || fromSampleSequence>previous.sequence) &&
+            successorThermalEpoch==sample.epoch && successorSampleSequence==sample.sequence &&
+            fromThermalEpoch<=gaReceiptEpoch && gaReceiptEpoch<sbReceiptEpoch &&
+            sbReceiptEpoch==successorThermalEpoch && ["HN10","CN10","CP10"].contains(sbReceiptState) &&
+            sample.acquiredAfter>previous.acquiredAfter
+        }
+        func current(statusAt:Double,wall:Double,episodeAge:Double)->Bool {
+            stateVerifiedAtUnix.isFinite && stateVerifiedAtUnix>0 && stateVerifiedAtUnix<=statusAt &&
+            wall>=stateVerifiedAtUnix && wall-stateVerifiedAtUnix<=min(0.75,episodeAge)
+        }
+    }
     private var lastMonitor:Monitor?
     private var monitorAdvancedAt:Double?
+    private var monitorOperation:Operation?
+    private var progressOperation:Operation?
+    private var carriedMonitorUntil:Double?
+    private var acceptedSuccessor=false
     private var monitorRejected=false
     private mutating func resetMonitor() {
-        lastMonitor=nil;monitorAdvancedAt=nil;monitorRejected=false
+        lastMonitor=nil;monitorAdvancedAt=nil;monitorOperation=nil;progressOperation=nil
+        carriedMonitorUntil=nil;acceptedSuccessor=false;monitorRejected=false
     }
-    /// No new episode or deadline can be created here. Replayed, regressing or
-    /// changed-controller samples never qualify for the provisional grace.
-    mutating func observeMonitor(_ sample:Monitor?,now:Double) {
+    /// No new episode or deadline can be created here. Replays, regressions
+    /// and unexplained generation changes cannot qualify for provisional grace.
+    mutating func observeMonitor(_ sample:Monitor?,now:Double,operation:Operation?=nil,successor:Successor?=nil) {
         guard let since=cold.since,let sample,sample.valid,now.isFinite,
               sample.acquiredAfter>=since,sample.acquiredAfter<=now,
               now-sample.acquiredAfter<=0.75,!monitorRejected else {return}
         if let previous=lastMonitor {
-            guard sample.sameController(previous),sample.sequence>=previous.sequence,
-                  sample.epoch>=previous.epoch else {monitorRejected=true;return}
+            if !sample.sameController(previous) {
+                guard !acceptedSuccessor,let operation,operation==monitorOperation,operation==progressOperation,
+                      let successor,successor.matches(previous:previous,sample:sample),
+                      monitorAdvancedAt.map({(0...0.75).contains(now-$0)})==true,
+                      (0...0.75).contains(now-previous.acquiredAfter),now-since<16 else {monitorRejected=true;return}
+                carriedMonitorUntil=previous.acquiredAfter+0.75
+                acceptedSuccessor=true;lastMonitor=sample
+                return
+            }
+            guard sample.sequence>=previous.sequence,sample.epoch>=previous.epoch else {monitorRejected=true;return}
             if sample.sequence==previous.sequence {
                 if sample.epoch != previous.epoch {monitorRejected=true}
                 return
@@ -50,9 +90,11 @@ struct PhysicalMotorAdmission {
                 // Firmware state epoch advances during ordinary torque/phase
                 // changes. Re-seed liveness in that state, never the deadline.
                 monitorAdvancedAt=sample.epoch==previous.epoch ? now:nil
+                progressOperation=monitorAdvancedAt != nil && operation==monitorOperation ? operation:nil
+                carriedMonitorUntil=nil
             }
         }
-        lastMonitor=sample
+        lastMonitor=sample;monitorOperation=operation
     }
     private var power=Power.released
     private var cold=Deadline.idle
@@ -97,6 +139,7 @@ struct PhysicalMotorAdmission {
         }} == true
         let grace = !monitorRejected && sameSample &&
             monitorAdvancedAt.map {now >= $0 && now-$0<=0.75}==true &&
+            carriedMonitorUntil.map {now<=$0} != false &&
             currentMonitor.map {now >= $0.acquiredAfter && now-$0.acquiredAfter<=0.75}==true
         return now-since >= (grace ? 16:12)
     }
