@@ -6,7 +6,7 @@ DEPENDENCIES = {
     'Sources/HandMotionTiming.swift': ('Sources/HandBoardBoundary.swift',),
     'Sources/WoodenBoardPerimeter.swift': ('Sources/HandBoardBoundary.swift','Sources/BoardVision.swift'),
     'Sources/PhysicalLaserFrameBroker.swift': ('Sources/QualificationLossCapture.swift',),
-    'Sources/PhysicalLaserGuidance.swift': ('Sources/PhysicalGuidanceCoordinator.swift','Sources/PhysicalGuidanceContract.swift','Sources/PhysicalGuidanceRecovery.swift','Sources/PhysicalMotorAdmission.swift','Sources/PhysicalLatencyTrace.swift'),
+    'Sources/PhysicalLaserGuidance.swift': ('Sources/PhysicalGuidanceCoordinator.swift','Sources/PhysicalGuidanceContract.swift','Sources/PhysicalGuidanceRecovery.swift','Sources/PhysicalMotorAdmission.swift','Sources/PhysicalLatencyTrace.swift','Sources/LaserLiveExchange.swift'),
     'Sources/AIRecognitionTrace.swift': ('Sources/HandOutlineTracker.swift','Sources/BoardVision.swift','Sources/PlacementAmbiguityDiagnostic.swift'),
     'Sources/PhysicalBoardTransitionEvidence.swift': ('Sources/KnownPendingWhiteEvidence.swift',),
     'Sources/KnownPendingWhiteEvidence.swift': ('Sources/BoardVision.swift','Sources/HistoryAppearancePatch.swift'),

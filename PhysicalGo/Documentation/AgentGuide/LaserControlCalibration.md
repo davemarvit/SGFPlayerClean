@@ -20,6 +20,7 @@ not an arbitrary similarly named `laser_bridge.py`.
 | [PhysicalLaserGuidance.swift](../../Sources/PhysicalLaserGuidance.swift) / [PhysicalGuidanceCoordinator.swift](../../Sources/PhysicalGuidanceCoordinator.swift) | App transport/schema facade and coordinator-owned intent, recovery, request identity, settled indication and dark-frame admission. |
 | [PhysicalLaserFrameBroker.swift](../../Sources/PhysicalLaserFrameBroker.swift) | Actual stream epoch and immutable camera metadata; Resume/manual-dark admission must follow the live broker epoch. |
 | [LatestFileExchange.swift](../../Sources/LatestFileExchange.swift) | Live app background status reads and latest-only request writes; original request deadlines and status timestamps stay authoritative. |
+| [LaserLiveExchange.swift](../../Sources/LaserLiveExchange.swift) | Native endpoint for the bounded local datagram exchange. It publishes request and safety JSON and retains the latest raw driver status. |
 | [bridge_lease.py](</Users/dave/Personal/Fab Files/DYNAMIXEL Go Pointer/Firmware/bridge_lease.py>) | Strict request parsing, immutable revisions, expiry, cancellation and worker generation gate. |
 | [bridge_runtime.py](</Users/dave/Personal/Fab Files/DYNAMIXEL Go Pointer/Firmware/bridge_runtime.py>) | Request/status file loop, independent supervision, worker lifecycle, OFF/standby barriers. |
 | [bridge_hardware.py](</Users/dave/Personal/Fab Files/DYNAMIXEL Go Pointer/Firmware/bridge_hardware.py>) | Actual backend, calibration admission, bounded coarse travel, optical correction, cue dispatch and logging. |
@@ -54,6 +55,17 @@ false`) test instances keep synchronous IO for deterministic protocol fixtures;
 `bridge-io-test` and the async cases in `ai-laser-test` cover the live exchange.
 Optional bounded latency tracing includes camera queue, analysis and main-thread
 delivery timings, plus background bridge IO duration.
+
+The 0.307 source also offers the same request and camera safety JSON to
+`host-live.sock` before the file write. It receives driver status at
+`native-live.sock`, independently of any in-flight file read. The paired host
+and native endpoints verify their named same-user socket paths. A datagram
+contains `PG1`, the channel name, and the original JSON bytes, separated by
+newlines, within 8192 bytes. An authenticated invalidation leaves that channel
+unavailable. File fallback remains available before the live channel is
+established. Transport receipt time never extends a lease, frame or status deadline.
+Optical PNGs continue through the file broker. See the checklist for release
+and physical verification status.
 
 An OFF request does not prove darkness. A new producer requires an OFF handshake.
 The host invalidates old worker commands, waits for quiescence and obtains a

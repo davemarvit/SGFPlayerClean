@@ -1,3 +1,13 @@
+# December 5 — local control exchange candidate
+
+Native 0.307/build308 source adds bounded local delivery of unchanged request,
+camera safety and status JSON. The December 5 Q17 archive showed a 743 ms host
+camera metadata read while fresh native safety frames continued to publish.
+Original capture, configuration, request and status bounds still apply. The
+typed host `serial_authority_expired` reason pauses for a manual recheck without
+requesting a firmware reset. Source candidate only. See the shared canonical
+checklist for the installed pair and physical test status. [Incident trace](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/validation/authority-failure-camera-trace.md>)
+
 # December 3 — offline camera progress diagnostics
 
 See [CameraPublicationGapDiagnostics.md](CameraPublicationGapDiagnostics.md). Diagnostics are implemented and offline-tested, not installed. No hardware/game policy changes. Current physical state remains in the shared canonical checklist.

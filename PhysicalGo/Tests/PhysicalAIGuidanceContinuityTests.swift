@@ -162,7 +162,7 @@ import Foundation
    check(ai.active && ai.snapshot!.guidanceInterruption==nil && ai.snapshot!.moves.count==before,"Ignore non-hard/unowned receipt: \(kind)")
   }
 
-  for code in ["laser_transport_fault","laser_setup_fault","laser_optical_fault","laser_operation_fault"] {
+  for code in ["laser_transport_fault","serial_authority_expired","laser_setup_fault","laser_optical_fault","laser_operation_fault"] {
    let ai=try fixture("hard-"+code,pending:true),l=ai.laser;l.setEnabled(true);camera(l);try status(l,reason:code)
    check(ai.phase == .paused && ai.snapshot!.guidanceInterruption==code && !l.controllerResetRequired,"Explicit reviewed non-controller hard reason pauses without claiming firmware reset: \(code)")
   }

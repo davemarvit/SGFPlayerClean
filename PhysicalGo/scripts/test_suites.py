@@ -25,6 +25,8 @@ class Suite:
         return groups[self.group] + [root / path for path in (*self.extra, *self.tests)] + [root / 'Tests/TestArtifacts.swift']
 
 SUITES = {
+    'laser-live-exchange-test': Suite('LaserLiveExchangeTests','standalone',('Tests/LaserLiveExchangeTests.swift',),
+        extra=('Sources/LaserLiveExchange.swift','Sources/LatestFileExchange.swift'),optimized=False),
     'guidance-safety-join-test': Suite('PhysicalGuidanceSafetyJoinTests','app',('Tests/PhysicalGuidanceSafetyJoinTests.swift',),optimized=False),
     'guidance-ui-isolation-test': Suite('PhysicalGuidanceUIIsolationTests','app',('Tests/PhysicalGuidanceUIIsolationTests.swift',),optimized=False),
     'ai-fresh-empty-neighbor-test': Suite('PhysicalAIFreshEmptyNeighborTests','app',('Tests/PhysicalAIFreshEmptyNeighborTests.swift',),optimized=False),

@@ -271,6 +271,7 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
     deinit {
         timer?.cancel()
         fileExchangeStorage?.close()
+        liveExchange?.close()
     }
 
     func synchronize<T>(_ body:()->T)->T {automatic ? queue.sync(execute:body):body()}
@@ -312,18 +313,25 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
                 fields:["error":String(describing:error)])}
         })
     }()
+    private var liveExchange:LaserLiveExchange?
     private var fileExchangeStorage:LatestFileExchange<Request>?
     private var fileExchange:LatestFileExchange<Request> {
         if let existing=fileExchangeStorage {return existing}
         let directory=self.directory
+        let live=LaserLiveExchange(directory:directory)
+        liveExchange=live
+        frames.setLiveSafetyPublisher { [weak live] bytes in
+            live?.publish(bytes,on:.safety)
+        }
         let exchange=LatestFileExchange<Request>(pollingInterval:0.1,read:{
+            if let live,case .received=live.latestStatus {return nil}
             let began=ProcessInfo.processInfo.systemUptime
             let data=try? Data(contentsOf:directory.appendingPathComponent("status.json"))
             let duration=ProcessInfo.processInfo.systemUptime-began
             if duration>=0.02 {PhysicalLatencyTrace.shared?.record("bridge_status_read",metrics:["readSeconds":duration])}
             return data
         },write:{request in
-            try Self.writeRequest(request,directory:directory)
+            try Self.writeRequest(request,directory:directory,live:live)
         },completed:{[weak self] request,error in
             let message=error?.localizedDescription
             self?.queue.async { [weak self] in self?.send([.publicationCompleted(request,error:message)]) }
@@ -331,12 +339,14 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
         fileExchangeStorage=exchange
         return exchange
     }
-    private static func writeRequest(_ request:Request,directory:URL)throws {
+    private static func writeRequest(_ request:Request,directory:URL,live:LaserLiveExchange?=nil)throws {
         let began=ProcessInfo.processInfo.systemUptime
-        try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
         // Preserve the control decision's sent/expiry times, even if IO is
         // delayed. The driver independently rejects expired requests.
-        try EphemeralAtomicFile.write(JSONEncoder().encode(request),to:directory.appendingPathComponent("request.json"))
+        let bytes=try JSONEncoder().encode(request)
+        live?.publish(bytes,on:.request)
+        try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
+        try EphemeralAtomicFile.write(bytes,to:directory.appendingPathComponent("request.json"))
         let publishedAt=Date().timeIntervalSince1970
         PhysicalLatencyTrace.shared?.record("request_published",fields:[
             "producer":request.producer.uuidString,"sequence":String(request.sequence),
@@ -349,8 +359,14 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
         if readStatus {
             let began=ProcessInfo.processInfo.systemUptime
             if automatic {
-                let value=fileExchange.latestWithProvenance()
-                lastStatusBytes=value.data;lastStatusProvenance=value.provenance
+                let exchange=fileExchange
+                // This lookup is independent of any already-blocked file read.
+                if let liveExchange,case let .received(bytes)=liveExchange.latestStatus {
+                    lastStatusBytes=bytes;lastStatusProvenance=nil
+                } else {
+                    let value=exchange.latestWithProvenance()
+                    lastStatusBytes=value.data;lastStatusProvenance=value.provenance
+                }
             } else {lastStatusBytes=try? Data(contentsOf:directory.appendingPathComponent("status.json"));lastStatusProvenance=nil}
             lastDriver=lastStatusBytes.flatMap {try? JSONDecoder().decode(DriverStatus.self,from:$0)}
             if let trace=PhysicalLatencyTrace.shared {

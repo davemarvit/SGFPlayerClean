@@ -79,6 +79,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     private var working=false
     private var safetyPending: SafetyManifest?
     private var safetyWorking=false
+    private var publishLiveSafety: ((Data)->Void)?
     private var lastOffered: Frame? // lock-owned; immutable, advancing observations
     private let qualificationLoss:QualificationLossCapture?
     private let encodeImage: ((CGImage)->Data?)?
@@ -95,6 +96,9 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     }
     var streamEpoch: UUID {lock.lock();defer {lock.unlock()};return epoch}
     var hasRevocableFrames:Bool {lock.lock();defer {lock.unlock()};return workerAuthorityIssued || nextID>0}
+    func setLiveSafetyPublisher(_ publish:@escaping (Data)->Void) {
+        lock.lock();publishLiveSafety=publish;lock.unlock()
+    }
     func resetStream() { _ = resetStream(onlyIfWorkerAuthority:false) }
     /// Applies the coordinator's already-committed epoch before any request or UI effect.
     func resetStream(to epoch:UUID) { _ = resetStream(onlyIfWorkerAuthority:false,newEpoch:epoch) }
@@ -225,15 +229,18 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         while true {
             lock.lock()
             guard var item=safetyPending else {safetyWorking=false;lock.unlock();return}
+            let publishLive=publishLiveSafety
             safetyPending=nil;lock.unlock()
             guard item.frame.streamEpoch==streamEpoch else {continue}
             let began=ProcessInfo.processInfo.systemUptime
             do {
+                item.publishedAtUnix=Date().timeIntervalSince1970
+                let bytes=try JSONEncoder().encode(item)
+                guard item.frame.streamEpoch==streamEpoch else {continue}
+                publishLive?(bytes)
                 // Independent from PNG compression, image retention and pixel IO.
                 // No filesystem work runs under the shared admission lock.
                 try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
-                item.publishedAtUnix=Date().timeIntervalSince1970
-                let bytes=try JSONEncoder().encode(item)
                 guard item.frame.streamEpoch==streamEpoch else {continue}
                 try writeFile(bytes,directory.appendingPathComponent("safety.json"))
                 PhysicalLatencyTrace.shared?.record("laser_safety_published",fields:[

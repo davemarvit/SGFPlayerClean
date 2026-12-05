@@ -1093,7 +1093,7 @@ final class PhysicalGuidanceCoordinator {
         if let session=faultScope,let d=statusAtEntry {
             // Host unclassified failures can include normal hand/alignment
             // races. Only explicit hard classification pauses the local game.
-            let hardReasons=["controller_fault","laser_transport_fault","laser_setup_fault","laser_optical_fault","laser_operation_fault"]
+            let hardReasons=["controller_fault","laser_transport_fault","serial_authority_expired","laser_setup_fault","laser_optical_fault","laser_operation_fault"]
             let reported=(d.state=="fault" || d.requiresNewRevision==true) && d.reasonCode.map {hardReasons.contains($0)}==true
             if reported || currentHealthFault != nil {
                 let code=reported ? (d.reasonCode ?? "driver_interrupted"):currentHealthFault!
