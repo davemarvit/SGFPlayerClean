@@ -5,8 +5,8 @@ import SwiftUI
     @StateObject private var model: ExperimentModel
     private let startsCamera:Bool
     init() {
-        let model = ExperimentModel()
         let arguments = ProcessInfo.processInfo.arguments
+        let model = ExperimentModel(incidentRecordingRunID:IncidentCameraRecording.launchRunID(arguments:arguments))
         startsCamera = !arguments.contains("--open-sample") && !arguments.contains("--no-camera")
         if let index = arguments.firstIndex(of:"--open-sample"), index+1 < arguments.count {
             do { try model.openSample(from:URL(fileURLWithPath:arguments[index+1])) }
@@ -26,7 +26,15 @@ import SwiftUI
         WindowGroup("Physical Go") {
             ExperimentView(model: model)
                 .frame(minWidth: 1060, minHeight: 740)
-                .task {model.scoring.startMonitoring(recorder:model.recorder,isLocal:{[weak model] in model?.playMode == .local});delegate.recorder=model.recorder;delegate.scoring=model.scoring;delegate.diagnostics=model.diagnostics;delegate.onlineBoard=model.onlineBoard;delegate.moveEvidence=model.moveEvidenceCapture;if startsCamera {model.startCameraOnLaunch()}}
+                .task {
+                    model.scoring.startMonitoring(recorder:model.recorder,isLocal:{[weak model] in model?.playMode == .local})
+                    delegate.recorder=model.recorder;delegate.scoring=model.scoring;delegate.diagnostics=model.diagnostics
+                    delegate.onlineBoard=model.onlineBoard;delegate.moveEvidence=model.moveEvidenceCapture
+                    delegate.incidentRecording=model.incidentRecording
+                    delegate.beginIncidentExit={ [weak model] in model?.ai.shutdown() }
+                    model.incidentRecording?.start()
+                    if startsCamera {model.startCameraOnLaunch()}
+                }
                 .onDisappear { model.scoring.shutdown();model.stop() }
         }.defaultSize(width: 1280, height: 880)
         .commands { CommandGroup(replacing: .newItem) {} }

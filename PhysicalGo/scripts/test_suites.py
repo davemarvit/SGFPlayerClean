@@ -54,6 +54,8 @@ SUITES = {
     'diagnostic-manifest-test': Suite('DiagnosticManifestTests','standalone',('Tests/DiagnosticManifestTests.swift',),extra=('Sources/DiagnosticManifest.swift',),optimized=False),
     'diagnostic-startup-test': Suite('DiagnosticStartupTests','app',('Tests/DiagnosticStartupTests.swift',),optimized=False),
     'diagnostic-manifest-writer-test': Suite('DiagnosticManifestWriterTests','app',('Tests/DiagnosticManifestWriterTests.swift',),optimized=False),
+    'incident-camera-recording-test': Suite('IncidentCameraRecordingTests','app',
+        ('Tests/IncidentCameraRecordingTests.swift',),extra=('Tests/Support/IsolatedExperimentModel.swift',),optimized=False),
     'camera-stage-timing-test': Suite('CameraStageTimingPipelineTests','app',('Tests/CameraStageTimingPipelineTests.swift',),optimized=False),
     'camera-raw-cache-test': Suite('CameraRawDetectorCacheTests','vision',('Tests/CameraRawDetectorCacheTests.swift',),
         extra=('Sources/CameraAnalysisPipeline.swift','Sources/AutoGridDetector.swift','Sources/EstablishedStoneTracker.swift',

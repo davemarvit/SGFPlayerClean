@@ -412,6 +412,9 @@ private final class DiagnosticWriter {
                     }
                     try self.save(self.png(image),path:entry["image"] as! String)
                     var entry=entry
+                    if entry["runId"] != nil && entry["sourceFrame"] != nil {
+                        entry["imageCommittedAtUnix"]=Date().timeIntervalSince1970
+                    }
                     entry["writerQueueSeconds"]=started-enqueued
                     entry["imageWriteSeconds"]=ProcessInfo.processInfo.systemUptime-started
                     try self.append(entry);self.frames += 1

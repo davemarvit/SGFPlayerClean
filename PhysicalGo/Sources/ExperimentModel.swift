@@ -520,14 +520,19 @@ enum PhysicalPlayMode: String, CaseIterable {
     private var referenceCameraName = ""
 
     private let cameraAnalysis:CameraAnalysisPipeline
+    let incidentRecording:IncidentCameraRecording?
     private var handOutlineTracking=HandOutlineTracker()
     private var emptyLighting=KnownEmptyLighting()
     private var processingBusy = false
     private lazy var cameraSafetyLane:CameraSafetyLane = {
         let guidance=ai.laser
+        let incidentMailbox=incidentRecording?.mailbox
         return CameraSafetyLane(pipeline:cameraAnalysis,broker:guidance.frames,
             publish:{frame,evidence,context,recovery in
                 guidance.receiveSafety(frame:frame,evidence:evidence,context:context,alignmentNeedsRecovery:recovery)
+            },observe:{image,ticket,evidence in
+                incidentMailbox?.offer(.init(image:image,frame:ticket.frame,cameraID:ticket.cameraID,
+                    cameraContext:ticket.context,evidence:evidence,alignmentNeedsRecovery:ticket.alignmentNeedsRecovery))
             },revoked:{guidance.invalidateWorkerCamera()})
     }()
     private struct WaitingLaserAnalysis {
@@ -604,7 +609,7 @@ enum PhysicalPlayMode: String, CaseIterable {
         let names = ["top-left", "top-right", "bottom-right", "bottom-left"]
         return corners.count < 4 ? "Hover to magnify · Click the \(names[corners.count]) corner intersection" : "Grid aligned"
     }
-    init(discoverCameras: Bool = true, automaticGridDetection: Bool = true, restoreViewSettings: Bool = true, referenceArchive: ReferenceArchive? = .standard, recordingStorage: URL? = GameRecorder.recordingsDirectory, settings:UserDefaults = .standard, diagnosticRoot:URL = CaptureFolders.diagnostics, moveEvidenceRoot:URL = MoveEvidenceCapture.directory, recoveryAudio:(any RecoverySpeechOutput)?=nil, stoneSetLibraryURL:URL = StoneSetProfileStore.defaultLibraryURL, ai suppliedAI:PhysicalAI?=nil, onlineBoard suppliedOnlineBoard:PhysicalOnlineBoard?=nil,woodenBoardPerimeterURL:URL?=WoodenBoardPerimeter.defaultURL,stoneCalibrationArchiveRoot:URL=StoneCalibrationArchive.directory,occupiedReferenceRoot:URL?=nil,cameraAnalysis suppliedCameraAnalysis:CameraAnalysisPipeline?=nil) {
+    init(discoverCameras: Bool = true, automaticGridDetection: Bool = true, restoreViewSettings: Bool = true, referenceArchive: ReferenceArchive? = .standard, recordingStorage: URL? = GameRecorder.recordingsDirectory, settings:UserDefaults = .standard, diagnosticRoot:URL = CaptureFolders.diagnostics, moveEvidenceRoot:URL = MoveEvidenceCapture.directory, recoveryAudio:(any RecoverySpeechOutput)?=nil, stoneSetLibraryURL:URL = StoneSetProfileStore.defaultLibraryURL, ai suppliedAI:PhysicalAI?=nil, onlineBoard suppliedOnlineBoard:PhysicalOnlineBoard?=nil,woodenBoardPerimeterURL:URL?=WoodenBoardPerimeter.defaultURL,stoneCalibrationArchiveRoot:URL=StoneCalibrationArchive.directory,occupiedReferenceRoot:URL?=nil,cameraAnalysis suppliedCameraAnalysis:CameraAnalysisPipeline?=nil,incidentRecordingRunID:String?=nil,incidentRecording suppliedIncidentRecording:IncidentCameraRecording?=nil) {
         self.cameraAnalysis=suppliedCameraAnalysis ?? CameraAnalysisPipeline()
         self.occupiedReferenceRoot=occupiedReferenceRoot
         self.stoneCalibrationArchiveRoot=stoneCalibrationArchiveRoot
@@ -612,7 +617,11 @@ enum PhysicalPlayMode: String, CaseIterable {
         self.woodenBoardPerimeter=WoodenBoardPerimeterStore(url:restoreViewSettings ? woodenBoardPerimeterURL:nil,
             required:restoreViewSettings && settings.bool(forKey:WoodenBoardPerimeter.requiredSettingKey),
             onProfileLoaded:restoreViewSettings ? {settings.set(true,forKey:WoodenBoardPerimeter.requiredSettingKey)}:nil)
-        self.ai=suppliedAI ?? PhysicalAI()
+        let ai=suppliedAI ?? PhysicalAI()
+        self.ai=ai
+        incidentRecording=suppliedIncidentRecording ?? incidentRecordingRunID.map {
+            IncidentCameraRecording(runId:$0,bridge:ai.laser.directory,captures:CaptureFolders.root)
+        }
         self.aiMoveClick=PhysicalAIMoveClick(settings:restoreViewSettings ? settings:nil)
         self.onlineBoard=suppliedOnlineBoard ?? PhysicalOnlineBoard()
         self.stoneSets=StoneSetProfileStore(fileURL:stoneSetLibraryURL)
@@ -1072,6 +1081,7 @@ enum PhysicalPlayMode: String, CaseIterable {
     }
     func stop() {
         ai.shutdown()
+        incidentRecording?.stop(reason:"Camera stopped.")
         boardViewFeedback.reset()
         recoverySpeech.finishCurrent(reason:"camera stopped")
         moveEvidenceCapture.stop(reason:"Camera stopped")
@@ -1421,10 +1431,13 @@ enum PhysicalPlayMode: String, CaseIterable {
         let safetyBroker=ai.laser.frames
         let encoder=JSONEncoder();encoder.outputFormatting=[.sortedKeys]
         let geometryID=(try? encoder.encode(referenceCalibration ?? calibration).base64EncodedString()) ?? "unknown"
-        let safetyTicket:PhysicalLaserFrameBroker.WorkerTicket? = playMode == .ai && supplied != nil &&
-            captureUptime != nil && running && cameraState == .live && !frozen
-            ? ai.laser.workerPublicationTicket(frame:laserFrame,cameraID:cameraID,context:cameraID+"/"+geometryID,
-                reference:referenceCalibration,alignmentNeedsRecovery:alignmentNeedsRecovery):nil
+        let liveSafetyInput=playMode == .ai && supplied != nil && captureUptime != nil &&
+            running && cameraState == .live && !frozen
+        let cameraID=self.cameraID,context=cameraID+"/"+geometryID,recovering=alignmentNeedsRecovery
+        let safetyTicket:PhysicalLaserFrameBroker.WorkerTicket? = liveSafetyInput
+            ? ai.laser.workerPublicationTicket(frame:laserFrame,cameraID:cameraID,context:context,
+                reference:referenceCalibration,alignmentNeedsRecovery:recovering):nil
+        let incidentMailbox=liveSafetyInput ? incidentRecording?.mailbox:nil
         let analysisInput=CameraAnalysisPipeline.Input(
             target:target,
             calibration:calibration,
@@ -1457,11 +1470,16 @@ enum PhysicalPlayMode: String, CaseIterable {
         cameraAnalysis.submit(analysisInput,safetyScope:safetyScope,safetyCurrent:{
                 safetyTicket.map{safetyBroker.workerTicketIsCurrent($0)} ?? false
             },workerSafety:{ evidence in
-                guard let safetyTicket else {return}
-                safetyGuidance.receiveSafety(frame:safetyTicket.frame,evidence:evidence,
-                    context:safetyTicket.context,alignmentNeedsRecovery:safetyTicket.alignmentNeedsRecovery)
-                safetyBroker.offerWorker(target,ticket:safetyTicket,evidence:evidence,
-                    inputCalibration:calibration,caller:"analyze.workerSafety")
+                if let safetyTicket {
+                    safetyGuidance.receiveSafety(frame:safetyTicket.frame,evidence:evidence,
+                        context:safetyTicket.context,alignmentNeedsRecovery:safetyTicket.alignmentNeedsRecovery)
+                    safetyBroker.offerWorker(target,ticket:safetyTicket,evidence:evidence,
+                        inputCalibration:calibration,caller:"analyze.workerSafety")
+                }
+                if let laserFrame,let incidentMailbox {
+                    incidentMailbox.offer(.init(image:target,frame:laserFrame,cameraID:cameraID,cameraContext:context,
+                        evidence:evidence,alignmentNeedsRecovery:recovering))
+                }
             }) { [weak self] analysis in
             let frame=analysis.frame
             let exposureFailure=analysis.exposureFailure

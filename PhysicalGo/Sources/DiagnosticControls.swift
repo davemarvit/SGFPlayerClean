@@ -119,12 +119,21 @@ struct DiagnosticIndicator:View {
     weak var diagnostics:DiagnosticRecorder?
     weak var onlineBoard:PhysicalOnlineBoard?
     weak var moveEvidence:MoveEvidenceCapture?
+    weak var incidentRecording:IncidentCameraRecording?
+    var beginIncidentExit:(()->Void)?
     func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply {
         guard recorder?.flushForExit() != false else {return .terminateCancel}
+        if incidentRecording != nil {beginIncidentExit?()}
         scoring?.shutdown()
         diagnostics?.closeForExit()
         onlineBoard?.flushTiming()
         moveEvidence?.closeForExit()
+        if let incidentRecording {
+            DispatchQueue.main.async {
+                incidentRecording.finishForExit {sender.reply(toApplicationShouldTerminate:true)}
+            }
+            return .terminateLater
+        }
         return .terminateNow
     }
 }

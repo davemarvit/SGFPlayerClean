@@ -16,11 +16,13 @@ final class CameraSafetyLane: @unchecked Sendable {
     private let pipeline:CameraAnalysisPipeline
     private let broker:PhysicalLaserFrameBroker
     private let publish:(PhysicalLaserFrameBroker.Frame,CameraAnalysisPipeline.CameraSafety,String,Bool)->Void
+    private let observe:((CGImage,PhysicalLaserFrameBroker.WorkerTicket,CameraAnalysisPipeline.CameraSafety)->Void)?
     private let revoked:()->Void
     init(pipeline:CameraAnalysisPipeline,broker:PhysicalLaserFrameBroker,
          publish:@escaping (PhysicalLaserFrameBroker.Frame,CameraAnalysisPipeline.CameraSafety,String,Bool)->Void,
+         observe:((CGImage,PhysicalLaserFrameBroker.WorkerTicket,CameraAnalysisPipeline.CameraSafety)->Void)?=nil,
          revoked:@escaping ()->Void = {}) {
-        self.pipeline=pipeline;self.broker=broker;self.publish=publish;self.revoked=revoked
+        self.pipeline=pipeline;self.broker=broker;self.publish=publish;self.observe=observe;self.revoked=revoked
     }
     func install(_ value:Configuration) {
         lock.lock();configuration=value;lock.unlock()
@@ -53,7 +55,7 @@ final class CameraSafetyLane: @unchecked Sendable {
         input.handTimestampSource=timestamp.source
         input.traceFields=["frameID":String(frame.frameID),"streamEpoch":frame.streamEpoch.uuidString,
             "configurationRevision":String(snapshot.revision),"purpose":"direct-capture-safety"]
-        let broker=self.broker,publish=self.publish
+        let broker=self.broker,publish=self.publish,observe=self.observe
         pipeline.submitPendingSafety(input,scope:"\(snapshot.revision)/\(frame.streamEpoch)",
             current:{broker.workerTicketIsCurrent(ticket)},publish:{evidence in
                 // Send the verdict before asynchronous IO; control never waits
@@ -61,6 +63,7 @@ final class CameraSafetyLane: @unchecked Sendable {
                 publish(frame,evidence,ticket.context,ticket.alignmentNeedsRecovery)
                 broker.offerWorker(image,ticket:ticket,evidence:evidence,
                     inputCalibration:input.calibration,caller:"capture.directSafety")
+                observe?(image,ticket,evidence)
             })
         return frame
     }
