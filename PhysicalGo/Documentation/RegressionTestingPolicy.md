@@ -1,3 +1,9 @@
+## December 6 — TEST-01 physical failure and recording gap
+
+One attended attempt on installed4f336c7 confirmed the explicit Samantha cue was audible, but failed hand recovery with resume_required. Software illumination/detection reports do not resolve Dave's no-light observation. No camera recording exists for the requested cue/hand interval: terminal saving rejected a fault-bearing OFF receipt despite independently verified shutdown. Before another physical attempt, qualify both diagnostic retention after proven quiescent full OFF and a bounded camera-only cue/hand window; reproduce the outstanding POSE/standby hypothesis offline. No broad suite/native rebuild or physical retry during this evidence-only checkpoint. [result](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/10b0e04/review/startup-hand-result-20261206/result.md).
+
+---
+
 ## December 6 — spoken cue correction; physical test remains pending
 
 Dave reports being at the board but never hearing the promised cue. Default macOS speech returned success while generating only0.005351s of a diagnostic sentence; explicit Samantha/rate175 generated2.522902s. Dave heard one check clearly, correcting his initial both-heard reply; which playback was audible is not independently established. Earlier spoken_hand_now records establish process success, not audibility; the latest prior session never reached cue eligibility.

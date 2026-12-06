@@ -2,7 +2,19 @@
 
 **Read the current checkpoint below first.** It supersedes the historical checkpoints that follow. [ImplementationRoadmap.md](ImplementationRoadmap.md) owns the ordered work queue; [IntegrationChecklist.md](IntegrationChecklist.md) owns installed versions and physical results; [DesignAndDecisionHistory.md](DesignAndDecisionHistory.md) owns decisions and rejection reasons.
 
-Last reconciled: December 6, 2026. Startup host installed; fresh physical test prepared and offline-qualified. Current participant readiness pending; app/hardware closed.
+Last reconciled: December 6, 2026. Attended hand test failed; speech audible, physical visibility unresolved. Full OFF verified; app/hardware closed.
+
+## December 6 — attended hand attempt failed; audio confirmed, visible light unresolved
+
+Session `1796588970490833000` ran after Dave explicitly requested the test. Installed host4f336c7 / manifestcd7af002 and native157311792/app0.307 build308 are unchanged. Dave heard the Samantha “Hand now” cue and moved his hand. He reported no light shortly before hand entry, while allowing he might have missed an earlier light. Software reported provisional illumination and seven near-Q17 spot detections, the last captured0.391seconds before first hand frame208. These records do not establish physical visibility or override Dave's observation.
+
+The test failed: `native_recovery_scope_changed`, controller `resume_required gpio_high_ms=4013`; no verified warm DARK→clear→automatic reindication chain. An outstanding POSE followed by standby is the leading command-ordering hypothesis, not established controller consumption order. Only3.851842333/150seconds active work and zero plans were used. No recovery/budget/authority limit changed. [failed test and evidence](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/10b0e04/review/startup-hand-result-20261206/result.md).
+
+**Recording gap:** no camera recording covers cue/hand entry. Only the setup frame survives in this session; first-event archives contain logs. The post-OFF evidence flush ran, but its save guard refused a receipt carrying the retained controller fault despite verified terminal OFF/quiescence. Temporary retained detector observations were not successfully saved pixels. The requested visual comparison cannot be performed; telemetry must not be described as footage or a visibility pass.
+
+Full `AimControl v44 OFF`, accepted shutdown barrier, serial closure, app/driver/cue absence and unowned USB port are verified. Seven accepted stones and pendingWhite8 Q17/301 remain; gameSHAa566197ce088c1a4f3beb4c977872bcf671351daee0ba1e4c2d97d8a0fd850e4. Paused Black6363.447721540928 / White54.51870345789939; Black advanced naturally21.029843583seconds. ReferenceSHAfeeab135e67c87f5f40210bd44dfb7933b9e0e5796301c94d8d6399717e56ff6; only savedAt changed, original image identity and both calibrations preserved. No restoration, reset, second attempt, screenshot or capture deletion/migration occurred.
+
+**Next, offline:** reproduce terminal diagnostic-save refusal and POSE/standby ordering; qualify bounded camera-only retention across cue/hand and fault shutdown before another test. PG-W03 remains before PG-W05; both completed600s milestones retain scope. This wrapper/session and prior state pins are consumed; never rerun or rematerialize them. A later physical attempt needs reviewed successor bindings, fresh state/setup and participant readiness. Installation remains complete; do not rerun it.
 
 ## December 6 — spoken cue correction; physical test remains pending
 
