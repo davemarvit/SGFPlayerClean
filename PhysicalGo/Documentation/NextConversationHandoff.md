@@ -4,6 +4,12 @@
 
 Last reconciled: December 6, 2026. Startup host installed; fresh physical test prepared and offline-qualified. Current participant readiness pending; app/hardware closed.
 
+## December 6 — spoken cue correction; physical test remains pending
+
+Dave reports being at the board but never hearing the promised cue. Default macOS speech returned success while generating only0.005351s of a diagnostic sentence; explicit Samantha/rate175 generated2.522902s. Dave heard one check clearly, correcting his initial both-heard reply; which playback was audible is not independently established. Earlier spoken_hand_now records establish process success, not audibility; the latest prior session never reached cue eligibility.
+
+Successor cuee480e7d changes only speech voice/rate; all eligibility/scope/freshness/one-shot gates remain unchanged. Use `/Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/startup-lifecycle-20261206/review/startup-speech-cue-20261206/hand-lit-cue.py`, SHAc1a0412015693bb4c86016b11802632c3a3896bbe970a295ae739cc445d65a7f, as selected by the updated physical runbook. Original cue and prepared wrapper pins remain preserved; the separate cue-selection record supersedes the historical watcher selection. Do not run both. No system audio setting or host/native/runtime/game/calibration change; no physical session/cue timer started. Board presence is reported; current setup readiness and physical acceptance remain pending. [speech cue correction](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/e480e7dec4d90af1c223dd928d4ec5fd89f678be/review/startup-speech-cue-20261206/result.md).
+
 ## December 6 — PG-W03 startup repair installed; fresh physical test prepared, readiness pending
 
 Dave's requested sequence is complete: reviewed changes and authorization were committed/pushed before installation, host4f336c7 was installed and independently verified, then fresh physical-test bindings were prepared and qualified. Installation checkpointc0f8738; wrapper source1e5b822; prepared resulte314af0, branch `codex/pgw03-startup-install-20261206`. [physical preparation result](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/e314af01a2f2be244a33fbdf1489494784db4b6a/review/startup-physical-preparation-20261206/result.md); [runbook](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/e314af01a2f2be244a33fbdf1489494784db4b6a/review/startup-physical-preparation-20261206/runbook.md). **No physical test or app/hardware startup occurred.**

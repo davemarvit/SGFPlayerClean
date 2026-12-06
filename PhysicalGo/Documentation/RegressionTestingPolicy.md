@@ -1,3 +1,13 @@
+## December 6 — spoken cue correction; physical test remains pending
+
+Dave reports being at the board but never hearing the promised cue. Default macOS speech returned success while generating only0.005351s of a diagnostic sentence; explicit Samantha/rate175 generated2.522902s. Dave heard one check clearly, correcting his initial both-heard reply; which playback was audible is not independently established. Earlier spoken_hand_now records establish process success, not audibility; the latest prior session never reached cue eligibility.
+
+Successor cuee480e7d changes only speech voice/rate; all eligibility/scope/freshness/one-shot gates remain unchanged. Use `/Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/startup-lifecycle-20261206/review/startup-speech-cue-20261206/hand-lit-cue.py`, SHAc1a0412015693bb4c86016b11802632c3a3896bbe970a295ae739cc445d65a7f, as selected by the updated physical runbook. Original cue and prepared wrapper pins remain preserved; the separate cue-selection record supersedes the historical watcher selection. Do not run both. No system audio setting or host/native/runtime/game/calibration change; no physical session/cue timer started. Board presence is reported; current setup readiness and physical acceptance remain pending. [speech cue correction](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/e480e7dec4d90af1c223dd928d4ec5fd89f678be/review/startup-speech-cue-20261206/result.md).
+
+Software audio generation and actual user audibility are separate evidence. Static normalized-AST comparison proves only voice/rate changed; existing cue gates are reused without a new aggregate. No physical cue or hardware test was executed.
+
+---
+
 ## December 6 — TEST-01 fresh physical adapter qualification
 
 Physical preparatione314af0 passes: five offline binding/argv/refusal/participant-gate tests, actual installed verification-only preflight and root source/output review. Tests use pinned metadata/helper and isolated main; no physical wrapper start/hold, camera/serial opening or app launch. Five live-control functions are AST-identical; unchanged observer/cue/policy/gameguard/diagnostics/accessibility evidence reused. Exact installed fixed logs-root is verified then replaced only by unchanged helper session-specific construction. Root final17-pin closure check passes. No broad runtime/native/600s rerun or new physical claim. Current participant readiness is pending. [physical preparation result](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/e314af01a2f2be244a33fbdf1489494784db4b6a/review/startup-physical-preparation-20261206/result.md).
