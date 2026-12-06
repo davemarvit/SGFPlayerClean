@@ -1,3 +1,9 @@
+## December 6 — TEST-01 final installed-path verification
+
+One approved host-only transaction installed4f336c7. Final-path inventory, exact planned argv-minus--run, historical binding and current preservation pass; root independently rehashed2,756 members and checked actual journal/receipt/controls and closed state. No new runtime suite or physical trial. Source/package/adapter evidence reused within original limits. Fresh physical wrapper preparation remains required. [installation result](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/c0f87382256ed7d5acf944e86ae71df2dfb58253/review/startup-installed-20261206/result.md).
+
+---
+
 ## December 6 — TEST-01 installation adapter qualification
 
 Guarded installation preparation795dcfc is complete; actual installation and physical acceptance remain unexecuted. [installation preparation result](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/795dcfc56b4452ad7323c121e3ea191b0fe8d04b/review/startup-installation-20261206/result.md). Fresh scope: real read-only package/predecessor/native/profile/preservation/closure checks and workspace final-path preview, plus eight isolated transaction tests (zero skips). Actual file orchestration/rebase/promote/rollback and verification-only launcher use inert files; package signing, current-state/process, capture/controller, binding and signal boundaries are substituted. Independent review passed. Fail-first reproduction of the exact-byte external-control rollback defect precedes its attempted-controls-only fix. Both real dry-runs reproduce identical planned final manifest/launcher; final installed-path checks remain mandatory at authorized execution. Reuse unchanged source/package/native/600s evidence without combining counts or rerunning broad suites. App/hardware and protected state unchanged.

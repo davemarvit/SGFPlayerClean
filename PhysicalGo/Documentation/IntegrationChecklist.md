@@ -2,9 +2,19 @@
 
 **Status precedence:** The first checkpoint below is the latest recorded installation and physical-state summary. Later checkpoints retain historical evidence; their next actions and readiness statements do not supersede it. Use [ImplementationRoadmap.md](ImplementationRoadmap.md) for the active queue and [NextConversationHandoff.md](NextConversationHandoff.md) for resumption context.
 
-Last reconciled: December 6, 2026. Guarded installation preparation/review complete; installation awaits explicit approval. App/hardware closed.
+Last reconciled: December 6, 2026. Startup host4f336c7 installed and verified; physical-test preparation underway. App/hardware closed.
 
-## December 6 — PG-W03 guarded installation prepared/reviewed; not executed
+## December 6 — PG-W03 startup host installed; physical preparation underway
+
+Dave explicitly authorized installation after commit/push, followed by physical-test preparation. Authorizationb100a5f, reviewed installer795dcfc and documentationd237c5f were verified upstream first. One guarded host-only installation completed successfully; resultc0f8738. [installation result](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/c0f87382256ed7d5acf944e86ae71df2dfb58253/review/startup-installed-20261206/result.md).
+
+**Installed host4f336c7**, final manifestcd7af002784d32172b04c14575beb3183b22b0a39e5a2925710b152d683ed11b; launcher84bf3f766490eab71ee69b452fa22adbd1ad42bb9f1d6af274aeea3e9b3a823e; actual receipt1fb7d7654bfd7a597e6e1db755173ebd0c2e8b9414f0695d75471eec4ff3b393. Receipt/journal at `startup-lifecycle-20261206/review/startup-installation-20261206/transaction-fe274de8dbd040edbeab1905cb4217ac/`. Native157311792/app0.307 build308 unchanged. All2,756 installed members verified,870 Firmware members retained; exact planned manifest/launcher reproduced. Final-path binding and actual exact launcher argv minus only--run passed before selection; endpoint stays `/Users/dave/Library/Application Support/Physical Go/LaserBridge`.
+
+Root verification12:06:51PT: all13 prior noncontrol protected pins unchanged; selector/launcher changes exactly match transaction. Fresh current-state receipt covers17pins. App/driver/cue absent, controller port unowned. Game5ac2d988/reference01e101fa, seven accepted stones/pendingWhite8 Q17/301, paused Black6342.4178779576905 / White54.51870345789939, calibration/settings preserved. Capture resolver matches installed app; sealed package assets only, shared capture contents untouched. No app/camera/serial opening, physical test, migration/deletion or screenshot. FullOFF and full327-backup content audit remain historical.
+
+**Next:** complete authorized fresh physical-test preparation against the installed receipt/current state. Preserve unchanged75s supervision, original authority/work/expiry and one-use readiness/session gates. Do not run the consumed old wrapper or carry forward old participant readiness. Physical execution awaits fresh participant Yes and actual setup checks. Installation is complete; retain its lock/journal and do not rerun it. PG-W03 lit-entry recovery remains physically unpassed, ahead of PG-W05 normal-play continuity; both600s milestones remain complete.
+
+## Historical preparation checkpoint — December 6 — guarded installation reviewed
 
 Host checkpoint `795dcfc`, branch `codex/pgw03-startup-install-prep-20261206`, completes guarded installation preparation for source4f336c7/package459093fe. [installation preparation result](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/795dcfc56b4452ad7323c121e3ea191b0fe8d04b/review/startup-installation-20261206/result.md); [reviewed procedure](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/795dcfc56b4452ad7323c121e3ea191b0fe8d04b/review/startup-installation-20261206/runbook.md). Successor adapter: `startup-lifecycle-20261206/review/startup-installation-20261206/install_host.py` in the warm-camera-recovery workspace. SHA465d7c0a08e400134ed44ce2e9a4c5cd81715e3fd72097627b96b557cbedf257. **No installation occurred.** Native157311792/app0.307 build308 and installed b1bcf303 remain unchanged.
 
