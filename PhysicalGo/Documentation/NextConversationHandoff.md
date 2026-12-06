@@ -2,10 +2,40 @@
 
 **Read the current checkpoint below first.** It supersedes the historical checkpoints that follow. [ImplementationRoadmap.md](ImplementationRoadmap.md) owns the ordered work queue; [IntegrationChecklist.md](IntegrationChecklist.md) owns installed versions and physical results; [DesignAndDecisionHistory.md](DesignAndDecisionHistory.md) owns decisions and rejection reasons.
 
-Last reconciled: December 6, 2026, 02:34 PT. Handoff prepared; checkpoint-first offline implementation order accepted but unexecuted. App/hardware remain closed; no installation authorized.
+Last reconciled: December 6, 2026. Bounded startup source repair offline-qualified and committed; app/hardware remain closed, installed pair unchanged.
+
+## December 6 — PG-W03 startup source repair offline-qualified; installed pair unchanged
+
+The approved sequence is complete: reviewed known-failing baselines were committed/pushed, the bounded contract was written, regressions were demonstrated before production edits, and endpoint plus evidence-lifecycle fixes were separately committed and composed offline. **Endpoint 758ebe5; lifecycle f5d39ec; qualified-result checkpoint 4f336c7. Uninstalled and physically unvalidated.** [qualified result](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/4f336c7/validation/startup-qualified-result.md); [contract](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/4f336c7/validation/pgw03-startup-contract.md).
+
+Known-failing host a1bc203 and documentation e879e37 are published on codex/pgw03-startup-baseline-20261206 in their respective GitHub repositories. Exact native157311792 is published on codex/pgw03-known-failing-native-20261206. Worktree source is `startup-lifecycle-20261206` under the warm-camera-recovery workspace, branch `codex/pgw03-startup-lifecycle-20261206`; canonical documentation remains here. No local-clone origin was mistaken for upstream publication.
+
+The launcher now rejects wrong endpoint bytes even during verification-only checks; staging and successor installers use the account-derived descriptor, verified against Foundation. Exact peer authentication is unchanged. Cold preparation and refresh use the same live/mirror candidates, source/version fences and original observation clocks. Late native delivery, absent optional sources, immutable upgrades, current-generation optional mirror commit, newer hand precedence and nondecreasing evaluation time are covered. No authority, numerical limit, recovery work allowance, firmware, installed source or runtime-setting change.
+
+Final affected lifecycle run: 92 passed and one historical camera-export fixture skipped (93 methods). Actual pinned native/host disposable IPC plus the same composed workflow: 17 passed, including seven startup/recovery/shutdown scenarios and ten socket controls. Actual mirror-worker lifecycle: one passed. Endpoint checks and independent review have separate receipts and overlapping scope. Synthetic controller/optical facts, frozen host clocks and deterministic event scheduling remain explicit boundaries. These checks grant no physical optics/serial/scheduling, full native app, lit-entry hand recovery or normal-play qualification. Historical 600-second trials were not repeated.
+
+Final read-only preservation/closure check at 02:57:20 PT passed: app/driver/cue absent, controller port unowned and all protected file pins unchanged. Installed host b1bcf303/native157311792/app0.307 build308 remains unrepaired. Seven accepted stones and White8 Q17/301 pending; paused Black6342.4178779576905 / White54.51870345789939. Game SHA5ac2d9882fd37b4bef6519f4bd6395b67bb9db3327bcf70ac80e52e91d9c552e; reference SHA01e101fa77fa097cf139c691ebc026949ed21843cc5c79ccfb87f24a6656bee5. Calibration/settings and current snapshots preserved; no app/camera/serial open, installation, physical test, screenshot or recording migration/deletion. Full OFF evidence remains historical; no new hardware command.
+
+**Next boundary:** final-package source/inventory/endpoint compatibility qualification, then any separately scoped installation and attended physical acceptance. Keep app and hardware closed until separately authorized. Old installer/stage/game pins and consumed hand-test wrapper are historical, not executable continuation instructions. Successor packaging must include the endpoint helper and verified exact bridge argument, use the current native pairing and preserve current game/clocks/calibration. PG-W03 remains before PG-W05; no physical session/readiness is open.
+
+## Resume source and evidence
+
+See the focused [startup source guide](AgentGuide/StartupEvidence.md) for architecture and test entry points.
+
+- Host checkout: `/Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/startup-lifecycle-20261206`; branch `codex/pgw03-startup-lifecycle-20261206`.
+- Exact native source remains `../native-live-exchange-20261205`, HEAD157311792; no native app rebuild/install.
+- Read `validation/startup-qualified-result.md`, `validation/pgw03-startup-contract.md`, `validation/startup-qualification-receipt.json` and the two review reports in the host checkout.
+- `validation/startup-baseline/` retains original synthetic reproductions and historical installer provenance. Local `validation/closed-state-check.json` holds detailed protected-file checks.
+- The repository map and preserved-state details below remain useful history; the implementation/push steps listed there are now complete.
+
+## Historical checkpoints — superseded for current status and next actions
+
+Everything below this heading is retained for provenance. Statements such as “current,” “next,” “pending” and participant readiness describe the state at that checkpoint, not present instructions or authorization. Use the current handoff above and the maintained roadmap when resuming. Historical evidence retains its original scope.
+
+---
 
 <!-- agreed-next-conversation-sequence-20261206 -->
-## Current handoff — December 6, 2026 — checkpoint first; approved offline implementation sequence
+## Historical handoff — December 6, 2026 — checkpoint first; approved offline implementation sequence
 
 Dave accepted the checkpoint-first plan and requested a new-conversation handoff before execution. **Next: review repository/diff scope, commit and push the known-failing baseline; then write the bounded implementation contract; then failing regression tests, endpoint/evidence-lifecycle fixes and composed offline workflow tests.** Commit the qualified result with its offline-only status. No checkpoint commit/push or production repair has been performed by this continuation. The earlier investigation and proposed architecture are complete: [causal investigation](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/startup-architecture-investigation-20261206/causal-investigation.md>), [architecture proposal](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/startup-architecture-investigation-20261206/architecture-review.md>), [lower-cost historical comparison](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/startup-architecture-investigation-20261206/history-review.md>).
 
@@ -68,9 +98,6 @@ The lower-cost `installation_review` agent completed the historical comparison; 
 
 This conversation ends after handoff documentation. **Checkpoint commits/pushes, durable implementation contract, regression-test integration, production fixes and new offline workflow qualification are all still pending.** Dave has accepted that sequence for the next conversation. Keep changes within it and report concrete blockers; no repeat approval question is needed for already authorized work.
 
-## Historical checkpoints — superseded for current status and next actions
-
-Everything below this heading is retained for provenance. Statements such as “current,” “next,” “pending” and participant readiness describe the state at that checkpoint, not present instructions or authorization. Use the current handoff above and the maintained roadmap when resuming. Historical evidence retains its original scope.
 
 ---
 

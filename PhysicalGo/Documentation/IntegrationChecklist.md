@@ -2,7 +2,23 @@
 
 **Status precedence:** The first checkpoint below is the latest recorded installation and physical-state summary. Later checkpoints retain historical evidence; their next actions and readiness statements do not supersede it. Use [ImplementationRoadmap.md](ImplementationRoadmap.md) for the active queue and [NextConversationHandoff.md](NextConversationHandoff.md) for resumption context.
 
-Last reconciled: December 6, 2026, 02:34 PT. Handoff prepared; checkpoint-first offline implementation order accepted but unexecuted. App/hardware remain closed; no installation authorized.
+Last reconciled: December 6, 2026. Source repair offline-qualified; no installation or physical test.
+
+## December 6 — PG-W03 startup source repair offline-qualified; installed pair unchanged
+
+The approved sequence is complete: reviewed known-failing baselines were committed/pushed, the bounded contract was written, regressions were demonstrated before production edits, and endpoint plus evidence-lifecycle fixes were separately committed and composed offline. **Endpoint 758ebe5; lifecycle f5d39ec; qualified-result checkpoint 4f336c7. Uninstalled and physically unvalidated.** [qualified result](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/4f336c7/validation/startup-qualified-result.md); [contract](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/4f336c7/validation/pgw03-startup-contract.md).
+
+Known-failing host a1bc203 and documentation e879e37 are published on codex/pgw03-startup-baseline-20261206 in their respective GitHub repositories. Exact native157311792 is published on codex/pgw03-known-failing-native-20261206. Worktree source is `startup-lifecycle-20261206` under the warm-camera-recovery workspace, branch `codex/pgw03-startup-lifecycle-20261206`; canonical documentation remains here. No local-clone origin was mistaken for upstream publication.
+
+The launcher now rejects wrong endpoint bytes even during verification-only checks; staging and successor installers use the account-derived descriptor, verified against Foundation. Exact peer authentication is unchanged. Cold preparation and refresh use the same live/mirror candidates, source/version fences and original observation clocks. Late native delivery, absent optional sources, immutable upgrades, current-generation optional mirror commit, newer hand precedence and nondecreasing evaluation time are covered. No authority, numerical limit, recovery work allowance, firmware, installed source or runtime-setting change.
+
+Final affected lifecycle run: 92 passed and one historical camera-export fixture skipped (93 methods). Actual pinned native/host disposable IPC plus the same composed workflow: 17 passed, including seven startup/recovery/shutdown scenarios and ten socket controls. Actual mirror-worker lifecycle: one passed. Endpoint checks and independent review have separate receipts and overlapping scope. Synthetic controller/optical facts, frozen host clocks and deterministic event scheduling remain explicit boundaries. These checks grant no physical optics/serial/scheduling, full native app, lit-entry hand recovery or normal-play qualification. Historical 600-second trials were not repeated.
+
+Final read-only preservation/closure check at 02:57:20 PT passed: app/driver/cue absent, controller port unowned and all protected file pins unchanged. Installed host b1bcf303/native157311792/app0.307 build308 remains unrepaired. Seven accepted stones and White8 Q17/301 pending; paused Black6342.4178779576905 / White54.51870345789939. Game SHA5ac2d9882fd37b4bef6519f4bd6395b67bb9db3327bcf70ac80e52e91d9c552e; reference SHA01e101fa77fa097cf139c691ebc026949ed21843cc5c79ccfb87f24a6656bee5. Calibration/settings and current snapshots preserved; no app/camera/serial open, installation, physical test, screenshot or recording migration/deletion. Full OFF evidence remains historical; no new hardware command.
+
+**Next boundary:** final-package source/inventory/endpoint compatibility qualification, then any separately scoped installation and attended physical acceptance. Keep app and hardware closed until separately authorized. Old installer/stage/game pins and consumed hand-test wrapper are historical, not executable continuation instructions. Successor packaging must include the endpoint helper and verified exact bridge argument, use the current native pairing and preserve current game/clocks/calibration. PG-W03 remains before PG-W05; no physical session/readiness is open.
+
+---
 
 <!-- agreed-next-conversation-sequence-20261206 -->
 ## December 6 — Agreed continuation sequence; no commit/push/fix/install yet
