@@ -2,9 +2,19 @@
 
 **Read the current checkpoint below first.** It supersedes the historical checkpoints that follow. [ImplementationRoadmap.md](ImplementationRoadmap.md) owns the ordered work queue; [IntegrationChecklist.md](IntegrationChecklist.md) owns installed versions and physical results; [DesignAndDecisionHistory.md](DesignAndDecisionHistory.md) owns decisions and rejection reasons.
 
-Last reconciled: December 6, 2026. Bounded startup source repair offline-qualified and committed; app/hardware remain closed, installed pair unchanged.
+Last reconciled: December 6, 2026. Source and final package offline-qualified; uninstalled and physically unvalidated. App/hardware closed.
 
-## December 6 — PG-W03 startup source repair offline-qualified; installed pair unchanged
+## December 6 — PG-W03 final package qualified offline; uninstalled
+
+Source `4f336c7` is now packaged and independently reviewed: adapter `816fbd0`, result `07a4479`, branch `codex/pgw03-startup-package-20261206`. [package result](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/07a44798d1bd19b13b6be8e8b5af82f393cbdf1f/validation/startup-package/result.md). Workspace artifact: `/Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/startup-package-20261206/host`. Manifest SHA `459093fec38d9dc693cb94e9678e6bc226a09ac79928c4ab5a0cd7f2103df77f`; full receipt SHA `5dd6f030a26335b9ba5cac10c7e562904fa1bf5b33985371ddbf815324d71e17`. All 2,756 package files verified, including all 870 Firmware files exactly matching qualified source. Only permitted setup/reference path and binding root/dependent hashes changed; numerical calibration and policy are preserved.
+
+Actual packaged verification-only launcher accepts the native/account-derived `/Users/dave/Library/Application Support/Physical Go/LaserBridge` and specifically refuses the case alias. Five packaged production-path tests pass, zero skips: optional-source absence, malformed late-live veto, newer-hand precedence and cold startup/recovery/shutdown. Reuse unchanged source/native IPC qualification; no broad aggregate or physical claim. Native157311792/app0.307 build308 pins and signature pass. The first sandboxed signature check stopped before package creation; the same adapter passed with normal macOS trust-store access.
+
+Final read-only check at 11:45:46 PT: all 15 protected pins unchanged, app/driver/cue absent, controller port unowned. Installed b1bcf303 remains unrepaired. Seven accepted stones, White8 Q17/301 pending; paused Black6342.4178779576905 / White54.51870345789939. Game SHA5ac2d9882fd37b4bef6519f4bd6395b67bb9db3327bcf70ac80e52e91d9c552e; reference SHA01e101fa77fa097cf139c691ebc026949ed21843cc5c79ccfb87f24a6656bee5. Current calibration/settings/snapshots preserved. Shared capture contract and installed resolver check passed; six already-sealed package PNG assets copied/hashed, shared capture tree untouched. No installation, app/camera/serial opening, physical test, screenshot, migration or deletion. Full OFF evidence remains historical.
+
+**Next boundary:** guarded installation preparation/review against this package and fresh preserved-state pins, then any separately authorized installation and attended physical acceptance. Keep app and hardware closed. Use `stage_startup.py` and its saved receipt for provenance; the package already exists and must not be blindly restaged. Historical `stage.py`, old installer/game pins and consumed hand-test wrapper remain obsolete. The general launcher already has the correct bridge spelling; historical installer verification and the consumed test adapter were wrong. PG-W03 remains before PG-W05; no participant readiness is open.
+
+## Historical source checkpoint — December 6 — startup repair offline-qualified
 
 The approved sequence is complete: reviewed known-failing baselines were committed/pushed, the bounded contract was written, regressions were demonstrated before production edits, and endpoint plus evidence-lifecycle fixes were separately committed and composed offline. **Endpoint 758ebe5; lifecycle f5d39ec; qualified-result checkpoint 4f336c7. Uninstalled and physically unvalidated.** [qualified result](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/4f336c7/validation/startup-qualified-result.md); [contract](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/4f336c7/validation/pgw03-startup-contract.md).
 
@@ -18,7 +28,7 @@ Final read-only preservation/closure check at 02:57:20 PT passed: app/driver/cue
 
 **Next boundary:** final-package source/inventory/endpoint compatibility qualification, then any separately scoped installation and attended physical acceptance. Keep app and hardware closed until separately authorized. Old installer/stage/game pins and consumed hand-test wrapper are historical, not executable continuation instructions. Successor packaging must include the endpoint helper and verified exact bridge argument, use the current native pairing and preserve current game/clocks/calibration. PG-W03 remains before PG-W05; no physical session/readiness is open.
 
-## Resume source and evidence
+## Source qualification references (retained)
 
 See the focused [startup source guide](AgentGuide/StartupEvidence.md) for architecture and test entry points.
 

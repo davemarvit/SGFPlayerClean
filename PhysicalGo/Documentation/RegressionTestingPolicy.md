@@ -1,3 +1,11 @@
+## December 6 — TEST-01 source and final package qualification complete
+
+The baseline/contract/fail-first/separate-fixes/composed workflow sequence is complete in source4f336c7; the final package is qualified in07a4479, uninstalled and physically unvalidated. [package result](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/07a44798d1bd19b13b6be8e8b5af82f393cbdf1f/validation/startup-package/result.md). Fresh package scope: exact manifest/inventory and870 Firmware equality, paired native signature/pins, exact endpoint positive/case-alias negative checks and five packaged production-path tests (five pass, zero skip). Independent review checked saved output without repeating the suite. Reuse byte-matched source/native IPC evidence and historical endurance; do not combine overlapping counts or claim live camera/optical/serial qualification. Synthetic controller/optical boundaries remain explicit. App/hardware closed, protected state unchanged. Next guarded installation preparation/review, with physical execution separately authorized.
+
+Earlier dated checkpoints below retain historical scope; statements that source work has not executed or final packaging is pending are superseded by this checkpoint.
+
+---
+
 <!-- agreed-next-conversation-sequence-20261206 -->
 ## December 6 — TEST-01 failing regression and composed workflow gates accepted
 
