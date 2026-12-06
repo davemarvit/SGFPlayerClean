@@ -2,9 +2,15 @@
 
 **Status precedence:** The first checkpoint below is the latest recorded installation and physical-state summary. Later checkpoints retain historical evidence; their next actions and readiness statements do not supersede it. Use [ImplementationRoadmap.md](ImplementationRoadmap.md) for the active queue and [NextConversationHandoff.md](NextConversationHandoff.md) for resumption context.
 
-Last reconciled: December 6, 2026. PH-02 recorded and closed. The classifier disagreed at the first clear-board frame, so PH-02 acceptance remains open. Gameplay remains quarantined, and native 0.307 build 308 stays installed.
+Last reconciled: December 6, 2026. Visible ON/OFF route audit complete offline; exact Q17 compatibility review is next. PH-02 raw mismatch is retained. Gameplay remains quarantined; native 0.307 build 308 stays installed.
 
-## December 6 — PH-02 hand sequence recorded, classifier disagreement at withdrawal
+## December 6 — bounded visible-light diagnostic audit
+
+Dave prioritizes finding a usable visible ON/OFF test; the conservative one-retained-frame clearance difference should not dominate work unless it affects other behavior. An offline audit found no existing qualified independent light diagnostic for the current seven-stone board: initial-spot-only requires an empty board, dark commissioning forbids light, and recorded occupied-board visibility uses the quarantined paired launcher. No app, camera, serial port or laser was opened for this audit. [Diagnostic route audit](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/startup-lifecycle-20261206/review/recorded-release-20261206/laser-diagnostic-audit.md>)
+
+Next perform the narrow exact old/new firmware and signed-native compatibility review for the existing stationary Q17 route, retaining fresh current pose, dark geometry, board clearance, measured-dot and full-OFF checks. Do not falsify empty-board confirmation, remove stones, use raw ON, rewrite archived evidence or relax identity checks. If compatibility cannot be supported, document the specific missing evidence before selecting a new diagnostic. The raw PH-02 mismatch remains; its acceptance-policy reconciliation is a separate prerequisite for the existing recorded light runner, not a demand to change the detector or repeat the hand test now. No new physical pass, installation or production change occurred.
+
+## Historical checkpoint — December 6 — PH-02 hand sequence recorded, classifier disagreement at withdrawal
 
 The first camera-only attempt `1796597495018578000` saved 189 frames with zero omissions and closed. Manual cue admission expired at 20 seconds before speaking. Dave reported hearing the preparation message and missing the hand cue. That attempt exercised recording and closure. [First attempt receipt](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/startup-lifecycle-20261206/review/recorded-release-20261206/ph02-audible/no-cue-attempt.json>)
 

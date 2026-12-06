@@ -2,9 +2,15 @@
 
 **Read the current checkpoint below first.** It supersedes the historical checkpoints that follow. [ImplementationRoadmap.md](ImplementationRoadmap.md) owns the ordered work queue; [IntegrationChecklist.md](IntegrationChecklist.md) owns installed versions and physical results; [DesignAndDecisionHistory.md](DesignAndDecisionHistory.md) owns decisions and rejection reasons.
 
-Last reconciled: December 6, 2026. PH-02 recorded and closed. The classifier disagreed at the first clear-board frame, so PH-02 acceptance remains open. Gameplay remains quarantined, and native 0.307 build 308 stays installed.
+Last reconciled: December 6, 2026. Visible ON/OFF route audit complete offline; exact Q17 compatibility review is next. PH-02 raw mismatch is retained. Gameplay remains quarantined; native 0.307 build 308 stays installed.
 
-## December 6 — PH-02 classifier review disagreed at first clear-board frame
+## December 6 — bounded visible-light diagnostic audit
+
+Dave prioritizes finding a usable visible ON/OFF test; the conservative one-retained-frame clearance difference should not dominate work unless it affects other behavior. An offline audit found no existing qualified independent light diagnostic for the current seven-stone board: initial-spot-only requires an empty board, dark commissioning forbids light, and recorded occupied-board visibility uses the quarantined paired launcher. No app, camera, serial port or laser was opened for this audit. [Diagnostic route audit](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/startup-lifecycle-20261206/review/recorded-release-20261206/laser-diagnostic-audit.md>)
+
+Next perform the narrow exact old/new firmware and signed-native compatibility review for the existing stationary Q17 route, retaining fresh current pose, dark geometry, board clearance, measured-dot and full-OFF checks. Do not falsify empty-board confirmation, remove stones, use raw ON, rewrite archived evidence or relax identity checks. If compatibility cannot be supported, document the specific missing evidence before selecting a new diagnostic. The raw PH-02 mismatch remains; its acceptance-policy reconciliation is a separate prerequisite for the existing recorded light runner, not a demand to change the detector or repeat the hand test now. No new physical pass, installation or production change occurred.
+
+## Historical checkpoint — December 6 — PH-02 classifier review disagreed at first clear-board frame
 
 The first attempt `1796597495018578000` recorded 189 frames and closed. The manual cue was refused after its 20-second admission window. The synchronized Samantha wrapper **ffa0d3d** then started 0.097 seconds after fresh readiness for session `1796597979197748000`. Its cue receipt owns the action and the child’s `speechExecuted:false` remains part of the original record. Dave replied “done.” The recorder saved 187 frames with zero omissions and closed cleanly with the controller closed throughout. [First attempt receipt](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/startup-lifecycle-20261206/review/recorded-release-20261206/ph02-audible/no-cue-attempt.json>) · [Spoken cue receipt](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/recorded-diagnostic-ph02-audible-20261206/attended/1796597979197748000/ph02-audible-cue.json>) · [Recording and closure receipt](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/recorded-diagnostic-ph02-audible-20261206/attended/1796597979197748000/ph02-recording-result.json>)
 
