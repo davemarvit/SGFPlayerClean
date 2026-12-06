@@ -1,3 +1,9 @@
+## December 6 — TEST-01 fresh physical adapter qualification
+
+Physical preparatione314af0 passes: five offline binding/argv/refusal/participant-gate tests, actual installed verification-only preflight and root source/output review. Tests use pinned metadata/helper and isolated main; no physical wrapper start/hold, camera/serial opening or app launch. Five live-control functions are AST-identical; unchanged observer/cue/policy/gameguard/diagnostics/accessibility evidence reused. Exact installed fixed logs-root is verified then replaced only by unchanged helper session-specific construction. Root final17-pin closure check passes. No broad runtime/native/600s rerun or new physical claim. Current participant readiness is pending. [physical preparation result](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/e314af01a2f2be244a33fbdf1489494784db4b6a/review/startup-physical-preparation-20261206/result.md).
+
+---
+
 ## December 6 — TEST-01 final installed-path verification
 
 One approved host-only transaction installed4f336c7. Final-path inventory, exact planned argv-minus--run, historical binding and current preservation pass; root independently rehashed2,756 members and checked actual journal/receipt/controls and closed state. No new runtime suite or physical trial. Source/package/adapter evidence reused within original limits. Fresh physical wrapper preparation remains required. [installation result](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/c0f87382256ed7d5acf944e86ae71df2dfb58253/review/startup-installed-20261206/result.md).
