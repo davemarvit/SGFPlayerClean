@@ -41,3 +41,30 @@ dependency unless the other agent has acknowledged ownership.
 Dave requires advance notice before any desktop screenshot because confidential
 information may be visible. Prefer accessibility text for controls and camera-only
 frames for board analysis; never treat a desktop screenshot as calibration data.
+
+# Shared capture storage — preparation only
+
+Before reading, writing, relocating or cleaning up camera captures, read
+`/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/CaptureStorage.md` and query
+`python3 -B /Users/Dave/SGFPlayerClean/PhysicalGo/scripts/capture_storage.py --root`.
+Use that shared root for new capture work; do not assume this checkout owns the
+active captures. Preserve explicit historical recording paths and provenance.
+The installed app currently has a different capture path; run the contract's
+installed-app check before release or migration. This preparation authorizes no
+data move, cloud transfer, deletion, symlink replacement, or Google Drive restart.
+The app/release and laser/analysis owners must acknowledge the contract before
+migration. Incorporate its build resolver into the current release source; do not
+install the older canonical app just to change a path.
+
+# Design and decision history
+
+Before proposing a camera, geometry, gameplay or laser design change, read the
+relevant entries in [DesignAndDecisionHistory.md](/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/DesignAndDecisionHistory.md).
+Check previous attempts and their rejection reasons. Update the matching stable
+topic ID when an approach changes, with evidence, status and the reason. Reopening
+an old approach requires an explicit new premise. The integration checklist
+remains authoritative for current installation and physical test state.
+
+# Implementation priorities and decision upkeep
+
+Dave requests a maintained, ordered implementation list. Read [implementation roadmap](</Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/ImplementationRoadmap.md>) at task start alongside the current checklist. When new work, blockers or evidence emerge, add or reorder affected items with the reason and dependencies; when work is completed, superseded or rejected, remove it from the active queue and retain its ID and evidence in the disposition ledger. Reconcile the roadmap and matching stable decision IDs at meaningful checkpoints and handoff. Keep proposed, implemented, offline-tested, installed and physically validated states distinct. Do not maintain a competing current list inside an older plan. This is event-driven documentation maintenance, not authorization for scheduled jobs or hardware actions.
