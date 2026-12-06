@@ -1,3 +1,11 @@
+## December 6 — TEST-01 historical contracts and complete execution boundaries
+
+Autonomous scoped testing is complete in c450cae; history review35a6cd3 changes acceptance interpretation. Keep existing native/host suites and exact production firmware parser-loop probes, with simulated actuator/optical limits explicit. Original tests covered executing-command cancellation and scripted replies; add deferred-work transition permutations at the actual MCU source. Successful component recording does not prove the runner started it: actual current journal-backed decoded pixels must gate launch/cue and stage completion.
+
+Do not make the exploratory fault-bearing qualified-export positives pass by weakening existing writers. Historical scope and downstream readers explicitly require clean OFF for that data purpose. Preserve those observations; define separate incident-specific tests/namespace if host fault export is selected. Reuse the existing native nonrotating incident writer and known optical-failure path where suitable. Tests are retained with honest purpose/substitution boundaries; no new source repair, broad suite or physical claim. [Reconciled architecture](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/35a6cd3/review/architecture-history-20261206/reconciled-proposal.md).
+
+---
+
 ## December 6 — TEST-01 physical failure and recording gap
 
 One attended attempt on installed4f336c7 confirmed the explicit Samantha cue was audible, but failed hand recovery with resume_required. Software illumination/detection reports do not resolve Dave's no-light observation. No camera recording exists for the requested cue/hand interval: terminal saving rejected a fault-bearing OFF receipt despite independently verified shutdown. Before another physical attempt, qualify both diagnostic retention after proven quiescent full OFF and a bounded camera-only cue/hand window; reproduce the outstanding POSE/standby hypothesis offline. No broad suite/native rebuild or physical retry during this evidence-only checkpoint. [result](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/10b0e04/review/startup-hand-result-20261206/result.md).
