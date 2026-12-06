@@ -1,3 +1,5 @@
+Current December 6 checkpoint: boundary implementation is offline-qualified in 9c6aa93. Keep installed source and consumed runners unchanged; next fresh release/app/firmware pairing precedes any physical run. [Qualification](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/9c6aa93/review/architecture-implementation-20261206/result.md) · [fresh pairing](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/9c6aa93/review/architecture-implementation-20261206/fresh-pairing-notes.md). Firmware 91d1f4c, native 47ff04d, runner f63c58d; qualified clean exports remain unchanged.
+
 # Startup endpoint and evidence lifecycle
 
 Qualified source4f336c7: endpoint758ebe5/lifecyclef5d39ec. Package/result branch `codex/pgw03-startup-package-20261206`, result07a4479; no production changes after source qualification. Read the canonical roadmap/checklist for installation and physical status; this page explains entry points only.
