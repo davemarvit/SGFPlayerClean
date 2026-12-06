@@ -2,7 +2,13 @@
 
 **Status precedence:** The first checkpoint below is the latest recorded installation and physical-state summary. Later checkpoints retain historical evidence; their next actions and readiness statements do not supersede it. Use [ImplementationRoadmap.md](ImplementationRoadmap.md) for the active queue and [NextConversationHandoff.md](NextConversationHandoff.md) for resumption context.
 
-Last reconciled: December 6, 2026. Autonomous component tests and architectural history review complete; revised implementation pending. Production/installation unchanged; app/hardware closed.
+Last reconciled: December 6, 2026. Revised bounded implementation approved and in progress offline. Installation unchanged; app/hardware closed.
+
+## December 6 — revised architecture implementation authorized, offline work in progress
+
+Dave approved the historically reconciled proposal: “Okay please go ahead and implement and then test.” This supersedes the earlier testing-only source-edit denial. [Bounded contract](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer/blob/b956d33/review/architecture-implementation-20261206/contract.md) and before-state preservation are committed/pushed. Current source work completes firmware deferred-command ownership and connects existing nonrotating native incident recording to real runner admission/readback. Qualified clean-export rules remain unchanged; a separate host incident exporter is deferred. Native, firmware and runner slices will receive offline qualification and independent/composed review before any installation or physical request.
+
+No installation, flashing, app/camera/controller startup or physical trial is part of this offline tranche. The installed host4f336c7/native157311792 pair remains unchanged. All17 protected files match the last closed receipt; game, paused clocks, seven accepted stones/pendingWhite8Q17 and calibration remain preserved. The initial sandbox process-list check was unavailable; a scoped read-only retry verified app/drivers absent and port unowned. No previous wrapper/session/readiness or old state pins will be reused. Architecture history review is complete; implementation is now authorized and in progress, not yet qualified.
 
 ## December 6 — architectural history reconciled before implementation
 
