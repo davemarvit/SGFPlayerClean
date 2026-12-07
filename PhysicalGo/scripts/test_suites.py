@@ -179,7 +179,7 @@ SUITES = {
     'repositioning-test': Suite('RepositioningTests', 'recorder', ('Tests/RepositioningTests.swift',)),
     'clock-feedback-test': Suite('ClockFeedbackTests', 'app', ('Tests/ClockFeedbackTests.swift', 'Tests/LocalClockTests.swift', 'Tests/RecordingWarningTests.swift'), extra=(), optimized=False),
     'clock-resume-loop-test': Suite('ClockResumeLoopRunner', 'recorder',
-        ('Tests/ClockResumeLoopRunner.swift', 'Tests/ClockResumeLoopTests.swift'), optimized=False),
+        ('Tests/ClockResumeLoopRunner.swift', 'Tests/ClockResumeLoopTests.swift', 'Tests/PreReviewClockExportTests.swift'), optimized=False),
     'clock-review-test': Suite('ClockReviewTests', 'app',
         ('Tests/ClockReviewTests.swift', 'Tests/ClockResumeLoopTests.swift', 'Tests/LocalClockTests.swift'), optimized=False),
     'lighting-test': Suite('LightingTests', 'vision', ('Tests/LightingTests.swift',), extra=('Sources/AutoGridDetector.swift',)),

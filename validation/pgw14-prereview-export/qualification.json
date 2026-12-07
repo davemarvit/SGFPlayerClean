@@ -1,0 +1,144 @@
+{
+  "baseCommit": "ba4d534b7449a66ad8b0331fa23ba78233c45680",
+  "boundedRun": {
+    "argv": [
+      "/Library/Frameworks/Python.framework/Versions/3.13/bin/python3",
+      "-B",
+      "PhysicalGo/build.py",
+      "--clock-resume-loop-test"
+    ],
+    "binary": {
+      "path": "/Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/pgw14-prereview-export-20261207/PhysicalGo/.build/ClockResumeLoopRunner",
+      "sha256": "59ca33e84b71aa2af95cff3a58d638ccda4dc723cc5d11dc5b2b4a0b4948d298"
+    },
+    "clockResumeChecks": 25,
+    "elapsedSeconds": 82.206,
+    "log": {
+      "path": "/Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/pgw14-prereview-export-20261207/.build/pgw14-qualification/prereview-clock-export.log",
+      "sha256": "84dcecfd7b703944f2289f9058df66a94ebd8ee6f0073a3dc963201753954aad"
+    },
+    "output": [
+      "PASS: 25 headless clock-resume checks",
+      "PASS: 37 pre-review SGF export checks"
+    ],
+    "prereviewExportChecks": 37,
+    "rawReceipt": {
+      "path": "/Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/pgw14-prereview-export-20261207/.build/pgw14-qualification/prereview-clock-export.json",
+      "sha256": "17ea95184564df3fe7840af9e7cb016c2f8bd8b146dfb8b9d0356a43e031eff3"
+    },
+    "timeLimitSeconds": 540
+  },
+  "compilerInputsSHA256": {
+    "PhysicalGo/Sources/AccidentalStoneWithdrawal.swift": "57a205137341c1985e035cd996462584b9c49a6164f2dc29884dbf5bb6204ad6",
+    "PhysicalGo/Sources/AutomaticCapture.swift": "d0b42d1ac2779d526497e62410c56974a8d089aaa93657abfd68f469c266f62b",
+    "PhysicalGo/Sources/BoardAdjustmentMonitor.swift": "5fe34523f83a0d7e8e022eee8d18744b269c29cacd00296bb1effba52573393a",
+    "PhysicalGo/Sources/BoardAppearanceDetector.swift": "72609126347afe9188beeb98416a6cb3226d44ea45abbb4283ab8c0e18663d31",
+    "PhysicalGo/Sources/BoardCoordinates.swift": "2665794784342c33b33fa8d8b5cfe62d865990453cfeb0e75abe4c6f3e353dc6",
+    "PhysicalGo/Sources/BoardOrientation.swift": "e39e95fce39375b8438d4579a66204ede68c53afef2c289dbb69111447c31462",
+    "PhysicalGo/Sources/BoardRestorationPlan.swift": "e43d1a44cfb70a78233b5edb2bbcb71b6852812c8223a77313aa6385adaae54a",
+    "PhysicalGo/Sources/BoardUncertainty.swift": "a351877025d0d02b98964d351bb5f81d37ae1f14a889d82118de9d07d61ccfe8",
+    "PhysicalGo/Sources/BoardVision.swift": "c116eabedea0451fa2f32367c53b9bbbe6a69048dff2bbcee7adaf45ea10fcf8",
+    "PhysicalGo/Sources/CandidateMoveHistory.swift": "c6d5e11c47dbb97227c898b44d9e20cb5b7919696cbc522479b30d8d3ed00d11",
+    "PhysicalGo/Sources/CaptureReviewPlan.swift": "63f3f567ef185768a3709592b0e246792b3ff38ba2f51fc8ea3ba571c22820ff",
+    "PhysicalGo/Sources/CheckedReviewPhoto.swift": "8eccb1d79b752918bd43c2b6237777044d00047fa2c731cd561b557f4a3d376d",
+    "PhysicalGo/Sources/DeferredMoveHistory.swift": "306b23b36cd015786cede0c646aec0dcece571911baaf23d45d219fb7639a0c6",
+    "PhysicalGo/Sources/DiagnosticSettings.swift": "26cc69326e08735c656870321d7ffba4a39018120ab5d84b7bfcd389f4032322",
+    "PhysicalGo/Sources/GameRecorder.swift": "ebfbbeec84bbdcfe4a4ff47771d677e5a49c2a8949be6524fd907ee7707c7ae5",
+    "PhysicalGo/Sources/HandBoardBoundary.swift": "43097a9f2a08ff0d928f3d3aa5815222aa08276942d30562dfb1c147a8e137ff",
+    "PhysicalGo/Sources/HandMotionTiming.swift": "597fa82551f23babbe2dc5d54a8bbd765dd2a405a6f7b9114f15d8e1fd80358f",
+    "PhysicalGo/Sources/HandOutlineTiming.swift": "ddc496b5753a22048360a17cbe5b4912c1038aa4aa624c910d3e5212ddbeabac",
+    "PhysicalGo/Sources/HandOutlineTracker.swift": "e3e5dfa2ab7b5317fcb629942a5dab1cf3f139a446164e1aeadb1e99b5bd5bd1",
+    "PhysicalGo/Sources/HistoricalMoveCorrection.swift": "0e239b42943354d0da1ea987223df60d35979f5afef9d141a179c56f852c617a",
+    "PhysicalGo/Sources/KokoroSpeech.swift": "18c781452f2adefffe85509c5016ea3d73ee44eded21040258c495b94f4096bb",
+    "PhysicalGo/Sources/LightingCompensation.swift": "94d7123ddc412066e5f100102fddc24ce63c576d9543279affab7a8efd5b2fbb",
+    "PhysicalGo/Sources/LivePositionIssue.swift": "4233a91f47c8a119ff7e0474df681965e082cd4cf7d405a77f67c0d968b5d9ec",
+    "PhysicalGo/Sources/LocalClockAudio.swift": "b8909085b3b8a0f3456bc0a5ff501df4066a1270fc98ae3580c99abf2c449cc2",
+    "PhysicalGo/Sources/LocalClockEngine.swift": "e0af0e2846a322ec8ce9842abb7243e0ebca14abee56da42156acfe32b200560",
+    "PhysicalGo/Sources/LocalGameClock.swift": "5338fd1f268c35cba2b8c62c0688023f9ea0dd6079cd6425b61fda0d7693a92b",
+    "PhysicalGo/Sources/LocalMoveEvidence.swift": "553dabcb1d2e8284c05388553cedf2bea6a2b73526d0463439e94fb5629e58da",
+    "PhysicalGo/Sources/LocalPlayFlow.swift": "d278d0ca850f04c0acfca7b2f5a564f4ffadebf80cd7de90bbc6641312179ab9",
+    "PhysicalGo/Sources/MoveObservationHistory.swift": "d3e573a524d9a3743382f830a1d7a853ee1231635d167beb825c736974591ad6",
+    "PhysicalGo/Sources/ObservationEvidence.swift": "26c663b5adc8ac0486445b9510ae4626f8186907f6fdce67757c0fd0daeb6bcd",
+    "PhysicalGo/Sources/PlacementAlternatives.swift": "8a6a1f04b430bfd06b95c43474a43af5c5232dc15b3a1d6a041926cfee7d880f",
+    "PhysicalGo/Sources/PlacementAmbiguity.swift": "bb180be6846fde3c5a958ff718a01bdbe48257da05b8aae301a6264fa26ce99b",
+    "PhysicalGo/Sources/ProvisionalPlay.swift": "0bb74e3ec23636c05b5cf907fcee4c87c596167b42f4e272a69bb20a5b93fb22",
+    "PhysicalGo/Sources/RecordingIdentity.swift": "daad4e35975b662a259d0aef9aeecd20fd65210cbd24ffb2a8cd32b5b3141166",
+    "PhysicalGo/Sources/RecordingRecoveryGuidance.swift": "ed93a99ec2cc15d175e3198d28320eecc9d45d9d5a629dcb5319598e07173fe1",
+    "PhysicalGo/Sources/RecordingStoneLedger.swift": "d09b1ffbfd96a16435fca7fd6562cecfef3999b1d9b60824246558453c69b901",
+    "PhysicalGo/Sources/RecordingStorage.swift": "ad3dbc355171ee16c6374ca70a4c10c29ef1b8a0b037abd986b796c7390d868e",
+    "PhysicalGo/Sources/RecordingStore.swift": "a2a02422f06f83d74cfec00dc5481f7c50f430828c2386143cda37437ce22e1b",
+    "PhysicalGo/Sources/RecordingWarningMonitor.swift": "bf136e6f494303870e12b2c2569db90c09998b5e6df6f2364ac4337a260c42d8",
+    "PhysicalGo/Sources/RetainedTurnPosition.swift": "5db87d080831b3e23aef9d3ae8aa8ec295c596df5e5a91024ad6c3efc016265c",
+    "PhysicalGo/Sources/ReviewHistoryCoordinator.swift": "e0384a2364611b115e57b48ddcd3c95abc025261fdd6acc83677a21a113679b5",
+    "PhysicalGo/Sources/ReviewObservationEdit.swift": "652e0433459db4f52b1559ab75ab3a00e626f5b76be96819bfc07187d7cbd82e",
+    "PhysicalGo/Sources/ReviewOrderRecovery.swift": "3f84148625fb11a6e7e6d5389af600ad4855e8d2c49d31cb61e2b65cbf94a735",
+    "PhysicalGo/Sources/ReviewRevision.swift": "61fef9756d789971957dc6d30f51f91df789562bfcc703cac236c4c84f05331e",
+    "PhysicalGo/Sources/ShadowEvidence.swift": "2f9373a1c2261ecd9bedd59f947220033edc8c9bd6efcd864a836f92357b7b8b",
+    "PhysicalGo/Sources/StoneGeometry.swift": "aa0072998adc8d2d04390d306c444bf78231f34517efb9b83e516d06029c820d",
+    "PhysicalGo/Sources/StoneTurnAppearance.swift": "5e35f58f5d5d22b61ffd051dcf4fa3fff8a438d860e23e73472a81f39ce548f2",
+    "PhysicalGo/Tests/ClockResumeLoopRunner.swift": "0e30925d7200621468f52eef441780d007a6167b02c75170a5b1d9300b54d7db",
+    "PhysicalGo/Tests/ClockResumeLoopTests.swift": "d78693215a68d94f6d50ea7f36735b60d84f6c068272b2e134b0190853ab1800",
+    "PhysicalGo/Tests/PreReviewClockExportTests.swift": "294b21b098917fc7863cf026584427d03dcc03f1aa9417b4af9d900de1ae743c",
+    "PhysicalGo/Tests/TestArtifacts.swift": "b4fe0aa6cacc814b196a83777599a734b1197f0978c2a1858513ff1fd0dce6e5",
+    "PhysicalGo/Vendor/KokoroCoreML/Sources/G2P/DataResourcesUtil.swift": "453fbec978e1a3c3ee9ad2c3c14482fa6b8a94df288063f18d4fabe4f71e51d8",
+    "PhysicalGo/Vendor/KokoroCoreML/Sources/G2P/EnglishG2P.swift": "ac355dffcedc75d962909cd07af39903742d484e7a2a15bfe7fe57c2fe81acce",
+    "PhysicalGo/Vendor/KokoroCoreML/Sources/G2P/EnglishNum2Word.swift": "0deb93d3b149bfa4b6c07a16954a730ed70423e304b19246178e7773f459ec61",
+    "PhysicalGo/Vendor/KokoroCoreML/Sources/G2P/Lexicon.swift": "a314842c87a201e4896d12e8c2d5f16ad8906c7145af914818821590b28bb706",
+    "PhysicalGo/Vendor/KokoroCoreML/Sources/G2P/MToken.swift": "06ce76caf7d602c70ddf80d10c735b5fff77d3e54cc425b9d9489b3f7bae10a1",
+    "PhysicalGo/Vendor/KokoroCoreML/Sources/G2P/NLTag+ProperNoun.swift": "51ebad9a94785391d8817340b1ea120e4bb8e9f20832cb3c459ee75f63330c23",
+    "PhysicalGo/Vendor/KokoroCoreML/Sources/G2P/PennTagUtil.swift": "ed34bbc2c5bc0c1be19a869fabf6e19065a69c9ee7d1e931cf7bf69a1288eba9",
+    "PhysicalGo/Vendor/KokoroCoreML/Sources/G2P/Range+Contains.swift": "f2fb1bb690d474fa639f82e83dbf621a4b45ca2453bc3b501c0a9868a230444e",
+    "PhysicalGo/Vendor/KokoroCoreML/Sources/G2P/String+ReplacingLast.swift": "b0949724f790285e16c309b02a49502cbf69bfe2a77674b611e16201ecfe12cb",
+    "PhysicalGo/Vendor/KokoroCoreML/Sources/G2P/TokenContext.swift": "dffe63ed79baebfcf234803d566133329340058345e6867009c5e38832846e07",
+    "PhysicalGo/Vendor/KokoroCoreML/Sources/KokoroEngine.swift": "cca6911afe2e3437193b979c0d0e339d2458c1e419262c916f9f9b753ec6c4ef",
+    "PhysicalGo/Vendor/KokoroCoreML/Sources/KokoroError.swift": "b548233f53f6896eb92f138050418d977a1b70a465b4c206ef6c46d6a6d3ac03",
+    "PhysicalGo/Vendor/KokoroCoreML/Sources/MLArrayHelpers.swift": "cda0ca6f38108e458ee05fa7e24730499ee02b7d57aa8926f2f589ba9b92f162",
+    "PhysicalGo/Vendor/KokoroCoreML/Sources/ModelManager.swift": "30912315f5808accf082b254b2a7e87ba19a844786f5f3f2b71aa314a9f47ff4",
+    "PhysicalGo/Vendor/KokoroCoreML/Sources/Phonemizer.swift": "4c737a5d3880f993fc25c5234d96749c9b30339d09de808fca19a08bb4c01539",
+    "PhysicalGo/Vendor/KokoroCoreML/Sources/Tokenizer.swift": "c3186e4153aeda994c80dd27e300ba8ce9e460ac55508de7eb00d2060904232c",
+    "PhysicalGo/Vendor/KokoroCoreML/Sources/VoiceStore.swift": "cea5e5532a7a421969828f2c5eed8379377fc1abcff6a807fddcc40eab468313",
+    "SGFPlayerClean/Models/OGSModels.swift": "cc4f3341d2a6ecea9902ac486e61cbb11ae96a47f21f760da66ee670adeee87d",
+    "SGFPlayerClean/Models/OGSScoringState.swift": "fb6b453bef99f5f80d1d869b9e3659d552a191462def526f78ad920085397373",
+    "SGFPlayerClean/Models/SGFPlayerEngine.swift": "824fa18cca8d452bbe96084c8866f644a26afa09f40cd0361abd8b7d3d5cdabe"
+  },
+  "fixtureSHA256": {
+    "PhysicalGo/Tests/Fixtures/ResumeVerification/game.clock.json": "356e8ddb325e925bf9babfec976e28cfc5ee67cf72d6fc6467078737206b4565",
+    "PhysicalGo/Tests/Fixtures/ResumeVerification/game.pending.json": "4ed8ae5a3c227eedc416b2b5a9181c5ad275eecb41c7e9e44cb27ed0fb52a588",
+    "PhysicalGo/Tests/Fixtures/ResumeVerification/game.reviews.json": "dae546c9191009e8cf5b8422f3559c2f9b58428332fc6fcab81b43cc260b16ac",
+    "PhysicalGo/Tests/Fixtures/ResumeVerification/game.sgf": "d8545e05ab61b024935332322df3cad0164fd1e32e06843cb6a67244b2ba2f31",
+    "PhysicalGo/Tests/Fixtures/ResumeVerification/observation.json": "b4895be30e838e65f5543f32abcfec44a724f60001eafb5f2d34ab056d5f0e09"
+  },
+  "historicalLimits": [
+    "Does not replay the exact 0.156 89-move export or assert arbitrary root-comment retention."
+  ],
+  "independentReview": {
+    "binarySHA256": "59ca33e84b71aa2af95cff3a58d638ccda4dc723cc5d11dc5b2b4a0b4948d298",
+    "output": [
+      "PASS: 25 headless clock-resume checks",
+      "PASS: 37 pre-review SGF export checks"
+    ],
+    "reviewer": "process_flowchart",
+    "scratchExitCode": 0,
+    "sourceReview": "No blocking findings"
+  },
+  "installedNativeCommit": "423b678d8d8d10ef8b2ad5b848746a4ede635427",
+  "productionInputCount": 67,
+  "productionSourceInventory": {
+    "path": "/Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/internal-active-storage-20261206/native-build-source-inventory.json",
+    "sha256": "0013e104fa21858e569ad2d73af5bac2be45659e2eb426ebbb129a26b5c5b596"
+  },
+  "registeredTestChoicesSHA256": "5ffbc1f578b14f614d9f34491706a4e91905b72ed708e715ce31c8593896d6de",
+  "result": "qualified_headless_prereview_export",
+  "schemaVersion": 1,
+  "testedBoundary": {
+    "cameraImagesAccessed": false,
+    "diskFixtureMetadataOnly": true,
+    "explicitClockReviewCalledInPreReviewCase": false,
+    "hardwareUsed": false,
+    "installedAppRun": false,
+    "newUnreviewedMove": 173,
+    "productionChanged": false,
+    "restoreSaveCycles": 2,
+    "unchangedPrefixMoves": 172
+  }
+}
