@@ -126,8 +126,9 @@ enum DiagnosticRecordingProfile: String {
         worker=writer;sessionID=id;folder=url;nextFrame=0;nextOperation=0;nextAsset=0;writingGap=nil
         operations=[:];finishing=false;endReason="Stopped by user";lastReference=nil;referencePath=nil;lastAnchorRevision=nil;anchorPath=nil;anchorInfo=nil
         savedFrames=0;savedBytes=0;omittedImages=0;state = .capturing;status="Saving camera recording · game recording is separate."
-        writer.onFailure={ [weak self] message in
+        writer.onFailure={ [weak self] message,frames,bytes in
             guard let self,self.sessionID==id else {return}
+            self.savedFrames=frames;self.savedBytes=bytes
             self.state = .failed;self.status="Camera recording stopped: \(message). Saved files are retained; game recording continues."
             self.operations=[:];self.worker=nil;self.lastReference=nil
         }
@@ -230,6 +231,10 @@ enum DiagnosticRecordingProfile: String {
     func closeForExit() {
         startWithNextGame=false
         guard let writer=worker else {return}
+        if writer.usesConcurrentEncoding {
+            stop(reason:"Application closing",cancelOperations:true)
+            return
+        }
         flushWritingGap()
         for op in operations.values {event("operation canceled",details:["operationID":op.id,"reason":"Application closing"])}
         operations=[:];state = .finishing
@@ -238,19 +243,37 @@ enum DiagnosticRecordingProfile: String {
     }
 }
 
-/// All disk/PNG work is serialized off the detection and main queues. Errors end
-/// the diagnostic stream visibly; they never change the camera or recorder state.
+/// Disk commits are serialized off the detection and main queues. Only the
+/// full-rate incident profile encodes originals concurrently before those commits.
 private final class DiagnosticWriter {
     enum Asset {case png(String,CGImage),bytes(String,Data)}
+    private struct EncodedPNG {
+        let data:Data
+        let duration:Double
+    }
+    /// Read and written only on the serial writer queue.
+    private final class OriginalEncoding {
+        let deadline=DispatchTime.now()+5
+        var result:Result<EncodedPNG,Error>?
+        var timeoutArmed=false
+    }
+    private struct PendingWrite {
+        let encoding:OriginalEncoding?
+        let perform:()->Void
+    }
     let folder:URL
     private let queue=DispatchQueue(label:"PhysicalGo.diagnostic-writer",qos:.utility)
+    private let encoders:OperationQueue?
+    private var pendingWrites=[PendingWrite]()
+    var usesConcurrentEncoding:Bool {encoders != nil}
     private let pendingLock=NSLock()
     private var pendingFrames=0
     // Capacity is released on the writer queue, independent of a busy main
     // thread's progress publishing counters. UI lag is not a disk backlog.
     func reserveFrame(maximum:Int)->Bool {
         pendingLock.lock();defer {pendingLock.unlock()}
-        guard pendingFrames<maximum else {return false}
+        let limit=usesConcurrentEncoding ? min(maximum,12):maximum
+        guard pendingFrames<limit else {return false}
         pendingFrames += 1;return true
     }
     private func releaseFrame() {
@@ -275,7 +298,7 @@ private final class DiagnosticWriter {
     private let profile:DiagnosticRecordingProfile?
     private let encodeOriginal:((CGImage)throws->Data)?
     private let volumeRequirement:CaptureFolders.VolumeRequirement?
-    var onFailure:((String)->Void)?
+    var onFailure:((String,Int,Int64)->Void)?
     var onAllocation:((Int64,DiagnosticStorageCapacity)->Void)?
     init(folder:URL,limit:Int64,requested:Int64,reserve:Int64,context:[String:Any],capacityProbe:@escaping(URL,Bool)throws->DiagnosticStorageCapacity,
          handOutlineCheckpoint:HandOutlineTracker.Checkpoint?,startEvent:[String:Any]?,
@@ -287,6 +310,13 @@ private final class DiagnosticWriter {
         self.synchronizeJournal=synchronizeJournal;self.profile=profile;self.encodeOriginal=encodeOriginal
         self.volumeRequirement=volumeRequirement
         self.writeJournal=writeJournal
+        if profile != nil {
+            let encoders=OperationQueue()
+            encoders.name="PhysicalGo.incidentPNGEncoding"
+            encoders.qualityOfService = .utility
+            encoders.maxConcurrentOperationCount=2
+            self.encoders=encoders
+        } else {self.encoders=nil}
         queue.async {
             do {
                 try self.volumeRequirement?.validate(self.folder)
@@ -389,14 +419,17 @@ private final class DiagnosticWriter {
         }
         try write(data,path:path)
     }
-    private func png(_ image:CGImage)throws->Data {
+    private static func png(_ image:CGImage)throws->Data {
         let data=NSMutableData()
-        guard let dest=CGImageDestinationCreateWithData(data,UTType.png.identifier as CFString,1,nil) else {throw failure("PNG encoder unavailable")}
+        guard let dest=CGImageDestinationCreateWithData(data,UTType.png.identifier as CFString,1,nil) else {throw pngFailure("PNG encoder unavailable")}
         CGImageDestinationAddImage(dest,image,nil)
-        guard CGImageDestinationFinalize(dest) else {throw failure("Could not encode PNG")}
+        guard CGImageDestinationFinalize(dest) else {throw pngFailure("Could not encode PNG")}
         return data as Data
     }
-    private func failure(_ text:String)->NSError {NSError(domain:"PhysicalGo.Diagnostics",code:1,userInfo:[NSLocalizedDescriptionKey:text])}
+    private static func pngFailure(_ message:String)->NSError {
+        NSError(domain:"PhysicalGo.Diagnostics",code:1,userInfo:[NSLocalizedDescriptionKey:message])
+    }
+    private func failure(_ text:String)->NSError {Self.pngFailure(text)}
     private func checkSpace(_ amount:Int) throws {
         try volumeRequirement?.validate(folder)
         // Keep room for three atomic sidecars and a bounded terminal journal record.
@@ -437,11 +470,12 @@ private final class DiagnosticWriter {
     }
     private func abort(_ error:Error) {
         guard !closed else {return}
+        encoders?.cancelAllOperations()
         let description=error.localizedDescription
         let message=profile == nil ? description : String(decoding:description.utf8.prefix(2048),as:UTF8.self)
         if (profile != nil || volumeRequirement != nil),handle==nil {
             closed=true;lease=nil
-            DispatchQueue.main.async {self.onFailure?(message)}
+            publishFailure(message)
             return
         }
         let failureEntry:[String:Any]=["event":"capture failed","reason":message,"time":Date().timeIntervalSince1970]
@@ -464,16 +498,76 @@ private final class DiagnosticWriter {
             }
         }
         closed=true;try? handle?.close();handle=nil;lease=nil
-        DispatchQueue.main.async {self.onFailure?(message)}
+        publishFailure(message)
     }
-    func event(_ entry:[String:Any]) {
+
+    private func publishFailure(_ message:String) {
+        let frames=self.frames,bytes=self.bytes
+        DispatchQueue.main.async {self.onFailure?(message,frames,bytes)}
+    }
+
+    private func enqueue(_ encoding:OriginalEncoding?=nil,start:(()->Void)?=nil,_ perform:@escaping()->Void) {
         queue.async {
+            guard self.usesConcurrentEncoding,!self.closed else {perform();return}
+            self.pendingWrites.append(.init(encoding:encoding,perform:perform))
+            start?()
+            self.drainReadyWrites()
+        }
+    }
+
+    private func drainReadyWrites() {
+        while let head=pendingWrites.first {
+            if !closed,let encoding=head.encoding,encoding.result==nil {
+                if !encoding.timeoutArmed {
+                    encoding.timeoutArmed=true
+                    queue.asyncAfter(deadline:encoding.deadline) { [weak self, weak encoding] in
+                        guard let self,let encoding,!self.closed,
+                              self.pendingWrites.first?.encoding === encoding,encoding.result==nil else {return}
+                        self.abort(self.encodingTimeout())
+                        self.drainReadyWrites()
+                    }
+                }
+                return
+            }
+            pendingWrites.removeFirst()
+            head.perform()
+        }
+    }
+
+    private func encodingTimeout()->NSError {
+        failure("The incident recording encoder did not finish its oldest original within five seconds")
+    }
+
+    private func startEncoding(_ image:CGImage,for encoding:OriginalEncoding) {
+        guard let encoders,let profile else {return}
+        let encode=encodeOriginal ?? Self.png
+        encoders.addOperation { [weak self] in
+            let result=Result {try autoreleasepool {
+                let started=ProcessInfo.processInfo.systemUptime
+                let data=try encode(image)
+                guard (1...profile.maximumOriginalBytes).contains(data.count) else {
+                    throw Self.pngFailure("Incident recording original PNG exceeds its encoded byte limit")
+                }
+                return EncodedPNG(data:data,duration:ProcessInfo.processInfo.systemUptime-started)
+            }}
+            let finished=DispatchTime.now()
+            guard let self else {return}
+            self.queue.async {
+                guard !self.closed else {return}
+                encoding.result=finished<=encoding.deadline ? result:.failure(self.encodingTimeout())
+                self.drainReadyWrites()
+            }
+        }
+    }
+
+    func event(_ entry:[String:Any]) {
+        enqueue {
             guard !self.closed else {return}
             do {try self.append(entry)}catch {self.abort(error)}
         }
     }
     func gap(first:Double,last:Double,count:Int) {
-        queue.async {
+        enqueue {
             guard !self.closed else {return}
             do {
                 self.omittedImages += count
@@ -488,7 +582,11 @@ private final class DiagnosticWriter {
     }
     func frame(_ image:CGImage,entry:[String:Any],assets:[Asset],completion:@escaping(Int,Int64)->Void) {
         let enqueued=ProcessInfo.processInfo.systemUptime
-        queue.async {
+        let encoding=usesConcurrentEncoding ? OriginalEncoding():nil
+        let legacyImage=encoding==nil ? image:nil
+        let start:(()->Void)?
+        if let encoding {start={self.startEncoding(image,for:encoding)}} else {start=nil}
+        enqueue(encoding,start:start) {
             defer {self.releaseFrame()}
             autoreleasepool {
                 guard !self.closed else {return}
@@ -499,16 +597,16 @@ private final class DiagnosticWriter {
                     if let profile=self.profile {
                         guard self.frames<profile.maximumOriginals else {throw self.failure("Incident recording exceeded its original frame count limit")}
                         guard assets.isEmpty else {throw self.failure("Incident recording profile only supports analyzed originals")}
+                        guard let result=encoding?.result else {throw self.failure("Incident recording original was not encoded")}
+                        let original=try result.get()
+                        entry["imageEncodeSeconds"]=original.duration
                         // Check event capacity before writing an image. Reserve the longest finite
                         // JSON numbers for the two timestamps known only after the image write.
                         var budget=entry
                         budget["imageCommittedAtUnix"] = -Double.greatestFiniteMagnitude
                         budget["imageWriteSeconds"] = -Double.greatestFiniteMagnitude
                         let metadataBytes=try self.journalData(budget).count
-                        let data=try self.encodeOriginal?(image) ?? self.png(image)
-                        guard (1...profile.maximumOriginalBytes).contains(data.count) else {
-                            throw self.failure("Incident recording original PNG exceeds its encoded byte limit")
-                        }
+                        let data=original.data
                         // Persist source provenance before exposing the original. The intent
                         // also describes the surviving image if its journal append fails.
                         let intent:[String:Any]=["schemaVersion":1,"kind":"diagnosticOriginalIntent",
@@ -521,11 +619,11 @@ private final class DiagnosticWriter {
                     } else {
                         for asset in assets {
                             switch asset {
-                            case .png(let path,let image):try self.save(self.png(image),path:path)
+                            case .png(let path,let image):try self.save(Self.png(image),path:path)
                             case .bytes(let path,let data):try self.save(data,path:path)
                             }
                         }
-                        try self.save(self.png(image),path:entry["image"] as! String)
+                        try self.save(Self.png(legacyImage!),path:entry["image"] as! String)
                     }
                     if entry["runId"] != nil && entry["sourceFrame"] != nil {
                         entry["imageCommittedAtUnix"]=Date().timeIntervalSince1970
@@ -537,10 +635,10 @@ private final class DiagnosticWriter {
                         try self.appendJournal(self.journalData(entry))
                     } else {try self.append(entry)}
                     self.frames += 1
-                    let frames=self.frames,bytes=self.bytes
-                    DispatchQueue.main.async {completion(frames,bytes)}
                     if self.profile != nil {try self.checkSpace(1)}
                     if self.frames%25==0 {try self.progress(status:"recording",reason:nil)}
+                    let frames=self.frames,bytes=self.bytes
+                    DispatchQueue.main.async {completion(frames,bytes)}
                 }catch {self.abort(error)}
             }
         }
@@ -558,7 +656,7 @@ private final class DiagnosticWriter {
         }catch {abort(error)}
     }
     func finish(reason:String,status:String="complete",completion:@escaping()->Void) {
-        queue.async {self.complete(reason,status:status);DispatchQueue.main.async {completion()}}
+        enqueue {self.complete(reason,status:status);DispatchQueue.main.async {completion()}}
     }
     func finishSynchronously(reason:String) {queue.sync {complete(reason)}}
 }

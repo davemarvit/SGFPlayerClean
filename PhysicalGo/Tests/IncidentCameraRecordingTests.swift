@@ -62,7 +62,7 @@ import ImageIO
         var output: URL {captures.appendingPathComponent("Incidents").appendingPathComponent(id)}
     }
 
-    static let stationaryProfile="stationary_visibility_full_rate_v1"
+    nonisolated static let stationaryProfile="stationary_visibility_full_rate_v1"
 
     static var checks=0
     static func check(_ okay: Bool,_ reason: String) throws {
@@ -70,8 +70,8 @@ import ImageIO
         checks+=1
     }
 
-    static func wait<Value>(_ description: String,interval: UInt64=20_000_000,_ read: ()->Value?) async throws -> Value {
-        let until=ProcessInfo.processInfo.systemUptime+5
+    static func wait<Value>(_ description: String,interval: UInt64=20_000_000,timeout: Double=5,_ read: ()->Value?) async throws -> Value {
+        let until=ProcessInfo.processInfo.systemUptime+timeout
         while ProcessInfo.processInfo.systemUptime<until {
             if let value=read() {return value}
             try await Task.sleep(nanoseconds:interval)
@@ -720,6 +720,112 @@ import ImageIO
         }
     }
 
+    final class EncoderProbe: @unchecked Sendable {
+        private let lock=NSLock()
+        private var begun=[Int](),ended=[Int]()
+        private let firstRead=DispatchSemaphore(value:0)
+        let first:CGImage
+        let firstGateSeconds:Double
+        let failLater:Bool
+
+        init(first:CGImage,firstGateSeconds:Double=2,failLater:Bool=false) {
+            self.first=first;self.firstGateSeconds=firstGateSeconds;self.failLater=failLater
+        }
+        var started:[Int] {lock.withLock {begun}}
+        var completed:[Int] {lock.withLock {ended}}
+        func releaseFirst() {firstRead.signal()}
+
+        func encode(_ picture:CGImage)throws->Data {
+            let index=picture === first ? 1:2
+            lock.withLock {begun.append(index)}
+            if index==1,firstRead.wait(timeout:.now()+firstGateSeconds) != .success {
+                throw TestError(description:"Held encoder test gate timed out")
+            }
+            lock.withLock {ended.append(index)}
+            if index==2,failLater {
+                throw NSError(domain:"OfflineEncoderProbe",code:1,userInfo:[NSLocalizedDescriptionKey:"Injected later original encoding failure"])
+            }
+            return Data([UInt8(index)])
+        }
+    }
+
+    static func encoderOverlap(_ root:URL) async throws {
+        let run=try Run(root:root),clock=SimulatedClock(),epoch=UUID()
+        let first=image(0),second=image(0.02),probe=EncoderProbe(first:first)
+        defer {probe.releaseFirst()}
+        let owner=IncidentCameraRecording(runId:run.id,bridge:run.bridge,captures:run.captures,clock:clock.source,
+            makeRecorder:{DiagnosticRecorder(root:$0,capacityProbe:{_,_ in ampleCapacity()},encodeOriginal:probe.encode)})
+        try run.save(run.visibilityRequest(now:clock.wall),as:"request.json");owner.start()
+        let starting=try await wait("encoder overlap writer open") {run.status.flatMap {$0.state == .starting ? $0:nil}}
+        let folder=URL(fileURLWithPath:starting.recordingFolder!,isDirectory:true)
+        offer(owner,image:first,frameID:11,epoch:epoch,clock:clock)
+        _=try await wait("first production encode started") {probe.started.contains(1) ? true:nil}
+        clock.elapsed=0.1
+        offer(owner,image:second,frameID:12,epoch:epoch,clock:clock)
+        let until=ProcessInfo.processInfo.systemUptime+1
+        while probe.completed.isEmpty && ProcessInfo.processInfo.systemUptime<until {
+            try await Task.sleep(nanoseconds:5_000_000)
+        }
+        try check(probe.completed==[2],"Full-rate production writer could not encode its second original while the first encoder was held")
+        try check(try frameRows(folder).isEmpty &&
+                  FileManager.default.contentsOfDirectory(atPath:folder.appendingPathComponent("frames").path).isEmpty &&
+                  !FileManager.default.fileExists(atPath:folder.appendingPathComponent("original-intent.json").path),
+                  "Later encoded original or intent published ahead of its predecessor")
+        probe.releaseFirst()
+        _=try await wait("ordered production commits") {run.status.flatMap {$0.savedFrames==2 ? $0:nil}}
+        owner.stop(reason:"Fixture complete")
+        let stopped=try await wait("overlap fixture closed") {run.status.flatMap {$0.state.terminal ? $0:nil}}
+        let ids=try frameRows(folder).compactMap {($0["sourceFrame"] as? [String:Any])?["frameID"] as? Int}
+        try check(stopped.state == .stopped && ids==[11,12] && probe.completed==[2,1],
+                  "Out-of-order encoding changed committed source order or close state")
+    }
+
+    static func encoderFailureBoundaries(_ root:URL) async throws {
+        for scenario in ["shared-cap","later-encode-failure","stalled-encode"] {
+            let run=try Run(root:root.appendingPathComponent(scenario)),clock=SimulatedClock(),epoch=UUID()
+            let first=image(0),later=image(0.02)
+            let probe=EncoderProbe(first:first,firstGateSeconds:10,failLater:scenario=="later-encode-failure")
+            defer {probe.releaseFirst()}
+            let owner=IncidentCameraRecording(runId:run.id,bridge:run.bridge,captures:run.captures,clock:clock.source,
+                makeRecorder:{DiagnosticRecorder(root:$0,maximumPendingFrames:64,capacityProbe:{_,_ in ampleCapacity()},encodeOriginal:probe.encode)})
+            try run.save(run.visibilityRequest(now:clock.wall),as:"request.json");owner.start()
+            let starting=try await wait("\(scenario) writer open") {run.status.flatMap {$0.state == .starting ? $0:nil}}
+            let folder=URL(fileURLWithPath:starting.recordingFolder!,isDirectory:true)
+            offer(owner,image:first,frameID:1,epoch:epoch,clock:clock)
+            _=try await wait("\(scenario) first encoding started") {probe.started.contains(1) ? true:nil}
+            for id in 2...(scenario=="shared-cap" ? 13:3) {
+                clock.elapsed=Double(id-1)*0.1
+                offer(owner,image:later,frameID:id,epoch:epoch,clock:clock)
+            }
+            _=try await wait("\(scenario) later encoding finished") {probe.completed.contains(2) ? true:nil}
+            if scenario=="shared-cap" {
+                let overflow=try await wait("shared slot limit") {run.status.flatMap {$0.state == .finishing ? $0:nil}}
+                try check(overflow.omittedImages==1 && overflow.savedFrames==0,"Encoder and writer queues held more than twelve originals in total")
+            } else {owner.stop(reason:"Fixture closed before first encode finished")}
+            if scenario != "stalled-encode" {probe.releaseFirst()}
+            let terminal=try await wait("\(scenario) terminal",timeout:7) {run.status.flatMap {$0.state.terminal ? $0:nil}}
+            let ids=try frameRows(folder).compactMap {($0["sourceFrame"] as? [String:Any])?["frameID"] as? Int}
+            try check(terminal.state == .failed,"\(scenario) published a clean terminal result")
+            switch scenario {
+            case "shared-cap":
+                try check(ids==Array(1...12) && terminal.omittedImages==1,"Shared reservation did not drain its twelve admitted originals")
+            case "later-encode-failure":
+                try check(ids==[1] && terminal.reason?.contains("later original encoding failure")==true,
+                          "Later encoding failure retained \(ids) with terminal reason \(terminal.reason ?? "missing")")
+            default:
+                try check(ids.isEmpty && terminal.reason?.contains("within five seconds")==true,
+                          "Stalled encoding did not fail within its bounded cleanup path")
+                let final=try Data(contentsOf:run.statusPath)
+                probe.releaseFirst()
+                _=try await wait("late data-only encode completes") {probe.completed.contains(1) ? true:nil}
+                try await Task.sleep(nanoseconds:150_000_000)
+                try check(try Data(contentsOf:run.statusPath)==final &&
+                          FileManager.default.contentsOfDirectory(atPath:folder.appendingPathComponent("frames").path).isEmpty,
+                          "A late encoded result wrote an original or changed terminal state")
+            }
+        }
+    }
+
     static func redirectedImageDestination(_ root: URL) async throws {
         let run=try Run(root:root),clock=SimulatedClock(),external=root.appendingPathComponent("outside",isDirectory:true)
         try FileManager.default.createDirectory(at:external,withIntermediateDirectories:false)
@@ -853,7 +959,9 @@ import ImageIO
         }
         try FileManager.default.createDirectory(at:root,withIntermediateDirectories:false)
         defer {if !emit {try? FileManager.default.removeItem(at:root)}}
-        if emitVolume {
+        if arguments.count==2,arguments[1]=="--encoder-overlap-probe" {
+            try await encoderOverlap(root.appendingPathComponent("encoder-overlap"))
+        } else if emitVolume {
             let captureRoot=URL(fileURLWithPath:arguments[3],isDirectory:true)
             let qualification=URL(fileURLWithPath:arguments[4],isDirectory:true)
             let requirement=CaptureFolders.VolumeRequirement(root:captureRoot,expectedUUID:arguments[5])
@@ -881,6 +989,8 @@ import ImageIO
             try await writerRefusals(root.appendingPathComponent("writer-refusals"))
             try await mailboxDelivery(root.appendingPathComponent("mailbox-delivery"))
             try await partialImageCommit(root.appendingPathComponent("partial-image-commit"))
+            try await encoderOverlap(root.appendingPathComponent("encoder-overlap"))
+            try await encoderFailureBoundaries(root.appendingPathComponent("encoder-failure-boundaries"))
             try await redirectedImageDestination(root.appendingPathComponent("redirected-image-destination"))
             try await captureVolume(root.appendingPathComponent("capture-volume"))
             try await guardedCaptureActions(root.appendingPathComponent("capture-actions"))
