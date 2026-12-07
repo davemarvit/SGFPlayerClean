@@ -1,0 +1,21 @@
+{
+  "canonical_path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/AgentGuide/Architecture.md",
+  "before_sha256": "91fabe2135115e53cc7076d242e40d52c273cf438cbc0ba0a08b3a274fb006dd",
+  "historical_notes_source": "38500c9:PhysicalGo/Documentation/AgentGuide/Architecture.md",
+  "historical_notes_sha256": "c267263da305c11727296fa994bc0657ec39778fbe9b486beef561ee924e4d14",
+  "historical_notes_bytes": 970,
+  "all_prior_canonical_bytes_preserved": true,
+  "original_inserted_after_sha256": "e6aff3af25f03cab58fafc6017f9e888d3549b57d7d601baebcf8f59c757015f",
+  "link_resolution": {
+    "../NativeSchedulingIsolation.md": {
+      "retained_path": "/Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/pgw14-prereview-export-20261207/PhysicalGo/Documentation/NativeSchedulingIsolation.md",
+      "sha256": "9a8da69388616575717129ee3438cfca1655d969ac6a69e4cb8c989a5cac32de"
+    },
+    "../CameraOnlyContinuationInvestigation.md": {
+      "retained_path": "/Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/pgw14-prereview-export-20261207/PhysicalGo/Documentation/CameraOnlyContinuationInvestigation.md",
+      "sha256": "f503bcd46d0bd6fbcab3822587171513a1c83caff12699936b5bf99abf229bf7"
+    }
+  },
+  "after_sha256": "d8e39246bb5db9e1ad12eb5939f43806f57542733e9026ab557a684b551e99db",
+  "note": "Source note text retained; two links resolved to qualified source checkout because supporting documents are absent in canonical tree."
+}
