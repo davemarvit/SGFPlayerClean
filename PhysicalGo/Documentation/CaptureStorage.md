@@ -1,3 +1,17 @@
+# Current authorization — December 6, 2026, T9 recording storage
+
+Dave selected **“Use T9 for new recordings”** at `/Volumes/T9/PhysicalGo/Captures`, then requested moving the existing recordings there so the library is together. This supersedes the historical preparation-only restriction below for this local T9 work. It does not authorize cloud transfer, Drive restart, unverified deletion or changing game/clock/calibration storage.
+
+Root acknowledges this contract as the application/release and laser/analysis owner and coordinates all writers. The app and controller are closed. The active registry and installed 0.308 signed app still name `/Users/Dave/SGFPlayerClean/PhysicalGo/Captures`; neither has switched yet. Incorporate the resolver into the current successor source, qualify the recording budget and installed path, and verify the T9 volume identity before activation. Never install the older canonical app to change a path.
+
+Target T9 is a mounted 4 TB USB SSD, ExFAT, volume UUID `77F3A7FC-474F-355F-AEBB-B6517A0681D2`, with about 3.5 TB free at inspection. The inventoried library contains about 49.65 GB across 19,323 files including nine linked historical recording directories. Preserve the link provenance while making regular verified copies on ExFAT. The proposed historical snapshot is `/Volumes/T9/PhysicalGo/Captures/History/20261206-from-internal`; future recordings use the normal children of the shared T9 root. Keeping history outside the ordinary diagnostic quota prevents protected archives from consuming the new recording allowance.
+
+Copy into a unique staging directory on T9, independently verify every destination byte hash and source stability, preserve metadata/provenance in a manifest, then publish the historical snapshot. Keep original files and external link targets until historical readback and active pinned references are qualified. Existing absolute source paths remain provenance; replacing the old root with a symlink is incompatible with current canonical-path checks and is not the migration mechanism. No original is removed before verified-copy and reader compatibility checks. Root retains ownership of source retirement and installed-root cutover.
+
+[Migration audit](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/startup-lifecycle-20261206/review/q17-visible-preparation-20261206/t9-migration/audit.md>) · [Bounded recording and closure contract](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/startup-lifecycle-20261206/review/q17-visible-preparation-20261206/r3-capacity-review/implementation-contract.md>) · [Current order](ImplementationRoadmap.md)
+
+---
+
 # Installation acknowledgement — December 4, 2026, 0.306
 
 Root acknowledges this contract as release/analysis owner. Signed native0.306/build3076555a2d retains the current build resolver, and the installed-app check matches `/Users/Dave/SGFPlayerClean/PhysicalGo/Captures`. No capture migration, deletion, cloud transfer, symlink replacement or older-app installation occurred. Installation left app/camera/driver closed and game/calibration preserved. Receipt: `/Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/admission-install/install-receipt.json`.
