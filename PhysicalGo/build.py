@@ -2,11 +2,12 @@
 """Build an independent app, referencing authoritative Go models without copying them."""
 from pathlib import Path
 import argparse, hashlib, os, plistlib, re, subprocess, shutil, sys
-from scripts.capture_storage import capture_root
+from scripts.capture_storage import capture_storage
 from scripts.test_suites import SUITES
 from scripts.build_sources import resolve_sources
 root = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser()
+parser.add_argument('--capture-config', type=Path, help='Build with an explicit reviewed capture storage registry')
 parser.add_argument('--stone-appearance-audit', type=Path)
 parser.add_argument('--voice-assets', action='store_true')
 parser.add_argument('--replay-session', nargs=2, type=Path, metavar=('SESSION','NEW_OUTPUT_FOLDER'))
@@ -21,11 +22,16 @@ parser.add_argument('--all-tests', action='store_true', help='Run every register
 parser.add_argument('--list-tests', action='store_true', help='List regression suites without building')
 parser.add_argument('--debug-tests', action='store_true', help='Compile tests without optimization for faster iteration')
 args = parser.parse_args()
+selected = list(SUITES) if args.all_tests else [name for name in SUITES if getattr(args, name.replace('-', '_'))]
+tools_selected = [name for name in ('voice_assets', 'stone_appearance_audit', 'replay_session', 'replay_diagnostic', 'replay_recording', 'inspect_sample', 'preview') if getattr(args, name)]
+if args.capture_config is not None:
+    if args.list_tests or selected or tools_selected:
+        parser.error('--capture-config is only used when building the app')
+    if not args.capture_config.is_absolute():
+        parser.error('--capture-config requires an absolute registry path')
 if args.list_tests:
     print('\n'.join('--' + name for name in SUITES))
     raise SystemExit(0)
-selected = list(SUITES) if args.all_tests else [name for name in SUITES if getattr(args, name.replace('-', '_'))]
-tools_selected = [name for name in ('voice_assets', 'stone_appearance_audit', 'replay_session', 'replay_diagnostic', 'replay_recording', 'inspect_sample', 'preview') if getattr(args, name)]
 if len(tools_selected) > 1 or (selected and tools_selected):
     parser.error('Choose regression suites or one tool action, not both.')
 if args.saved_observations and not args.replay_session:
@@ -80,13 +86,17 @@ elif args.preview:
 else:
     from scripts.build_provenance import acquire_release_lock
     release_build_lock = acquire_release_lock(build)
-    capture_directory = capture_root(root)
+    capture = capture_storage(root, args.capture_config, require_config=args.capture_config is not None)
     app = build / 'Physical Go.app'
     (app / 'Contents/MacOS').mkdir(parents=True, exist_ok=True)
     (app / 'Contents/Resources').mkdir(exist_ok=True)
     executable = app / 'Contents/MacOS/PhysicalGo'
     sources = shared + [root.parent / 'SGFPlayerClean/Models/SGFPlayerEngine.swift'] + sorted((root / 'Sources').glob('*.swift'))
-    plist = dict(CFBundleIdentifier='com.davemarvit.PhysicalGo', CFBundleName='Physical Go', CFBundleDisplayName='Physical Go', CFBundleExecutable='PhysicalGo', CFBundlePackageType='APPL', CFBundleIconFile='PhysicalGo.icns', CFBundleShortVersionString='0.308', CFBundleVersion='309', LSMinimumSystemVersion='14.0', NSHighResolutionCapable=True, NSCameraUsageDescription='Physical Go uses your camera to recognize stones on your Go board. Images are processed on this Mac.', NSCameraUseContinuityCameraDeviceType=True, PhysicalGoCaptureDirectory=str(capture_directory), PhysicalGoSourceHash=hashlib.sha256(b''.join((p.read_bytes() for p in sources))).hexdigest())
+    plist = dict(CFBundleIdentifier='com.davemarvit.PhysicalGo', CFBundleName='Physical Go', CFBundleDisplayName='Physical Go', CFBundleExecutable='PhysicalGo', CFBundlePackageType='APPL', CFBundleIconFile='PhysicalGo.icns', CFBundleShortVersionString='0.309', CFBundleVersion='310', LSMinimumSystemVersion='14.0', NSHighResolutionCapable=True, NSCameraUsageDescription='Physical Go uses your camera to recognize stones on your Go board. Images are processed on this Mac.', NSCameraUseContinuityCameraDeviceType=True, PhysicalGoCaptureDirectory=str(capture.root), PhysicalGoSourceHash=hashlib.sha256(b''.join((p.read_bytes() for p in sources))).hexdigest())
+    if capture.volume_uuid is not None:
+        plist['PhysicalGoCaptureVolumeUUID'] = capture.volume_uuid
+    if capture.config_sha256 is not None:
+        plist['PhysicalGoCaptureConfigSHA256'] = capture.config_sha256
     (app / 'Contents/Info.plist').write_bytes(plistlib.dumps(plist))
 sources = resolve_sources(root, sources)
 if executable.name == 'PhysicalGo':
@@ -148,6 +158,8 @@ elif args.stone_appearance_audit:
 elif args.preview:
     subprocess.run([str(executable)],check=True,cwd=root.parent)
 else:
+    if capture_storage(root, args.capture_config, require_config=args.capture_config is not None) != capture:
+        raise RuntimeError('Capture storage configuration changed during the build, refusing to sign')
     # TCC camera grants identify the signed app across updates. Ad-hoc signatures
     # use a per-build hash, so do not silently fall back to them for installed apps.
     identity = os.environ.get('PHYSICAL_GO_SIGN_IDENTITY')

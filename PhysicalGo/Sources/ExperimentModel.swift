@@ -1978,10 +1978,11 @@ enum PhysicalPlayMode: String, CaseIterable {
     }
     func saveSample() {
         guard image != nil else { return }
+        do {try CaptureFolders.prepareDirectory(CaptureFolders.samples)}
+        catch {message="Could not open the samples folder: \(error.localizedDescription)";return}
         if running && !frozen { toggleFreeze() }
         let panel = NSSavePanel(); panel.title = "Save experiment sample folder"
         panel.nameFieldStringValue = "Physical Go Sample \(Self.timestamp())"
-        try? FileManager.default.createDirectory(at:CaptureFolders.samples,withIntermediateDirectories:true)
         panel.directoryURL=CaptureFolders.samples
         guard panel.runModal() == .OK, let folder = panel.url else { return }
         do {
@@ -1989,12 +1990,17 @@ enum PhysicalPlayMode: String, CaseIterable {
             message = "Saved sample to \(folder.path)"; NSWorkspace.shared.activateFileViewerSelecting([folder])
         } catch { message = "Could not save sample: \(error.localizedDescription)" }
     }
-    func saveSample(to folder: URL) throws {
+    func saveSample(to folder: URL,volumeRequirement: CaptureFolders.VolumeRequirement?=CaptureFolders.volumeRequirement) throws {
         guard let image else { throw SampleError.image }
+        try volumeRequirement?.validate(folder)
         guard !FileManager.default.fileExists(atPath: folder.path) else { throw SampleError.exists }
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try CaptureFolders.prepareDirectory(folder,volumeRequirement:volumeRequirement)
+        try volumeRequirement?.validate(folder)
         try Self.writePNG(image, to: folder.appendingPathComponent("frame.png"))
-        if let referenceImage { try Self.writePNG(referenceImage, to: folder.appendingPathComponent("empty-reference.png")) }
+        if let referenceImage {
+            try volumeRequirement?.validate(folder)
+            try Self.writePNG(referenceImage, to: folder.appendingPathComponent("empty-reference.png"))
+        }
         struct Sample: Encodable {
             let recordingStatus:String; let recordedMoveCount:Int
             let schemaVersion: Int; let name: String; let source: String; let cameraID:String?; let savedAt: Date
@@ -2011,8 +2017,10 @@ enum PhysicalPlayMode: String, CaseIterable {
             readings: observation?.readings ?? [], stoneFootprints:observation?.footprints ?? [], manualLabels: Dictionary(uniqueKeysWithValues: labels.map { (String($0.key), $0.value) }),
             note: "Experimental observations, not verified moves. Row 0 is top; column 0 is left. Manual label keys are row*boardSize+column. Confidence is a heuristic, not a probability.")
         let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]; encoder.dateEncodingStrategy = .iso8601
+        try volumeRequirement?.validate(folder)
         try encoder.encode(sample).write(to: folder.appendingPathComponent("sample.json"), options: .atomic)
         if let sgf = observation?.positionSGF(labels: labels) {
+            try volumeRequirement?.validate(folder)
             try sgf.write(to: folder.appendingPathComponent("position.sgf"), atomically: true, encoding: .utf8)
         }
     }

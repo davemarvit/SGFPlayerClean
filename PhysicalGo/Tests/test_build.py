@@ -92,6 +92,16 @@ class BuildTests(unittest.TestCase):
         self.assertFalse(calls)
         self.assertEqual({'--' + name for name in SUITES}, set(output.splitlines()))
 
+    def test_capture_config_is_explicit_and_app_build_only(self):
+        for arguments in (['--capture-config', 'relative.json'],
+                          ['--capture-config', '/tmp/registry.json', '--list-tests'],
+                          ['--capture-config', '/tmp/registry.json', '--camera-test']):
+            with self.subTest(arguments=arguments):
+                code, calls, output = self.invoke(arguments)
+                self.assertEqual(2, code)
+                self.assertFalse(calls)
+                self.assertIn('--capture-config', output)
+
 
 if __name__ == '__main__':
     unittest.main()

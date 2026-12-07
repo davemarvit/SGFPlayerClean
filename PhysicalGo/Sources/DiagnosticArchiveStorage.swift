@@ -1,6 +1,92 @@
 import Foundation
 import Darwin
 
+/// Developer/test captures stay outside the SGF library and move-evidence buffer.
+enum CaptureFolders {
+    static var root:URL {
+        if let path=Bundle.main.object(forInfoDictionaryKey:"PhysicalGoCaptureDirectory") as? String {
+            return URL(fileURLWithPath:path,isDirectory:true)
+        }
+        return URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Captures",isDirectory:true)
+    }
+    static var samples:URL {root.appendingPathComponent("Samples",isDirectory:true)}
+    static var diagnostics:URL {root.appendingPathComponent("Diagnostics",isDirectory:true)}
+
+    static func prepareDirectory(_ folder: URL,volumeRequirement: VolumeRequirement?=volumeRequirement) throws {
+        if let volumeRequirement,volumeRequirement.applies(to:folder) {try volumeRequirement.createDirectory(folder)}
+        else {try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)}
+    }
+
+    static var volumeRequirement: VolumeRequirement? {
+        guard let value=Bundle.main.object(forInfoDictionaryKey:"PhysicalGoCaptureVolumeUUID") else {return nil}
+        // A malformed signed property still requires validation and fails closed.
+        return VolumeRequirement(root:root,expectedUUID:value as? String ?? "")
+    }
+
+    struct VolumeError: LocalizedError {
+        let errorDescription: String?
+        init(_ description: String) {errorDescription=description}
+    }
+
+    struct VolumeRequirement: Sendable {
+        let root: URL
+        let expectedUUID: String
+        var observedUUID: @Sendable (URL) throws -> String? = {
+            try $0.resourceValues(forKeys:[.volumeUUIDStringKey]).volumeUUIDString
+        }
+
+        func applies(to folder: URL) -> Bool {
+            let base=root.standardizedFileURL.path,path=folder.standardizedFileURL.path
+            return path==base || path.hasPrefix(base+"/")
+        }
+
+        func validate(_ folder: URL) throws {
+            guard applies(to:folder) else {return}
+            let base=URL(fileURLWithPath:root.standardizedFileURL.path,isDirectory:true)
+            guard let expected=UUID(uuidString:expectedUUID),expected.uuidString==expectedUUID else {
+                throw VolumeError("The signed capture volume UUID is invalid.")
+            }
+            let keys:Set<URLResourceKey>=[.isDirectoryKey,.isSymbolicLinkKey]
+            guard root.path==base.path,let info=try? base.resourceValues(forKeys:keys),
+                  info.isDirectory==true,info.isSymbolicLink==false,base.resolvingSymlinksInPath().path==base.path else {
+                throw VolumeError("The configured capture directory is missing or is not a canonical real directory.")
+            }
+            guard let found=try? observedUUID(base),UUID(uuidString:found)==expected else {
+                throw VolumeError("The configured capture directory is on a different or unavailable volume.")
+            }
+            var current=URL(fileURLWithPath:folder.standardizedFileURL.path,isDirectory:true)
+            while current.path != base.path {
+                if let info=try? current.resourceValues(forKeys:keys) {
+                    if info.isSymbolicLink==true || info.isDirectory==false {
+                        throw VolumeError("The recording directory is not a real directory on the configured capture volume.")
+                    }
+                    if info.isDirectory==true {
+                        guard current.resolvingSymlinksInPath().path==current.path,
+                              let found=try? observedUUID(current),UUID(uuidString:found)==expected else {
+                            throw VolumeError("The recording directory is on a different or unavailable capture volume.")
+                        }
+                        return
+                    }
+                }
+                current.deleteLastPathComponent()
+            }
+        }
+
+        /// Build descendants one at a time so an absent mount cannot be recreated.
+        func createDirectory(_ folder: URL) throws {
+            try validate(folder)
+            let components=folder.standardizedFileURL.pathComponents.dropFirst(root.standardizedFileURL.pathComponents.count)
+            var parent=root
+            for component in components {
+                parent.appendPathComponent(component,isDirectory:true)
+                if !FileManager.default.fileExists(atPath:parent.path) {
+                    try FileManager.default.createDirectory(at:parent,withIntermediateDirectories:false)
+                }
+            }
+        }
+    }
+}
+
 /// Advisory locks also protect writers in another app process. A crashed writer
 /// releases its lease automatically, so its incomplete archive can rotate later.
 final class DiagnosticArchiveLock {
@@ -25,6 +111,7 @@ final class DiagnosticArchiveStorage:@unchecked Sendable {
     nonisolated static let defaultLimit:Int64=20_000_000_000
     nonisolated static let metadataAllowance:Int64=1_000_000
     let roots:[URL]
+    private let volumeRequirement:CaptureFolders.VolumeRequirement?
     private var configuredLimit:Int64
     private let configurationLock=NSLock()
     var limit:Int64 {configurationLock.lock();defer {configurationLock.unlock()};return configuredLimit}
@@ -37,7 +124,9 @@ final class DiagnosticArchiveStorage:@unchecked Sendable {
     private let allocationLock=NSLock()
     private var rotations=0
     var rotatedCount:Int {allocationLock.lock();defer {allocationLock.unlock()};return rotations}
-    init(roots:[URL],limit:Int64=defaultLimit) {self.roots=roots;self.configuredLimit=limit}
+    init(roots:[URL],limit:Int64=defaultLimit,volumeRequirement:CaptureFolders.VolumeRequirement?=CaptureFolders.volumeRequirement) {
+        self.roots=roots;self.configuredLimit=limit;self.volumeRequirement=volumeRequirement
+    }
     struct ClearResult:Sendable {
         var removed=0,kept=0,active=0,unrecognized=0
         var failures=[String]()
@@ -52,17 +141,19 @@ final class DiagnosticArchiveStorage:@unchecked Sendable {
     }
     /// Explicit user cleanup uses the same interprocess locks as rotation. Run
     /// off the UI thread; never follow directory links or remove a live writer.
-    nonisolated static func clearInactive(roots:[URL])throws->ClearResult {
+    nonisolated static func clearInactive(roots:[URL],volumeRequirement:CaptureFolders.VolumeRequirement?=CaptureFolders.volumeRequirement)throws->ClearResult {
         guard let first=roots.first else {return ClearResult()}
         let fm=FileManager.default
+        for root in roots {try volumeRequirement?.validate(root)}
         if (try? first.resourceValues(forKeys:[.isSymbolicLinkKey]).isSymbolicLink)==true {
             throw NSError(domain:"PhysicalGo.Diagnostics",code:4,userInfo:[NSLocalizedDescriptionKey:"Diagnostic archive folder is a symbolic link; no data was deleted."])
         }
-        try fm.createDirectory(at:first,withIntermediateDirectories:true)
+        try CaptureFolders.prepareDirectory(first,volumeRequirement:volumeRequirement)
         let lock=try DiagnosticArchiveLock(first.appendingPathComponent(".rotation.lock"))
         defer {withExtendedLifetime(lock) {}}
         var result=ClearResult()
         for root in Set(roots) where fm.fileExists(atPath:root.path) {
+            try volumeRequirement?.validate(root)
             guard try root.resourceValues(forKeys:[.isSymbolicLinkKey]).isSymbolicLink != true else {
                 result.unrecognized+=1;continue
             }
@@ -71,8 +162,11 @@ final class DiagnosticArchiveStorage:@unchecked Sendable {
                 do {
                     let info=try item.resourceValues(forKeys:[.isDirectoryKey,.isSymbolicLinkKey])
                     let manifestURL=item.appendingPathComponent("session.json")
-                    guard info.isDirectory==true,info.isSymbolicLink != true,item.lastPathComponent.hasPrefix("Diagnostic "),
-                          (try? manifestURL.resourceValues(forKeys:[.isSymbolicLinkKey]).isSymbolicLink) != true,
+                    guard info.isDirectory==true,info.isSymbolicLink != true,item.lastPathComponent.hasPrefix("Diagnostic ") else {
+                        result.unrecognized+=1;continue
+                    }
+                    try volumeRequirement?.validate(item)
+                    guard (try? manifestURL.resourceValues(forKeys:[.isSymbolicLinkKey]).isSymbolicLink) != true,
                           let data=try? Data(contentsOf:manifestURL),
                           let manifest=(try? JSONSerialization.jsonObject(with:data)) as? [String:Any],
                           manifest["schemaVersion"] as? Int==1,let date=manifest["startedAt"] as? Double,date.isFinite else {
@@ -83,12 +177,23 @@ final class DiagnosticArchiveStorage:@unchecked Sendable {
                     let legacyRecording = !fm.fileExists(atPath:leaseFile.path) && manifest["status"] as? String=="recording" && Date().timeIntervalSince1970-(manifest["updatedAt"] as? Double ?? date)<120
                     guard !legacyRecording,let lease=try? DiagnosticArchiveLock(leaseFile) else {result.active+=1;continue}
                     defer {withExtendedLifetime(lease) {}}
+                    try volumeRequirement?.validate(item)
                     try fm.removeItem(at:item)
                     result.removed+=1
                 } catch {result.failures.append("\(item.lastPathComponent): \(error.localizedDescription)")}
             }
         }
         return result
+    }
+    nonisolated static func isKept(_ folder:URL,volumeRequirement:CaptureFolders.VolumeRequirement?=CaptureFolders.volumeRequirement)throws->Bool {
+        try volumeRequirement?.validate(folder)
+        return FileManager.default.fileExists(atPath:folder.appendingPathComponent("KEEP").path)
+    }
+    nonisolated static func setKept(_ kept:Bool,folder:URL,volumeRequirement:CaptureFolders.VolumeRequirement?=CaptureFolders.volumeRequirement)throws {
+        try volumeRequirement?.validate(folder)
+        let marker=folder.appendingPathComponent("KEEP")
+        if kept {try Data().write(to:marker,options:.atomic)}
+        else if FileManager.default.fileExists(atPath:marker.path) {try FileManager.default.removeItem(at:marker)}
     }
     private struct Archive {
         let url:URL,bytes:Int64,date:Double
@@ -103,7 +208,8 @@ final class DiagnosticArchiveStorage:@unchecked Sendable {
     }
     /// Keep this lock through writer creation: its manifest reserves its maximum
     /// size before a second process can start a competing capture.
-    func allocate<T>(payload:Int64,minimumPayload:Int64?=nil,allocationObserved:((Int64)->Void)?=nil,create:(Int64,Int)->T)throws->T {
+    func allocate<T>(payload:Int64,minimumPayload:Int64?=nil,recordingRoot:URL?=nil,
+                     allocationObserved:((Int64)->Void)?=nil,create:(Int64,Int)->T)throws->T {
         allocationLock.lock();defer {allocationLock.unlock()}
         let limit=self.limit
         allocationObserved?(limit)
@@ -112,13 +218,22 @@ final class DiagnosticArchiveStorage:@unchecked Sendable {
             throw NSError(domain:"PhysicalGo.Diagnostics",code:2,userInfo:[NSLocalizedDescriptionKey:"Diagnostic storage allowance is too small for this capture."])
         }
         let fm=FileManager.default
-        try fm.createDirectory(at:roots[0],withIntermediateDirectories:true)
-        let lock=try DiagnosticArchiveLock(roots[0].appendingPathComponent(".rotation.lock"))
+        // An internal automatic clip can continue when the removable archive
+        // root is unavailable. It never scans or rotates the unverified root.
+        let available=try roots.filter {root in
+            do {try volumeRequirement?.validate(root);return true}
+            catch where volumeRequirement?.applies(to:recordingRoot ?? root)==false {return false}
+        }
+        guard let first=available.first else {throw CocoaError(.fileNoSuchFile)}
+        try CaptureFolders.prepareDirectory(first,volumeRequirement:volumeRequirement)
+        let lock=try DiagnosticArchiveLock(first.appendingPathComponent(".rotation.lock"))
         defer {withExtendedLifetime(lock) {}}
         var archives=[Archive](),used:Int64=0
-        for root in roots where fm.fileExists(atPath:root.path) {
+        for root in available where fm.fileExists(atPath:root.path) {
+            try volumeRequirement?.validate(root)
             for item in try fm.contentsOfDirectory(at:root,includingPropertiesForKeys:[.isDirectoryKey,.isSymbolicLinkKey]) {
                 let info=try item.resourceValues(forKeys:[.isDirectoryKey,.isSymbolicLinkKey])
+                if info.isDirectory==true,info.isSymbolicLink != true {try volumeRequirement?.validate(item)}
                 let actual=try bytes(at:item)
                 guard info.isDirectory==true,info.isSymbolicLink != true,item.lastPathComponent.hasPrefix("Diagnostic "),
                       let data=try? Data(contentsOf:item.appendingPathComponent("session.json")),
@@ -151,6 +266,7 @@ final class DiagnosticArchiveStorage:@unchecked Sendable {
         }
         var removed=0
         for archive in eligible where used+required>limit {
+            try volumeRequirement?.validate(archive.url)
             try fm.removeItem(at:archive.url);used-=archive.bytes;removed+=1
         }
         rotations+=removed

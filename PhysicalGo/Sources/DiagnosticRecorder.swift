@@ -4,16 +4,15 @@ import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers
 
-/// Developer/test captures stay outside the SGF library and move-evidence buffer.
-enum CaptureFolders {
-    static var root:URL {
-        if let path=Bundle.main.object(forInfoDictionaryKey:"PhysicalGoCaptureDirectory") as? String {
-            return URL(fileURLWithPath:path,isDirectory:true)
-        }
-        return URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Captures",isDirectory:true)
-    }
-    static var samples:URL {root.appendingPathComponent("Samples",isDirectory:true)}
-    static var diagnostics:URL {root.appendingPathComponent("Diagnostics",isDirectory:true)}
+enum DiagnosticRecordingProfile: String {
+    case stationaryVisibilityFullRate = "stationary_visibility_full_rate_v1"
+
+    var durationSeconds: Int {420}
+    var byteLimit: Int64 {40_000_000_000}
+    var reserveBytes: Int64 {2_000_000_000}
+    var maximumOriginals: Int {4_201}
+    var maximumOriginalBytes: Int {9_000_000}
+    var maximumMetadataBytes: Int {16 * 1024}
 }
 
 @MainActor final class DiagnosticRecorder:ObservableObject {
@@ -35,10 +34,15 @@ enum CaptureFolders {
     @Published private(set) var storageCapacity:DiagnosticStorageCapacity?
     @Published private(set) var storageCheckError:String?
     func refreshStorageCapacity() {
-        let root=self.root,probe=self.capacityProbe
+        let root=self.root,probe=self.capacityProbe,volumeRequirement=self.volumeRequirement
         Task { @MainActor in
-            do {storageCapacity=try await Task.detached(priority:.utility) {try probe(root,true)}.value;storageCheckError=nil}
-            catch {storageCheckError=error.localizedDescription}
+            do {
+                storageCapacity=try await Task.detached(priority:.utility) {
+                    try volumeRequirement?.validate(root)
+                    return try probe(root,true)
+                }.value
+                storageCheckError=nil
+            } catch {storageCapacity=nil;storageCheckError=error.localizedDescription}
         }
     }
     /// Explicit, session-only opt-in. Arming does not open a writer or save images.
@@ -64,12 +68,20 @@ enum CaptureFolders {
     private let capacityProbe:(URL,Bool)throws->DiagnosticStorageCapacity
     private let writeFile:(Data,URL)throws->Void
     private let synchronizeJournal:(FileHandle)throws->Void
+    private let writeJournal:(FileHandle,Data)throws->Void
+    private let encodeOriginal:((CGImage)throws->Data)?
+    private let volumeRequirement:CaptureFolders.VolumeRequirement?
     init(root:URL=CaptureFolders.diagnostics,maximumPendingFrames:Int=12,archiveStorage:DiagnosticArchiveStorage?=nil,
          capacityProbe:@escaping(URL,Bool)throws->DiagnosticStorageCapacity = {try DiagnosticStorageCapacity.read($0,includeImportant:$1)},
          writeFile:@escaping(Data,URL)throws->Void = {try $0.write(to:$1,options:.atomic)},
-         synchronizeJournal:@escaping(FileHandle)throws->Void = {try $0.synchronize()}) {
+         synchronizeJournal:@escaping(FileHandle)throws->Void = {try $0.synchronize()},
+         encodeOriginal:((CGImage)throws->Data)?=nil,
+         volumeRequirement:CaptureFolders.VolumeRequirement?=CaptureFolders.volumeRequirement,
+         writeJournal:@escaping(FileHandle,Data)throws->Void = {try $0.write(contentsOf:$1)}) {
         self.root=root;self.maximumPendingFrames=max(1,maximumPendingFrames);self.writeFile=writeFile
-        self.synchronizeJournal=synchronizeJournal;self.capacityProbe=capacityProbe
+        self.synchronizeJournal=synchronizeJournal;self.capacityProbe=capacityProbe;self.encodeOriginal=encodeOriginal
+        self.writeJournal=writeJournal
+        self.volumeRequirement=volumeRequirement.flatMap {$0.applies(to:root) ? $0:nil}
         self.archiveStorage=archiveStorage ?? (root==CaptureFolders.diagnostics ? .shared:nil)
     }
     nonisolated static func value<T:Encodable>(_ value:T?)->Any {
@@ -80,11 +92,15 @@ enum CaptureFolders {
     /// serial writer queue. The optional start event uses that same snapshot and
     /// precedes every frame, including frames accepted before the archive opens.
     func start(context:[String:Any],handOutlineCheckpoint:HandOutlineTracker.Checkpoint?=nil,
-               recordStartEvent:Bool=false,byteLimit:Int64?=nil,reserveBytes:Int64=2_000_000_000) throws {
+               recordStartEvent:Bool=false,byteLimit:Int64?=nil,reserveBytes:Int64=2_000_000_000,
+               profile:DiagnosticRecordingProfile?=nil) throws {
         guard canStart else {return}
         guard reserveBytes>=0,(byteLimit != nil || DiagnosticRecordingLimits.recordingGB.contains(limitGB)),
               byteLimit.map({$0>0 && $0<Int64.max-DiagnosticArchiveStorage.metadataAllowance}) ?? true else {
             throw NSError(domain:"PhysicalGo.Diagnostics",code:2,userInfo:[NSLocalizedDescriptionKey:"Invalid recording storage allowance."])
+        }
+        if let profile,byteLimit != profile.byteLimit || reserveBytes != profile.reserveBytes || archiveStorage != nil {
+            throw NSError(domain:"PhysicalGo.Diagnostics",code:2,userInfo:[NSLocalizedDescriptionKey:"Invalid storage allowance for the incident recording profile."])
         }
         let id=UUID(),formatter=DateFormatter();formatter.dateFormat="yyyy-MM-dd HH-mm-ss"
         let url=root.appendingPathComponent("Diagnostic \(formatter.string(from:Date())) \(id.uuidString.prefix(8))",isDirectory:true)
@@ -99,7 +115,9 @@ enum CaptureFolders {
             "time":Date().timeIntervalSince1970,"uptime":ProcessInfo.processInfo.systemUptime]:nil
         let writer=DiagnosticWriter(folder:url,limit:allocationRequest,requested:requested,reserve:reserveBytes,context:context,capacityProbe:capacityProbe,
             handOutlineCheckpoint:handOutlineCheckpoint,startEvent:startEvent,
-            archiveStorage:archiveStorage,minimumPayload:byteLimit==nil ? 64_000_000:nil,writeFile:writeFile,synchronizeJournal:synchronizeJournal)
+            archiveStorage:archiveStorage,minimumPayload:byteLimit==nil ? 64_000_000:nil,writeFile:writeFile,
+            synchronizeJournal:synchronizeJournal,profile:profile,encodeOriginal:encodeOriginal,volumeRequirement:volumeRequirement,
+            writeJournal:writeJournal)
         requestedRecordingBytes=requested;grantedRecordingBytes=nil
         writer.onAllocation={ [weak self] granted,capacity in
             guard let self,self.sessionID==id else {return}
@@ -253,16 +271,25 @@ private final class DiagnosticWriter {
     private let recordingID=UUID().uuidString
     private let writeFile:(Data,URL)throws->Void
     private let synchronizeJournal:(FileHandle)throws->Void
+    private let writeJournal:(FileHandle,Data)throws->Void
+    private let profile:DiagnosticRecordingProfile?
+    private let encodeOriginal:((CGImage)throws->Data)?
+    private let volumeRequirement:CaptureFolders.VolumeRequirement?
     var onFailure:((String)->Void)?
     var onAllocation:((Int64,DiagnosticStorageCapacity)->Void)?
     init(folder:URL,limit:Int64,requested:Int64,reserve:Int64,context:[String:Any],capacityProbe:@escaping(URL,Bool)throws->DiagnosticStorageCapacity,
          handOutlineCheckpoint:HandOutlineTracker.Checkpoint?,startEvent:[String:Any]?,
          archiveStorage:DiagnosticArchiveStorage?,minimumPayload:Int64?,
-         writeFile:@escaping(Data,URL)throws->Void,synchronizeJournal:@escaping(FileHandle)throws->Void) {
+         writeFile:@escaping(Data,URL)throws->Void,synchronizeJournal:@escaping(FileHandle)throws->Void,
+         profile:DiagnosticRecordingProfile?,encodeOriginal:((CGImage)throws->Data)?,volumeRequirement:CaptureFolders.VolumeRequirement?,
+         writeJournal:@escaping(FileHandle,Data)throws->Void) {
         self.folder=folder;self.limit=limit;self.requested=requested;self.reserve=reserve;self.context=context;self.writeFile=writeFile;self.capacityProbe=capacityProbe
-        self.synchronizeJournal=synchronizeJournal
+        self.synchronizeJournal=synchronizeJournal;self.profile=profile;self.encodeOriginal=encodeOriginal
+        self.volumeRequirement=volumeRequirement
+        self.writeJournal=writeJournal
         queue.async {
             do {
+                try self.volumeRequirement?.validate(self.folder)
                 if let handOutlineCheckpoint {
                     self.context["handOutlineCheckpoint"]=DiagnosticRecorder.value(handOutlineCheckpoint)
                 }
@@ -270,7 +297,7 @@ private final class DiagnosticWriter {
                 // and releases its large dictionary into the encoded manifest cache.
                 var initialEvent=startEvent.map {event in self.context.merging(event) {_,new in new}}
                 if let archiveStorage {
-                    try archiveStorage.allocate(payload:limit,minimumPayload:minimumPayload,allocationObserved:{ budget in
+                    try archiveStorage.allocate(payload:limit,minimumPayload:minimumPayload,recordingRoot:self.folder,allocationObserved:{ budget in
                         self.context["archiveByteLimit"]=budget
                         // Older automatic-clip context used this alias for a
                         // fixed cap. Both records must report the actual grant's cap.
@@ -288,8 +315,18 @@ private final class DiagnosticWriter {
         }
     }
     private func open() throws {
-        try FileManager.default.createDirectory(at:folder.appendingPathComponent("frames"),withIntermediateDirectories:true)
-        try FileManager.default.createDirectory(at:folder.appendingPathComponent("assets"),withIntermediateDirectories:true)
+        if profile != nil {
+            let capacity=try capacityProbe(folder,true)
+            guard let free=capacity.immediateBytes,free>=reserve,free-reserve>=requested else {
+                throw failure("Incident recording profile requires a full 40 GB grant above the 2 GB immediate-free reserve")
+            }
+            latestStorageCheck=capacity
+        }
+        for child in ["frames","assets"] {
+            let directory=folder.appendingPathComponent(child,isDirectory:true)
+            if let volumeRequirement {try volumeRequirement.createDirectory(directory)}
+            else {try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)}
+        }
         lease=try DiagnosticArchiveLock(folder.appendingPathComponent(".writer.lock"))
         let url=folder.appendingPathComponent("events.jsonl");try Data().write(to:url,options:.atomic)
         handle=try FileHandle(forWritingTo:url)
@@ -297,31 +334,44 @@ private final class DiagnosticWriter {
         self.context["recordingID"]=recordingID
         self.context["progressFile"]="progress.json"
         self.context["byteLimit"]=limit;self.context["requestedByteLimit"]=requested;self.context["reserveBytes"]=reserve
-        let capacity=try capacityProbe(folder,true);latestStorageCheck=capacity
+        let capacity=try latestStorageCheck ?? capacityProbe(folder,true);latestStorageCheck=capacity
         self.context["storageAtStart"]=capacity.evidence
-        let granted=limit
-        DispatchQueue.main.async {self.onAllocation?(granted,capacity)}
+        if let profile {
+            self.context["recordingProfile"]=profile.rawValue
+            self.context["durationSeconds"]=profile.durationSeconds
+            self.context["grantedByteLimit"]=limit
+            self.context["originalIntentFile"]="original-intent.json"
+        }
         if self.context["capturePolicy"] == nil {
             self.context["capturePolicy"]="Lossless PNG for camera images delivered to the app (~5 fps), including skipped, frozen and rejected analysis. A bounded writer backlog can omit images; image writing gap events record their count and capture uptime range. Recording resumes automatically. Native camera frames between app deliveries are not captured."
         }
         self.context["writerBackpressurePolicy"]="Bounded queue; omit and log images while full, resume when capacity returns. Recognition and clocks continue independently."
+        if profile != nil {
+            self.context["writerBackpressurePolicy"]="Stop the incident recording if the bounded writer queue cannot retain an analyzed original."
+        }
         try manifest(status:"recording",reason:nil)
         try progress(status:"recording",reason:nil)
+        let granted=limit
+        DispatchQueue.main.async {self.onAllocation?(granted,capacity)}
     }
     /// Advisory counters, not a replacement checkpoint or proof of clean close.
     /// Replay/crash recovery enumerate events.jsonl; only final session.json is
     /// authoritative for lifecycle completion. Identity prevents a copied/stale
     /// sidecar from being mistaken for this recording's progress.
-    private func progress(status:String,reason:String?)throws {
+    private func progress(status:String,reason:String?,useFailureAllowance:Bool=false)throws {
         var entry:[String:Any]=["schemaVersion":1,"kind":"diagnosticProgress","recordingID":recordingID,
             "status":status,"framesSaved":frames,"bytesWritten":bytes,"omittedImages":omittedImages,
             "updatedAt":Date().timeIntervalSince1970]
         entry["requestedByteLimit"]=requested;entry["grantedByteLimit"]=limit;entry["reserveBytes"]=reserve
+        if let profile {
+            entry["recordingProfile"]=profile.rawValue
+            entry["durationSeconds"]=profile.durationSeconds
+        }
         if let latestStorageCheck {entry["lastStorageCheck"]=latestStorageCheck.evidence}
         if let reason {entry["reason"]=reason}
-        try writeFile(JSONSerialization.data(withJSONObject:entry,options:.sortedKeys),folder.appendingPathComponent("progress.json"))
+        try writeMetadata(JSONSerialization.data(withJSONObject:entry,options:.sortedKeys),path:"progress.json",checkReserve:!useFailureAllowance)
     }
-    private func manifest(status:String,reason:String?) throws {
+    private func manifest(status:String,reason:String?,useFailureAllowance:Bool=false) throws {
         if cachedManifest==nil {
             cachedManifest=try DiagnosticManifest(context:context)
             // The encoded cache now owns the complete immutable checkpoint.
@@ -330,7 +380,14 @@ private final class DiagnosticWriter {
         }
         let data=try cachedManifest!.data(status:status,frames:frames,bytes:bytes,
             omittedImages:omittedImages,updatedAt:Date().timeIntervalSince1970,reason:reason)
-        try writeFile(data,folder.appendingPathComponent("session.json"))
+        try writeMetadata(data,path:"session.json",checkReserve:!useFailureAllowance)
+    }
+    private func writeMetadata(_ data:Data,path:String,checkReserve:Bool=true)throws {
+        if let profile {
+            guard data.count<=profile.maximumMetadataBytes else {throw failure("Incident recording sidecar exceeds its metadata byte limit")}
+            if checkReserve {try checkSpace(data.count)}
+        }
+        try write(data,path:path)
     }
     private func png(_ image:CGImage)throws->Data {
         let data=NSMutableData()
@@ -341,37 +398,70 @@ private final class DiagnosticWriter {
     }
     private func failure(_ text:String)->NSError {NSError(domain:"PhysicalGo.Diagnostics",code:1,userInfo:[NSLocalizedDescriptionKey:text])}
     private func checkSpace(_ amount:Int) throws {
-        guard bytes+Int64(amount)<=limit else {throw failure("recording storage limit reached: granted allowance (\(DiagnosticRecordingLimits.format(limit))); selected maximum was \(DiagnosticRecordingLimits.format(requested))")}
+        try volumeRequirement?.validate(folder)
+        // Keep room for three atomic sidecars and a bounded terminal journal record.
+        let metadataAllowance=Int64(profile.map {7 * $0.maximumMetadataBytes} ?? 0)
+        guard bytes+Int64(amount)<=limit-metadataAllowance else {throw failure("recording storage limit reached: granted allowance (\(DiagnosticRecordingLimits.format(limit))); selected maximum was \(DiagnosticRecordingLimits.format(requested))")}
         let capacity=try capacityProbe(folder,false);latestStorageCheck=capacity
+        if profile != nil,capacity.immediateBytes==nil {throw failure("Cannot verify the incident recording immediate-free reserve")}
         try capacity.requireImmediateSpace(amount:Int64(amount),reserve:reserve)
     }
     private func synchronize()throws {
         guard let handle else {throw failure("Diagnostic journal unavailable")}
         try synchronizeJournal(handle)
     }
-    private func append(_ entry:[String:Any],enforceLimit:Bool=true)throws {
+    private func journalData(_ entry:[String:Any])throws->Data {
         var data=try JSONSerialization.data(withJSONObject:entry,options:.sortedKeys);data.append(10)
-        if enforceLimit {try checkSpace(data.count)}
-        try handle?.write(contentsOf:data);bytes += Int64(data.count)
+        if let profile,data.count>profile.maximumMetadataBytes {throw failure("Incident recording event exceeds its metadata byte limit")}
+        return data
+    }
+    private func append(_ entry:[String:Any],enforceLimit:Bool=true)throws {
+        let data=try journalData(entry)
+        if enforceLimit || profile != nil {try checkSpace(data.count)}
+        try appendJournal(data)
+    }
+    private func appendJournal(_ data:Data)throws {
+        try volumeRequirement?.validate(folder)
+        guard let handle else {throw failure("Diagnostic journal unavailable")}
+        try writeJournal(handle,data);bytes += Int64(data.count)
         let now=ProcessInfo.processInfo.systemUptime
         if now-lastSync>=1 {try synchronize();lastSync=now}
     }
+    private func write(_ data:Data,path:String)throws {
+        let destination=folder.appendingPathComponent(path)
+        try volumeRequirement?.validate(destination.deletingLastPathComponent())
+        try writeFile(data,destination)
+    }
     private func save(_ data:Data,path:String)throws {
-        try checkSpace(data.count);try writeFile(data,folder.appendingPathComponent(path));bytes += Int64(data.count)
+        try checkSpace(data.count);try write(data,path:path);bytes += Int64(data.count)
     }
     private func abort(_ error:Error) {
         guard !closed else {return}
-        let message=error.localizedDescription
-        try? append(["event":"capture failed","reason":message,"time":Date().timeIntervalSince1970],enforceLimit:false)
-        try? progress(status:"finishing",reason:message)
-        do {
-            try manifest(status:"failed",reason:message)
-            try synchronize()
-            try progress(status:"failed",reason:message)
-        } catch {
-            // Failure to persist the terminal checkpoint/journal leaves advisory
-            // progress at "finishing" (or its previous snapshot). Do not invent
-            // a durable terminal state or recursively retry a failing sink.
+        let description=error.localizedDescription
+        let message=profile == nil ? description : String(decoding:description.utf8.prefix(2048),as:UTF8.self)
+        if (profile != nil || volumeRequirement != nil),handle==nil {
+            closed=true;lease=nil
+            DispatchQueue.main.async {self.onFailure?(message)}
+            return
+        }
+        let failureEntry:[String:Any]=["event":"capture failed","reason":message,"time":Date().timeIntervalSince1970]
+        if profile != nil {
+            // These bounded writes use the headroom withheld from new originals.
+            // The independent owner endpoint also reports failure if this volume is gone.
+            try? appendJournal(journalData(failureEntry))
+            try? manifest(status:"failed",reason:message,useFailureAllowance:true)
+            try? synchronize()
+            try? progress(status:"failed",reason:message,useFailureAllowance:true)
+        } else {
+            try? append(failureEntry,enforceLimit:false)
+            try? progress(status:"finishing",reason:message)
+            do {
+                try manifest(status:"failed",reason:message)
+                try synchronize()
+                try progress(status:"failed",reason:message)
+            } catch {
+                // A failed final checkpoint leaves advisory progress at its last durable state.
+            }
         }
         closed=true;try? handle?.close();handle=nil;lease=nil
         DispatchQueue.main.async {self.onFailure?(message)}
@@ -404,23 +494,53 @@ private final class DiagnosticWriter {
                 guard !self.closed else {return}
                 do {
                     let started=ProcessInfo.processInfo.systemUptime
-                    for asset in assets {
-                        switch asset {
-                        case .png(let path,let image):try self.save(self.png(image),path:path)
-                        case .bytes(let path,let data):try self.save(data,path:path)
-                        }
-                    }
-                    try self.save(self.png(image),path:entry["image"] as! String)
                     var entry=entry
+                    entry["writerQueueSeconds"]=started-enqueued
+                    if let profile=self.profile {
+                        guard self.frames<profile.maximumOriginals else {throw self.failure("Incident recording exceeded its original frame count limit")}
+                        guard assets.isEmpty else {throw self.failure("Incident recording profile only supports analyzed originals")}
+                        // Check event capacity before writing an image. Reserve the longest finite
+                        // JSON numbers for the two timestamps known only after the image write.
+                        var budget=entry
+                        budget["imageCommittedAtUnix"] = -Double.greatestFiniteMagnitude
+                        budget["imageWriteSeconds"] = -Double.greatestFiniteMagnitude
+                        let metadataBytes=try self.journalData(budget).count
+                        let data=try self.encodeOriginal?(image) ?? self.png(image)
+                        guard (1...profile.maximumOriginalBytes).contains(data.count) else {
+                            throw self.failure("Incident recording original PNG exceeds its encoded byte limit")
+                        }
+                        // Persist source provenance before exposing the original. The intent
+                        // also describes the surviving image if its journal append fails.
+                        let intent:[String:Any]=["schemaVersion":1,"kind":"diagnosticOriginalIntent",
+                            "recordingID":self.recordingID,"encodedBytes":data.count,"frame":entry]
+                        let intentData=try JSONSerialization.data(withJSONObject:intent,options:.sortedKeys)
+                        try self.checkSpace(data.count+metadataBytes+intentData.count)
+                        try self.writeMetadata(intentData,path:"original-intent.json",checkReserve:false)
+                        try self.write(data,path:entry["image"] as! String)
+                        self.bytes += Int64(data.count)
+                    } else {
+                        for asset in assets {
+                            switch asset {
+                            case .png(let path,let image):try self.save(self.png(image),path:path)
+                            case .bytes(let path,let data):try self.save(data,path:path)
+                            }
+                        }
+                        try self.save(self.png(image),path:entry["image"] as! String)
+                    }
                     if entry["runId"] != nil && entry["sourceFrame"] != nil {
                         entry["imageCommittedAtUnix"]=Date().timeIntervalSince1970
                     }
-                    entry["writerQueueSeconds"]=started-enqueued
                     entry["imageWriteSeconds"]=ProcessInfo.processInfo.systemUptime-started
-                    try self.append(entry);self.frames += 1
-                    if self.frames%25==0 {try self.progress(status:"recording",reason:nil)}
+                    if self.profile != nil {
+                        // The image and its journal row were admitted together. A new
+                        // capacity sample can refuse later originals, never this row.
+                        try self.appendJournal(self.journalData(entry))
+                    } else {try self.append(entry)}
+                    self.frames += 1
                     let frames=self.frames,bytes=self.bytes
                     DispatchQueue.main.async {completion(frames,bytes)}
+                    if self.profile != nil {try self.checkSpace(1)}
+                    if self.frames%25==0 {try self.progress(status:"recording",reason:nil)}
                 }catch {self.abort(error)}
             }
         }

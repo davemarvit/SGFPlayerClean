@@ -14,13 +14,25 @@ import Darwin
         let expiresAtUnix: Double
         let durationSeconds: Int
         let byteLimit: Int64
+        var recordingProfile: String? = nil
+
+        var profile: DiagnosticRecordingProfile? {recordingProfile.flatMap(DiagnosticRecordingProfile.init(rawValue:))}
+
+        func matches(runId: String, appPID: Int32, now: Double) -> Bool {
+            schemaVersion == 1 && self.runId == runId && self.appPID == appPID && action == "start" &&
+                !sessionKey.isEmpty && sessionKey.utf8.count <= 128 &&
+                issuedAtUnix.isFinite && (0...10).contains(now-issuedAtUnix)
+        }
 
         func remaining(runId: String, appPID: Int32, now: Double) -> Double? {
-            guard schemaVersion == 1, self.runId == runId, self.appPID == appPID, action == "start",
-                  !sessionKey.isEmpty, sessionKey.utf8.count <= 128,
-                  issuedAtUnix.isFinite, expiresAtUnix.isFinite, (0...10).contains(now-issuedAtUnix),
-                  (1...600).contains(durationSeconds), (1...4_000_000_000).contains(byteLimit),
-                  expiresAtUnix <= issuedAtUnix+Double(durationSeconds) else {return nil}
+            guard matches(runId:runId,appPID:appPID,now:now),expiresAtUnix.isFinite else {return nil}
+            if recordingProfile != nil {
+                guard let profile,durationSeconds==profile.durationSeconds,byteLimit==profile.byteLimit,
+                      expiresAtUnix==issuedAtUnix+Double(durationSeconds) else {return nil}
+            } else {
+                guard (1...600).contains(durationSeconds),(1...4_000_000_000).contains(byteLimit),
+                      expiresAtUnix<=issuedAtUnix+Double(durationSeconds) else {return nil}
+            }
             let remaining=expiresAtUnix-now
             return remaining>0 ? remaining:nil
         }
@@ -53,15 +65,27 @@ import Darwin
         let omittedImages: Int
         let recordingFolder: String?
         let reason: String?
+        let recordingProfile: String?
+        let durationSeconds: Int?
+        let requestedByteLimit: Int64?
+        let grantedByteLimit: Int64?
+        let reserveBytes: Int64?
+    }
+
+    struct Clock {
+        var uptime: () -> Double = { ProcessInfo.processInfo.systemUptime }
+        var wallTime: () -> Double = { Date().timeIntervalSince1970 }
     }
 
     struct Observation {
+        struct SourceID: Hashable {let epoch: UUID;let frame: UInt64}
         let image: CGImage
         let frame: PhysicalLaserFrameBroker.Frame
         let cameraID: String
         let cameraContext: String
         let handObstructed: Bool?
         let alignmentValid: Bool
+        var sourceID: SourceID {.init(epoch:frame.streamEpoch,frame:frame.frameID)}
 
         init(image: CGImage, frame: PhysicalLaserFrameBroker.Frame, cameraID: String, cameraContext: String,
              evidence: CameraAnalysisPipeline.CameraSafety, alignmentNeedsRecovery: Bool) {
@@ -72,38 +96,73 @@ import Darwin
         }
     }
 
-    /// One newest current result and one main-queue drain. The camera safety
-    /// lane never waits for the lock, main application, recording or I/O.
+    /// One scheduled main-queue drain. The legacy run takes the newest result.
+    /// Full-rate runs retain a bounded burst or report a terminal delivery loss.
     final class Mailbox: @unchecked Sendable {
-        private let lock=NSLock()
-        private var pending: Observation?
+        private let lock: NSLock
+        private let lossGate=DispatchSemaphore(value:0)
+        private var pending=[Observation]()
         private var scheduled=false
         private var delivery: (@MainActor (Observation)->Void)?
+        private var onLoss: (@MainActor ()->Void)?
 
-        func begin(_ delivery: @escaping @MainActor (Observation)->Void) {
-            lock.lock();self.delivery=delivery;lock.unlock()
+        init(lock: NSLock=NSLock()) {self.lock=lock}
+
+        func begin(onLoss: (@MainActor ()->Void)?=nil,_ delivery: @escaping @MainActor (Observation)->Void) {
+            lock.withLock {
+                self.delivery=delivery;self.onLoss=onLoss
+                if onLoss != nil {lossGate.signal()}
+            }
         }
 
-        func retire() {
-            lock.lock();delivery=nil;pending=nil;lock.unlock()
+        @discardableResult func retire() -> (observations:[Observation],lost:Bool) {
+            lock.withLock {
+                let fullRate=onLoss != nil
+                // Consuming the gate races atomically with an unsuccessful offer.
+                // A late offer after retirement cannot turn a closed run into a loss.
+                let lost=fullRate && lossGate.wait(timeout:.now()) == .timedOut
+                let observations=fullRate ? pending:[]
+                delivery=nil;onLoss=nil;pending=[]
+                return (observations,lost)
+            }
         }
 
         func offer(_ observation: Observation) {
-            guard lock.try() else {return}
-            guard delivery != nil,
-                  pending.map({$0.frame.capturedAtUptime<observation.frame.capturedAtUptime}) ?? true else {
-                lock.unlock();return
+            guard lock.try() else {signalLoss();return}
+            guard delivery != nil else {lock.unlock();return}
+            if onLoss != nil {
+                guard !pending.contains(where:{$0.sourceID==observation.sourceID}) else {lock.unlock();return}
+                guard pending.count<12 else {signalLoss();lock.unlock();return}
+                pending.append(observation)
+            } else {
+                guard pending.first.map({$0.frame.capturedAtUptime<observation.frame.capturedAtUptime}) ?? true else {
+                    lock.unlock();return
+                }
+                pending=[observation]
             }
-            pending=observation
             let dispatch = !scheduled;scheduled=true;lock.unlock()
             if dispatch {DispatchQueue.main.async { [weak self] in self?.drain() }}
         }
 
+        private func signalLoss() {
+            // The safety producer never waits. Only the first loss can schedule a notification.
+            guard lossGate.wait(timeout:.now()) == .success else {return}
+            DispatchQueue.main.async { [weak self] in
+                guard let self else {return}
+                let callback=self.lock.withLock {self.onLoss}
+                callback?()
+            }
+        }
+
         @MainActor private func drain() {
-            lock.lock()
-            let observation=pending,delivery=self.delivery
-            pending=nil;scheduled=false;lock.unlock()
-            if let observation {delivery?(observation)}
+            let (observations,deliver)=lock.withLock {
+                let batch=(pending,delivery)
+                pending=[];scheduled=false
+                return batch
+            }
+            for observation in observations.sorted(by:{$0.frame.capturedAtUptime<$1.frame.capturedAtUptime}) {
+                deliver?(observation)
+            }
         }
     }
 
@@ -111,6 +170,7 @@ import Darwin
         let bridge: URL
         let captures: URL
         let runId: String
+        let volumeRequirement: CaptureFolders.VolumeRequirement?
         private var namespace: URL {bridge.appendingPathComponent("incident-recording",isDirectory:true)}
         private var endpoint: URL {namespace.appendingPathComponent(runId,isDirectory:true)}
         private var incidentRoot: URL {captures.appendingPathComponent("Incidents",isDirectory:true)}
@@ -147,7 +207,9 @@ import Darwin
         }
 
         func reserveRun() throws -> URL {
-            try verifyEndpoint();try verifyDirectory(captures)
+            try verifyEndpoint()
+            try volumeRequirement?.validate(incidentRoot)
+            try verifyDirectory(captures)
             if mkdir(incidentRoot.path,0o700) != 0 && errno != EEXIST {
                 throw failure("Cannot create the incident recordings directory.")
             }
@@ -160,14 +222,17 @@ import Darwin
         func write(_ status: Status) throws {
             try verifyEndpoint()
             let data=try JSONEncoder().encode(status)
+            if let rawProfile=status.recordingProfile,let profile=DiagnosticRecordingProfile(rawValue:rawProfile),
+               data.count>profile.maximumMetadataBytes {throw failure("Incident recording status exceeds its byte limit.")}
             try data.write(to:endpoint.appendingPathComponent("status.json"),options:.atomic)
         }
     }
 
-    nonisolated let mailbox=Mailbox()
+    nonisolated let mailbox: Mailbox
     let runId: String
     private let appPID: Int32
     private let paths: Paths
+    private let clock: Clock
     private let readQueue=DispatchQueue(label:"PhysicalGo.incidentRecordingInput",qos:.utility)
     private let makeRecorder: @MainActor (URL)->DiagnosticRecorder
     private var recorder: DiagnosticRecorder?
@@ -176,6 +241,8 @@ import Darwin
     private var deadline=0.0
     private var beganAt=0.0
     private var lastCapture=0.0
+    private var recordedSources=Set<Observation.SourceID>()
+    private var retiring=false
     private var stopReason: String?
     private var failureReason: String?
     private var finalStatusSubmitted=false
@@ -196,10 +263,14 @@ import Darwin
     }
 
     init(runId: String, bridge: URL, captures: URL, appPID: Int32=ProcessInfo.processInfo.processIdentifier,
-         makeRecorder: @escaping @MainActor (URL)->DiagnosticRecorder = {DiagnosticRecorder(root:$0)}) {
+         clock: Clock = .init(),
+         volumeRequirement: CaptureFolders.VolumeRequirement?=CaptureFolders.volumeRequirement,
+         mailbox: Mailbox = .init(),
+         makeRecorder: (@MainActor (URL)->DiagnosticRecorder)?=nil) {
         precondition(UUID(uuidString:runId)?.uuidString.lowercased()==runId)
-        self.runId=runId;self.appPID=appPID;self.makeRecorder=makeRecorder
-        self.paths=Paths(bridge:bridge,captures:captures,runId:runId)
+        self.runId=runId;self.appPID=appPID;self.clock=clock;self.mailbox=mailbox
+        self.makeRecorder=makeRecorder ?? {DiagnosticRecorder(root:$0,volumeRequirement:volumeRequirement)}
+        self.paths=Paths(bridge:bridge,captures:captures,runId:runId,volumeRequirement:volumeRequirement)
     }
 
     func start() {
@@ -215,24 +286,42 @@ import Darwin
     }
 
     private func observeRun() async {
-        let waitUntil=ProcessInfo.processInfo.systemUptime+10
-        while !Task.isCancelled,stopReason==nil,ProcessInfo.processInfo.systemUptime<waitUntil {
+        let waitUntil=clock.uptime()+10
+        while !Task.isCancelled,stopReason==nil,clock.uptime()<waitUntil {
             do {
                 if let request=try await background({try $0.read("request.json",as:Request.self)}) {
-                    guard let remaining=request.remaining(runId:runId,appPID:appPID,now:Date().timeIntervalSince1970),
+                    let now=clock.wallTime()
+                    guard request.matches(runId:runId,appPID:appPID,now:now),
                           stopReason==nil else {return}
-                    let acceptedDeadline=ProcessInfo.processInfo.systemUptime+remaining
-                    let folder=try await background {try $0.reserveRun()}
+                    let remaining=request.remaining(runId:runId,appPID:appPID,now:now)
+                    guard remaining != nil || request.recordingProfile != nil else {return}
+                    let acceptedDeadline=clock.uptime()+(remaining ?? 0)
+                    let folder: URL
+                    do {folder=try await background {try $0.reserveRun()}}
+                    catch let error as CaptureFolders.VolumeError {
+                        // An unavailable volume cannot be reserved. Preserve any prior
+                        // run receipt already published at this endpoint.
+                        guard try await background({try $0.read("status.json",as:Status.self)})==nil else {return}
+                        owner=request;publish(.failed,reason:error.localizedDescription);return
+                    }
                     owner=request;deadline=acceptedDeadline
-                    guard stopReason==nil,ProcessInfo.processInfo.systemUptime<deadline else {
+                    guard remaining != nil else {
+                        let reason=request.profile == nil ? "Unsupported incident recording profile." : "Invalid incident recording profile bounds."
+                        publish(.failed,reason:reason);return
+                    }
+                    guard stopReason==nil,clock.uptime()<deadline else {
                         publish(.failed,reason:"Incident recording stopped before its writer started.");return
                     }
                     let recorder=makeRecorder(folder);self.recorder=recorder
                     try recorder.start(context:["runId":runId,"sessionKey":request.sessionKey,"appPID":appPID,
                         "capturePolicy":"Bounded recording of analyzed camera frames with original source identity."],
-                        recordStartEvent:true,byteLimit:request.byteLimit)
-                    beganAt=ProcessInfo.processInfo.systemUptime
-                    mailbox.begin { [weak self] in self?.record($0) }
+                        recordStartEvent:true,byteLimit:request.byteLimit,profile:request.profile)
+                    beganAt=clock.uptime()
+                    let onLoss: (@MainActor ()->Void)?
+                    if request.profile != nil {
+                        onLoss = { [weak self] in self?.stop(reason:"Incident recording mailbox could not retain an analyzed original.") }
+                    } else {onLoss=nil}
+                    mailbox.begin(onLoss:onLoss) { [weak self] in self?.record($0) }
                     await report(request,recorder:recorder)
                     return
                 }
@@ -252,7 +341,7 @@ import Darwin
                 publish(failureReason==nil ? .stopped:.failed,reason:failureReason ?? stopReason)
                 return
             }
-            if stopReason==nil,ProcessInfo.processInfo.systemUptime>=deadline {
+            if stopReason==nil,clock.uptime()>=deadline {
                 stop(reason:"Incident recording deadline elapsed.")
             }
             if stopReason==nil {
@@ -263,6 +352,10 @@ import Darwin
                 } catch {stop(reason:error.localizedDescription,failure:true)}
             }
             if recorder.state == .failed {continue}
+            if let profile=request.profile,recorder.grantedRecordingBytes != profile.byteLimit {
+                try? await Task.sleep(nanoseconds:100_000_000)
+                continue
+            }
             let state: State = stopReason != nil ? .finishing : recorder.savedFrames>0 ? .recording:.starting
             publish(state,reason:failureReason ?? stopReason)
             try? await Task.sleep(nanoseconds:100_000_000)
@@ -271,14 +364,29 @@ import Darwin
 
     private func record(_ observation: Observation) {
         let frame=observation.frame
-        let now=ProcessInfo.processInfo.systemUptime
-        guard let recorder,let owner,stopReason==nil,now<deadline,frame.frameID>0,
-              frame.capturedAtUptime>=beganAt,frame.capturedAtUptime>lastCapture,
+        let now=clock.uptime()
+        guard let recorder,let owner,stopReason==nil else {return}
+        let fullRate=owner.profile != nil
+        guard fullRate || now<deadline else {return}
+        let supportedSource=frame.frameID>0 &&
+            (frame.timestampSource=="cameraPresentation" || frame.timestampSource=="callback") &&
+            !observation.cameraID.isEmpty && !observation.cameraContext.isEmpty
+        if fullRate && (!supportedSource || !frame.capturedAtUptime.isFinite ||
+            !frame.arrivedAtUptime.isFinite || !frame.capturedAtUnix.isFinite || frame.presentationSeconds?.isFinite==false) {
+            stop(reason:"Unsupported source for the incident recording profile.",failure:true);return
+        }
+        guard supportedSource,
+              !fullRate || frame.capturedAtUptime<deadline,
+              frame.capturedAtUptime>=beganAt,
               frame.capturedAtUptime<=frame.arrivedAtUptime,frame.arrivedAtUptime<=now,
-              frame.capturedAtUnix>=owner.issuedAtUnix,frame.capturedAtUnix<owner.expiresAtUnix,
-              frame.timestampSource=="cameraPresentation" || frame.timestampSource=="callback",
-              !observation.cameraID.isEmpty,
-              !observation.cameraContext.isEmpty else {return}
+              frame.capturedAtUnix>=owner.issuedAtUnix,frame.capturedAtUnix<owner.expiresAtUnix else {return}
+        if fullRate {
+            guard !recordedSources.contains(observation.sourceID) else {return}
+            guard frame.capturedAtUptime>lastCapture else {
+                stop(reason:"Incident recording received a distinct analyzed original out of capture order.",failure:true);return
+            }
+            recordedSources.insert(observation.sourceID)
+        } else if frame.capturedAtUptime<=lastCapture {return}
         lastCapture=frame.capturedAtUptime
         var source: [String:Any]=["streamEpoch":frame.streamEpoch.uuidString,
             "frameID":frame.frameID,"capturedAtUptime":frame.capturedAtUptime,
@@ -286,26 +394,43 @@ import Darwin
             "timestampSource":frame.timestampSource]
         if let presentation=frame.presentationSeconds,presentation.isFinite {source["presentationSeconds"]=presentation}
         let hand: Any = observation.handObstructed.map { $0 as Any } ?? NSNull()
-        _=recorder.capture(observation.image,at:frame.capturedAtUptime,context:[
+        let ticket=recorder.capture(observation.image,at:frame.capturedAtUptime,context:[
             "runId":runId,"cameraID":observation.cameraID,"cameraContext":observation.cameraContext,
             "sourceFrame":source,"handObstructed":hand,"alignmentValid":observation.alignmentValid
         ],reference:nil,anchor:nil,anchorRevision:0)
+        if fullRate,ticket==nil,recorder.isCapturing {
+            stop(reason:"The incident recording writer could not retain every analyzed original.",failure:true)
+        }
     }
 
     func stop(reason: String, failure: Bool=false) {
         if failure && failureReason==nil {failureReason=reason}
-        guard stopReason==nil else {return}
-        stopReason=reason;mailbox.retire()
-        recorder?.stop(reason:reason,failure:failure)
+        guard stopReason==nil,!retiring else {return}
+        retiring=true
+        let pending=mailbox.retire()
+        if failureReason==nil {
+            for observation in pending.observations.sorted(by:{$0.frame.capturedAtUptime<$1.frame.capturedAtUptime}) {
+                record(observation)
+                if failureReason != nil {break}
+            }
+        }
+        if pending.lost && failureReason==nil {failureReason="Incident recording mailbox could not retain an analyzed original."}
+        let finalReason=failureReason ?? reason
+        stopReason=finalReason
+        recorder?.stop(reason:finalReason,failure:failureReason != nil)
     }
 
     private func publish(_ state: State,reason: String?) {
         guard let owner,!finalStatusSubmitted else {return}
         if state.terminal {finalStatusSubmitted=true;mailbox.retire()}
+        let accepted=owner.profile.flatMap {recorder?.grantedRecordingBytes==$0.byteLimit ? $0:nil}
+        let boundedReason=owner.recordingProfile == nil ? reason : reason.map {String(decoding:$0.utf8.prefix(2048),as:UTF8.self)}
         statusWriter.submit(.init(schemaVersion:1,runId:runId,sessionKey:owner.sessionKey,appPID:appPID,
-            state:state,updatedAtUnix:Date().timeIntervalSince1970,
+            state:state,updatedAtUnix:clock.wallTime(),
             savedFrames:recorder?.savedFrames ?? 0,omittedImages:recorder?.omittedImages ?? 0,
-            recordingFolder:recorder?.folder?.path,reason:reason))
+            recordingFolder:recorder?.folder?.path,reason:boundedReason,recordingProfile:accepted?.rawValue,
+            durationSeconds:accepted?.durationSeconds,requestedByteLimit:accepted?.byteLimit,
+            grantedByteLimit:accepted?.byteLimit,reserveBytes:accepted?.reserveBytes))
     }
 
     private func statusWritten(_ status: Status,error: Error?) {

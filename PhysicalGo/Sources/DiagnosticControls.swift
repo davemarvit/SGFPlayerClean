@@ -7,6 +7,7 @@ struct DiagnosticControls:View {
     @State private var confirmClear=false
     @State private var clearing=false
     @State private var clearMessage:String?
+    @State private var folderError:String?
     var body:some View {
         VStack(alignment:.leading,spacing:16) {
             Text("Advanced settings").font(.title2.bold())
@@ -53,9 +54,12 @@ struct DiagnosticControls:View {
                     KeepDiagnosticCapture(folder:diagnostics.folder)
                     Button("Show continuous recordings") {
                         let folder=diagnostics.folder ?? CaptureFolders.root
-                        try? FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
-                        NSWorkspace.shared.open(folder)
+                        do {
+                            try CaptureFolders.prepareDirectory(folder)
+                            folderError=NSWorkspace.shared.open(folder) ? nil : "Could not open the recording folder."
+                        } catch {folderError="Could not open the recording folder: \(error.localizedDescription)"}
                     }
+                    if let folderError {Text(folderError).foregroundStyle(.red)}
                 }.padding(6)
             }
             Picker("Shared camera archive allowance",selection:$diagnostics.archiveLimitGB) {
@@ -183,9 +187,7 @@ private struct KeepDiagnosticCapture:View {
             if let folder {
                 Toggle("Keep this recording — exclude from rotation",isOn:Binding(get:{kept},set:{value in
                     do {
-                        let marker=folder.appendingPathComponent("KEEP")
-                        if value {try Data().write(to:marker,options:.atomic)}
-                        else if FileManager.default.fileExists(atPath:marker.path) {try FileManager.default.removeItem(at:marker)}
+                        try DiagnosticArchiveStorage.setKept(value,folder:folder)
                         kept=value;error=nil
                     } catch {self.error="Could not change recording retention: \(error.localizedDescription)"}
                 })).disabled(!FileManager.default.fileExists(atPath:folder.path))
@@ -193,5 +195,8 @@ private struct KeepDiagnosticCapture:View {
             }
         }.onAppear {refresh()}.onChange(of:folder) {_,_ in refresh()}
     }
-    private func refresh() {kept=folder.map{FileManager.default.fileExists(atPath:$0.appendingPathComponent("KEEP").path)} ?? false;error=nil}
+    private func refresh() {
+        do {kept=try folder.map {try DiagnosticArchiveStorage.isKept($0)} ?? false;error=nil}
+        catch {kept=false;self.error="Could not check recording retention: \(error.localizedDescription)"}
+    }
 }
