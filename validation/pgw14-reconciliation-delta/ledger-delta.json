@@ -1,0 +1,235 @@
+{
+  "schema": "pgw14-ledger-delta-v1",
+  "baseline": {
+    "path": "../../../documentation/pgw14-reconciliation/pgw14-coverage-ledger-v2.json",
+    "sha256": "386e9490c465dd6862c88ebde1b47bc52e4b7ac26005a7718e51cc3b8e08a0d0",
+    "rowOrdinals": "one-based entries order",
+    "rows": 105,
+    "statusCounts": {
+      "open": 22,
+      "provedcomplete": 32,
+      "superseded": 2,
+      "insufficientevidence": 49
+    }
+  },
+  "historicalTriage": {
+    "path": "../../../documentation/pgw14-reconciliation/pgw14-insufficient-evidence-review.json",
+    "sha256": "af409fa389e99eacf29fb4c6dd84f838a944d2d1d7f80ebd8c55a4a9e4677b32"
+  },
+  "installedNativeProductionSource": "423b678d8d8d10ef8b2ad5b848746a4ede635427",
+  "scope": "Scoped native software subgroup complete offline. Overall PG-W14 reconciliation remains partial.",
+  "scopedOfflineComplete": [
+    {
+      "requirement": "Ordered retained stages and exactly-once timeline accounting",
+      "stableIds": [
+        "PLAY-01",
+        "PLAY-02",
+        "PLAY-03",
+        "TEST-01"
+      ],
+      "qualificationCommit": "4edef82252e1a688f45edc4e6d78b9ba2cd2985d",
+      "timingChecks": 110,
+      "persistenceChecks": 30,
+      "receipts": [
+        {
+          "path": "../pgw14-ordered-stage/boundary-followup.json",
+          "sha256": "48e6e2f35a58a111ac571143294ce4e186cb694de19d861245d719f95d152d75"
+        },
+        {
+          "path": "../pgw14-ordered-stage/independent-boundary-review.md",
+          "sha256": "5da91aa77f567cb8c5af0392854a89ae17e2eddcf6b33f73dac4e565459530de"
+        }
+      ],
+      "rowOrdinals": [
+        16,
+        17,
+        29
+      ]
+    },
+    {
+      "requirement": "Reviewed balances and pending unknown presses survive reopen, next timed turn applies once",
+      "historicalAcceptanceSourceLine": 407,
+      "stableIds": [
+        "PLAY-01",
+        "PLAY-03",
+        "TEST-01"
+      ],
+      "qualificationCommit": "ba4d534b7449a66ad8b0331fa23ba78233c45680",
+      "checks": 25,
+      "receipt": {
+        "path": "../pgw14-clock-resume-loop/qualification.json",
+        "sha256": "098776dc03482430eeb01110baef51d1abf31a7540a80695b7cd4853ca23d3c7"
+      },
+      "rowOrdinals": [
+        29,
+        38,
+        39
+      ]
+    },
+    {
+      "requirement": "Unreviewed verified move exports without invented timing and preserves source provenance",
+      "historicalAcceptanceSourceLine": 407,
+      "stableIds": [
+        "PLAY-01",
+        "PLAY-03",
+        "TEST-01"
+      ],
+      "qualificationCommit": "608ca52d8d6ed6972ba9902bdf9772c89ff6fb9d",
+      "newChecks": 37,
+      "repeatedPriorClockResumeChecks": 25,
+      "receipt": {
+        "path": "../pgw14-prereview-export/qualification.json",
+        "sha256": "25b1146d17e8119282bb6613ebb32f2f545a88c84fcfaf508e1f337eaa6df068"
+      },
+      "rowOrdinals": [
+        29,
+        38,
+        39
+      ]
+    }
+  ],
+  "chronologyHistoryOnly": {
+    "count": 47,
+    "basis": "Insufficient-evidence headings from the original triage. Rows 38 and 39 also furnish scoped product acceptance anchors above.",
+    "source": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/LivePositionIssues.md",
+    "sourceLinesByRowOrdinal": {
+      "37": 371,
+      "38": 388,
+      "39": 398,
+      "43": 604,
+      "44": 649,
+      "46": 759,
+      "47": 792,
+      "48": 839,
+      "49": 902,
+      "50": 942,
+      "51": 1014,
+      "52": 1042,
+      "53": 1807,
+      "54": 1852,
+      "55": 1933,
+      "56": 1948,
+      "57": 1981,
+      "58": 2004,
+      "59": 2019,
+      "60": 2042,
+      "61": 2084,
+      "62": 2106,
+      "63": 2141,
+      "64": 2166,
+      "65": 2216,
+      "66": 2247,
+      "67": 2276,
+      "68": 2302,
+      "69": 2313,
+      "70": 2333,
+      "71": 2343,
+      "72": 2373,
+      "73": 2445,
+      "74": 2473,
+      "75": 2494,
+      "76": 2572,
+      "77": 2630,
+      "78": 2667,
+      "79": 2725,
+      "80": 2821,
+      "81": 2870,
+      "82": 2899,
+      "83": 2934,
+      "84": 2976,
+      "85": 2995,
+      "89": 3174,
+      "90": 3239
+    }
+  },
+  "otherTriageDispositions": [
+    {
+      "stableIds": [
+        "TIME-01",
+        "REC-02",
+        "TEST-01"
+      ],
+      "disposition": "Scoped source/test mapping already established in historical triage for separate processed optical and native adequate/click expiry. Physical evidence remains separately gated.",
+      "rowOrdinal": 8
+    },
+    {
+      "stableIds": [
+        "TEST-01"
+      ],
+      "disposition": "Historical combined workflow superseded by segmented policy and exact release receipts.",
+      "rowOrdinal": 30
+    }
+  ],
+  "remainingRoadmapMappings": [
+    {
+      "stableIds": [
+        "PG-W03",
+        "PLAY-02",
+        "CAM-03",
+        "REC-02",
+        "TEST-01"
+      ],
+      "requirement": "Current recorded visibility and actual participant hand recovery",
+      "rowOrdinals": [
+        1,
+        2,
+        4,
+        6,
+        7,
+        10,
+        16,
+        17,
+        86,
+        87,
+        88,
+        91,
+        93,
+        94,
+        95,
+        97,
+        99,
+        103,
+        104
+      ]
+    },
+    {
+      "stableIds": [
+        "PG-W05",
+        "PLAY-01",
+        "PLAY-02",
+        "PLAY-03",
+        "TEST-01"
+      ],
+      "requirement": "Current occupied-board and normal-play continuity, including applicable capture, timing and outage behavior",
+      "rowOrdinals": [
+        1,
+        2,
+        4,
+        6,
+        7,
+        10,
+        29,
+        91,
+        93,
+        94,
+        95,
+        97,
+        99,
+        103,
+        104
+      ]
+    },
+    {
+      "stableIds": [
+        "PG-W07",
+        "LAS-01"
+      ],
+      "requirement": "Informative physical motion and independent validation",
+      "rowOrdinals": [
+        100,
+        101
+      ]
+    }
+  ],
+  "conditionalCompatibility": "Exact 0.156 incident archive and arbitrary legacy SGF root-comment interchange require a separate current requirement or reproduction."
+}
