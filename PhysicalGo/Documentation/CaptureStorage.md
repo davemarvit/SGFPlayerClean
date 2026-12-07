@@ -8,6 +8,8 @@ Guarded cutover installed host `24de4ff0d1d1adc07cca02f7a2f075065435e926`, signe
 
 The actual T9 synthetic writer passed 21 checks and production Python decoded the stopped PNG bracket. Legacy readers still resolve the original absolute paths. Keep those paths and link targets while relocation remains unqualified and source retirement is deferred.
 
+The installed T9 root remains active after r4. The live recorder stopped before controller admission with 97 original frames saved and one omission, with room under the 40 GB grant. The completed cutover and synthetic writer evidence are retained. The 12-slot write queue filled under live load. The idle T9 replay retained all 180 originals. PG-W03 is investigating a production-load recorder repair. [Original r4 result](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/q17-visible-test-20261206-r4/attended/1796606651459743000/q17-visible-result.json>)
+
 [Migration audit](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/startup-lifecycle-20261206/review/q17-visible-preparation-20261206/t9-migration/audit.md>) · [Bounded recording and closure contract](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/startup-lifecycle-20261206/review/q17-visible-preparation-20261206/r3-capacity-review/implementation-contract.md>) · [Current order](ImplementationRoadmap.md)
 
 ---
