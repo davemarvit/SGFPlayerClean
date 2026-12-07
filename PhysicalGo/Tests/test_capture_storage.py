@@ -14,6 +14,19 @@ sys.path.insert(0, str(ROOT))
 from scripts.capture_storage import capture_root, capture_storage, installed_status, mounted_volume_uuid
 
 VOLUME_UUID = "77F3A7FC-474F-355F-AEBB-B6517A0681D2"
+DATA_UUID = "989FC1DD-7626-4264-AA8B-9EC6A3AEFBC9"
+DF_HEADER = "Filesystem   1024-blocks     Used Available Capacity Mounted on"
+
+
+def df_output(mount, device="/dev/disk3s5"):
+    return subprocess.CompletedProcess([], 0, f"{DF_HEADER}\n{device} 100 50 50 50% {mount}\n")
+
+
+def disk_output(mount, device="/dev/disk3s5", identifier=None, uuid=VOLUME_UUID):
+    return subprocess.CompletedProcess([], 0, plistlib.dumps({
+        "MountPoint": str(mount), "DeviceNode": device, "DeviceIdentifier": identifier or Path(device).name,
+        "VolumeUUID": uuid,
+    }))
 
 
 class CaptureStorageTests(unittest.TestCase):
@@ -123,18 +136,101 @@ class CaptureStorageTests(unittest.TestCase):
                 mounted_volume_uuid(alias)
         probe.assert_not_called()
 
-    def test_diskutil_result_must_identify_exact_backing_mount(self):
-        root = self.base.resolve()
-        mount = root
-        while mount.parent != mount and mount.parent.stat().st_dev == root.stat().st_dev:
-            mount = mount.parent
-        with patch("scripts.capture_storage.subprocess.run") as probe:
-            probe.return_value.stdout = plistlib.dumps({"VolumeUUID": VOLUME_UUID, "MountPoint": str(mount)})
+    def test_apfs_firmlink_uses_the_backing_device_instead_of_the_path_ancestors(self):
+        root = self.base.resolve() / "Users/Dave/ActiveCaptures"
+        mount = self.base.resolve() / "System/Volumes/Data"
+        root.mkdir(parents=True)
+        mount.mkdir(parents=True)
+        self.assertFalse(root.is_relative_to(mount))
+        self.assertEqual(root.stat().st_dev, root.parent.stat().st_dev)
+        self.assertEqual(root.stat().st_dev, mount.stat().st_dev)
+        with patch("scripts.capture_storage.subprocess.run",
+                   side_effect=[df_output(mount), disk_output(mount, uuid=DATA_UUID), df_output(mount)]) as probe:
+            self.assertEqual(mounted_volume_uuid(root), DATA_UUID)
+        self.assertEqual([call.args[0] for call in probe.call_args_list], [
+            ["/bin/df", "-kP", str(root)], ["/usr/sbin/diskutil", "info", "-plist", "/dev/disk3s5"],
+            ["/bin/df", "-kP", str(root)],
+        ])
+        self.assertTrue(all(call.kwargs["check"] and call.kwargs["timeout"] > 0 for call in probe.call_args_list))
+
+    def test_external_volume_uses_exact_mount_even_with_spaces(self):
+        mount = self.base.resolve() / "T9 Archive"
+        root = mount / "PhysicalGo/Captures"
+        root.mkdir(parents=True)
+        device = "/dev/disk14s2"
+        with patch("scripts.capture_storage.subprocess.run", side_effect=[
+            df_output(mount, device), disk_output(mount, device), df_output(mount, device),
+        ]):
             self.assertEqual(mounted_volume_uuid(root), VOLUME_UUID)
-            self.assertEqual(probe.call_args.args[0], ["/usr/sbin/diskutil", "info", "-plist", str(mount)])
-            probe.return_value.stdout = plistlib.dumps({"VolumeUUID": VOLUME_UUID, "MountPoint": "/wrong/mount"})
-            with self.assertRaisesRegex(ValueError, "identity is unavailable"):
+
+    def test_diskutil_result_must_identify_exact_backing_device_and_mount(self):
+        root = self.base.resolve()
+        for metadata in (disk_output("/wrong/mount"), disk_output(root, "/dev/disk3s1s1"),
+                         disk_output(root, identifier="disk9s3"), subprocess.CompletedProcess([], 0, b"broken"),
+                         subprocess.CompletedProcess([], 0, b"<?xml version='1.0'?><plist><dict>")):
+            with self.subTest(metadata=metadata), patch(
+                "scripts.capture_storage.subprocess.run", side_effect=[df_output(root), metadata],
+            ):
+                with self.assertRaisesRegex(ValueError, "backing capture"):
+                    mounted_volume_uuid(root)
+
+    def test_wrong_configured_uuid_is_refused_on_verified_backing_device(self):
+        root = self.base.resolve()
+        self.configure(root, volume_uuid=VOLUME_UUID)
+        with patch("scripts.capture_storage.subprocess.run",
+                   side_effect=[df_output(root), disk_output(root, uuid=DATA_UUID), df_output(root)]):
+            with self.assertRaisesRegex(ValueError, "UUID does not match"):
+                capture_root(root, self.config)
+
+    def test_volume_or_capture_directory_replacement_during_verification_is_refused(self):
+        mount = self.base.resolve()
+        root = mount / "captures"
+        root.mkdir()
+        for new_mount in (df_output(mount, "/dev/disk9s3"), df_output("/another/mount")):
+            with self.subTest(new_mount=new_mount), patch("scripts.capture_storage.subprocess.run", side_effect=[
+                df_output(mount), disk_output(mount), new_mount,
+            ]):
+                with self.assertRaisesRegex(ValueError, "mount changed"):
+                    mounted_volume_uuid(root)
+
+        def replace_directory(command, **kwargs):
+            if command[0] == "/usr/sbin/diskutil":
+                root.rename(mount / "original")
+                root.mkdir()
+                return disk_output(mount)
+            return df_output(mount)
+
+        with patch("scripts.capture_storage.subprocess.run", side_effect=replace_directory):
+            with self.assertRaisesRegex(ValueError, "mount changed"):
                 mounted_volume_uuid(root)
+
+    def test_unavailable_or_malformed_backing_probe_fails_closed(self):
+        root = self.base.resolve()
+        for output in ("", f"{DF_HEADER}\nserver:/mount 100 50 50 50% {root}\n",
+                       f"{DF_HEADER}\n/dev/disk3 100 50 50 50% relative\n",
+                       f"{DF_HEADER}\n/dev/disk3 100 50 50 50% {root}\n/dev/disk4 100 50 50 50% {root}\n"):
+            with self.subTest(output=output), patch("scripts.capture_storage.subprocess.run", return_value=
+                subprocess.CompletedProcess([], 0, output)
+            ) as probe:
+                with self.assertRaisesRegex(ValueError, "backing capture mount"):
+                    mounted_volume_uuid(root)
+                probe.assert_called_once()
+        for side_effect in (subprocess.TimeoutExpired("/bin/df", 5),
+                            [df_output(root), subprocess.CalledProcessError(1, "/usr/sbin/diskutil")]):
+            with self.subTest(side_effect=side_effect), patch(
+                "scripts.capture_storage.subprocess.run", side_effect=side_effect,
+            ):
+                with self.assertRaisesRegex(ValueError, "Cannot verify"):
+                    mounted_volume_uuid(root)
+
+    def test_backing_mount_cannot_be_an_existing_symlink(self):
+        root = self.base.resolve()
+        mount = root / "mount"
+        mount.symlink_to(root, target_is_directory=True)
+        with patch("scripts.capture_storage.subprocess.run", return_value=df_output(mount)) as probe:
+            with self.assertRaisesRegex(ValueError, "canonical directory"):
+                mounted_volume_uuid(root)
+        probe.assert_called_once()
 
     def test_installed_volume_path_uuid_and_mount_are_all_required(self):
         root = self.base / "captures"

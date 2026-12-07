@@ -8,10 +8,13 @@ import argparse
 from dataclasses import dataclass
 import hashlib
 import json
+import os
 from pathlib import Path
 import plistlib
+import re
 import subprocess
 from uuid import UUID
+from xml.parsers.expat import ExpatError
 
 
 DEFAULT_CONFIG = Path.home() / "Library/Application Support/Physical Go/capture-storage.json"
@@ -31,25 +34,54 @@ def volume_uuid(value):
     return str(UUID(value)).upper()
 
 
+def backing_mount(root):
+    # Ask about the capture path itself. An APFS firmlink such as /Users can
+    # share st_dev with / even though it is backed by the writable Data volume.
+    result = subprocess.run(
+        ["/bin/df", "-kP", str(root)], check=True, capture_output=True, text=True,
+        env={**os.environ, "LC_ALL": "C"}, timeout=5,
+    )
+    lines = result.stdout.splitlines()
+    if len(lines) == 2 and lines[0].split() == [
+        "Filesystem", "1024-blocks", "Used", "Available", "Capacity", "Mounted", "on",
+    ]:
+        fields = lines[1].split(maxsplit=5)
+        if (len(fields) == 6 and re.fullmatch(r"/dev/disk[0-9]+(?:s[0-9]+)*", fields[0])
+                and all(re.fullmatch(r"-?[0-9]+", field) for field in fields[1:4])
+                and re.fullmatch(r"-?[0-9]+%", fields[4])):
+            mount = Path(fields[5])
+            if mount.is_absolute() and str(mount) == fields[5]:
+                return fields[0], mount
+    raise ValueError(f"Cannot identify the backing capture mount: {root}")
+
+
 def mounted_volume_uuid(root):
-    """Read the backing volume identity using directory and disk metadata."""
+    """Match the backing device and mount to DiskManagement before trusting its UUID."""
     if root.resolve(strict=True) != root or not root.is_dir():
         raise ValueError(f"Volume-bound capture path must be an existing canonical directory: {root}")
-    device = root.stat().st_dev
-    mount = root
-    while mount.parent != mount and mount.parent.stat().st_dev == device:
-        mount = mount.parent
+    before = root.stat()
     try:
+        device, mount = backing_mount(root)
+        mounted = mount.stat()
+        if mount.resolve(strict=True) != mount or not mount.is_dir() or mounted.st_dev != before.st_dev:
+            raise ValueError(f"Backing capture mount is not a canonical directory on the capture device: {mount}")
         result = subprocess.run(
-            ["/usr/sbin/diskutil", "info", "-plist", str(mount)],
+            ["/usr/sbin/diskutil", "info", "-plist", device],
             check=True, capture_output=True, timeout=10,
         )
         metadata = plistlib.loads(result.stdout)
-    except (subprocess.SubprocessError, plistlib.InvalidFileException, OSError) as error:
-        raise ValueError(f"Cannot verify the backing capture volume at {mount}") from error
-    if (not isinstance(metadata, dict) or metadata.get("MountPoint") != str(mount)
-            or root.resolve(strict=True) != root or root.stat().st_dev != device):
-        raise ValueError(f"Capture mount changed or its identity is unavailable: {mount}")
+        if (not isinstance(metadata, dict) or metadata.get("DeviceNode") != device
+                or metadata.get("DeviceIdentifier") != Path(device).name or metadata.get("MountPoint") != str(mount)):
+            raise ValueError(f"Disk metadata does not identify the backing capture mount: {mount}")
+        after_device, after_mount = backing_mount(root)
+        after = root.stat()
+        mounted_after = mount.stat()
+    except (subprocess.SubprocessError, plistlib.InvalidFileException, ExpatError, OSError) as error:
+        raise ValueError(f"Cannot verify the backing capture volume for {root}") from error
+    if ((device, mount) != (after_device, after_mount) or root.resolve(strict=True) != root
+            or mount.resolve(strict=True) != mount or (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino)
+            or (mounted.st_dev, mounted.st_ino) != (mounted_after.st_dev, mounted_after.st_ino)):
+        raise ValueError(f"Capture mount changed while verifying its identity: {mount}")
     return volume_uuid(metadata.get("VolumeUUID"))
 
 
