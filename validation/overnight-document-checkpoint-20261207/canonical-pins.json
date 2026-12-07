@@ -1,0 +1,47 @@
+[
+  {
+    "canonical_path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/NextConversationHandoff.md",
+    "repository_path": "PhysicalGo/Documentation/NextConversationHandoff.md",
+    "sha256": "937e4847490262cee7c659df95ed85e997fda3b01d4bfafae1f4a124019c4799"
+  },
+  {
+    "canonical_path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/IntegrationChecklist.md",
+    "repository_path": "PhysicalGo/Documentation/IntegrationChecklist.md",
+    "sha256": "4dd9adebb9fbb65ad3dba235b778d9bd20e857516cbbd10d6b2bf67d8255022f"
+  },
+  {
+    "canonical_path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/ImplementationRoadmap.md",
+    "repository_path": "PhysicalGo/Documentation/ImplementationRoadmap.md",
+    "sha256": "b07bab62e46fb14f1f502ccb8f7c21ae59d456fed7747c8379bc59fd6cb08cf1"
+  },
+  {
+    "canonical_path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/DesignAndDecisionHistory.md",
+    "repository_path": "PhysicalGo/Documentation/DesignAndDecisionHistory.md",
+    "sha256": "ab6c0cba0d5c156f4f5ac9e75cb6de9a4ce9721205ef817281893c7546febbfc"
+  },
+  {
+    "canonical_path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/CaptureStorage.md",
+    "repository_path": "PhysicalGo/Documentation/CaptureStorage.md",
+    "sha256": "4056e0af310f4af939d05cafcbc5ded4d99d745469be90163c076064451dc97d"
+  },
+  {
+    "canonical_path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/HistoricalCaptureAccess.md",
+    "repository_path": "PhysicalGo/Documentation/HistoricalCaptureAccess.md",
+    "sha256": "60cf4c4785291624240c7ed38f6d5b556fac5bb87b68c61b474bfde9350b664a"
+  },
+  {
+    "canonical_path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/NextPhysicalTestPlan.md",
+    "repository_path": "PhysicalGo/Documentation/NextPhysicalTestPlan.md",
+    "sha256": "128e5eedbf20e5560538157fb77aaba9daa3fc15edaea3d4ce3bb858ae885aff"
+  },
+  {
+    "canonical_path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/RegressionTestingPolicy.md",
+    "repository_path": "PhysicalGo/Documentation/RegressionTestingPolicy.md",
+    "sha256": "ed1e34b68e0b7c77981bcaa1b2e1f37d838a5f337e63193248a00fb8b052fa83"
+  },
+  {
+    "canonical_path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/AgentGuide/README.md",
+    "repository_path": "PhysicalGo/Documentation/AgentGuide/README.md",
+    "sha256": "3b4f7ec57e29d9364209b10cd147fb0abfb8200f260e7b944ba70f07e46353e7"
+  }
+]

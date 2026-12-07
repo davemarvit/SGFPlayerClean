@@ -14,14 +14,20 @@ state. This guide owns architecture and reading routes. A source change, passing
 offline test, installed binary and successful physical test are four different
 facts.
 
+Before redesigning a subsystem, read its entries in the [design and decision history](../DesignAndDecisionHistory.md). It records prior attempts, rejection reasons and evidence gaps. Update the relevant entry when a decision changes.
+
+Read the [implementation roadmap](../ImplementationRoadmap.md) when choosing work. Keep its order, dependencies and completion ledger current as tasks emerge or finish; update matching decision IDs and reconcile it before handoff. The checklist still owns installation and physical state.
+
 ## Resume in five minutes
 
 1. Read the application [AGENTS.md](../../../AGENTS.md) and the checklist's current
    checkpoint and immediate next steps. Preserve game history, clocks and
    calibration; do not infer current hardware state from an old chat.
 2. Inspect both repositories' branch, status and recent commits. Check the
-   installed app/firmware separately. The November 24 checkpoint is app 0.261
-   and firmware v44, with the driver stopped and moved setup unqualified.
+   installed app/firmware separately. Read the authoritative
+   [checklist](../IntegrationChecklist.md) and
+   [current release manifest](</Users/Dave/Documents/SGF PLayer/work/feedback-play-release-20261124/current-release.json>)
+   for installed identities, setup qualification and current execution state.
    Use the installed-source worktrees named in the checklist; the canonical
    repositories carry current documentation but older runtime code.
 3. For laser work, read the latest shared outgoing and incoming handoff files.
@@ -31,6 +37,8 @@ facts.
 5. Before physical work, establish the current hardware owner and verify the
    moved setup/calibration. The root integration chat is the sole hardware owner
    unless ownership is explicitly transferred. Other agents work offline.
+
+For capture paths or future cloud storage, first read [Capture storage contract](../CaptureStorage.md). Query the shared registry; do not infer the data location from a worktree. Use that contract for current owner acknowledgements, active storage and historical access; this architecture guide does not set migration status.
 
 | Immediate concern | Read |
 |---|---|
