@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "result": "passed_offline",
+  "baseline_qualification": {
+    "test_checkpoint": "962aa35dc4ab9524e174aa6d5ac6c9917d4c2406",
+    "independent_review": "2fe57f2a97fc80d0898cb989958379964e6a7ff2",
+    "receipt": "qualification.json",
+    "receipt_sha256": "e3961a79e27618d63ed00ce9b1d74cf832b1c5adfccc94a3d01792ed9f54085a",
+    "archived_timing_binary": "/Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/pgw14-overnight-20261207/.build/pgw14-qualification/LiveIssueTimingRunner-962aa35",
+    "archived_timing_binary_sha256": "eb3bce347bd8bcef7e363eb7dec1302cba111ec9d2545c37ef5691792435d3b0"
+  },
+  "changed_compiler_input": {
+    "path": "PhysicalGo/Tests/PostHandOrderTests.swift",
+    "previous_sha256": "893875bafd536ae0e4ff73d068e888319c3e583dc6e5a52fdc1a5fce29c78532",
+    "verified_sha256": "9be7231bd173686ba7f6943ab0e24833e21305442a5d7eed5afacda459738010"
+  },
+  "unchanged_compiler_input_count": 71,
+  "production_sources_changed": false,
+  "timing": {
+    "argv": [
+      "/Library/Frameworks/Python.framework/Versions/3.13/bin/python3",
+      "-B",
+      "PhysicalGo/build.py",
+      "--live-issue-timing-test"
+    ],
+    "time_limit_seconds": 540,
+    "swift_frontend_jobs": 1,
+    "working_directory": "/Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/pgw14-overnight-20261207",
+    "compiler": "Apple Swift version 6.2.4 (swiftlang-6.2.4.1.4 clang-1700.6.4.2)\nTarget: arm64-apple-macosx15.0",
+    "sdk": "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.2.sdk",
+    "native_commit": "423b678d8d8d10ef8b2ad5b848746a4ede635427",
+    "installed_production_input_count": 68,
+    "production_source_mismatches": {},
+    "cache_wrapper_sha256": "68af9b14da37868f4b60e070e36f1368b79807ea468fa5db2a2ff326a9702d87",
+    "exit_code": 0,
+    "timed_out": false,
+    "elapsed_seconds": 63.526,
+    "log_sha256": "d0d77b89c3a762f8def90e3a1f337998790f42595986371f772a269d638bff48",
+    "compiler_inputs_unchanged": true,
+    "test_binary_sha256": "62f0462c09fcc25333f6ea66e58e6196fe0ea0b80b5b34c9aec99a491f98ce34",
+    "raw_receipt_path": "/Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/pgw14-overnight-20261207/.build/pgw14-qualification/independent-boundaries-final.json",
+    "raw_receipt_sha256": "4e9e24876807ef0c2d37e9da40f2d90fb0a97f71995057f467581eeac8fb387f",
+    "log_path": "/Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/pgw14-overnight-20261207/.build/pgw14-qualification/independent-boundaries-final.log",
+    "result_lines": [
+      "PASS: 15 live-issue timing checks",
+      "PASS: 95 post-hand ordered-stage and clock checks"
+    ]
+  },
+  "independent_controls": [
+    "Monotonically newer frame at 1.5s is rejected; same contents inside the limit are accepted at the same processing time.",
+    "Below/equal/above rebase floor with the two-ply legal suffix retained.",
+    "Clean and selectively discounted weak first stages across hand entry, retaining original observation facts."
+  ],
+  "persistence_passthrough": {
+    "count": 30,
+    "test_binary_sha256": "ff8885feb4c3dbd4a2824507c437008b02b0b0bce9088d73cb26faec45db7250",
+    "closure_affected": false
+  },
+  "synthetic_only": true
+}

@@ -6,15 +6,31 @@ The installed app is Physical Go 0.311 build 312. Its Info.plist, executable, an
 
 ## Ordered stages and clocks
 
-The focused run passed **92 checks** in **63.268 seconds**, comprising 15 existing timing checks and 77 new checks.
+The original focused run passed **92 checks** in **63.268 seconds**, comprising 15 existing timing checks and 77 new checks. [Independent review of that checkpoint](independent-review.md)
 
 - `GameRecorder.consume` retains three directly observed turns and their original clock presses while the first location is ambiguous. Approval writes the three SGF moves in order and preserves each press time and balance. A legal reordering and a duplicate approval leave the recorded state intact.
 - A two-ply sequence where the second move captures the first commits together when both stages are directly observed. A clear first stage remains usable when an ordinary hand interruption occurs between stages. Capture removal confidence of exactly 0.95 qualifies. Confidence of 0.949 leaves the sequence pending for review.
-- A final board alone reaches the multi-move order guard and remains in review without appending SGF moves or creating clock presses. Future, duplicate, decreasing, and expired capture timestamps fail intake. Clocks stop at the last reliable view and receive no increments for unseen turns.
+- A final board alone reaches the multi-move order guard and remains in review without appending SGF moves or creating clock presses. Future, duplicate, and decreasing capture timestamps fail intake. Clocks stop at the last reliable view and receive no increments for unseen turns.
 - Direct evidence permits uncertainty over an unchanged occupied intersection and refuses uncertainty on an empty intersection that could conceal an extra move. The resume and rebase boundaries discard prior stage evidence. Each matched capture must be strictly newer than the previous stage and the retained floor.
 - Shutdown and reopen preserve the SGF move order, recovery and timing provenance, reviewed clock snapshots and estimates, unreviewed clock holds, and the supported `C`, `BL`, `WL`, `OB`, and `OW` properties on the accepted prefix. The round-trip uses a synthetic prior recording with the supported false-detection correction comment and documented clock provenance. The exact 0.156 recording and arbitrary root comments were outside this check.
 
 Commit `ceb318429fe37d73167642bb0f7af0a17153deed` describes certifying observed stages **across** hand gaps. Ordinary hand entry invokes the existing selective shadow discount. `retainedForResume` and `rebase` advance `directStageFloor`. The older reconciliation wording treated all pre-hand frames as stale and should reflect these distinct boundaries. The installed source and change history both retain the ordinary hand-gap behavior.
+
+## Independent boundary follow-up
+
+The follow-up passed **110 checks** in **63.526 seconds**, comprising 15 existing timing checks and 95 post-hand and clock checks. The same 68 production compiler inputs match the installed inventory. [Follow-up receipt](boundary-followup.json)
+
+### Recorder intake age
+
+Recorder intake rejects a strictly newer frame at exactly 1.5 seconds of age and accepts a strictly newer frame inside that boundary at the same processing time. Both frames use the same occupancy and hand state. The age predicate runs inside `GameRecorder.consume` before admission to observation history.
+
+### Rebase floor
+
+Rebasing retains the two-ply suffix and drops the old stage witnesses. The suffix qualifies when captured again strictly above the rebase floor. With the same sequence, captures below or exactly at the floor fail to certify it.
+
+### Hand-entry shadow discount
+
+Ordinary hand entry can discount a 0.96 black reading when two established occupied points in the same image were uncertain. The recorder preserves the original readings and marks the suspect stone uncertain in their interpreted views. Those stage readings no longer certify the capture. The clean comparison uses the same 0.96 stone confidence.
 
 ## Build and evidence scope
 

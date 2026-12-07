@@ -48,10 +48,11 @@ import Foundation
 
         func observe(_ board: [Occupancy], in history: inout MoveObservationHistory,
                      processedAt: Double, capturedAt: Double, confidence: Double = 1,
-                     uncertain: Set<Int> = []) {
+                     uncertain: Set<Int> = [], position: (SGFGame, BoardSnapshot)? = nil) {
             let view = observation(board, capturedAt: capturedAt, confidence: [50: confidence], uncertain: uncertain)
+            let (observedGame, observedBase) = position ?? (game, base)
             precondition(history.noteFrame(now: processedAt), "Synthetic processing times must be distinct")
-            _ = history.observe(readings: view.signature, game: game, base: base, now: processedAt,
+            _ = history.observe(readings: view.signature, game: observedGame, base: observedBase, now: processedAt,
                                 recovering: false, unclearLimit: 4, observation: view)
         }
 
@@ -100,13 +101,27 @@ import Foundation
         observe(second, in: &rebased, processedAt: 2.05, capturedAt: 2.05)
         var third = second
         third[70] = .black
-        observe(third, in: &rebased, processedAt: 2.26, capturedAt: 2.26)
+        let rebaseFloor = 2.26
+        observe(third, in: &rebased, processedAt: rebaseFloor, capturedAt: rebaseFloor)
         checks.expect(rebased.tentativeSequences == [[10, 50, 70]] && rebased.hasDirectOrderedStageEvidence(3, base: base),
                       "Rebase fixture did not establish three directly staged moves")
         precondition(player.tryPlayMove(color: .black, x: 1, y: 1) == nil)
-        rebased.rebase(after: 1, now: 2.26)
-        checks.expect(rebased.tentativeSequences == [[50, 70]] && !rebased.hasDirectOrderedStageEvidence(2, base: player.board),
+        let accepted = player.board
+        var recorded = game
+        recorded.moves.append((.black, (1, 1)))
+        rebased.rebase(after: 1, now: rebaseFloor)
+        checks.expect(rebased.tentativeSequences == [[50, 70]] && !rebased.hasDirectOrderedStageEvidence(2, base: accepted),
                       "Rebase let a previously captured board certify a stage against the new accepted prefix")
+        for offset in [-0.10, 0, 0.10] {
+            var history = rebased
+            observe(second, in: &history, processedAt: rebaseFloor + 0.15, capturedAt: rebaseFloor + offset,
+                    position: (recorded, accepted))
+            observe(third, in: &history, processedAt: rebaseFloor + 0.36, capturedAt: rebaseFloor + 0.36,
+                    position: (recorded, accepted))
+            checks.expect(history.tentativeSequences == [[50, 70]], "Rebase floor offset \(offset): suffix premise was lost")
+            checks.expect(history.hasDirectOrderedStageEvidence(2, base: accepted) == (offset > 0),
+                          "Rebase floor offset \(offset): only strictly newer captures can certify the stage")
+        }
     }
 
     @MainActor private struct RecorderFixture {
@@ -125,17 +140,32 @@ import Foundation
 
         mutating func feed(_ board: [Occupancy], count: Int = 1, hand: Bool = false,
                            capturedAt: Double? = nil, confidence: [Int: Double] = [:],
-                           footprints: [StoneFootprint] = []) {
+                           uncertain: Set<Int> = [], footprints: [StoneFootprint] = []) {
             for _ in 0..<count {
                 now += 0.21
                 recorder.consume(observation(board, capturedAt: capturedAt ?? now, hand: hand,
-                                             confidence: confidence, footprints: footprints), now: now)
+                                             confidence: confidence, uncertain: uncertain, footprints: footprints), now: now)
             }
         }
     }
 
     private static let clockSettings = LocalClockSettings(kind: .fischer, mainSeconds: 100,
                                                          incrementSeconds: 5, maximumSeconds: 200)
+
+    private static func captureAge(_ checks: inout Checks) {
+        let recorder = GameRecorder(storage: nil, deferredLocations: false)
+        let anchor = ProcessInfo.processInfo.systemUptime
+        recorder.consume(observation(empty, capturedAt: anchor, hand: true), now: anchor)
+        let oldCapture = anchor + 0.125
+        let processedAt = oldCapture + 1.5
+        recorder.consume(observation(empty, capturedAt: oldCapture, hand: true), now: processedAt)
+        checks.expect(recorder.observationEvidence.observations.map(\.capturedAt) == [anchor],
+                      "A strictly newer capture entered intake at the 1.5-second expiry boundary")
+        let recentCapture = oldCapture + 0.125
+        recorder.consume(observation(empty, capturedAt: recentCapture, hand: true), now: processedAt)
+        checks.expect(recorder.observationEvidence.observations.map(\.capturedAt) == [anchor, recentCapture],
+                      "A strictly newer capture inside the age boundary did not enter intake")
+    }
 
     private static func timedAssignment(_ root: URL, checks: inout Checks) throws {
         var fixture = RecorderFixture(storage: root, settings: clockSettings)
@@ -228,9 +258,8 @@ import Foundation
         fixture.feed(intermediate, capturedAt: handStamp + 1)
         fixture.feed(intermediate, capturedAt: handStamp)
         fixture.feed(intermediate, capturedAt: handStamp - 0.1)
-        fixture.feed(intermediate, capturedAt: handStamp - 2)
         checks.expect(processed == 0 && recorder.handOverBoard,
-                      "Future, duplicate, out-of-order, or expired capture entered the recorder")
+                      "Future, duplicate, or out-of-order capture entered the recorder")
 
         var final = intermediate
         final[50] = .white
@@ -266,8 +295,10 @@ import Foundation
     }
 
     private static func captureAcrossHand(_ root: URL, handBeforeFirstStage: Bool,
-                                          removalConfidence: Double, checks: inout Checks) throws {
-        let description = "Capture with hand \(handBeforeFirstStage ? "before" : "between") stages at \(removalConfidence) confidence"
+                                          removalConfidence: Double, suspectedShadow: Bool = false,
+                                          checks: inout Checks) throws {
+        let description = suspectedShadow ? "Capture after a suspected shadow" :
+            "Capture with hand \(handBeforeFirstStage ? "before" : "between") stages at \(removalConfidence) confidence"
         let url = root.appendingPathComponent("capture-prefix-\(UUID().uuidString).sgf")
         // A previously recorded legal prefix surrounds three sides of cc. B[cc]
         // is legal and must be witnessed, because W[dc] then removes it.
@@ -289,10 +320,23 @@ import Foundation
         var stage = baseline
         stage[stone] = .black
         if handBeforeFirstStage { fixture.feed(baseline, hand: true) }
-        fixture.feed(stage, count: 2)
+        // 0.96 qualifies as a direct stone reading but can be discounted at
+        // hand entry if two other points were uncertain in the same frame.
+        let unknownOccupied: Set<Int> = suspectedShadow ? [60, 61] : []
+        fixture.feed(stage, count: 2, confidence: [stone: 0.96], uncertain: unknownOccupied)
         checks.expect(recorder.moveCount == 6 && recorder.tentativeHistory.tentativeSequences == [[stone]],
                       "\(description): the short first stage must stay tentative")
-        if !handBeforeFirstStage { fixture.feed(baseline, hand: true) }
+        if !handBeforeFirstStage {
+            let firstStage = Array(recorder.observationEvidence.observations.suffix(2))
+            fixture.feed(baseline, hand: true)
+            let evidence = recorder.observationEvidence
+            let interpreted: Occupancy = suspectedShadow ? .uncertain : .black
+            checks.expect(firstStage.count == 2 && firstStage.allSatisfy { fact in
+                guard let retained = evidence.observations.first(where: { $0.id == fact.id }) else { return false }
+                return fact.raw.signature[stone] == .black && retained.raw.signature == fact.raw.signature &&
+                    evidence.interpreted(retained).signature[stone] == interpreted
+            }, "\(description): hand entry did not preserve the raw stage and apply the expected discount")
+        }
 
         var accepted: [(Int, Stone, Int)] = []
         recorder.onMoveAccepted = { [weak recorder] number, color in
@@ -301,7 +345,10 @@ import Foundation
         var final = baseline
         final[capture] = .white
         fixture.feed(final, count: 10, confidence: [stone: removalConfidence])
-        if removalConfidence >= 0.95 {
+        if suspectedShadow {
+            checks.expect(accepted.isEmpty && recorder.moveCount == 6,
+                          "\(description): a discounted first stage certified the two-ply capture: \(recorder.status)")
+        } else if removalConfidence >= 0.95 {
             checks.expect(accepted.map { $0.0 } == [7, 8] && accepted.map { $0.1 } == [.black, .white] &&
                           accepted.allSatisfy { $0.2 == 8 } && !recorder.hasDeferredMoves,
                           "\(description): expected one automatic, ordered two-ply commit, got \(accepted), \(recorder.status)")
@@ -351,11 +398,13 @@ import Foundation
         defer { try? FileManager.default.removeItem(at: root) }
         var checks = Checks()
         directStages(&checks)
+        captureAge(&checks)
         try timedAssignment(root, checks: &checks)
         try missingStage(root, checks: &checks)
         try captureAcrossHand(root, handBeforeFirstStage: true, removalConfidence: 0.95, checks: &checks)
         try captureAcrossHand(root, handBeforeFirstStage: false, removalConfidence: 1, checks: &checks)
         try captureAcrossHand(root, handBeforeFirstStage: true, removalConfidence: 0.949, checks: &checks)
+        try captureAcrossHand(root, handBeforeFirstStage: false, removalConfidence: 1, suspectedShadow: true, checks: &checks)
         return try checks.finish()
     }
 }
