@@ -2,22 +2,22 @@
   {
     "canonical_path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/NextConversationHandoff.md",
     "repository_path": "PhysicalGo/Documentation/NextConversationHandoff.md",
-    "sha256": "2ccc3a340071476d4e23da619041f5d4a1526e918b5d06600ecd0687a76fdb31"
+    "sha256": "ba25b78e08f482e981baed5726f05c4f284cbf19a48b7d94eb6156e5e5dad6f1"
   },
   {
     "canonical_path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/IntegrationChecklist.md",
     "repository_path": "PhysicalGo/Documentation/IntegrationChecklist.md",
-    "sha256": "03d1937c85be35d1259e097d878f954fc71c25546e2931c7a2936db7232dba5f"
+    "sha256": "0ec39672c4999795ce80da319adb3c9e826987f06f492406351f253a40e8d79e"
   },
   {
     "canonical_path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/ImplementationRoadmap.md",
     "repository_path": "PhysicalGo/Documentation/ImplementationRoadmap.md",
-    "sha256": "7cc88e48f301eca1fba5bd2583c344d341d0d4410cac3ebaf3db48e493e2e555"
+    "sha256": "54c3c58ce644703a515517d5fdabb43a3de3e1f362374ca31fe28e28941bba64"
   },
   {
     "canonical_path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/DesignAndDecisionHistory.md",
     "repository_path": "PhysicalGo/Documentation/DesignAndDecisionHistory.md",
-    "sha256": "6b4e790c1a6a627a59c663805f1e2bdf8b46792fff142325ba70925284865eb7"
+    "sha256": "21268b7681031ac0b14b3d7be9407cc77844c3680d269b09d89adea1412f8fb1"
   },
   {
     "canonical_path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/CaptureStorage.md",
@@ -32,7 +32,7 @@
   {
     "canonical_path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/NextPhysicalTestPlan.md",
     "repository_path": "PhysicalGo/Documentation/NextPhysicalTestPlan.md",
-    "sha256": "fe31395fc345502f05cbec73b5465131161ecde7acc2f6b048504c64add990fc"
+    "sha256": "209027aca76f80ab142755ffafd10c8ce404f70cc29454c69e4c557511eb6804"
   },
   {
     "canonical_path": "/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/RegressionTestingPolicy.md",

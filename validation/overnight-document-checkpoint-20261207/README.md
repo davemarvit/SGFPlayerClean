@@ -1,3 +1,7 @@
+# R13 subsequent live checkpoint
+
+The complete canonical copies below now include R13’s completed timed observation and verified closure, with final evidence acceptance still withheld for a native stream-epoch change during shutdown. The consumed bundle must not be reused. The current game/paused clocks and saved native thermal-telemetry recheck reason are recorded in the checklist. The dated overnight checkpoint below retains its earlier scope.
+
 # December 7 canonical documentation checkpoint
 
 These ten complete documents retain the current canonical handoff, roadmap, decisions, installation, storage contracts and architecture guidance, including their dated historical bodies. Host checkpoint `aeaf02d` retains the reviewed changes and source/test receipts in the private pointer repository. Current status is at the beginning of each maintained document; older readiness statements retain their historical scope.
