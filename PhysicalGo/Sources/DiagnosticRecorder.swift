@@ -6,9 +6,15 @@ import UniformTypeIdentifiers
 
 enum DiagnosticRecordingProfile: String {
     case stationaryVisibilityFullRate = "stationary_visibility_full_rate_v1"
+    case stationaryVisibilityFullRate10GB = "stationary_visibility_full_rate_v2"
 
     var durationSeconds: Int {420}
-    var byteLimit: Int64 {40_000_000_000}
+    var byteLimit: Int64 {
+        switch self {
+        case .stationaryVisibilityFullRate: return 40_000_000_000
+        case .stationaryVisibilityFullRate10GB: return 10_000_000_000
+        }
+    }
     var reserveBytes: Int64 {2_000_000_000}
     var maximumOriginals: Int {4_201}
     var maximumOriginalBytes: Int {9_000_000}
@@ -348,7 +354,7 @@ private final class DiagnosticWriter {
         if profile != nil {
             let capacity=try capacityProbe(folder,true)
             guard let free=capacity.immediateBytes,free>=reserve,free-reserve>=requested else {
-                throw failure("Incident recording profile requires a full 40 GB grant above the 2 GB immediate-free reserve")
+                throw failure("Incident recording profile requires a full \(requested/1_000_000_000) GB grant above the \(reserve/1_000_000_000) GB immediate-free reserve")
             }
             latestStorageCheck=capacity
         }

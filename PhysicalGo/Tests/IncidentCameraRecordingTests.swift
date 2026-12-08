@@ -41,7 +41,7 @@ import ImageIO
         }
 
         func visibilityRequest(now: Double=Date().timeIntervalSince1970) -> IncidentCameraRecording.Request {
-            request(duration:420,now:now,byteLimit:40_000_000_000,profile:stationaryProfile)
+            request(duration:420,now:now,byteLimit:10_000_000_000,profile:stationaryProfile)
         }
 
         func save<Value: Encodable>(_ value: Value,as leaf: String) throws {
@@ -62,7 +62,8 @@ import ImageIO
         var output: URL {captures.appendingPathComponent("Incidents").appendingPathComponent(id)}
     }
 
-    nonisolated static let stationaryProfile="stationary_visibility_full_rate_v1"
+    nonisolated static let stationaryProfile="stationary_visibility_full_rate_v2"
+    nonisolated static let historicalStationaryProfile="stationary_visibility_full_rate_v1"
 
     static var checks=0
     static func check(_ okay: Bool,_ reason: String) throws {
@@ -397,12 +398,16 @@ import ImageIO
         let issued=1_000.0
         let request=run.request(duration:420,now:issued)
         var data=try JSONSerialization.jsonObject(with:JSONEncoder().encode(request)) as! [String:Any]
-        data["recordingProfile"]="stationary_visibility_full_rate_v1"
-        data["byteLimit"]=Int64(40_000_000_000)
-        let decoded=try JSONDecoder().decode(IncidentCameraRecording.Request.self,
-            from:JSONSerialization.data(withJSONObject:data))
-        try check(decoded.remaining(runId:run.id,appPID:run.pid,now:issued)==420,
-                  "Native admission refused the exact full-rate 420-second, 40 GB request")
+        let profiles: [(String,Int64)] = [(historicalStationaryProfile,40_000_000_000),
+                                         (stationaryProfile,10_000_000_000)]
+        for (profile,byteLimit) in profiles {
+            data["recordingProfile"]=profile
+            data["byteLimit"]=byteLimit
+            let decoded=try JSONDecoder().decode(IncidentCameraRecording.Request.self,
+                from:JSONSerialization.data(withJSONObject:data))
+            try check(decoded.remaining(runId:run.id,appPID:run.pid,now:issued)==420,
+                      "Native admission refused the exact full-rate 420-second request for \(profile)")
+        }
         try check(run.request(duration:600,now:issued,byteLimit:4_000_000_000)
             .remaining(runId:run.id,appPID:run.pid,now:issued)==600,
             "The previous default duration and byte ceilings changed")
@@ -411,20 +416,21 @@ import ImageIO
             "An unprofiled request exceeded the previous 4 GB ceiling")
     }
 
-    nonisolated static func ampleCapacity(bytes: Int64?=42_000_000_000) -> DiagnosticStorageCapacity {
+    nonisolated static func ampleCapacity(bytes: Int64?=12_000_000_000) -> DiagnosticStorageCapacity {
         .init(immediateBytes:bytes,importantBytes:80_000_000_000,checkedAt:Date().timeIntervalSince1970)
     }
 
-    static func checkProfile(folder: URL,status: IncidentCameraRecording.Status) throws {
-        try check(status.recordingProfile==stationaryProfile && status.durationSeconds==420 &&
-                  status.requestedByteLimit==40_000_000_000 && status.grantedByteLimit==40_000_000_000 &&
+    static func checkProfile(folder: URL,status: IncidentCameraRecording.Status,
+                             profile: String=stationaryProfile,byteLimit: Int64=10_000_000_000) throws {
+        try check(status.recordingProfile==profile && status.durationSeconds==420 &&
+                  status.requestedByteLimit==byteLimit && status.grantedByteLimit==byteLimit &&
                   status.reserveBytes==2_000_000_000,"Native status omitted the accepted profile or actual grant")
         for leaf in ["session.json","progress.json"] {
             let data=try Data(contentsOf:folder.appendingPathComponent(leaf))
             let value=try JSONSerialization.jsonObject(with:data) as! [String:Any]
-            try check(data.count<=16*1024 && value["recordingProfile"] as? String==stationaryProfile &&
-                      value["durationSeconds"] as? Int==420 && value["requestedByteLimit"] as? Int64==40_000_000_000 &&
-                      value["grantedByteLimit"] as? Int64==40_000_000_000 && value["reserveBytes"] as? Int64==2_000_000_000,
+            try check(data.count<=16*1024 && value["recordingProfile"] as? String==profile &&
+                      value["durationSeconds"] as? Int==420 && value["requestedByteLimit"] as? Int64==byteLimit &&
+                      value["grantedByteLimit"] as? Int64==byteLimit && value["reserveBytes"] as? Int64==2_000_000_000,
                       "\(leaf) exceeded its bound or omitted the accepted profile and actual grant")
         }
     }
@@ -439,7 +445,9 @@ import ImageIO
     final class VirtualImages {
         private let lock=NSLock()
         private var imageSizes=[Int]()
-        private var remainingBytes:Int64?=42_000_000_000
+        private var remainingBytes:Int64?
+
+        init(availableBytes: Int64=12_000_000_000) {remainingBytes=availableBytes}
 
         var sizes: [Int] {lock.withLock {imageSizes}}
         func capacity(_ folder: URL,_ important: Bool) -> DiagnosticStorageCapacity {
@@ -465,26 +473,32 @@ import ImageIO
             alignmentNeedsRecovery:false))
     }
 
-    static func capacitySchedule(_ root: URL,overflow: Bool=false,legacy: Bool=false) async throws {
-        let run=try Run(root:root),clock=SimulatedClock(),storage=VirtualImages()
-        let maximumPNG=Data(repeating:0,count:9_000_000)
+    static func capacitySchedule(_ root: URL,profile: String?=stationaryProfile,
+                                 overflow: Bool=false,exhaustAllowance: Bool=false) async throws {
+        let legacy=profile==nil,historical=profile==historicalStationaryProfile
+        let byteLimit:Int64=legacy ? 4_000_000_000:historical ? 40_000_000_000:10_000_000_000
+        let run=try Run(root:root),clock=SimulatedClock()
+        let storage=VirtualImages(availableBytes:historical ? 42_000_000_000:12_000_000_000)
+        let encodedBytes=historical || legacy || exhaustAllowance ? 9_000_000:2_000_000
+        let syntheticPNG=Data(repeating:0,count:encodedBytes)
         var recorder:DiagnosticRecorder?
         let owner=IncidentCameraRecording(runId:run.id,bridge:run.bridge,captures:run.captures,clock:clock.source,
             makeRecorder:{folder in
                 let value=DiagnosticRecorder(root:folder,capacityProbe:storage.capacity,writeFile:storage.write,
-                    synchronizeJournal:{_ in},encodeOriginal:{_ in maximumPNG})
+                    synchronizeJournal:{_ in},encodeOriginal:{_ in syntheticPNG})
                 recorder=value
                 return value
             })
-        let request=legacy ? run.request(now:clock.wall,byteLimit:4_000_000_000) : run.visibilityRequest(now:clock.wall)
+        let request=run.request(duration:legacy ? 30:420,now:clock.wall,byteLimit:byteLimit,profile:profile)
         try run.save(request,as:"request.json");owner.start()
         let started=try await wait("capacity schedule writer ready") {run.status.flatMap {$0.state == .starting ? $0:nil}}
         let folder=URL(fileURLWithPath:started.recordingFolder!,isDirectory:true)
-        if !legacy {try checkProfile(folder:folder,status:started)}
+        if let profile {try checkProfile(folder:folder,status:started,profile:profile,byteLimit:byteLimit)}
 
         let phaseDurations=[60,32,240,20,20,3,14,31]
         let duration=Double(phaseDurations.reduce(0,+))
-        let count=legacy ? 51:4_201
+        let count=legacy ? 51:exhaustAllowance ? 1_110:4_201
+        let context=exhaustAllowance ? String(repeating:"x",count:2_000):"stationary-scope"
         let epoch=UUID(),original=image(0)
         var cadence=CameraProcessingCadence()
         for index in 0..<count {
@@ -495,14 +509,14 @@ import ImageIO
                     throw TestError(description:"The production camera cadence missed scheduled 10 Hz frame \(index+1)")
                 }
             }
-            offer(owner,image:original,frameID:index+1,epoch:epoch,clock:clock)
+            offer(owner,image:original,frameID:index+1,epoch:epoch,clock:clock,context:context)
             _=try await wait("scheduled original \(index+1)",interval:200_000) {
                 recorder?.savedFrames==index+1 ? true:nil
             }
         }
-        if overflow {
-            clock.elapsed += 0.09995
-            offer(owner,image:original,frameID:count+1,epoch:epoch,clock:clock)
+        if overflow || exhaustAllowance {
+            clock.elapsed += overflow ? 0.09995:0.1
+            offer(owner,image:original,frameID:count+1,epoch:epoch,clock:clock,context:context)
         } else if legacy {
             try run.stop()
         } else {
@@ -510,11 +524,13 @@ import ImageIO
             offer(owner,image:original,frameID:count+1,epoch:epoch,clock:clock)
         }
         let terminal=try await wait("capacity schedule terminal status") {run.status.flatMap {$0.state.terminal ? $0:nil}}
-        try check(terminal.state==(overflow ? .failed:.stopped) && terminal.savedFrames==count && terminal.omittedImages==0,
-                  "The run outcome did not retain every allowed original or exceeded the original count")
+        try check(terminal.state==((overflow || exhaustAllowance) ? .failed:.stopped) &&
+                  terminal.savedFrames==count && terminal.omittedImages==0,
+                  "The run did not retain every allowed original or did not respect the configured limit")
         if overflow {try check(terminal.reason?.contains("original frame count limit")==true,"Frame count overflow was not explicit")}
+        else if exhaustAllowance {try check(terminal.reason?.contains("granted allowance")==true,"Storage limit exhaustion was not explicit")}
         else if !legacy {try check(terminal.reason?.contains("deadline")==true,"The immutable 420-second window did not close")}
-        if !legacy {try checkProfile(folder:folder,status:terminal)}
+        if let profile {try checkProfile(folder:folder,status:terminal,profile:profile,byteLimit:byteLimit)}
 
         let events=try Data(contentsOf:folder.appendingPathComponent("events.jsonl"))
         let rows=try frameRows(folder)
@@ -526,9 +542,16 @@ import ImageIO
         let payloadBytes=totalImageBytes+Int64(events.count)
         try check(manifest["bytesWritten"] as? Int64==payloadBytes && progress["bytesWritten"] as? Int64==payloadBytes,
                   "Native writer payload accounting diverged from saved image and journal bytes")
+        try check(payloadBytes<byteLimit,"Retained originals and metadata exceeded the allocation")
         if !legacy {
-            try check(sizes.allSatisfy {$0==9_000_000} && totalImageBytes==37_809_000_000 && payloadBytes<38_000_000_000,
-                      "Native accounting did not fit the maximum encoded originals and metadata inside the allocation")
+            try check(sizes.allSatisfy {$0==encodedBytes} && totalImageBytes==Int64(encodedBytes)*Int64(count),
+                      "Native accounting changed the synthetic full-rate originals")
+        }
+        if exhaustAllowance {
+            try check(payloadBytes+Int64(encodedBytes)>byteLimit && manifest["status"] as? String=="failed" &&
+                      progress["status"] as? String=="failed" &&
+                      String(decoding:events,as:UTF8.self).contains("\"event\":\"capture failed\""),
+                      "Over-budget recording did not retain the terminal failure and all committed originals")
         }
         try check(rows.enumerated().allSatisfy {index,row in
             let offset=min(Double(index)*(overflow ? 0.09995:0.1),duration-0.00000005)
@@ -537,30 +560,35 @@ import ImageIO
                 source["capturedAtUptime"] as? Double==100+offset && source["arrivedAtUptime"] as? Double==100+offset &&
                 source["capturedAtUnix"] as? Double==1_000+offset && source["presentationSeconds"] as? Double==(100+offset)-0.005 &&
                 source["timestampSource"] as? String=="cameraPresentation" && row["cameraID"] as? String=="fixture-camera" &&
-                row["cameraContext"] as? String=="stationary-scope"
+                row["cameraContext"] as? String==context
         },"Native full-rate output changed the original source identity or clocks")
         print("Native capacity schedule: \(count) originals, \(payloadBytes) accounted payload bytes, \(terminal.state.rawValue)")
     }
 
     static func refusedCapacity(_ root: URL) async throws {
-        for reason in ["unknown-profile","wrong-window","wrong-expiry","wrong-allowance","insufficient-free","unknown-free"] {
+        for reason in ["unknown-profile","wrong-window","wrong-expiry","wrong-allowance","historical-with-new-limit",
+                       "current-with-historical-limit","historical-insufficient-free","insufficient-free","unknown-free"] {
             let run=try Run(root:root.appendingPathComponent(reason))
             let now=Date().timeIntervalSince1970
             let request:IncidentCameraRecording.Request
             switch reason {
-            case "unknown-profile":request=run.request(duration:420,now:now,byteLimit:40_000_000_000,profile:"other-profile")
-            case "wrong-window":request=run.request(duration:419,now:now,byteLimit:40_000_000_000,profile:stationaryProfile)
-            case "wrong-expiry":request=run.request(duration:420,now:now,byteLimit:40_000_000_000,profile:stationaryProfile,expiresAfter:419.9)
-            case "wrong-allowance":request=run.request(duration:420,now:now,byteLimit:39_999_999_999,profile:stationaryProfile)
+            case "unknown-profile":request=run.request(duration:420,now:now,byteLimit:10_000_000_000,profile:"other-profile")
+            case "wrong-window":request=run.request(duration:419,now:now,byteLimit:10_000_000_000,profile:stationaryProfile)
+            case "wrong-expiry":request=run.request(duration:420,now:now,byteLimit:10_000_000_000,profile:stationaryProfile,expiresAfter:419.9)
+            case "wrong-allowance":request=run.request(duration:420,now:now,byteLimit:9_999_999_999,profile:stationaryProfile)
+            case "historical-with-new-limit":request=run.request(duration:420,now:now,byteLimit:10_000_000_000,profile:historicalStationaryProfile)
+            case "historical-insufficient-free":request=run.request(duration:420,now:now,byteLimit:40_000_000_000,profile:historicalStationaryProfile)
+            case "current-with-historical-limit":request=run.request(duration:420,now:now,byteLimit:40_000_000_000,profile:stationaryProfile)
             default:request=run.visibilityRequest(now:now)
             }
             let owner=IncidentCameraRecording(runId:run.id,bridge:run.bridge,captures:run.captures,
                 makeRecorder:{DiagnosticRecorder(root:$0,capacityProbe:{_,_ in
-                    ampleCapacity(bytes:reason=="unknown-free" ? nil:41_999_999_999)
+                    ampleCapacity(bytes:reason=="unknown-free" ? nil:reason=="historical-insufficient-free" ? 41_999_999_999:11_999_999_999)
                 })})
             try run.save(request,as:"request.json");owner.start()
             let failed=try await wait("explicit refusal of \(reason)") {run.status.flatMap {$0.state.terminal ? $0:nil}}
-            let expected = reason.hasSuffix("-free") ? "full 40 GB grant" : reason=="unknown-profile" ? "Unsupported" : "bounds"
+            let expected = reason=="historical-insufficient-free" ? "full 40 GB grant" :
+                reason.hasSuffix("-free") ? "full 10 GB grant" : reason=="unknown-profile" ? "Unsupported" : "bounds"
             try check(failed.state == .failed && failed.recordingProfile==nil && failed.grantedByteLimit==nil &&
                       failed.savedFrames==0 && failed.reason?.contains(expected)==true,
                       "\(reason) was not refused before healthy recording")
@@ -640,7 +668,7 @@ import ImageIO
         let contextRoot=root.appendingPathComponent("oversized-session",isDirectory:true)
         let recorder=DiagnosticRecorder(root:contextRoot,capacityProbe:{_,_ in ampleCapacity()})
         try recorder.start(context:["oversized":String(repeating:"x",count:16*1024)],recordStartEvent:true,
-            byteLimit:40_000_000_000,profile:.stationaryVisibilityFullRate)
+            byteLimit:10_000_000_000,profile:.stationaryVisibilityFullRate10GB)
         let refusal=try await wait("bounded session sidecar refusal") {recorder.state == .failed ? recorder.status:nil}
         try check(refusal.contains("sidecar exceeds") && recorder.grantedRecordingBytes==nil &&
                   !FileManager.default.fileExists(atPath:recorder.folder!.appendingPathComponent("session.json").path),
@@ -984,7 +1012,9 @@ import ImageIO
             try await refusedCapacity(root.appendingPathComponent("capacity-refusals"))
             try await capacitySchedule(root.appendingPathComponent("capacity-schedule"))
             try await capacitySchedule(root.appendingPathComponent("capacity-overflow"),overflow:true)
-            try await capacitySchedule(root.appendingPathComponent("legacy-schedule"),legacy:true)
+            try await capacitySchedule(root.appendingPathComponent("actual-exhaustion"),exhaustAllowance:true)
+            try await capacitySchedule(root.appendingPathComponent("historical-schedule"),profile:historicalStationaryProfile)
+            try await capacitySchedule(root.appendingPathComponent("legacy-schedule"),profile:nil)
             try await pngBoundary(root.appendingPathComponent("png-boundary"))
             try await writerRefusals(root.appendingPathComponent("writer-refusals"))
             try await mailboxDelivery(root.appendingPathComponent("mailbox-delivery"))
