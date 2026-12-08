@@ -388,13 +388,19 @@ struct PhysicalAIGuidanceTarget: Equatable {
         } else {phase = .idle}
         syncGuidance()
     }
-    @discardableResult func start()->Bool {
+    @discardableResult func start(startPaused:Bool=false)->Bool {
         defer {syncGuidance()}
         guard snapshot?.practiceTest==nil else {status="Return from the test position before starting another game.";return false}
         guard draft.valid,!loadFailed, !hasGame || phase == .finished else {return false}
+        // A first snapshot makes an idle game active unless it is already paused.
+        if startPaused {phase = .paused}
         cancel();timing=PhysicalAITiming();verifiedCells=nil;verifiedCameraContext=nil;verifiedSource="none";verifiedManualOrigins=[];verifiedHistoryReason=nil;appearanceAnchor=nil;verifiedAtUptime=nil;observationChallenges.removeAll();observationWeakWhiteChallenges.removeAll();error=nil
-        do {try save(Snapshot(id:UUID(),settings:draft));phase = .checking;status="Clear the board. Waiting for a verified empty position.";return true}
-        catch {fail(error.localizedDescription);return false}
+        do {
+            try save(Snapshot(id:UUID(),settings:draft))
+            if !startPaused {phase = .checking}
+            status=startPaused ? "AI game saved. Resume when the empty board is ready.":"Clear the board. Waiting for a verified empty position."
+            return true
+        } catch {fail(error.localizedDescription);return false}
     }
     private func pauseForGuidanceFault(_ event:PhysicalLaserGuidance.HardFault) {
         guard active,laser.enabled,event.session.source=="ai",var saved=snapshot,

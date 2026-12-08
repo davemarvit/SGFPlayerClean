@@ -605,6 +605,53 @@ import Foundation
   }
   let invalid=Policy.reconcile(observation:raw,expected:expected,accepted:expected,pendingPoint:999,expectedPlacementColor:.white,independentlyVerifiedPendingWhite:true)
   check(invalid.values.count==81,"Invalid optional target witness cannot index-crash")
+
+  // An assisted New game can be saved without momentarily starting play.
+  do {
+   let folder=root.appendingPathComponent("new-paused")
+   let gameFile=folder.appendingPathComponent("current.json")
+   let laser=PhysicalLaserGuidance(directory:folder.appendingPathComponent("bridge"),automatic:false,wallTime:{wall},uptime:{now})
+   var requestedDecisions=0
+   let ai=PhysicalAI(directory:folder,generate:{_,_ in requestedDecisions+=1;return "E5"},
+                     laser:laser,uptime:{now},wallTime:{wall})
+   ai.draft.size=9
+   ai.draft.humanBlack=false
+   check(ai.start(startPaused:true),"Create a new paused AI game")
+   let firstSave=try Data(contentsOf:gameFile)
+   let initial=try JSONDecoder().decode(PhysicalAI.Snapshot.self,from:firstSave)
+   check(ai.phase == .paused && !ai.active && laser.playSession==nil && laser.target==nil,
+         "First save stays outside active play and guidance")
+   check(initial.id==ai.snapshot?.id && initial.moves.isEmpty && initial.timing==PhysicalAITiming(),
+         "The authoritative first save has a new identity, no moves and zero paused clocks")
+   for _ in 0..<5 {feed(ai,target:.empty,glare:.empty)}
+   check(try Data(contentsOf:gameFile)==firstSave && ai.timing==PhysicalAITiming() && requestedDecisions==0,
+         "Empty evidence while paused cannot start clocks, ask for a decision or change the save")
+   let replaced=ai.start(startPaused:true)
+   check(try Data(contentsOf:gameFile)==firstSave && !replaced,"Paused creation cannot replace an unfinished game")
+   let reopened=PhysicalAI(directory:folder,generate:{_,_ in "pass"},
+       laser:PhysicalLaserGuidance(directory:folder.appendingPathComponent("reopened-bridge"),automatic:false),
+       uptime:{now},wallTime:{wall})
+   check(reopened.phase == .paused && reopened.snapshot?.id==initial.id && reopened.timing==PhysicalAITiming(),
+         "The saved game reopens paused with the same identity and clocks")
+   ai.resume()
+   check(ai.phase == .checking && ai.timing.anchor==nil && requestedDecisions==0,
+         "Explicit Resume starts verification without starting the clocks")
+   for _ in 0..<5 {feed(ai,target:.black,glare:.empty)}
+   check(ai.phase == .checking && ai.timing.anchor==nil && requestedDecisions==0 && ai.snapshot?.moves.isEmpty==true,
+         "A nonempty board cannot start the new game")
+   for _ in 0..<5 {feed(ai,target:.empty,glare:.empty)}
+   for _ in 0..<40 where ai.phase != .placing {await Task.yield()}
+   check(ai.phase == .placing && requestedDecisions==1 && ai.snapshot?.id==initial.id
+         && ai.snapshot?.moves.count==1 && ai.timing.anchor != nil,
+         "Fresh empty proof after Resume starts the same game and requests exactly one AI decision")
+   ai.pause()
+
+   let ordinaryFolder=root.appendingPathComponent("new-ordinary")
+   let ordinary=PhysicalAI(directory:ordinaryFolder,generate:{_,_ in "pass"},
+       laser:PhysicalLaserGuidance(directory:ordinaryFolder.appendingPathComponent("bridge"),automatic:false))
+   check(ordinary.start() && ordinary.phase == .checking && ordinary.active,
+         "Ordinary Start keeps its existing immediate checking behavior")
+  }
   print("History continuation: \(checks) checks, \(failures) failures; synthetic pixels and broker metadata, no hardware.")
   if failures>0 {exit(1)}
  }

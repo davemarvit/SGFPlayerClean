@@ -191,10 +191,12 @@ struct ExperimentView: View {
                     if let error=ai.error {Text(error).foregroundStyle(.red)}
                     Text(ai.status)
                     if !ai.hasGame || ai.phase == .finished {
-                        Button("Start AI game") {
-                            if model.size != ai.draft.size {model.size=ai.draft.size;model.boardSizeChanged()}
-                            if ai.start() {workspace.gameBecameAvailable()}
-                        }.buttonStyle(.borderedProminent).disabled(!ai.draft.valid)
+                        HStack {
+                            Button("Start AI game") {startAIGame(startPaused:false)}
+                                .buttonStyle(.borderedProminent)
+                            Button("Save AI game setup") {startAIGame(startPaused:true)}
+                                .buttonStyle(.bordered)
+                        }.disabled(!ai.draft.valid)
                     } else {
                         Button("Open AI game") {workspace.activity = .play}.buttonStyle(.borderedProminent)
                     }
@@ -204,6 +206,10 @@ struct ExperimentView: View {
                 }
             }
         }
+    }
+    private func startAIGame(startPaused:Bool) {
+        if model.size != ai.draft.size {model.size=ai.draft.size;model.boardSizeChanged()}
+        if ai.start(startPaused:startPaused) {workspace.gameBecameAvailable()}
     }
     private func play(boardHeight:CGFloat)->some View {
         VStack(alignment:.leading,spacing:12) {
