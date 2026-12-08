@@ -698,6 +698,10 @@ Keep original receipts and failed logs immutable. A combined qualification recor
 
 Reuse compiled native regression modules and the signed application when their actual build inputs are unchanged. Do not rebuild merely because a host-only test or documentation commit changed. Rebind source/package provenance accurately without manufacturing a new build attestation.
 
+## Preserve historical run evidence
+
+Keep accepted historical report links independently usable after cleanup of disposable `.build` directories. Before cleanup, retain and verify the original compiler receipts, build pointers and linked source snapshots in the run’s durable evidence. For an exact rerun, also retain the executable, its matching runtime dependencies and the information needed to resolve their loader paths. Record content hashes and provenance. Treat a source rebuild as separate evidence until each required artifact matches its original hash. [Historical cache recovery](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/indication-binding-20261207/review/cache-evidence-recovery-20261207/README.md>)
+
 ## Work efficiently
 
 Before running tests, state internally which changed behavior each selected group verifies. Run a focused reproduction first, then review, then qualify the final implementation. Avoid launching an expensive broad run on a candidate still awaiting a known race/design review. Do not repeatedly poll or rerun successful checks without a concrete new reason.
