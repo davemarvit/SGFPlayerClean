@@ -7,16 +7,17 @@ import UniformTypeIdentifiers
 enum DiagnosticRecordingProfile: String {
     case stationaryVisibilityFullRate = "stationary_visibility_full_rate_v1"
     case stationaryVisibilityFullRate10GB = "stationary_visibility_full_rate_v2"
+    case stationaryVisibilityLong10GB = "stationary_visibility_full_rate_v3"
 
-    var durationSeconds: Int {420}
+    var durationSeconds: Int {self == .stationaryVisibilityLong10GB ? 720:420}
     var byteLimit: Int64 {
         switch self {
         case .stationaryVisibilityFullRate: return 40_000_000_000
-        case .stationaryVisibilityFullRate10GB: return 10_000_000_000
+        case .stationaryVisibilityFullRate10GB, .stationaryVisibilityLong10GB: return 10_000_000_000
         }
     }
     var reserveBytes: Int64 {2_000_000_000}
-    var maximumOriginals: Int {4_201}
+    var maximumOriginals: Int {durationSeconds * 10 + 1}
     var maximumOriginalBytes: Int {9_000_000}
     var maximumMetadataBytes: Int {16 * 1024}
 }
