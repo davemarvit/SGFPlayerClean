@@ -1,3 +1,9 @@
+The subsequent uninstalled source candidate `120187d` stops cancelled DARK-image validation between originals. Exact R11 replay and focused tests pass; R14 causal attribution and complete shutdown qualification remain open. Installed host stays `e3954e6`.
+
+# R14 shutdown checkpoint
+
+Host e3954e6 is installed and qualified offline. R14 reached Q17 but its dark-refresh worker did not quiesce at shutdown. The original incomplete result remains unchanged. Separate root OFF-only confirmation, recorder drain and normal Quit secured closure and preserved game82a10000, elapsed clocks and calibration. The next bounded work is cancellation diagnosis and qualification, with verified space recovery before another full-rate recording. The complete canonical copies below retain the evidence and updated ordered queue; older checkpoints remain historical.
+
 # R13 subsequent live checkpoint
 
 The complete canonical copies below now include R13’s completed timed observation and verified closure, with final evidence acceptance still withheld for a native stream-epoch change during shutdown. The consumed bundle must not be reused. The current game/paused clocks and saved native thermal-telemetry recheck reason are recorded in the checklist. The dated overnight checkpoint below retains its earlier scope.
