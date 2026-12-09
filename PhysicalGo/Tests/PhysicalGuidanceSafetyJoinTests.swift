@@ -40,6 +40,31 @@ import Foundation
     }
 
     static func main() {
+        // Full recognition inhibits a visible target before asking whether the
+        // same clear frame is dark enough to accept placement/capture cleanup.
+        for reason in ["stone_seen_at_target", "capture_evidence_changed"] {
+            let placement=Fixture()
+            placement.send(.target(placement.target(8)))
+            for id:UInt64 in [10,11] {
+                placement.now=100.5+Double(id-10)*0.1
+                let frame=placement.frame(id,at:placement.now-0.05)
+                placement.safety(frame)
+                placement.send(.suppress(reason))
+                placement.receipt(watermark:9)
+                guard placement.control.suppressed && placement.accepts(frame) else {
+                    print("FAIL: \(reason) erased clear camera evidence needed for dark recognition")
+                    exit(1)
+                }
+                placement.receipt(watermark:id)
+                precondition(!placement.accepts(frame),"Suppression must not bypass the OFF watermark")
+            }
+            placement.now=100.7
+            let hand=placement.frame(12,at:100.65)
+            placement.safety(hand,hand:true)
+            placement.receipt(watermark:9)
+            precondition(!placement.accepts(hand) && !placement.accepts(placement.frame(11,at:100.55)),
+                "A hand still invalidates current and earlier clear camera evidence")
+        }
         let joined=Fixture()
         let a=joined.frame(10,at:100.4),b=joined.frame(11,at:100.5)
         joined.now=100.55

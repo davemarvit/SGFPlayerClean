@@ -586,7 +586,11 @@ final class PhysicalGuidanceCoordinator {
         // Recoverable hand/capture observations must not downgrade an existing
         // different latch, including camera/lease faults with stricter recovery.
         if ["hand_entered_board","capture_evidence_changed"].contains(why),suppressed,reason != why {return}
-        clearSafetyFrames.removeAll(keepingCapacity:true)
+        // Stone/capture sightings inhibit light without invalidating camera
+        // clearance needed to accept that same observation after confirmed OFF.
+        if why != "stone_seen_at_target" && why != "capture_evidence_changed" {
+            clearSafetyFrames.removeAll(keepingCapacity:true)
+        }
         suppressed=true;reason=why;targetEmptyAt=nil;emptyEvidenceAfter=clockNow;requestReconcile()
     }
     private func showAgain() {
