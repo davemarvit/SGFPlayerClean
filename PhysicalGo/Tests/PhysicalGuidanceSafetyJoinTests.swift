@@ -40,6 +40,21 @@ import Foundation
     }
 
     static func main() {
+        // Processing may take seconds while independent hand/controller checks remain live.
+        let producer=UUID(),epoch=UUID()
+        let target=PhysicalGuidanceContract.Target(source:"ai",session:UUID(),moveNumber:10,size:19,row:13,col:16,black:false,decisionReceivedAtUnix:999)
+        let proof=PhysicalGuidanceContract.OpticalEvidence(policy:"captured_optical_result_v1",producer:producer,requestSequence:7,target:target,
+            cameraContext:"camera/board",streamEpoch:epoch,frameID:42,capturedAtUptime:100,arrivedAtUptime:100.1,capturedAtUnix:1000,publishedAtUnix:1000.2,
+            expiresAtUptime:105,expiresAtUnix:1005,controllerSession:"ABCDEF01",controllerGeneration:1)
+        for age in [1.3,4.999,5.0] {
+            precondition(proof.current(now:100+age,wall:1000+age,producer:producer,sequence:7,target:target,context:"camera/board",epoch:epoch,thermal:nil,schema:1))
+        }
+        for age in [-0.1,5.001] {
+            precondition(!proof.current(now:100+age,wall:1000+age,producer:producer,sequence:7,target:target,context:"camera/board",epoch:epoch,thermal:nil,schema:1))
+        }
+        precondition(!proof.current(now:101.3,wall:1001.3,producer:producer,sequence:8,target:target,context:"camera/board",epoch:epoch,thermal:nil,schema:1))
+        precondition(!proof.current(now:101.3,wall:1001.3,producer:producer,sequence:7,target:target,context:"camera/board",epoch:UUID(),thermal:nil,schema:1))
+        precondition(!proof.current(now:101.3,wall:1001.3,producer:producer,sequence:7,target:target,context:"camera/board",epoch:epoch,thermal:nil,schema:2))
         // Full recognition inhibits a visible target before asking whether the
         // same clear frame is dark enough to accept placement/capture cleanup.
         for reason in ["stone_seen_at_target", "capture_evidence_changed"] {

@@ -131,9 +131,9 @@ enum PhysicalGuidanceContract {
                   [capturedAtUptime,arrivedAtUptime,capturedAtUnix,publishedAtUnix,
                    expiresAtUptime,expiresAtUnix,now,wall].allSatisfy({$0.isFinite}),
                   [now-capturedAtUptime,now-arrivedAtUptime,wall-capturedAtUnix,wall-publishedAtUnix]
-                    .allSatisfy({(0...0.6).contains($0)}),
-                  expiresAtUptime==min(capturedAtUptime,arrivedAtUptime)+0.6,
-                  expiresAtUnix==min(capturedAtUnix,publishedAtUnix)+0.6,
+                    .allSatisfy({(0...5.0).contains($0)}),
+                  expiresAtUptime<=min(capturedAtUptime,arrivedAtUptime)+5.0,
+                  expiresAtUnix<=min(capturedAtUnix,publishedAtUnix)+5.0,
                   now<=expiresAtUptime,wall<=expiresAtUnix,
                   controllerSession.count==8,controllerSession.allSatisfy({"0123456789ABCDEF".contains($0)}),
                   (1...0xffffffff).contains(controllerGeneration) else {return false}
