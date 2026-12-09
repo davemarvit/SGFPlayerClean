@@ -669,7 +669,7 @@ final class PhysicalGuidanceCoordinator {
     }
     private func currentHardFaultScope(_ d:DriverStatus?,wall:Double)->PlaySession? {
         guard enabled,let d,d.mode=="hardware",d.producer==producer,d.sequence==sequence,
-              d.schemaVersion==wireSchema,(0..<0.75).contains(wall-d.updatedAtUnix),
+              d.schemaVersion==wireSchema,(0..<PhysicalGuidanceContract.driverStatusMaxAgeSeconds).contains(wall-d.updatedAtUnix),
               let session=playSession,session.valid else {return nil}
         if wireSchema==2 {
             // Capability withdrawal may itself be the fault; identity is still
@@ -693,7 +693,7 @@ final class PhysicalGuidanceCoordinator {
     }
     private func fullOff(_ status: DriverStatus, wall: Double) -> Bool {
         status.producer==producer && status.sequence==sequence && status.schemaVersion==wireSchema &&
-        (0..<0.75).contains(wall-status.updatedAtUnix) && ["hardware","simulation"].contains(status.mode) &&
+        (0..<PhysicalGuidanceContract.driverStatusMaxAgeSeconds).contains(wall-status.updatedAtUnix) && ["hardware","simulation"].contains(status.mode) &&
         status.state=="off" && !status.laserOn && status.offSinceUnix.map {$0.isFinite && $0<=status.updatedAtUnix} == true &&
         (status.schemaVersion==1 || (status.mode=="hardware" && status.motorsHeld==false && status.motorBusPowered==false))
     }
@@ -744,7 +744,7 @@ final class PhysicalGuidanceCoordinator {
         guard mayHaveIlluminated || mayHaveMotorSession || requireDarkEvidence else {return true}
         let wall=wall ?? clockWall
         guard let driver,driver.producer==producer,driver.sequence==sequence,
-              driver.schemaVersion==wireSchema,(0..<0.75).contains(wall-driver.updatedAtUnix),
+              driver.schemaVersion==wireSchema,(0..<PhysicalGuidanceContract.driverStatusMaxAgeSeconds).contains(wall-driver.updatedAtUnix),
               !driver.laserOn else {return false}
         let off: Double
         let watermark: EvidenceAfter?
@@ -775,7 +775,7 @@ final class PhysicalGuidanceCoordinator {
     private func updateMotorDisplay(wall: Double) {
         guard let driver,driver.producer==producer,
               (driver.sequence==sequence || holdingInterrupted),
-              (0..<0.75).contains(wall-driver.updatedAtUnix) else {
+              (0..<PhysicalGuidanceContract.driverStatusMaxAgeSeconds).contains(wall-driver.updatedAtUnix) else {
             motorMessage=mayHaveMotorSession ? "Waiting for motor status":"Motor holding is off"
             temperatureMessage="Temperature unavailable";return
         }
@@ -798,7 +798,7 @@ final class PhysicalGuidanceCoordinator {
     private func beginTransientRecovery(_ d:DriverStatus?,now:Double,wall:Double) {
         guard enabled,!gameFaultNeedsRecheck,!controllerResetRequired,
               let d,d.producer==producer,d.sequence==sequence,d.schemaVersion==wireSchema,
-              ["hardware","simulation"].contains(d.mode),(0..<0.75).contains(wall-d.updatedAtUnix),
+              ["hardware","simulation"].contains(d.mode),(0..<PhysicalGuidanceContract.driverStatusMaxAgeSeconds).contains(wall-d.updatedAtUnix),
               let code=d.reasonCode,let cause=Recovery.Cause(rawValue:code),
               cameraContext != nil,blockedMove==nil,
               standbyFault==nil || standbyFault=="driver_link_lost",
@@ -907,7 +907,7 @@ final class PhysicalGuidanceCoordinator {
         guard transientRecovery.isRetainedCameraPending,
            !gameFaultNeedsRecheck,!controllerResetRequired,standbyFault==nil,
            matchedStandby(d),d.mode=="hardware",d.sequence==sequence,
-           (0..<0.75).contains(wall-d.updatedAtUnix),d.state=="holding",d.laserOn==false,
+           (0..<PhysicalGuidanceContract.driverStatusMaxAgeSeconds).contains(wall-d.updatedAtUnix),d.state=="holding",d.laserOn==false,
            d.motorsHeld==true,d.motorBusPowered==true,d.requiresNewRevision != true,
            d.reasonCode==nil,d.thermal?.policy=="warm_hold",d.offSinceUnix==nil,d.evidenceAfter==nil,
            d.thermal?.admissible(statusAge:wall-d.updatedAtUnix,updatedAtUnix:d.updatedAtUnix)==true,
@@ -951,11 +951,11 @@ final class PhysicalGuidanceCoordinator {
         // frames. Keep optical OFF/flush gating even if we requested only dark
         // holding, and even if this is the previous revision awaiting stop.
         if let d=driver,d.producer==producer,d.mode=="hardware",d.laserOn,
-           (0..<0.75).contains(wall-d.updatedAtUnix) {mayHaveIlluminated=true}
+           (0..<PhysicalGuidanceContract.driverStatusMaxAgeSeconds).contains(wall-d.updatedAtUnix) {mayHaveIlluminated=true}
         beginTransientRecovery(driver,now:now,wall:wall)
         beginLocalCameraRecovery(now:now,wall:wall)
         let clear=clearAt.map {(0..<1.5).contains(now-$0)} == true
-        let connected=driver.map {$0.schemaVersion==wireSchema && $0.producer==producer && (wireSchema==2 ? $0.mode=="hardware":["hardware","simulation"].contains($0.mode)) && (0..<0.75).contains(wall-$0.updatedAtUnix)} == true
+        let connected=driver.map {$0.schemaVersion==wireSchema && $0.producer==producer && (wireSchema==2 ? $0.mode=="hardware":["hardware","simulation"].contains($0.mode)) && (0..<PhysicalGuidanceContract.driverStatusMaxAgeSeconds).contains(wall-$0.updatedAtUnix)} == true
         standbyAvailable=connected && driver?.mode=="hardware" && driver?.capabilities?.contains("darkMotorStandbyV1")==true
         let wantsStandby=enabled && standbyEnabled && playSession != nil
         if wantsStandby,standbyAvailable,driver?.sequence==sequence,driver?.state=="fault" || driver?.requiresNewRevision==true {
@@ -1199,7 +1199,7 @@ final class PhysicalGuidanceCoordinator {
                             cameraRecovery:recoveryTarget != nil ? true:nil,cameraRecoveryTarget:recoveryTarget)
         hasPendingPublication=true;effects.append(.publish(request))
         if let driver,driver.schemaVersion==wireSchema,driver.producer==producer,driver.sequence==sequence,
-           (0..<0.75).contains(wall-driver.updatedAtUnix) {
+           (0..<PhysicalGuidanceContract.driverStatusMaxAgeSeconds).contains(wall-driver.updatedAtUnix) {
             message=(driver.mode == "simulation" ? "Simulation · ":"Laser · ")+driver.detail
         } else {message=enabled ? "Waiting for laser driver · screen marker available":"Laser off requested · waiting for acknowledgement"}
         if recoveringCamera {message=reason=="request_lease_expired"

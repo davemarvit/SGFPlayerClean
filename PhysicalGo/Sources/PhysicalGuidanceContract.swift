@@ -2,6 +2,10 @@ import Foundation
 
 /// Values exchanged with the independent driver; no UI or lifecycle authority.
 enum PhysicalGuidanceContract {
+    // App consumption of host snapshots can lag optical processing. The host
+    // independently enforces live controller/thermal deadlines and stops output;
+    // this allowance cannot extend those deadlines or refresh source timestamps.
+    static let driverStatusMaxAgeSeconds = 5.0
     struct PlaySession: Codable, Equatable {
         let source: String
         let session: UUID
@@ -46,7 +50,7 @@ enum PhysicalGuidanceContract {
             guard let age=sampleAgeUpperMs,age.isFinite,age>=0 else {return .sampleAge}
             guard statusAge>=0 else {return .statusAge}
             guard age+0.001 >= (updatedAtUnix-receivedAtUnix)*1000 else {return .inconsistentCausalAge}
-            guard age+statusAge*1000<=750 else {return .expiredCausalAge}
+            guard age+statusAge*1000<=PhysicalGuidanceContract.driverStatusMaxAgeSeconds*1000 else {return .expiredCausalAge}
             guard let baseC,let tiltC,baseC.isFinite,tiltC.isFinite,
                   (0...255).contains(baseC),(0...255).contains(tiltC) else {return .temperature}
             guard !requireAdmissible || (baseC<50 && tiltC<50) else {return .temperatureLimit}

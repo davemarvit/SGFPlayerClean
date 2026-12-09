@@ -48,7 +48,7 @@ struct PhysicalMotorAdmission {
         }
         func current(statusAt:Double,wall:Double,episodeAge:Double)->Bool {
             stateVerifiedAtUnix.isFinite && stateVerifiedAtUnix>0 && stateVerifiedAtUnix<=statusAt &&
-            wall>=stateVerifiedAtUnix && wall-stateVerifiedAtUnix<=min(0.75,episodeAge)
+            wall>=stateVerifiedAtUnix && wall-stateVerifiedAtUnix<=min(PhysicalGuidanceContract.driverStatusMaxAgeSeconds,episodeAge)
         }
     }
     private var lastMonitor:Monitor?
@@ -67,14 +67,14 @@ struct PhysicalMotorAdmission {
     mutating func observeMonitor(_ sample:Monitor?,now:Double,operation:Operation?=nil,successor:Successor?=nil) {
         guard let since=cold.since,let sample,sample.valid,now.isFinite,
               sample.acquiredAfter>=since,sample.acquiredAfter<=now,
-              now-sample.acquiredAfter<=0.75,!monitorRejected else {return}
+              now-sample.acquiredAfter<=PhysicalGuidanceContract.driverStatusMaxAgeSeconds,!monitorRejected else {return}
         if let previous=lastMonitor {
             if !sample.sameController(previous) {
                 guard !acceptedSuccessor,let operation,operation==monitorOperation,operation==progressOperation,
                       let successor,successor.matches(previous:previous,sample:sample),
-                      monitorAdvancedAt.map({(0...0.75).contains(now-$0)})==true,
-                      (0...0.75).contains(now-previous.acquiredAfter),now-since<16 else {monitorRejected=true;return}
-                carriedMonitorUntil=previous.acquiredAfter+0.75
+                      monitorAdvancedAt.map({(0...PhysicalGuidanceContract.driverStatusMaxAgeSeconds).contains(now-$0)})==true,
+                      (0...PhysicalGuidanceContract.driverStatusMaxAgeSeconds).contains(now-previous.acquiredAfter),now-since<16 else {monitorRejected=true;return}
+                carriedMonitorUntil=previous.acquiredAfter+PhysicalGuidanceContract.driverStatusMaxAgeSeconds
                 acceptedSuccessor=true;lastMonitor=sample
                 return
             }
@@ -138,9 +138,9 @@ struct PhysicalMotorAdmission {
             current.valid && current.sameController($0) && current.epoch==$0.epoch && current.sequence==$0.sequence
         }} == true
         let grace = !monitorRejected && sameSample &&
-            monitorAdvancedAt.map {now >= $0 && now-$0<=0.75}==true &&
+            monitorAdvancedAt.map {now >= $0 && now-$0<=PhysicalGuidanceContract.driverStatusMaxAgeSeconds}==true &&
             carriedMonitorUntil.map {now<=$0} != false &&
-            currentMonitor.map {now >= $0.acquiredAfter && now-$0.acquiredAfter<=0.75}==true
+            currentMonitor.map {now >= $0.acquiredAfter && now-$0.acquiredAfter<=PhysicalGuidanceContract.driverStatusMaxAgeSeconds}==true
         return now-since >= (grace ? 16:12)
     }
     func transitionTimedOut(now:Double)->Bool {handoff.since.map {now-$0>=3}==true}
