@@ -21,6 +21,8 @@ struct ExperimentView: View {
     @State private var alignmentOptions=false
     @State private var diagnosticData=false
     @State private var changeMode:PhysicalPlayMode?
+    @State private var chooseCalibrationSetup=false
+    @State private var confirmCalibrationSetup:CalibrationSetupAction?
     @ObservedObject private var ai:PhysicalAI
     @State private var playClockHeight:CGFloat=260
     init(model:ExperimentModel) {
@@ -173,6 +175,7 @@ struct ExperimentView: View {
                     if model.calibration == nil {Button("Find grid") {model.detectGrid(retryAutomatically:model.running)}.disabled(model.image == nil || model.detectingGrid)}
                 }
                 cameraDetails
+                calibrationSetupControls
                 Divider()
                 StoneSetProfilePicker(store:model.stoneSets)
             }
@@ -264,13 +267,63 @@ struct ExperimentView: View {
                     }
                 }
             HStack {
-                Text(model.frozen ? "Frozen frame":model.image == nil ? "Camera preview":"Keep all four corners in view").font(.callout).foregroundStyle(.secondary)
+                Text(model.boardOutline != nil ? "Frozen measurement frame":model.frozen ? "Frozen frame":model.image == nil ? "Camera preview":"Keep all four corners in view").font(.callout).foregroundStyle(.secondary)
                 Spacer()
                 Button("Flip view") {model.flipView()}.help("Turn the view 180° to face the other player.")
+                    .disabled(model.boardOutline != nil)
                 Button("Rotate",systemImage:"rotate.right") {model.rotateView()}.help("Rotate the view 90° clockwise.")
+                    .disabled(model.boardOutline != nil)
             }
         }
     }
+    private var calibrationSetupControls:some View {
+        VStack(alignment:.leading,spacing:8) {
+            Button("Reset calibration or prepare a new game…") {chooseCalibrationSetup=true}
+                .accessibilityIdentifier("calibration-setup-actions")
+                .confirmationDialog("Calibration and new game",isPresented:$chooseCalibrationSetup,titleVisibility:.visible) {
+                    ForEach(CalibrationSetupAction.allCases,id:\.self) {action in
+                        if action != .continueGame || model.hasUnfinishedSetupGame {
+                            Button(action.title) {confirmCalibrationSetup=action}
+                        }
+                    }
+                    Button("Cancel",role:.cancel) {}
+                }
+            if let outline=model.boardOutline {
+                let names=["top-left","top-right","bottom-right","bottom-left"]
+                Text(outline.points.count<4
+                    ? "Hover to magnify, then click the \(names[outline.points.count]) corner of the top wooden surface."
+                    : outline.boundary == nil
+                        ? "The four points must enclose the printed grid. Undo a point and check the wood corners."
+                        : "Check that the yellow outline follows the edge of the top wooden surface.")
+                    .foregroundStyle(.secondary)
+                HStack {
+                    Button("Undo outline corner") {model.undoBoardOutlineCorner()}.disabled(outline.points.isEmpty)
+                    Button("Cancel outline",role:.cancel) {model.cancelBoardOutline()}
+                    Button("Save board outline") {model.saveBoardOutline()}
+                        .buttonStyle(.borderedProminent).disabled(!model.canSaveBoardOutline)
+                }
+            } else if model.needsBoardOutline {
+                Button("Measure wooden board outline") {model.beginBoardOutline()}
+                    .disabled(!model.canMeasureBoardOutline)
+            }
+            if let status=model.calibrationActionStatus {
+                Text(status).font(.callout).foregroundStyle(.secondary)
+            }
+            if let blocker=model.setupPlayBlocker,model.boardOutline == nil {
+                Text(blocker).font(.callout).foregroundStyle(.secondary)
+            }
+            if let notice=model.setupLaserNotice {
+                Text(notice)
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }.alert(item:$confirmCalibrationSetup) {action in
+            Alert(title:Text(action.title+"?"),message:Text(action.confirmation),
+                primaryButton:.destructive(Text("Confirm")) {
+                    if model.applyCalibrationSetup(action) {alignmentOptions=true}
+                }, secondaryButton:.cancel())
+        }
+    }
+
     private var cameraDetails:some View {
         VStack(alignment:.leading,spacing:12) {
             DisclosureGroup("Camera source & controls",isExpanded:$cameraOptions) {
@@ -317,14 +370,16 @@ struct ExperimentView: View {
                                     Button("Manual corners") { model.resetCalibration() }
                                         .help("Hover to magnify, then click the four corner intersections clockwise from the top left of this view.")
                                 }
-                                Button("Capture empty reference (optional)") { model.captureReference() }
-                                    .disabled(model.awaitingReferenceFrame || model.alignmentNeedsRecovery || model.calibration == nil || model.image == nil || (model.running && model.cameraState != .live) || model.detectingGrid)
+                                if !model.managesSetupReference {
+                                    Button("Capture empty reference (optional)") { model.captureReference() }
+                                        .disabled(model.awaitingReferenceFrame || model.alignmentNeedsRecovery || model.calibration == nil || model.image == nil || (model.running && model.cameraState != .live) || model.detectingGrid)
+                                }
                                 if model.showDiagnostics && model.stoneAppearanceProfile != nil {
                                     Button("Inspect stone appearances…") {model.inspectingStoneAppearance=true}
                                     Text(model.stoneAppearanceProfileIsCurrent ? "Stone calibration saved · experimental comparisons available" : "Camera or reference changed · calibrate stones again")
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
-                                if model.hasReference {
+                                if model.hasReference && !model.managesSetupReference {
                                     Button("Use without reference") { model.useWithoutReference() }
                                 }
                                 Text(model.hasReference ? model.referenceStatus : (model.automaticReferenceAllowed ? "Detecting from nearby wood and visible grid lines. A verified empty board is captured automatically. Clear all stones before optional manual capture." : "Detecting without a reference. Clear all stones before optional manual capture."))
@@ -449,7 +504,9 @@ struct CameraCanvas: View {
         let displayed = ImagePoint(x:(location.x-imageRect.minX)/imageRect.width,
                                    y:(location.y-imageRect.minY)/imageRect.height)
         let source = model.orientation.source(displayed)
-        model.addCorner(rectification?.sourcePoint(from:source) ?? source)
+        let point=rectification?.sourcePoint(from:source) ?? source
+        if model.boardOutline != nil {model.addBoardOutlineCorner(point)}
+        else {model.addCorner(point)}
     }
 
     private func drawMagnifier(in context: GraphicsContext, at pointer: CGPoint, bounds: CGSize,
@@ -503,7 +560,7 @@ struct CameraCanvas: View {
                         let displayed = orientation.display(rectification?.normalizedPoint(from:p) ?? p)
                         return CGPoint(x:rect.minX+displayed.x*rect.width,y:rect.minY+displayed.y*rect.height)
                     }
-                    if let calibration = model.calibration, !model.alignmentNeedsRecovery, !model.detectingGrid, !model.awaitingReferenceFrame {
+                    if let calibration = model.calibration, model.boardOutline == nil, !model.alignmentNeedsRecovery, !model.detectingGrid, !model.awaitingReferenceFrame {
                         for label in BoardCoordinates.labels(size:calibration.size,orientation:orientation,margin:0.30) {
                             let p=project(calibration.point(col:label.grid.x,row:label.grid.y))
                             let q=project(calibration.point(col:label.grid.x+1,row:label.grid.y))
@@ -555,18 +612,33 @@ struct CameraCanvas: View {
                             context.stroke(ring, with: .color(reading.occupancy == .black ? .black : reading.occupancy == .white ? .white : .orange), lineWidth: 3)
                         }
                     }
-                    for (i, corner) in model.displayedCorners.enumerated() where model.showGridOverlay && !model.hasReference && !model.alignmentNeedsRecovery && !model.detectingGrid && !model.awaitingReferenceFrame {
+                    for (i, corner) in model.displayedCorners.enumerated() where model.boardOutline == nil && model.showGridOverlay && !model.hasReference && !model.alignmentNeedsRecovery && !model.detectingGrid && !model.awaitingReferenceFrame {
                         let p = project(corner)
                         context.fill(Path(ellipseIn: CGRect(x: p.x-5, y: p.y-5, width: 10, height: 10)), with: .color(.cyan))
                         context.draw(Text("\(i+1)").font(.system(size:14*model.interfaceScale,weight:.semibold)).foregroundColor(.cyan), at: CGPoint(x: p.x+12, y: p.y-12))
                     }
-                    if model.selectingCorners, let pointer, rect.contains(pointer) {
+                    if let outline=model.boardOutline {
+                        let points=outline.points.map(project)
+                        var path=Path()
+                        if let first=points.first {
+                            path.move(to:first)
+                            for point in points.dropFirst() {path.addLine(to:point)}
+                            if points.count==4 {path.closeSubpath()}
+                        }
+                        context.stroke(path,with:.color(.yellow),lineWidth:2)
+                        for p in points {
+                            context.fill(Path(ellipseIn:CGRect(x:p.x-3,y:p.y-3,width:6,height:6)),with:.color(.yellow))
+                        }
+                    }
+                    if model.selectingCorners || (model.boardOutline?.points.count ?? 4)<4, let pointer, rect.contains(pointer) {
                         drawMagnifier(in:context,at:pointer,bounds:geometry.size,drawImage:drawImage)
                     }
                 }.contentShape(Rectangle())
                     .onContinuousHover { phase in
                         switch phase {
-                        case .active(let point): pointer = model.selectingCorners && rect.contains(point) ? point : nil
+                        case .active(let point):
+                            let selecting=model.selectingCorners || (model.boardOutline?.points.count ?? 4)<4
+                            pointer = selecting && rect.contains(point) ? point : nil
                         case .ended: pointer = nil
                         }
                     }

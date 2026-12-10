@@ -3,6 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import ImageIO
 import Combine
+import CryptoKit
 
 enum PhysicalPlayMode: String, CaseIterable {
     case local, online, ai
@@ -10,7 +11,56 @@ enum PhysicalPlayMode: String, CaseIterable {
 }
 
 @MainActor final class ExperimentModel: ObservableObject {
-    private let woodenBoardPerimeter:WoodenBoardPerimeterStore
+    private var woodenBoardPerimeter:WoodenBoardPerimeterStore
+    private let setupSelectionURL:URL?
+    private var setupSelectionUnreadable=false
+    private var referenceBoundToSetup=false
+    private var referenceBindingGrid:BoardCalibration?
+    @Published private var sameSetupReferenceRefreshAt:Double?
+    private var setupCalibration:SetupCalibration?
+    @Published private var setupGrid:SetupCalibration.Grid?
+    private var setupCaptureFence:Double?
+    private var lastSetupHandClearAt:Double?
+    private var latestSetupFrame:(image:CGImage,capturedAt:Double,timestamp:CameraFrameTimestamp?)?
+    private let boardOutlineEvidenceRoot:URL
+    @Published private(set) var calibrationActionStatus:String?
+    @Published private(set) var boardOutline:BoardOutlineDraft?
+
+    struct BoardOutlineDraft {
+        let image:CGImage
+        let grid:SetupCalibration.Grid
+        let frameCalibration:BoardCalibration
+        let displayedTurns:Int
+        let revision:Int
+        let capturedAt:Double
+        let timestamp:CameraFrameTimestamp?
+        var points=[ImagePoint]()
+
+        var boundary:HandBoardBoundary? {
+            let ordered=BoardOrientation(displayedTurns).canonicalCorners(points)
+            let vertices=ordered.compactMap { frameCalibration.gridPoint(for:$0) }.map {
+                HandBoardBoundary.Point(x:$0.x,y:$0.y)
+            }
+            return HandBoardBoundary(size:grid.calibration.size,vertices:vertices)
+        }
+    }
+
+    private var setupDirectory:URL? {
+        guard let setupSelectionURL else {return nil}
+        return setupCalibration?.directory(nextTo:setupSelectionURL)
+    }
+
+    private var activeReferenceArchive:ReferenceArchive? {
+        guard !setupSelectionUnreadable else {return nil}
+        if let setupDirectory {
+            return ReferenceArchive(url:setupDirectory.appendingPathComponent("EmptyBoardReference.plist"))
+        }
+        return referenceArchive
+    }
+
+    var activeStoneCalibrationRoot:URL {
+        setupCalibration.map { stoneCalibrationArchiveRoot.appendingPathComponent($0.id.uuidString) } ?? stoneCalibrationArchiveRoot
+    }
     private var occupiedReference=OccupiedReference()
     private var occupiedReferenceLoaded=false
     let aiMoveClick:PhysicalAIMoveClick
@@ -22,6 +72,7 @@ enum PhysicalPlayMode: String, CaseIterable {
     }
     private let occupiedReferenceRoot:URL?
     private var occupiedReferenceDirectory:URL {
+        if let setupDirectory {return setupDirectory.appendingPathComponent("Occupied References")}
         if let occupiedReferenceRoot {return occupiedReferenceRoot}
         return FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0]
             .appendingPathComponent("Physical Go/Occupied References",isDirectory:true)
@@ -30,7 +81,7 @@ enum PhysicalPlayMode: String, CaseIterable {
         cameraID+"/"+(ai.snapshot?.id.uuidString ?? "no-game")+"/\(size)"
     }
     var canCaptureOccupiedReference:Bool {
-        guard playMode == .ai,ai.hasGame,
+        guard setupPlayBlocker == nil,playMode == .ai,ai.hasGame,
               [.paused,.checking,.human,.placing].contains(ai.phase),running,!frozen,cameraState == .live,
               !alignmentNeedsRecovery,!lightingNeedsRecovery,boardCorrections.values.isEmpty,
               let sample=occupiedReferenceFrame,sample.identity==occupiedReferenceIdentity else {return false}
@@ -124,6 +175,7 @@ enum PhysicalPlayMode: String, CaseIterable {
     @Published private(set) var trackedBoardObservation:BoardObservation?
     private var stoneTrackingExpected:[Occupancy] {
         if playMode != .local {return recoveryExpected}
+        if setupSelectionUnreadable || (setupCalibration != nil && setupGrid == nil) {return []}
         guard recorder.hasGame,let board=recorder.positions.last,board.size==size else {return []}
         return board.grid.flatMap{$0}.map {stone -> Occupancy in
             if stone == Stone.black {return .black}
@@ -340,7 +392,11 @@ enum PhysicalPlayMode: String, CaseIterable {
     private var diagnosticAnchorRevision=0
     struct CameraOption: Identifiable { let id: String; let name: String }
     @Published var cameras = [CameraOption]()
-    @Published var cameraID = "" {didSet {if oldValue != cameraID {movementRecoveryPending=false;ai.laser.invalidateCamera()}}}
+    @Published var cameraID = "" {didSet {if oldValue != cameraID {
+            movementRecoveryPending=false;boardOutline=nil;latestSetupFrame=nil
+            lastVerifiedLiveFrameAt=nil;lastSetupHandClearAt=nil
+            ai.laser.invalidateCamera()
+        }}}
     @Published var cameraStatus = "Choose a camera, or open a photo to begin."
     @Published var running = false {didSet {if oldValue != running {ai.laser.invalidateCamera()}}}
     @Published var cameraState: CameraState = .failed {didSet {if oldValue != cameraState {ai.laser.invalidateCamera()}}}
@@ -366,10 +422,10 @@ enum PhysicalPlayMode: String, CaseIterable {
     // A retained grid is useful for recovery, but is not a trustworthy crop.
     // Keep the full camera field visible until that grid is verified again.
     var cameraPreviewGeometry:BoardRectifiedGeometry? {
-        guard !alignmentNeedsRecovery,!detectingGrid,!awaitingReferenceFrame,rectifiedImage != nil else {return nil}
+        guard boardOutline == nil,!alignmentNeedsRecovery,!detectingGrid,!awaitingReferenceFrame,rectifiedImage != nil else {return nil}
         return rectifiedGeometry
     }
-    var cameraPreviewImage:CGImage? {cameraPreviewGeometry == nil ? image:rectifiedImage}
+    var cameraPreviewImage:CGImage? {boardOutline?.image ?? (cameraPreviewGeometry == nil ? image:rectifiedImage)}
     @Published private(set) var rectifiedLongAxisRows = true
     @Published private(set) var viewQuarterTurns = 0
     @Published var automaticViewOrientation = true {
@@ -396,7 +452,7 @@ enum PhysicalPlayMode: String, CaseIterable {
         viewQuarterTurns=next
         if persistViewSettings {settings.set(viewQuarterTurns,forKey:"PhysicalGo.viewQuarterTurns")}
     }
-    func flipView() {setViewTurns(viewQuarterTurns+2)}
+    func flipView() {guard boardOutline == nil else {return};setViewTurns(viewQuarterTurns+2)}
     @Published var gridStatus = "Grid detection starts automatically when the camera is ready."
     @Published var observation: BoardObservation?
     var visibleObservation: BoardObservation? { observation?.lightingBlocked == true ? nil : observation }
@@ -469,10 +525,12 @@ enum PhysicalPlayMode: String, CaseIterable {
     @Published private(set) var recoveryNeedsFullBoard=false {didSet {updateRecoverySpeech()}}
     @Published private(set) var recoveryDetail=""
     var recoveryExpected:[Occupancy] {
+        if setupSelectionUnreadable || (setupCalibration != nil && setupGrid == nil) {return []}
         if playMode == .ai {
             // Ended games retain their history, but no longer anchor the physical grid.
             guard ai.snapshot?.ended == false,ai.size == size else {return []}
-            return ai.cells.map {Occupancy(rawValue:$0) ?? .uncertain}
+            let position=setupCalibration?.purpose == .continueGame ? ai.referenceCells:ai.cells
+            return position.map {Occupancy(rawValue:$0) ?? .uncertain}
         }
         if playMode == .online {
             guard onlineBoard.size==size,onlineBoard.cells.count==size*size else {return []}
@@ -560,7 +618,7 @@ enum PhysicalPlayMode: String, CaseIterable {
     private var revision = 0 {didSet {
         ai.laser.invalidateCamera()
         handOutlineTracking.reset()
-        lastVerifiedLiveFrameAt=nil
+        lastVerifiedLiveFrameAt=nil;lastSetupHandClearAt=nil
         trackedBoardObservation=nil;establishedStones.reset();stoneTrackingReport = .init()
     }}
     private var lightingRevision=0
@@ -609,14 +667,38 @@ enum PhysicalPlayMode: String, CaseIterable {
         let names = ["top-left", "top-right", "bottom-right", "bottom-left"]
         return corners.count < 4 ? "Hover to magnify · Click the \(names[corners.count]) corner intersection" : "Grid aligned"
     }
-    init(discoverCameras: Bool = true, automaticGridDetection: Bool = true, restoreViewSettings: Bool = true, referenceArchive: ReferenceArchive? = .standard, recordingStorage: URL? = GameRecorder.recordingsDirectory, settings:UserDefaults = .standard, diagnosticRoot:URL = CaptureFolders.diagnostics, moveEvidenceRoot:URL = MoveEvidenceCapture.directory, recoveryAudio:(any RecoverySpeechOutput)?=nil, stoneSetLibraryURL:URL = StoneSetProfileStore.defaultLibraryURL, ai suppliedAI:PhysicalAI?=nil, onlineBoard suppliedOnlineBoard:PhysicalOnlineBoard?=nil,woodenBoardPerimeterURL:URL?=WoodenBoardPerimeter.defaultURL,stoneCalibrationArchiveRoot:URL=StoneCalibrationArchive.directory,occupiedReferenceRoot:URL?=nil,cameraAnalysis suppliedCameraAnalysis:CameraAnalysisPipeline?=nil,incidentRecordingRunID:String?=nil,incidentRecording suppliedIncidentRecording:IncidentCameraRecording?=nil) {
+    init(discoverCameras: Bool = true, automaticGridDetection: Bool = true, restoreViewSettings: Bool = true, referenceArchive: ReferenceArchive? = .standard, recordingStorage: URL? = GameRecorder.recordingsDirectory, settings:UserDefaults = .standard, diagnosticRoot:URL = CaptureFolders.diagnostics, moveEvidenceRoot:URL = MoveEvidenceCapture.directory, recoveryAudio:(any RecoverySpeechOutput)?=nil, stoneSetLibraryURL:URL = StoneSetProfileStore.defaultLibraryURL, ai suppliedAI:PhysicalAI?=nil, onlineBoard suppliedOnlineBoard:PhysicalOnlineBoard?=nil,woodenBoardPerimeterURL:URL?=WoodenBoardPerimeter.defaultURL,stoneCalibrationArchiveRoot:URL=StoneCalibrationArchive.directory,occupiedReferenceRoot:URL?=nil,cameraAnalysis suppliedCameraAnalysis:CameraAnalysisPipeline?=nil,incidentRecordingRunID:String?=nil,incidentRecording suppliedIncidentRecording:IncidentCameraRecording?=nil,boardOutlineEvidenceRoot:URL=CaptureFolders.root.appendingPathComponent("Board Outline Calibration")) {
         self.cameraAnalysis=suppliedCameraAnalysis ?? CameraAnalysisPipeline()
+        self.boardOutlineEvidenceRoot=boardOutlineEvidenceRoot
         self.occupiedReferenceRoot=occupiedReferenceRoot
         self.stoneCalibrationArchiveRoot=stoneCalibrationArchiveRoot
-        self.resumableStoneCalibrationFolder=StoneCalibrationArchive.latestIncomplete(root:stoneCalibrationArchiveRoot)
-        self.woodenBoardPerimeter=WoodenBoardPerimeterStore(url:restoreViewSettings ? woodenBoardPerimeterURL:nil,
-            required:restoreViewSettings && settings.bool(forKey:WoodenBoardPerimeter.requiredSettingKey),
+        let selectionURL=referenceArchive?.url.deletingLastPathComponent().appendingPathComponent("Calibration Setup.json")
+        setupSelectionURL=selectionURL
+        var selection:SetupCalibration?
+        if let selectionURL {
+            do {selection=try SetupCalibration.read(at:selectionURL)}
+            catch {setupSelectionUnreadable=true}
+        }
+        setupCalibration=selection
+        let directory=selectionURL.flatMap { selection?.directory(nextTo:$0) }
+        if let directory {
+            if let grid=try? JSONDecoder().decode(SetupCalibration.Grid.self,
+                from:Data(contentsOf:directory.appendingPathComponent("Grid.json"))),
+               BoardCalibration(size:grid.calibration.size,corners:grid.calibration.corners)==grid.calibration,
+               !grid.cameraID.isEmpty,(1...16384).contains(grid.width),(1...16384).contains(grid.height) {
+                setupGrid=grid
+            }
+        }
+        let legacyPerimeterURL=restoreViewSettings ? woodenBoardPerimeterURL:nil
+        let perimeterWasRequired=restoreViewSettings &&
+            (settings.bool(forKey:WoodenBoardPerimeter.requiredSettingKey) ||
+             (legacyPerimeterURL.map {FileManager.default.fileExists(atPath:$0.path)} ?? false))
+        woodenBoardPerimeter=WoodenBoardPerimeterStore(
+            url:setupSelectionUnreadable ? nil : (directory?.appendingPathComponent("wooden-board-perimeter.json") ?? legacyPerimeterURL),
+            required:perimeterWasRequired || selection != nil || setupSelectionUnreadable,
             onProfileLoaded:restoreViewSettings ? {settings.set(true,forKey:WoodenBoardPerimeter.requiredSettingKey)}:nil)
+        resumableStoneCalibrationFolder=setupSelectionUnreadable ? nil : StoneCalibrationArchive.latestIncomplete(
+            root:selection.map {stoneCalibrationArchiveRoot.appendingPathComponent($0.id.uuidString)} ?? stoneCalibrationArchiveRoot)
         let ai=suppliedAI ?? PhysicalAI()
         self.ai=ai
         incidentRecording=suppliedIncidentRecording ?? incidentRecordingRunID.map {
@@ -688,6 +770,15 @@ enum PhysicalPlayMode: String, CaseIterable {
             let archiveLimit=settings.integer(forKey:"PhysicalGo.diagnosticArchiveLimitGB")
             if DiagnosticRecordingLimits.archiveGB.contains(archiveLimit) {diagnostics.archiveLimitGB=archiveLimit}
         }
+        recorder.setupPlayBlocker = { [weak self] in self?.setupPlayBlocker }
+        ai.setupPlayBlocker = { [weak self] in self?.setupPlayBlocker }
+        ai.resumeAfterRecalibration = { [weak self] in
+            guard let self,let setup=self.setupCalibration,setup.purpose == .continueGame,
+                  let grid=self.setupGrid else {return false}
+            let context=SetupCalibration.cameraContext(cameraID:grid.cameraID,calibration:grid.calibration,setup:setup)
+            return self.ai.snapshot?.verifiedPosition?.cameraContext != context
+        }
+        ai.laser.setupConnectionBlocker = { [weak self] in self?.setupLaserBlocker }
         ai.laser.onTargetIndicated = { [weak self] _ in
             guard let self else {return}
             self.aiMoveClick.indicate()
@@ -810,6 +901,7 @@ enum PhysicalPlayMode: String, CaseIterable {
             }
 
         }
+        automaticReferenceAllowed = setupCalibration?.purpose != .continueGame
         automaticGridArmed = automaticGridDetection
         camera.configureSafetyLane(cameraSafetyLane)
         camera.onScopedFrame = { [weak self] image,stamp,laserFrame in
@@ -822,11 +914,12 @@ enum PhysicalPlayMode: String, CaseIterable {
         }
         if discoverCameras { refreshCameras() }
         do {
-            if let saved = try referenceArchive?.load() {
+            if let saved = try activeReferenceArchive?.load() {
                 if restoreViewSettings && preferredCameraID == nil {
                     preferredCameraID=saved.cameraID;preferredCameraName=saved.cameraName
                 }
-                if saved.enabled {
+                if saved.enabled, setupCalibration == nil || (saved.bindingCalibration ?? saved.referenceCalibration) == setupGrid?.calibration {
+                    referenceBoundToSetup=setupCalibration != nil
                     restoreReference(saved)
                     image=nil;frozen=false;awaitingReferenceFrame=true
                     referenceStatus="Saved reference restored. Waiting for live alignment verification."
@@ -978,15 +1071,17 @@ enum PhysicalPlayMode: String, CaseIterable {
         message = "Waiting for a fresh camera frame to verify grid alignment."
     }
     private func disableSavedReference() {
-        do { try referenceArchive?.disableAutomaticReuse() }
+        do { try activeReferenceArchive?.disableAutomaticReuse() }
         catch { message = "Could not update saved reference: \(error.localizedDescription)" }
     }
     private func persistReference() {
-        guard let referenceImage, let referenceCalibration, let calibration else { return }
+        guard let referenceImage, let referenceCalibration, let calibration,
+              setupCalibration == nil || referenceBoundToSetup else { return }
         do {
-            try referenceArchive?.save(image:referenceImage,referenceCalibration:referenceCalibration,
-                calibration:calibration,cameraID:referenceCameraID,cameraName:referenceCameraName)
-            referenceStatus = referenceArchive == nil ? "Reference ready." : "Reference saved on this Mac; reused across camera and app restarts."
+            try activeReferenceArchive?.save(image:referenceImage,referenceCalibration:referenceCalibration,
+                calibration:calibration,cameraID:referenceCameraID,cameraName:referenceCameraName,
+                bindingCalibration:setupGrid?.calibration ?? referenceBindingGrid)
+            referenceStatus = activeReferenceArchive == nil ? "Reference ready." : "Reference saved on this Mac; reused across camera and app restarts."
         } catch { referenceStatus = "Reference ready for this session, but could not save: \(error.localizedDescription)" }
     }
     private func bindReferenceCamera() {
@@ -996,6 +1091,7 @@ enum PhysicalPlayMode: String, CaseIterable {
     private func restoreReference(_ saved:ReferenceArchive.Snapshot) {
         size = saved.calibration.size; calibration = saved.calibration; corners = saved.calibration.corners
         referenceImage = saved.image; reference = GrayFrame(image:saved.image); referenceCalibration = saved.referenceCalibration
+        referenceBindingGrid=saved.bindingCalibration
         referenceCameraID = saved.cameraID; referenceCameraName = saved.cameraName
         if let id = saved.cameraID, cameras.contains(where:{$0.id == id}) { cameraID = id }
         else if saved.cameraID == nil {
@@ -1031,7 +1127,9 @@ enum PhysicalPlayMode: String, CaseIterable {
         sampleName = folder.lastPathComponent
         cameraStatus = "Saved sample · \(folder.lastPathComponent)"
         message = "Replaying the saved frame with its original empty reference. Start camera to return to the live board; stones can stay in place."
-        estimateBoardAspect(); persistReference(); analyze(sample.frame)
+        estimateBoardAspect()
+        if setupCalibration == nil {persistReference()}
+        analyze(sample.frame)
     }
     func refreshCameras() {
         cameras = CameraCapture.devices().map { CameraOption(id: $0.uniqueID, name: $0.localizedName) }
@@ -1065,7 +1163,7 @@ enum PhysicalPlayMode: String, CaseIterable {
     /// Separate from camera activation so restart/restore behavior can be replayed in tests.
     func prepareCameraStart() {
         recorder.suspendVision("Camera restarting. Checking the accepted position before recording continues.",preserveOrder:true)
-        if hasReference, let id = referenceCameraID, id == cameraID {
+        if hasReference, let id = referenceCameraID, id == cameraID, setupCalibration == nil || referenceBoundToSetup {
             persistReference(); cancelGridDetection(); automaticGridArmed = false
             pauseForFreshFrame()
         } else {
@@ -1107,12 +1205,219 @@ enum PhysicalPlayMode: String, CaseIterable {
         if !frozen && needsFreshReference { pauseForFreshFrame() }
         analyze()
     }
-    func resetCalibration(allowAutomatic: Bool = false, preservingRecording:Bool = false) {
+    var hasUnfinishedSetupGame:Bool {
+        if playMode == .ai {return ai.snapshot?.ended == false}
+        return playMode == .local && recorder.hasGame && recorder.state != .finished
+    }
+
+    func calibrationSetupBlocker(_ action:CalibrationSetupAction)->String? {
+        if playMode == .online || onlineBoard.enabled {return "Switch out of online play before changing calibration or ending a game here."}
+        if ai.active || recorder.state == .recording || recorder.state == .verifying || recorder.clock.running {
+            return "Pause the current game and its clocks first."
+        }
+        if !ai.laser.setupResetIsIdle {return "Disconnect the laser bridge and wait for the controller to finish shutting down."}
+        if action == .continueGame && !hasUnfinishedSetupGame {return "There is no current game to continue."}
+        if action != .continueGame,playMode == .ai,ai.snapshot?.practiceTest != nil {
+            return "Return from the practice position to your saved game first."
+        }
+        if boardOutline != nil || stoneCalibrationSession != nil || savingStoneCalibration || boardCorrections.isEditing || savingCorrections {
+            return "Close the open calibration or board review first."
+        }
+        if action != .newGameSameSetup && setupSelectionURL == nil {return "Saved calibration storage is unavailable."}
+        return nil
+    }
+
+    @discardableResult func applyCalibrationSetup(_ action:CalibrationSetupAction)->Bool {
+        if let blocker=calibrationSetupBlocker(action) {calibrationActionStatus=blocker;return false}
+        let shouldEnd=action != .continueGame && hasUnfinishedSetupGame
+        if action != .continueGame {
+            if playMode == .ai {
+                guard ai.archiveForNewSetup() else {calibrationActionStatus=ai.status;return false}
+            } else {
+                guard recorder.archiveForNewSetup() else {calibrationActionStatus=recorder.status;return false}
+            }
+        }
+        if action == .newGameSameSetup {
+            sameSetupReferenceRefreshAt=ProcessInfo.processInfo.systemUptime
+            emptyBoardVerifier.reset()
+            calibrationActionStatus="Existing setup retained. Clear the board to refresh the empty camera reference."
+            return true
+        }
+        guard let setupSelectionURL else {return false}
+        let selection=SetupCalibration(id:UUID(),purpose:action == .continueGame ? .continueGame:.newGame)
+        do {try SetupCalibration.save(selection,at:setupSelectionURL)}
+        catch {
+            let prefix=shouldEnd ? "The game was ended and saved. ":""
+            calibrationActionStatus=prefix+"Could not reset calibration: "+error.localizedDescription
+            return false
+        }
+
+        setupCalibration=selection;setupSelectionUnreadable=false;setupGrid=nil
+        sameSetupReferenceRefreshAt=nil
+        setupCaptureFence=ProcessInfo.processInfo.systemUptime
+        latestSetupFrame=nil
+        if action == .newGameNewSetup && playMode == .ai {size=ai.draft.size}
+        woodenBoardPerimeter=WoodenBoardPerimeterStore(url:nil,required:true)
+        cameraSafetyLane.invalidate();ai.laser.resetSetupAuthority();ai.clearSetupEvidence()
+        occupiedReference=OccupiedReference();occupiedReferenceLoaded=true;occupiedReferenceFrame=nil
+        occupiedReferenceStatus="No occupied reference captured for this setup."
+        stoneAppearanceProfile=nil;stoneAppearanceProfileSession=nil;stoneCalibrationFolder=nil
+        resumableStoneCalibrationFolder=nil;inspectingStoneAppearance=false
+        boardAlignmentGate.reset();boardViewFeedback.reset()
+        recorder.suspendVision("Calibration reset. The game remains paused.",preserveOrder:true,
+            checkpoint:false,preservePausedClock:true)
+        waitingLaserAnalysis = .init()
+        threshold=0.13;tracksCameraMotion=true
+        resetCalibration(allowAutomatic:true,suspendingRecorder:false)
+        image=nil;rawCameraPreview=nil;frozen=false
+        calibrationActionStatus=action == .continueGame
+            ? "Keep the game stones in place. Check the printed grid, then measure the wooden board outline."
+            : "Clear the board. Check the printed grid and measure the wooden board outline. The empty reference will be captured automatically."
+        return true
+    }
+
+    private func bindSetupGrid(_ calibration:BoardCalibration,image:CGImage)->Bool {
+        guard let directory=setupDirectory,!cameraID.isEmpty else {return false}
+        let grid=SetupCalibration.Grid(calibration:calibration,cameraID:cameraID,width:image.width,height:image.height)
+        if let setupGrid {return setupGrid == grid}
+        do {try SetupCalibration.save(grid,at:directory.appendingPathComponent("Grid.json"))}
+        catch {calibrationActionStatus="Could not save new grid: "+error.localizedDescription;return false}
+        setupGrid=grid
+        return true
+    }
+
+    private var setupBoundaryFailure:String? {
+        guard let setupCalibration,let setupGrid,let image,
+              setupGrid.matches(cameraID:cameraID,width:image.width,height:image.height,size:size) else {
+            return setupCalibration == nil ? nil:"Verify the current camera and printed grid for this setup."
+        }
+        return woodenBoardPerimeter.snapshot(cameraID:cameraID,referenceCalibration:setupGrid.calibration,
+            width:image.width,height:image.height,setupGeneration:setupCalibration.id).failure
+    }
+
+    var setupPlayBlocker:String? {
+        if setupSelectionUnreadable {return "The saved setup could not be read. Reset calibration to begin a fresh setup."}
+        if let failure=setupBoundaryFailure {return failure}
+        if sameSetupReferenceRefreshAt != nil {
+            return "Clear the board and keep hands out of view while the empty reference is refreshed."
+        }
+        guard let setupCalibration else {return nil}
+        if setupCalibration.purpose == .newGame && (!referenceBoundToSetup || !hasReference) {
+            return "Keep the board empty and hands clear until the camera captures a new reference."
+        }
+        guard running,cameraState == .live,!frozen,!detectingGrid,!alignmentNeedsRecovery,!awaitingReferenceFrame,
+              let lastVerifiedLiveFrameAt,ProcessInfo.processInfo.systemUptime-lastVerifiedLiveFrameAt<=1 else {
+            return "Wait for fresh alignment from the current camera."
+        }
+        if boardOutline != nil {return "Finish reviewing the wooden board outline first."}
+        guard let lastSetupHandClearAt,ProcessInfo.processInfo.systemUptime-lastSetupHandClearAt<=1 else {
+            return "Keep hands clear while the camera checks the new board outline."
+        }
+        return nil
+    }
+
+    var managesSetupReference:Bool {setupCalibration != nil || setupSelectionUnreadable}
+
+    var setupLaserBlocker:String? {
+        if setupCalibration?.purpose == .continueGame {
+            return "Use the screen marker with this setup. To recalibrate the laser, choose New game with a new setup and clear the board."
+        }
+        return setupPlayBlocker
+    }
+
+    var setupLaserNotice:String? {
+        guard setupCalibration != nil,playMode == .ai,!ai.laser.enabled else {return nil}
+        if setupCalibration?.purpose == .continueGame {return setupLaserBlocker}
+        return "A new laser calibration is required before laser guidance can be used."
+    }
+
+    var needsBoardOutline:Bool {setupCalibration != nil && setupBoundaryFailure != nil}
+
+    var canMeasureBoardOutline:Bool {
+        guard setupCalibration != nil,let setupGrid,let image,!cameraID.isEmpty,
+              setupGrid.matches(cameraID:cameraID,width:image.width,height:image.height,size:size),
+              running,cameraState == .live,!frozen,!detectingGrid,!alignmentNeedsRecovery,!awaitingReferenceFrame,
+              let latestSetupFrame,latestSetupFrame.image === image,
+              ProcessInfo.processInfo.systemUptime-latestSetupFrame.capturedAt<=1,
+              ai.laser.setupResetIsIdle,!ai.active,recorder.state != .recording,recorder.state != .verifying else {return false}
+        return true
+    }
+
+    func beginBoardOutline() {
+        guard canMeasureBoardOutline,let calibration,let image,let setupGrid,
+              let latestSetupFrame,latestSetupFrame.image === image else {return}
+        boardOutline=BoardOutlineDraft(image:image,grid:setupGrid,frameCalibration:calibration,
+            displayedTurns:viewQuarterTurns,revision:revision,capturedAt:latestSetupFrame.capturedAt,
+            timestamp:latestSetupFrame.timestamp)
+    }
+
+    func addBoardOutlineCorner(_ point:ImagePoint) {
+        guard var outline=boardOutline,outline.points.count<4 else {return}
+        outline.points.append(point);boardOutline=outline
+    }
+
+    func undoBoardOutlineCorner() {
+        guard var outline=boardOutline,!outline.points.isEmpty else {return}
+        outline.points.removeLast();boardOutline=outline
+    }
+
+    func cancelBoardOutline() {boardOutline=nil}
+
+    var canSaveBoardOutline:Bool {
+        guard let outline=boardOutline,outline.revision==revision,outline.grid==setupGrid,
+              cameraID==outline.grid.cameraID,running,cameraState == .live,!frozen,!alignmentNeedsRecovery,
+              ai.laser.setupResetIsIdle,!ai.active,recorder.state != .recording,recorder.state != .verifying else {return false}
+        return outline.boundary != nil
+    }
+
+    @discardableResult func saveBoardOutline() -> Bool {
+        guard canSaveBoardOutline,let outline=boardOutline,
+              let setupCalibration,let directory=setupDirectory,let boundary=outline.boundary,
+              let gridDigest=WoodenBoardPerimeter.calibrationSHA256(outline.grid.calibration),
+              let png=NSBitmapImageRep(cgImage:outline.image).representation(using:.png,properties:[:]) else {
+            calibrationActionStatus="Wait for a fresh aligned view and review all four corners of the top wooden surface."
+            return false
+        }
+        let digest=SHA256.hash(data:png).map {String(format:"%02x",$0)}.joined()
+        let profile=WoodenBoardPerimeter(schemaVersion:1,cameraID:outline.grid.cameraID,
+            referenceCalibrationSHA256:gridDigest,referenceImageSHA256:digest,imageWidth:outline.grid.width,
+            imageHeight:outline.grid.height,boundary:boundary,setupGeneration:setupCalibration.id)
+        let destination=directory.appendingPathComponent("wooden-board-perimeter.json")
+        do {
+            let evidence=boardOutlineEvidenceRoot.appendingPathComponent(setupCalibration.id.uuidString)
+                .appendingPathComponent(UUID().uuidString)
+            try CaptureFolders.prepareDirectory(evidence)
+            try png.write(to:evidence.appendingPathComponent("camera.png"),options:.atomic)
+            let provenance:[String:Any]=[
+                "setupGeneration":setupCalibration.id.uuidString,"cameraContext":SetupCalibration.cameraContext(
+                    cameraID:outline.grid.cameraID,calibration:outline.grid.calibration,setup:setupCalibration),
+                "cameraID":outline.grid.cameraID,"capturedAtUptime":outline.capturedAt,
+                "timestamp":DiagnosticRecorder.value(outline.timestamp),"frameCalibration":DiagnosticRecorder.value(outline.frameCalibration),
+                "selectedCorners":DiagnosticRecorder.value(outline.points),"viewQuarterTurns":outline.displayedTurns,
+                "measurement":"User-selected top-surface corners on a frozen camera frame",
+                "confirmedAt":ISO8601DateFormatter().string(from:Date()),"imageSHA256":digest]
+            try JSONSerialization.data(withJSONObject:provenance,options:[.prettyPrinted,.sortedKeys])
+                .write(to:evidence.appendingPathComponent("measurement.json"),options:.atomic)
+            try profile.save(to:evidence.appendingPathComponent("wooden-board-perimeter.json"))
+            try profile.save(to:destination)
+        }
+        catch {calibrationActionStatus="Could not save the board outline: "+error.localizedDescription;return false}
+        woodenBoardPerimeter=WoodenBoardPerimeterStore(url:destination,required:true)
+        boardOutline=nil;cameraSafetyLane.invalidate();invalidateAnalysis()
+        calibrationActionStatus=setupCalibration.purpose == .continueGame
+            ? "Board outline saved. After the camera checks hand clearance, Resume will verify the saved position."
+            : "Board outline saved. Clear the board and keep your hands away while the camera captures the empty reference."
+        return true
+    }
+
+    func resetCalibration(allowAutomatic: Bool = false, preservingRecording:Bool = false, suspendingRecorder:Bool = true) {
         recoverySpeech.resolved(.lighting,reason:"grid reset");lightingRecovery=LightingRecovery()
         lightingNeedsRecovery=false;lightingNeedsHelp=false;lightingAdjusted=false
         clearBoardCorrections("Manual corrections cleared because the grid was reset.")
         aspectStoneCount=0; aspectGridLineCount=0; nextAspectCheck=0; pendingStoneAxis=nil; aspectOverridden=false
-        recorder.suspendVision("Grid changed. Recording waits for the accepted position to be verified.",preserveOrder:(allowAutomatic || preservingRecording) && recorder.game.boardSize==size)
+        if suspendingRecorder {
+            recorder.suspendVision("Grid changed. Recording waits for the accepted position to be verified.",preserveOrder:(allowAutomatic || preservingRecording) && recorder.game.boardSize==size)
+        }
         if hasReference { disableSavedReference() }
         awaitingReferenceFrame = false; needsFreshReference = false; referenceStatus = ""
         referenceCameraID = nil; referenceCameraName = ""
@@ -1123,9 +1428,10 @@ enum PhysicalPlayMode: String, CaseIterable {
         resetRecoverySearch()
         gridStatus = automaticGridArmed ? "Waiting for a clear camera view…" : "Choose Detect grid, or click four corner intersections clockwise from top-left."
         invalidateAnalysis(); corners = []; calibration = nil
-        alignmentNeedsRecovery=false; alignmentRecoveries=0; trackingAnchor=nil; automaticReferenceAllowed=true
+        alignmentNeedsRecovery=false; alignmentRecoveries=0; trackingAnchor=nil; automaticReferenceAllowed=setupCalibration?.purpose != .continueGame
         rectifiedImage = nil; rectifiedGeometry = nil
-        reference = nil; referenceCalibration = nil; referenceImage = nil; automaticReference=false; emptyBoardVerifier.reset(); hasReference = false
+        reference = nil; referenceCalibration = nil; referenceImage = nil; automaticReference=false
+        referenceBoundToSetup=false;referenceBindingGrid=nil;emptyBoardVerifier.reset();hasReference=false
         observation = nil; labels = [:]; stable = false; stability.reset(); message = ""
     }
     private func cancelGridDetection() {
@@ -1161,7 +1467,13 @@ enum PhysicalPlayMode: String, CaseIterable {
         automaticGridArmed = false; gridGeneration += 1
         let token = gridGeneration, boardSize = size
         let previousRecoveries = alignmentRecoveries
-        let recoveryPrevious=calibration,expected=recoveryExpected
+        // An occupied setup saves a profile binding and grid seed, but no empty
+        // pixels. Reacquire its grid on the new stream before making an anchor.
+        let storedGrid=setupGrid.flatMap {
+            $0.matches(cameraID:cameraID,width:target.width,height:target.height,size:size) ? $0.calibration:nil
+        }
+        let recoveryPrevious=calibration ?? storedGrid,expected=recoveryExpected
+        let verifyRetainedGrid=calibration == nil && storedGrid != nil
         let previousLongAxis = rectifiedLongAxisRows, previousManualAspect = aspectOverridden
         let previousStoneCount = aspectStoneCount, hadCalibration = calibration != nil
         let allowReference = automaticReferenceAllowed
@@ -1178,7 +1490,7 @@ enum PhysicalPlayMode: String, CaseIterable {
             do {
                 if recoveryPrevious != nil || !expected.isEmpty {
                     recovery=try AutoGridDetector.recover(image:target,size:boardSize,previous:recoveryPrevious,
-                                                          expected:expected,checkPrintedPrecision:reportCheck || recovering)
+                                                          expected:expected,checkPrintedPrecision:reportCheck || recovering || verifyRetainedGrid)
                     result=recovery?.result
                 } else {result=try AutoGridDetector.detect(image:target,size:boardSize)}
             }
@@ -1210,7 +1522,7 @@ enum PhysicalPlayMode: String, CaseIterable {
                     self.gridStatus = "The full \(boardSize) × \(boardSize) grid was not found in this frame. Retry Detect grid, or choose Manual corners."
                     return
                 }
-                if let retained = recovery?.retainedLattice {
+                if let retained = recovery?.retainedLattice,!verifyRetainedGrid {
                     guard self.calibration == recoveryPrevious, self.recoveryExpected == expected else {
                         outcome = "discarded stale printed-grid check"
                         self.gridStatus = "The board context changed during the alignment check. Check alignment again."
@@ -1241,7 +1553,8 @@ enum PhysicalPlayMode: String, CaseIterable {
                 outcome="grid acquired"
                 let savedReference=self.reference, savedReferenceCalibration=self.referenceCalibration, savedReferenceImage=self.referenceImage
                 let savedCameraID=self.referenceCameraID, savedCameraName=self.referenceCameraName
-                let wasAutomatic=self.automaticReference
+                let wasAutomatic=self.automaticReference,wasBoundToSetup=self.referenceBoundToSetup
+                let savedReferenceBinding=self.referenceBindingGrid
                 self.resetCalibration(preservingRecording:true)
                 self.automaticReferenceAllowed=allowReference
                 self.manualCornerMode = false
@@ -1252,6 +1565,7 @@ enum PhysicalPlayMode: String, CaseIterable {
                     self.reference=savedReference;self.referenceCalibration=savedReferenceCalibration;self.referenceImage=savedReferenceImage
                     self.referenceCameraID=savedCameraID;self.referenceCameraName=savedCameraName
                     self.hasReference=true;self.automaticReference=wasAutomatic
+                    self.referenceBoundToSetup=wasBoundToSetup;self.referenceBindingGrid=savedReferenceBinding
                     self.referenceStatus="Empty reference preserved through grid refinement."
                     self.persistReference()
                 }
@@ -1289,6 +1603,7 @@ enum PhysicalPlayMode: String, CaseIterable {
         }
     }
     func rotateView() {
+        guard boardOutline == nil else {return}
         automaticViewOrientation=false
         setViewTurns(viewQuarterTurns+1)
         if calibration == nil && !corners.isEmpty {
@@ -1314,14 +1629,15 @@ enum PhysicalPlayMode: String, CaseIterable {
         resetRecoverySearch()
         corners.removeLast(); calibration = nil; trackingAnchor=nil; alignmentNeedsRecovery=false; reference = nil; referenceCalibration = nil; referenceImage = nil; automaticReference=false; emptyBoardVerifier.reset()
         rectifiedImage = nil; rectifiedGeometry = nil
-        hasReference = false; observation = nil; labels = [:]; stable = false; stability.reset(); invalidateAnalysis()
+        hasReference = false;referenceBoundToSetup=false;referenceBindingGrid=nil
+        observation = nil; labels = [:]; stable = false; stability.reset(); invalidateAnalysis()
     }
     private func setTrackingAnchor() {
         guard let image,let calibration,let frame=GrayFrame(image:image,includeColor:false) else { trackingAnchor=nil; return }
         trackingAnchor=AutoGridDetector.trackingAnchor(frame:frame,calibration:calibration)
     }
     func captureReference() {
-        guard !awaitingReferenceFrame, !alignmentNeedsRecovery, (!running || cameraState == .live), calibration != nil, let image, let gray = GrayFrame(image: image) else { return }
+        guard setupCalibration == nil, !setupSelectionUnreadable, !awaitingReferenceFrame, !alignmentNeedsRecovery, (!running || cameraState == .live), calibration != nil, let image, let gray = GrayFrame(image: image) else { return }
         recorder.suspendVision("Reference changed. Checking the accepted position before recording continues.")
         automaticReference=false; emptyBoardVerifier.reset()
         invalidateAnalysis(); reference = gray; referenceCalibration = calibration; referenceImage = image; hasReference = true
@@ -1335,12 +1651,14 @@ enum PhysicalPlayMode: String, CaseIterable {
         recorder.suspendVision("Reference changed. Checking the accepted position before recording continues.")
         disableSavedReference(); referenceStatus = ""
         reference=nil; referenceImage=nil; referenceCalibration=nil; hasReference=false
+        referenceBoundToSetup=false;referenceBindingGrid=nil
         automaticReference=false; automaticReferenceAllowed=false; emptyBoardVerifier.reset()
         invalidateAnalysis(); stability.reset(); stable=false
         message="Detecting without an empty-board reference."
         analyze()
     }
     func receiveCameraFrame(_ image:CGImage,capturedAt:Double,frameTimestamp:CameraFrameTimestamp?=nil,laserFrame capturedLaserFrame:PhysicalLaserFrameBroker.Frame?=nil) {
+        if let setupCaptureFence,capturedAt<setupCaptureFence {return}
         frameCount += 1
         // Reject old buffers before image conversion, grid recovery or optional
         // capture storage. Analysis also rechecks freshness after its worker ends.
@@ -1367,6 +1685,7 @@ enum PhysicalPlayMode: String, CaseIterable {
         }
     }
     func receive(_ newImage: CGImage,capturedAt:Double = ProcessInfo.processInfo.systemUptime,frameTimestamp:CameraFrameTimestamp?=nil,laserFrame:PhysicalLaserFrameBroker.Frame?=nil) {
+        if let setupCaptureFence,capturedAt<setupCaptureFence {return}
         let diagnosticTicket=diagnosticFrame(newImage,at:capturedAt,source:running ? "camera" : "photo/test input")
         if let old = image ?? referenceImage, old.width != newImage.width || old.height != newImage.height {
             ai.laser.cameraStreamChanged()
@@ -1424,19 +1743,22 @@ enum PhysicalPlayMode: String, CaseIterable {
         let trackingFresh=supplied != nil && running && cameraState == .live && !frozen &&
             stoneCalibrationSession == nil && !boardCorrections.isEditing && !lightingNeedsRecovery
         let trackingTime=captureUptime ?? ProcessInfo.processInfo.systemUptime
-        let perimeter=woodenBoardPerimeter.snapshot(cameraID:cameraID,referenceCalibration:referenceCalibration ?? calibration,
-            width:target.width,height:target.height)
+        let bindingGrid=setupGrid?.calibration ?? referenceBindingGrid ?? referenceCalibration ?? calibration
+        let perimeter=woodenBoardPerimeter.snapshot(cameraID:cameraID,referenceCalibration:bindingGrid,
+            width:target.width,height:target.height,setupGeneration:setupCalibration?.id)
         // Snapshot all mutable authority on the main owner. Later changes to
         // these flags/reference/revision/session synchronously revoke the epoch.
         let safetyBroker=ai.laser.frames
-        let encoder=JSONEncoder();encoder.outputFormatting=[.sortedKeys]
-        let geometryID=(try? encoder.encode(referenceCalibration ?? calibration).base64EncodedString()) ?? "unknown"
         let liveSafetyInput=playMode == .ai && supplied != nil && captureUptime != nil &&
-            running && cameraState == .live && !frozen
-        let cameraID=self.cameraID,context=cameraID+"/"+geometryID,recovering=alignmentNeedsRecovery
+            running && cameraState == .live && !frozen &&
+            (setupCalibration == nil && !setupSelectionUnreadable || setupGrid != nil)
+        let cameraID=self.cameraID
+        let context=SetupCalibration.cameraContext(cameraID:cameraID,calibration:bindingGrid,setup:setupCalibration)
+        let recovering=alignmentNeedsRecovery
         let safetyTicket:PhysicalLaserFrameBroker.WorkerTicket? = liveSafetyInput
             ? ai.laser.workerPublicationTicket(frame:laserFrame,cameraID:cameraID,context:context,
-                reference:referenceCalibration,alignmentNeedsRecovery:recovering):nil
+                reference:setupGrid?.calibration ?? referenceBindingGrid ?? referenceCalibration,
+                alignmentNeedsRecovery:recovering):nil
         let incidentMailbox=liveSafetyInput ? incidentRecording?.mailbox:nil
         let analysisInput=CameraAnalysisPipeline.Input(
             target:target,
@@ -1457,7 +1779,8 @@ enum PhysicalPlayMode: String, CaseIterable {
             trackingContext:trackingContext,
             trackingManualPoints:trackingManualPoints,
             trackingFresh:trackingFresh,
-            trackingTime:trackingTime,checkHands:(self.playMode == .ai || self.playMode == .local && self.recorder.clock.enabled) && supplied != nil,
+            trackingTime:trackingTime,checkHands:(setupCalibration != nil || sameSetupReferenceRefreshAt != nil || self.playMode == .ai ||
+                self.playMode == .local && self.recorder.clock.enabled) && supplied != nil,
             handTracking:handOutlineTracking,handTimestampSource:frameTimestamp?.source ?? "callback",
             emptyLighting:emptyLighting,lightingContext:lightingContext,
             perimeter:perimeter,originalCaptureUptime:captureUptime,
@@ -1567,9 +1890,6 @@ enum PhysicalPlayMode: String, CaseIterable {
             }
             if self.playMode == .ai {
                 // Geometry is canonical camera-grid order; display rotation is unrelated.
-                let encoder=JSONEncoder();encoder.outputFormatting=[.sortedKeys]
-                let geometryID=(try? encoder.encode(self.referenceCalibration ?? calibration).base64EncodedString()) ?? "unknown"
-                let context=self.cameraID+"/"+geometryID
                 let valid=freshView && aligned != nil && !exposureFailure && !self.alignmentNeedsRecovery && result?.lightingBlocked == false
                 // The worker already published this immutable frame. Main applies
                 // game/UI state only; it cannot revive a revoked or duplicate result.
@@ -1586,7 +1906,8 @@ enum PhysicalPlayMode: String, CaseIterable {
             // Manual dark proof requires this exact frame's clear verdict.
             // Query only after observeCamera has applied it, not while clearAt
             // still describes the previous image. Either call can revoke scope.
-            let darkForGame=self.playMode != .ai || self.ai.laser.acceptsObservation(
+            let setupCameraOnly=self.setupPlayBlocker != nil && self.ai.laser.setupResetIsIdle
+            let darkForGame=setupCameraOnly || self.playMode != .ai || self.ai.laser.acceptsObservation(
                 capturedAt:alignmentTime,now:ProcessInfo.processInfo.systemUptime)
             let needsDiagnostic=self.alignmentNeedsRecovery || aligned==nil || exposureFailure || result?.lightingBlocked != false
             let diagnosticOnly = !darkForGame && needsDiagnostic && analysis.handObstructed != true &&
@@ -1620,6 +1941,10 @@ enum PhysicalPlayMode: String, CaseIterable {
                 handEstimate=self.recorder.observeHandMotion(valid && analysis.handOutline != nil ? analysis.handPose:nil,
                     at:alignmentTime,source:frameTimestamp?.source ?? "callback",visual:valid ? analysis.handOutline:nil)
             } else {handEstimate=nil}
+            if freshView,self.setupCalibration != nil {
+                self.lastSetupHandClearAt=aligned != nil && analysis.handObstructed == false
+                    && !exposureFailure && result?.lightingBlocked == false ? alignmentTime:nil
+            }
             if freshView,analysis.handObstructed == false {self.recorder.noteHandClear()}
             if freshView {
                 if let failure=perimeter.failure {
@@ -1764,13 +2089,43 @@ enum PhysicalPlayMode: String, CaseIterable {
             if diagnosticOnly {
                 diagnosticOutcome="dark diagnostic frame; awaiting fresh qualified game evidence";return
             }
-            if reference==nil,let result,let frame {
-                let fresh=self.automaticReferenceAllowed && supplied != nil && self.running && self.cameraState == .live && !self.frozen
-                if self.emptyBoardVerifier.observe(result,isFresh:fresh,now:ProcessInfo.processInfo.systemUptime) {
-                    self.reference=frame; self.referenceImage=target; self.referenceCalibration=aligned
-                    self.hasReference=true; self.automaticReference=true
-                    self.setTrackingAnchor(); self.bindReferenceCamera(); self.persistReference(); self.emptyBoardVerifier.reset()
+            if self.setupCalibration != nil,self.setupGrid == nil,freshView,let result,!result.lightingBlocked {
+                _ = self.bindSetupGrid(aligned,image:target)
+            }
+            let refreshAt=self.sameSetupReferenceRefreshAt
+            let canCaptureEmpty=self.automaticReferenceAllowed && reference == nil || refreshAt != nil
+            if canCaptureEmpty,let result,let frame {
+                let needsClearHand=self.setupCalibration != nil || refreshAt != nil
+                let verifiedFresh=freshView && !result.lightingBlocked &&
+                    (!needsClearHand || analysis.handObstructed == false) &&
+                    (refreshAt.map {alignmentTime>$0} ?? true)
+                if !verifiedFresh {self.emptyBoardVerifier.reset()}
+                if verifiedFresh,self.emptyBoardVerifier.observe(result,isFresh:true,now:alignmentTime),
+                   self.setupCalibration == nil || self.setupGrid != nil {
+                    let binding=refreshAt != nil ? bindingGrid:self.setupGrid?.calibration
+                    let managedCapture=needsClearHand
+                    if managedCapture {
+                        // Commit the same-frame calibration and stable binding
+                        // before changing the current reference in memory.
+                        do {
+                            try self.activeReferenceArchive?.save(image:target,referenceCalibration:aligned,
+                                calibration:aligned,cameraID:cameraID,cameraName:self.sourceName,bindingCalibration:binding)
+                        } catch {
+                            self.calibrationActionStatus="Could not save the empty reference: "+error.localizedDescription
+                            self.emptyBoardVerifier.reset()
+                            return
+                        }
+                    }
+                    if refreshAt != nil {self.referenceBindingGrid=bindingGrid}
+                    self.reference=frame;self.referenceImage=target;self.referenceCalibration=aligned
+                    self.hasReference=true;self.automaticReference=true
+                    self.referenceBoundToSetup=self.setupCalibration != nil
+                    self.setTrackingAnchor();self.bindReferenceCamera()
+                    if managedCapture {self.referenceStatus="The newly verified empty reference is saved."}
+                    else {self.persistReference()}
+                    self.sameSetupReferenceRefreshAt=nil;self.emptyBoardVerifier.reset()
                     self.message="Empty board verified. A reference was captured automatically."
+                    if managedCapture {self.calibrationActionStatus=self.message}
                 }
             }
             // Alignment recovery or automatic reference adoption above is valid
@@ -1782,6 +2137,13 @@ enum PhysicalPlayMode: String, CaseIterable {
             if supplied != nil, self.running, self.cameraState == .live, !self.frozen, let result {
                 let now=ProcessInfo.processInfo.systemUptime
                 self.lastVerifiedLiveFrameAt=result.lightingBlocked ? nil : now
+                if self.setupCalibration != nil,!result.lightingBlocked,let captureUptime {
+                    self.latestSetupFrame=(target,captureUptime,frameTimestamp)
+                }
+                if self.setupPlayBlocker != nil {
+                    diagnosticOutcome="setup calibration pending"
+                    return
+                }
                 recorderTime=now;diagnosticOutcome="delivered to recorder"
                 if trackingCurrent && trackingResult.report.possibleBoardShift && self.tracksCameraMotion {
                     diagnosticOutcome="established stones suggest board movement"
@@ -1846,7 +2208,7 @@ enum PhysicalPlayMode: String, CaseIterable {
         message = "Photos can be detected without a reference. Small view changes realign automatically; find the grid again after a larger move."
     }
     var liveBoardReady:Bool {
-        guard running,cameraState == .live,!frozen,!detectingGrid,!alignmentNeedsRecovery,
+        guard setupPlayBlocker == nil,running,cameraState == .live,!frozen,!detectingGrid,!alignmentNeedsRecovery,
               !awaitingReferenceFrame,calibration?.size==size,visibleObservation?.size==size,
               let lastVerifiedLiveFrameAt else {return false}
         return ProcessInfo.processInfo.systemUptime-lastVerifiedLiveFrameAt<=1
@@ -1923,7 +2285,7 @@ enum PhysicalPlayMode: String, CaseIterable {
     }
     /// Mode routing is independent of camera acquisition and diagnostic visibility.
     func deliverLiveObservation(_ result:BoardObservation, now:Double,appearance:PhysicalAI.AppearanceFrame?=nil) {
-        guard stoneCalibrationSession == nil else {return}
+        guard stoneCalibrationSession == nil,setupPlayBlocker == nil else {return}
         if playMode == .ai {
             if boardCorrections.isEditing {ai.interruptObservation(reason:"manual_corrections")}
             else {ai.consume(boardCorrections.apply(to:result),now:now,appearance:appearance)}

@@ -44,6 +44,7 @@ import CoreGraphics
     let producer:UUID
     let directory:URL
     let frames:PhysicalLaserFrameBroker
+    var setupConnectionBlocker:(()->String?)?
     var onHardFault:((HardFault)->Void)?
     var onTargetIndicated:((Target)->Void)?
     var onRequestPublished:((Request)->Void)?
@@ -150,7 +151,12 @@ import CoreGraphics
     func restoreGameFaultRequirement(_ reason:String) {send(.restoreFault(reason))}
     func setStandbyEnabled(_ value:Bool) {send(.standby(value))}
     func setPlaySession(_ value:PlaySession?) {send(.playSession(value))}
-    func setEnabled(_ value:Bool) {send(.enabled(value))}
+    var setupResetIsIdle: Bool {control.inspect { $0.setupResetIsIdle }}
+    func resetSetupAuthority() {send(.resetSetup)}
+    func setEnabled(_ value:Bool) {
+        if value,let reason=setupConnectionBlocker?() {message=reason;return}
+        send(.enabled(value))
+    }
     func setTarget(_ value:Target?) {send(.target(value))}
     func prepareAlignment(session:UUID,moveNumber:Int,size:Int) {send(.prepareAlignment(session:session,moveNumber:moveNumber,size:size))}
     func clearAlignmentPreparation() {send(.clearAlignment)}

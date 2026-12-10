@@ -203,6 +203,37 @@ struct PhysicalAIGuidanceTarget: Equatable {
     private var illegalMoveContext: String?
     private var illegalMovePlayer: SGFPlayer?
     private(set) var illegalMoveWarning: PhysicalIllegalMoveWarning.Candidate?
+    var setupPlayBlocker:(()->String?)?
+    var resumeAfterRecalibration:(()->Bool)?
+
+    func archiveForNewSetup()->Bool {
+        guard let original=snapshot else {return !loadFailed}
+        guard original.practiceTest==nil else {return false}
+        let archive=directory.appendingPathComponent(original.id.uuidString+".json")
+        do {
+            // Save authoritative history and clocks before finish can replace
+            // current.json. A failed finalization still leaves the original.
+            if !original.ended {
+                guard let currentSnapshotData else {return false}
+                try currentSnapshotData.write(to:archive,options:.atomic)
+                finish()
+            }
+            guard let ended=snapshot,ended.id==original.id,ended.ended,let currentSnapshotData else {return false}
+            try currentSnapshotData.write(to:archive,options:.atomic)
+            try Self.sgf(ended).write(to:directory.appendingPathComponent(ended.id.uuidString+".sgf"),
+                atomically:true,encoding:.utf8)
+        } catch {status="Could not archive the game: "+error.localizedDescription;return false}
+        phase = .finished
+        return true
+    }
+
+    func clearSetupEvidence() {
+        cancel()
+        verifiedCells=nil;verifiedCameraContext=nil;verifiedSource="none";verifiedManualOrigins=[]
+        verifiedHistoryReason=nil;verifiedAtUptime=nil;appearanceNeedsRequalification=false
+        opticalProofCache=nil;observationChallenges.removeAll();observationWeakWhiteChallenges.removeAll()
+    }
+
     var hasGame: Bool {snapshot != nil}
     var fastTestMode: Bool {(snapshot?.ended == false ? snapshot?.settings.fastTestMode:draft.fastTestMode) == true}
     var canChangeTestMode: Bool {!hasGame || [.paused,.finished,.failed].contains(phase)}
@@ -391,6 +422,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
         syncGuidance()
     }
     @discardableResult func start(startPaused:Bool=false)->Bool {
+        if let blocker=setupPlayBlocker?() {status=blocker;return false}
         defer {syncGuidance()}
         guard snapshot?.practiceTest==nil else {status="Return from the test position before starting another game.";return false}
         guard draft.valid,!loadFailed, !hasGame || phase == .finished else {return false}
@@ -862,6 +894,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
         } else {status="Wait for a fresh, clear camera view, then choose Continue without laser again. The game remains paused."}
     }
     func resume() {
+        if let blocker=setupPlayBlocker?() {status=blocker;return}
         defer {syncGuidance()}
         guard var s=snapshot,[.paused,.failed].contains(phase),!loadFailed else {return}
         if s.guidanceInterruption != nil,!laser.readyToResumeFaultPausedGame(session:s.id) {
@@ -873,7 +906,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
         cancel(preserveIdleTestWorker:preserveIdle,preserveAppearance:true);error=nil
         if s.moves.count>=2,s.moves.suffix(2).allSatisfy({$0.point == nil}) {s.ended=true}
         if s.pendingCaptureCleanup == true,lastCapturePoints.count<2 {s.pendingCaptureCleanup=false}
-        if !s.ended,s.pendingPlacement,!captureCleanupPending {timing.resume(at:uptime())}
+        if !s.ended,s.pendingPlacement,!captureCleanupPending,resumeAfterRecalibration?() != true {timing.resume(at:uptime())}
         do {try save(s);phase=s.ended ? .finished:s.pendingPlacement ? .placing:.checking;status=s.ended ? "Both players passed. Game saved; no score has been agreed.":"Match the physical board to the saved position."}
         catch {fail(error.localizedDescription)}
     }

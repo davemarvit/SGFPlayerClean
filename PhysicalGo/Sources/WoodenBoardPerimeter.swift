@@ -11,6 +11,7 @@ struct WoodenBoardPerimeter: Codable, Equatable {
     let imageWidth:Int
     let imageHeight:Int
     let boundary:HandBoardBoundary
+    var setupGeneration:UUID? = nil
 
     enum Snapshot:Equatable {
         case absent
@@ -43,8 +44,9 @@ struct WoodenBoardPerimeter: Codable, Equatable {
         Self.isDigest(referenceImageSHA256) && (1...16384).contains(imageWidth) && (1...16384).contains(imageHeight) &&
         HandBoardBoundary(size:boundary.size,vertices:boundary.vertices)==boundary
     }
-    func snapshot(cameraID:String,referenceCalibration:BoardCalibration,width:Int,height:Int)->Snapshot {
+    func snapshot(cameraID:String,referenceCalibration:BoardCalibration,width:Int,height:Int,setupGeneration:UUID?=nil)->Snapshot {
         guard isValid else {return .invalid("Wooden board perimeter profile is invalid")}
+        guard self.setupGeneration==setupGeneration else {return .invalid("Wooden board perimeter was measured for another setup")}
         guard self.cameraID==cameraID else {return .invalid("Wooden board perimeter belongs to another camera")}
         guard width==imageWidth,height==imageHeight else {return .invalid("Wooden board perimeter image size changed")}
         guard boundary.size==referenceCalibration.size,
@@ -85,8 +87,8 @@ struct WoodenBoardPerimeterStore {
             profile=nil;failure="Wooden board perimeter could not be read"
         }
     }
-    func snapshot(cameraID:String,referenceCalibration:BoardCalibration,width:Int,height:Int)->WoodenBoardPerimeter.Snapshot {
+    func snapshot(cameraID:String,referenceCalibration:BoardCalibration,width:Int,height:Int,setupGeneration:UUID?=nil)->WoodenBoardPerimeter.Snapshot {
         if let failure {return .invalid(failure)}
-        return profile?.snapshot(cameraID:cameraID,referenceCalibration:referenceCalibration,width:width,height:height) ?? .absent
+        return profile?.snapshot(cameraID:cameraID,referenceCalibration:referenceCalibration,width:width,height:height,setupGeneration:setupGeneration) ?? .absent
     }
 }

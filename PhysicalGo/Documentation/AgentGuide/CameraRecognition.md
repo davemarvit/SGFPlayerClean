@@ -10,6 +10,17 @@ things to verify after equipment moves. The current AUSDOM camera ID is
 Desktop screenshots are not board-camera evidence and require advance notice to
 Dave because confidential information may be visible.
 
+## Setup reset
+
+The Setup screen offers Continue with recalibration, New game with a new setup,
+and New game with the same setup through **Reset calibration or prepare a new
+game…**. A full reset needs an idle bridge and a paused game. It keeps historical
+files and selects a new generation of the active calibration stores. The
+occupied continuation path finds the new printed grid with stones in place.
+Both use [wooden board outline measurement](../WoodenBoardPerimeter.md) before
+gameplay gets fresh qualified frames. When preparing either empty-board game,
+the app saves a reference automatically after verifying empty, hand-clear frames.
+
 ## How game history guides ordinary recognition
 
 Use the last camera-verified position, the legal move history and the side to play as the starting point for each observation. A new move needs fresh evidence of a stone of the expected color at a legal intersection. A capture also needs evidence that each prisoner left the board. Previously verified intersections outside that change can retain their labels through an uncertain reading.

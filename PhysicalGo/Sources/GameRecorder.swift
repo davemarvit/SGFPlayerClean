@@ -583,7 +583,10 @@ enum LocalGameSetup {
     func hasVerifiedEmptyBoard(size:Int,now:Double = ProcessInfo.processInfo.systemUptime)->Bool {
         emptyViewVerified && emptyViewSize==size && emptyViewLast.map {now >= $0 && now-$0<=1} == true
     }
+    var setupPlayBlocker:(()->String?)?
+
     func start(size:Int, now:Double = ProcessInfo.processInfo.systemUptime,info:SGFGame.Info?=nil,handicap:Int=0,clockSettings:LocalClockSettings = .init(kind:.none),startPaused:Bool=false) {
+        if let blocker=setupPlayBlocker?() {status=blocker;return}
         guard !recoveryReadBlocked,clockSettings.validationError==nil,[9,13,19].contains(size), handicap == 0 || (2...9).contains(handicap),
               info?.rules == nil || LocalGameSetup.rules.contains(info!.rules!) else { return }
         // Each new session has a separate file. Never overwrite the previous game.
@@ -883,18 +886,23 @@ enum LocalGameSetup {
         pendingCount += 1
         return pendingCount >= 5 && now-pendingSince >= 0.8
     }
-    func suspendVision(_ reason:String, preserveObservations:Bool=false, preserveOrder:Bool=false,checkpoint:Bool=true) {
+    func suspendVision(_ reason:String, preserveObservations:Bool=false, preserveOrder:Bool=false,
+                       checkpoint:Bool=true,preservePausedClock:Bool=false) {
         retainedTurnResumeViews=nil
         stoneLedger?.interrupt();cleanupExcludedPoints=[]
         // Restoration must validate sidecars before any checkpoint can replace them.
         defer {if checkpoint {checkpointPendingMoves()}}
         positionAcknowledgments=[:];adjustmentObservation=nil;unheldCaptureGuidance=nil;lastEstablishedViewAt=nil
-        viewContinuity.reset();clearBoardTiming.reset();shadowEvidence.reset();unobservedTurnView=nil;clock.pendingTurnEvidence=nil;clock.pendingUnaccountedInterval=nil;handMotionTiming.reset();captureCandidate=nil;captureTimingUnresolved=false;captureClearViews=[];handOverBoard=false
+        viewContinuity.reset();clearBoardTiming.reset();shadowEvidence.reset();unobservedTurnView=nil
+        if !preservePausedClock {clock.pendingTurnEvidence=nil;clock.pendingUnaccountedInterval=nil}
+        handMotionTiming.reset();captureCandidate=nil;captureTimingUnresolved=false;captureClearViews=[];handOverBoard=false
         visibilityMonitor.reset();visibilityWarning=false
         clearCaptureConflictEvidence();provisionalTimingBlockedSince=nil;provisionalCaptureEvidence=nil
         reviewHistory.interrupt();unresolvedSince=nil
         reviewCameraWitnesses=[];reviewCameraPosition=nil;reviewCameraRevision += 1
-        if reason.isEmpty {clock.pause("Recording paused")} else {clock.interrupt(reason)}
+        if !preservePausedClock {
+            if reason.isEmpty {clock.pause("Recording paused")} else {clock.interrupt(reason)}
+        }
         timingNeedsFreshEpoch=true;reviewStarts=[:]
         placementChimes.interrupt()
         retainingTentativeMoves=false
@@ -935,6 +943,7 @@ enum LocalGameSetup {
     /// The only recording resume command. All callers get the same review gate,
     /// manual-pause release and fresh-board verification; none starts a clock here.
     @discardableResult func resume()->ResumeOutcome {
+        if let blocker=setupPlayBlocker?() {status=blocker;return .unavailable}
         guard !recoveryReadBlocked,storageWriter.error==nil,saveError==nil,pendingSaveError==nil,reviewSaveError==nil,
               state == .paused else {return .unavailable}
         guard !clock.requiresReview else {return .clockReview}
@@ -1008,6 +1017,15 @@ enum LocalGameSetup {
     }
     /// End play without certifying uncertain moves or discarding their receipts.
     /// This is an explicit alternative to completing verification on the board.
+    func archiveForNewSetup()->Bool {
+        guard hasGame else {return true}
+        if state != .finished {finish(retainingPending:canEndKeepingPending)}
+        guard state == .finished,!recoveryReadBlocked else {return false}
+        reviewHistory.endRequested=true
+        if let error=saveSession() {status="Could not archive the ended game: "+error;return false}
+        return true
+    }
+
     func finish(retainingPending:Bool=false) {
         guard !recoveryReadBlocked else {return}
         if retainingPending {

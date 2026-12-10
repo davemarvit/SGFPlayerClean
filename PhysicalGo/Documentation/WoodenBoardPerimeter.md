@@ -2,8 +2,10 @@
 
 The physical wood edge is stored independently from `BoardCalibration` in
 `~/Library/Application Support/Physical Go/wooden-board-perimeter.json`.
-The printed-grid encoding, camera context and laser calibration remain unchanged.
-This is an explicitly measured installation profile, not automatic wood detection.
+Legacy installations keep their existing printed-grid encoding and camera context.
+A native full reset creates a separate setup with its own measured perimeter.
+Use the setup controls to review and save the four corners of the top wooden
+surface in the magnified camera view.
 
 ```json
 {
@@ -32,7 +34,9 @@ canonical grid coordinates. `referenceImageSHA256` records the measured camera
 image's provenance; it need not be the app's empty-board reference image.
 `referenceCalibrationSHA256` is the SHA256 of the sorted-key JSONEncoder encoding
 of the app's reference grid. The exact bytes are already available by base64
-decoding the suffix of its `cameraContext` (after the first slash).
+decoding the grid payload after the first slash in `cameraContext`. After a full
+reset it ends before the period and setup UUID. The matching `setupGeneration`
+field is required in the current profile. Existing profiles have no UUID.
 
 The store reads the bounded profile once during `ExperimentModel` initialization.
 Camera processing receives an immutable snapshot; no file reads occur on the
@@ -44,8 +48,10 @@ mismatched profile produces an unknown hand verdict and an explanatory camera
 notice. It does not silently become a clear view. An absent profile preserves
 the existing legacy boundary behavior only when no profile has been configured.
 A successful load sets the persistent `PhysicalGo.woodenBoardPerimeterRequired`
-setting; later absence fails unknown instead of silently restoring legacy limits. Installation/replacement requires an app
-restart to load the new profile.
+setting; later absence fails unknown. The in-app measurement activates the
+current setup's profile after the camera image and measurement record save
+together. The next live frames still verify alignment and hand clearance.
+Laser commissioning follows independently.
 
 `HandOutlineSampling` partitions each actual 3×3 image footprint at the measured
 wood edge. Interior-centered samples consume only interior pixels; exterior
@@ -59,6 +65,28 @@ foreground evidence before outside connectivity can seed an entry.
 fallback uses the same boundary. Pose coordinates are measured with the same
 current grid calibration used for outline sampling. The perimeter is not evidence
 of hand clearance, stone occupancy, board alignment or a completed move.
+
+## Reset and verification
+
+**Recalibrate and continue current game** keeps the paused game and its stones.
+Find the printed grid in the current live view and measure the wood outline on
+that view. Resume rechecks the saved position. The old empty reference is
+retained as evidence and has no authority for this setup.
+
+**New game with a new setup** archives the current game. After the printed
+grid and wood outline are verified, the app automatically captures a reference
+from a series of empty, hand-clear frames. **New game with the same setup**
+archives the game and refreshes the empty reference after the same checks.
+The refreshed image uses the grid measured in that frame and retains the
+existing laser and perimeter binding.
+
+Each new setup starts with an unknown hand verdict until its own outline and
+fresh clearance qualify. Its setup UUID is shared by the camera binding and
+perimeter profile. The measurement bundle under the configured capture root
+contains the original camera frame as PNG, the picked corners and the exact
+SHA-256. Previous camera evidence stays at its original path. Recommission the
+laser for the new setup. The outline gives the host its measured boundary and
+does not supply an optical anchor or movement authority.
 
 ## Verification
 

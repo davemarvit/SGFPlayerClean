@@ -78,6 +78,7 @@ SUITES = {
     'stone-set-setup-test': Suite('StoneSetSetupTests','standalone',('Tests/StoneSetSetupTests.swift',),extra=('Sources/StoneSetProfile.swift','Sources/StoneSetProfileStore.swift','Sources/StoneSetProfileView.swift'),optimized=False),
     'ai-illegal-move-test': Suite('PhysicalAIIllegalMoveTests','app',('Tests/PhysicalAIIllegalMoveTests.swift',),optimized=False),
     'latency-trace-test': Suite('PhysicalLatencyTraceTests','standalone',('Tests/PhysicalLatencyTraceTests.swift',),extra=('Sources/PhysicalLatencyTrace.swift',),optimized=False),
+    'setup-calibration-test': Suite('SetupCalibrationTests','app',('Tests/SetupCalibrationTests.swift',),optimized=False),
     'calibration-progress-test': Suite('PhysicalCalibrationProgressTests','standalone',('Tests/PhysicalCalibrationProgressTests.swift',),extra=('Sources/PhysicalCalibrationProgress.swift',),optimized=False),
     'guidance-continuity-test': Suite('PhysicalAIGuidanceContinuityTests','app',('Tests/PhysicalAIGuidanceContinuityTests.swift',),optimized=False),
     'ai-idle-reuse-test': Suite('PhysicalAIIdleReuseTests','app',('Tests/PhysicalAIIdleReuseTests.swift','Tests/PhysicalAIIdleReuseReviewTests.swift'),optimized=False),

@@ -36,7 +36,7 @@ final class PhysicalGuidanceCoordinator {
         case camera(hand:Bool?,valid:Bool,capturedAt:Double,now:Double,context:String)
         case cameraFrame(PhysicalLaserFrameBroker.Frame,hand:Bool?,valid:Bool,now:Double,context:String)
         case verify(Verification,capturedAt:Double,now:Double)
-        case resetHandEvidence,invalidateCamera(String),streamChanged,frame(PhysicalLaserFrameBroker.Frame?)
+        case resetHandEvidence,resetSetup,invalidateCamera(String),streamChanged,frame(PhysicalLaserFrameBroker.Frame?)
         case suppress(String),showAgain,confirmPhysicalOFF(PlaySession),tick
         case publicationCompleted(Request,error:String?)
         case consumedDarkObservation(capturedAt:Double,now:Double)
@@ -70,6 +70,9 @@ final class PhysicalGuidanceCoordinator {
     private var hasPendingPublication=false
     private var timerActive=false
     var timerRequested:Bool {timerActive}
+    var setupResetIsIdle: Bool {
+        !requiresDriverObservation && playSession == nil && target == nil && alignmentPreparation == nil
+    }
     var requiresDriverObservation:Bool {enabled || mayHaveIlluminated || mayHaveMotorSession || awaitingFaultResume || timerActive || hasPendingPublication}
     private(set) var readerRequested=false
     // A fault recheck followed by Disable still needs new camera metadata so
@@ -124,6 +127,14 @@ final class PhysicalGuidanceCoordinator {
                 }
             }
         case .resetHandEvidence:resetHandRecoveryEvidence()
+        case .resetSetup:
+            if setupResetIsIdle {
+                manualDarkBarrier=nil;calibrationCompletion=nil
+                cameraContext=nil;cameraAt=nil;cameraHand=nil;clearAt=nil;targetEmptyAt=nil
+                indicatedSession=nil;indicatedMoves.removeAll();blockedMove=nil
+                transientRecovery.reduce(.cancel)
+                resetHandRecoveryEvidence();resetFrameStream()
+            }
         case .invalidateCamera:invalidateCamera()
         case .streamChanged:cameraStreamChanged()
         case let .frame(frame):noteFrame(frame)

@@ -14,6 +14,7 @@ struct ReferenceArchive {
         let cameraName:String
         let enabled:Bool
         let savedAt:Date
+        var bindingCalibration:BoardCalibration? = nil
     }
     struct Sample {
         let reference:Snapshot
@@ -30,6 +31,7 @@ struct ReferenceArchive {
         let cameraName:String
         let enabled:Bool
         let savedAt:Date
+        let bindingCalibration:BoardCalibration?
     }
     let url:URL
     static var standard:ReferenceArchive {
@@ -53,15 +55,16 @@ struct ReferenceArchive {
               image.width>=100,image.height>=100,image.width<=8192,image.height<=8192 else { throw ArchiveError.invalid }
         return image
     }
-    func save(image:CGImage,referenceCalibration:BoardCalibration,calibration:BoardCalibration,cameraID:String?,cameraName:String,enabled:Bool=true)throws {
+    func save(image:CGImage,referenceCalibration:BoardCalibration,calibration:BoardCalibration,cameraID:String?,cameraName:String,enabled:Bool=true,bindingCalibration:BoardCalibration?=nil)throws {
         guard referenceCalibration.size==calibration.size,
-              Self.validated(referenceCalibration) != nil,Self.validated(calibration) != nil else { throw ArchiveError.invalid }
+              Self.validated(referenceCalibration) != nil,Self.validated(calibration) != nil,
+              bindingCalibration.map({$0.size==calibration.size && Self.validated($0)==$0}) ?? true else { throw ArchiveError.invalid }
         let data=NSMutableData()
         guard let destination=CGImageDestinationCreateWithData(data,UTType.png.identifier as CFString,1,nil) else { throw ArchiveError.invalid }
         CGImageDestinationAddImage(destination,image,nil)
         guard CGImageDestinationFinalize(destination) else { throw ArchiveError.invalid }
         let payload=Payload(version:1,png:data as Data,referenceCalibration:referenceCalibration,calibration:calibration,
-            cameraID:cameraID,cameraName:cameraName,enabled:enabled,savedAt:Date())
+            cameraID:cameraID,cameraName:cameraName,enabled:enabled,savedAt:Date(),bindingCalibration:bindingCalibration)
         let encoder=PropertyListEncoder();encoder.outputFormat = .binary
         let encoded=try encoder.encode(payload)
         try FileManager.default.createDirectory(at:url.deletingLastPathComponent(),withIntermediateDirectories:true)
@@ -71,16 +74,19 @@ struct ReferenceArchive {
         guard FileManager.default.fileExists(atPath:url.path) else { return nil }
         let payload=try PropertyListDecoder().decode(Payload.self,from:Data(contentsOf:url))
         guard payload.version==1,let referenceCal=Self.validated(payload.referenceCalibration),
-              let currentCal=Self.validated(payload.calibration),referenceCal.size==currentCal.size else { throw ArchiveError.invalid }
+              let currentCal=Self.validated(payload.calibration),referenceCal.size==currentCal.size,
+              payload.bindingCalibration.map({$0.size==currentCal.size && Self.validated($0)==$0}) ?? true else { throw ArchiveError.invalid }
         return Snapshot(image:try Self.decodeImage(payload.png),referenceCalibration:referenceCal,calibration:currentCal,
-            cameraID:payload.cameraID,cameraName:payload.cameraName,enabled:payload.enabled,savedAt:payload.savedAt)
+            cameraID:payload.cameraID,cameraName:payload.cameraName,enabled:payload.enabled,savedAt:payload.savedAt,
+            bindingCalibration:payload.bindingCalibration)
     }
     func disableAutomaticReuse()throws {
         guard FileManager.default.fileExists(atPath:url.path) else { return }
         let old=try PropertyListDecoder().decode(Payload.self,from:Data(contentsOf:url))
         guard old.enabled else { return }
         let updated=Payload(version:old.version,png:old.png,referenceCalibration:old.referenceCalibration,
-            calibration:old.calibration,cameraID:old.cameraID,cameraName:old.cameraName,enabled:false,savedAt:old.savedAt)
+            calibration:old.calibration,cameraID:old.cameraID,cameraName:old.cameraName,enabled:false,savedAt:old.savedAt,
+            bindingCalibration:old.bindingCalibration)
         let encoder=PropertyListEncoder();encoder.outputFormat = .binary
         try encoder.encode(updated).write(to:url,options:.atomic)
     }

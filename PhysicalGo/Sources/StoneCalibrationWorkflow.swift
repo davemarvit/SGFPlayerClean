@@ -47,7 +47,7 @@ extension ExperimentModel {
         savingStoneCalibration=true;stoneCalibrationError=""
         session.photos.append(photo);session.pending=nil
         let candidate=session
-        let archiveRoot=stoneCalibrationArchiveRoot
+        let archiveRoot=activeStoneCalibrationRoot
         DispatchQueue.global(qos:.utility).async {
             let result=Result { () throws -> (URL,StoneAppearanceModel?) in
                 let folder=try StoneCalibrationArchive.save(photo:photo,session:candidate,root:archiveRoot)
