@@ -185,6 +185,8 @@ struct PhysicalAIGuidanceTarget: Equatable {
     private var manualReviewWeakWhiteChallenges=Set<Int>()
     private var observationWeakWhiteChallenges=Set<Int>()
     private var opticalProofCache:(frameID:UInt64,epoch:UUID,cells:[String],weak:Set<Int>,empty:Set<Int>,occupied:Set<Int>,marked:Set<Int>)?
+    private var calibrateAtStart=false
+    private var calibrationTarget:PhysicalLaserGuidance.Target?
     @Published private(set) var manualPlacementOffer:ManualPlacementOffer?
     @Published private(set) var manualPlacementAvailable=false
     private var manualReview:PhysicalGuidanceCoordinator.ManualPlacementAuthority?
@@ -394,9 +396,11 @@ struct PhysicalAIGuidanceTarget: Equatable {
         guard draft.valid,!loadFailed, !hasGame || phase == .finished else {return false}
         // A first snapshot makes an idle game active unless it is already paused.
         if startPaused {phase = .paused}
+        let wantsCalibration = !startPaused && draft.size == 19 && laser.enabled && laser.standbyEnabled
         cancel();timing=PhysicalAITiming();verifiedCells=nil;verifiedCameraContext=nil;verifiedSource="none";verifiedManualOrigins=[];verifiedHistoryReason=nil;appearanceAnchor=nil;verifiedAtUptime=nil;observationChallenges.removeAll();observationWeakWhiteChallenges.removeAll();error=nil
         do {
             try save(Snapshot(id:UUID(),settings:draft))
+            calibrateAtStart=wantsCalibration
             if !startPaused {phase = .checking}
             status=startPaused ? "AI game saved. Resume when the empty board is ready.":"Clear the board. Waiting for a verified empty position."
             return true
@@ -955,6 +959,8 @@ struct PhysicalAIGuidanceTarget: Equatable {
         cancelManualPlacement();manualReview=nil;if manualPlacementAvailable {manualPlacementAvailable=false}
         manualReviewChallenges.removeAll();manualReviewWeakWhiteChallenges.removeAll();manualReviewContext=nil;manualReviewEpoch=nil
         clearCheckingProgress()
+        calibrateAtStart=false
+        calibrationTarget=nil
         laser.setPlaySession(nil);captureGuidance.invalidate(dropPlacement:true,after:uptime());clearCentering()
         generation=UUID();task?.cancel();task=nil
         if preserveIdleTestWorker && fastTestMode {testWorker.cancelKeepingIdle()} else {testWorker.stop()}
@@ -1070,6 +1076,12 @@ struct PhysicalAIGuidanceTarget: Equatable {
         guard active else {return}
         let stamp=observation.capturedAt ?? now
         if observation.handObstructed == true {laser.suppress("hand_entered_board")}
+        if calibrationTarget != nil, now>=stamp,now-stamp<1.5,observation.size==size,
+           !observation.lightingBlocked, observation.readings.contains(where: {
+               $0.occupancy.stone != nil && $0.confidence >= 0.8
+           }) {
+            laser.suppress("stone_seen_at_target")
+        }
         if laser.target?.purpose==nil,let point=pendingPoint, now>=stamp,now-stamp<1.5,
            observation.size==size,!observation.lightingBlocked,
            observation.readings.contains(where:{(0..<size).contains($0.row) && (0..<size).contains($0.col) && $0.row*size+$0.col==point && ($0.occupancy == .black || $0.occupancy == .white) && $0.confidence>=0.8}) {
@@ -1535,6 +1547,21 @@ struct PhysicalAIGuidanceTarget: Equatable {
             verifiedAtUptime=stamp;observationChallenges.removeAll();observationWeakWhiteChallenges.removeAll()
             if phase == .human {status="Your turn · \(human.rawValue.capitalized) to play."}
             if phase == .checking || phase == .placing {
+                if phase == .checking,calibrateAtStart,let s=snapshot,s.moves.isEmpty {
+                    if laser.enabled && laser.standbyEnabled && laser.adaptiveCalibrationResult == nil &&
+                       (calibrationTarget != nil || laser.adaptiveCalibrationAvailable) {
+                        if calibrationTarget == nil {
+                            calibrationTarget = .init(source:"ai",session:s.id,moveNumber:1,size:19,
+                                row:9,col:9,black:false,decisionReceivedAtUnix:wallTime(),purpose:"adaptiveCalibration")
+                            syncGuidance()
+                        }
+                        status="Calibrating the laser. Keep the board clear."
+                        laser.verifyCalibration(capturedAt:stamp,now:now)
+                        return
+                    }
+                    calibrationTarget=nil
+                    calibrateAtStart=false
+                }
                 if var s=snapshot,s.pendingPlacement || captureCleanupPending || s.captureIndication != nil {
                     s.pendingPlacement=false;s.pendingCaptureCleanup=false;s.captureIndication=nil
                     do {try save(s)} catch {fail(error.localizedDescription);return}
@@ -1676,6 +1703,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
             laser.prepareAlignment(session:s.id,moveNumber:s.moves.count+1,size:s.settings.size)
         } else if phase != .placing {laser.clearAlignmentPreparation()}
         guard active else {laser.setTarget(nil);return}
+        if phase == .checking,let calibrationTarget {laser.setTarget(calibrationTarget);return}
         // Placement confirmation selects guidance only. pendingPlacement and all
         // clock transitions still require the existing whole-board path.
         if let target=guidanceTarget,let received=snapshot?.moves.last?.decisionReceivedAtUnix,

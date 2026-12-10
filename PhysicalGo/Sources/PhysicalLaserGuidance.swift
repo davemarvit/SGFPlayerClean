@@ -37,6 +37,10 @@ import CoreGraphics
     var sequence:Int {control.inspect { $0.sequence }}
     var cameraContext:String? {control.inspect { $0.cameraContext }}
     var lifecyclePhase:LifecyclePhase {control.inspect { $0.phase }}
+    var adaptiveCalibrationAvailable:Bool {control.inspect { $0.adaptiveCalibrationAvailable }}
+    var adaptiveCalibrationResult:PhysicalGuidanceContract.CalibrationResult? {
+        control.inspect { $0.adaptiveCalibrationResult }
+    }
     let producer:UUID
     let directory:URL
     let frames:PhysicalLaserFrameBroker
@@ -158,6 +162,7 @@ import CoreGraphics
     func verifyMoveTarget(capturedAt:Double,now:Double) {send(.verify(.move,capturedAt:capturedAt,now:now))}
     func verifyCenteringTarget(capturedAt:Double,now:Double) {send(.verify(.centering,capturedAt:capturedAt,now:now))}
     func verifyCaptureTarget(capturedAt:Double,now:Double) {send(.verify(.capture,capturedAt:capturedAt,now:now))}
+    func verifyCalibration(capturedAt:Double,now:Double) {send(.verify(.calibration,capturedAt:capturedAt,now:now))}
     func resetHandRecoveryEvidence() {send(.resetHandEvidence)}
     func invalidateCamera(cause:String = #function) {send(.invalidateCamera(cause))}
     func cameraStreamChanged() {send(.streamChanged)}

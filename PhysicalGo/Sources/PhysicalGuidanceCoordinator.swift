@@ -29,7 +29,7 @@ final class PhysicalGuidanceCoordinator {
             switch self {case .aiming,.indicating:return "point";case .standby,.cameraRecovery:return "standby";default:return "off"}
         }
     }
-    enum Verification {case empty,move,centering,capture}
+    enum Verification {case empty,move,centering,capture,calibration}
     enum Event {
         case restoreFault(String),standby(Bool),playSession(PlaySession?),enabled(Bool),target(Target?)
         case prepareAlignment(session:UUID,moveNumber:Int,size:Int),clearAlignment
@@ -118,6 +118,10 @@ final class PhysicalGuidanceCoordinator {
             case .move:verifyMoveTarget(capturedAt:capturedAt,now:now)
             case .centering:verifyCenteringTarget(capturedAt:capturedAt,now:now)
             case .capture:verifyCaptureTarget(capturedAt:capturedAt,now:now)
+            case .calibration:
+                if target?.purpose == "adaptiveCalibration" {
+                    verifyTarget(capturedAt:capturedAt,now:now)
+                }
             }
         case .resetHandEvidence:resetHandRecoveryEvidence()
         case .invalidateCamera:invalidateCamera()
@@ -294,6 +298,21 @@ final class PhysicalGuidanceCoordinator {
     }}
     private var captureWireSupported:Bool?
     private var driver: DriverStatus?
+    private var calibrationCompletion: (Target, String?, UUID, PhysicalGuidanceContract.CalibrationResult)?
+
+    var adaptiveCalibrationAvailable: Bool {
+        guard enabled, standbyEnabled, let driver, driver.producer == producer,
+              driver.mode == "hardware",
+              (0..<PhysicalGuidanceContract.driverStatusMaxAgeSeconds).contains(clockWall-driver.updatedAtUnix)
+        else {return false}
+        return driver.capabilities?.contains("adaptiveStartupCalibrationV1") == true
+    }
+
+    var adaptiveCalibrationResult: PhysicalGuidanceContract.CalibrationResult? {
+        guard let completion=calibrationCompletion, completion.0==target,
+              completion.1==cameraContext, completion.2==streamEpoch else {return nil}
+        return completion.3
+    }
     private var indicatedSession: UUID?
     private var indicatedMoves=Set<String>()
     func needsIndicationCue(_ target:Target)->Bool {indicatedSession != target.session || !indicatedMoves.contains(target.id)}
@@ -346,6 +365,7 @@ final class PhysicalGuidanceCoordinator {
     }
     private func setTarget(_ value: Target?) {
         guard target != value else {return}
+        calibrationCompletion=nil
         let previousScope=recoveryScope
         resetSafetyFrameScope()
         // Camera-only play can change its displayed placement/capture cue
@@ -929,6 +949,13 @@ final class PhysicalGuidanceCoordinator {
             return
         }
         let now=clockNow,wall=clockWall
+        if lastAction=="point",let target,target.purpose=="adaptiveCalibration",
+           let driver,matchedStandby(driver),fullOff(driver,wall:wall),
+           driver.requiresNewRevision != true,driver.reasonCode == nil,
+           let result=driver.calibrationResult,["ready","fallback"].contains(result.outcome),
+           result.probes>=0,result.elapsedSeconds.isFinite,result.elapsedSeconds>=0 {
+            calibrationCompletion=(target,cameraContext,streamEpoch,result)
+        }
         let faultScope=currentHardFaultScope(driver,wall:wall)
         let statusAtEntry=driver
         var currentHealthFault:String?
@@ -1114,7 +1141,7 @@ final class PhysicalGuidanceCoordinator {
         // Once marking, the beam itself prevents useful empty classification.
         // Keep that operation until OFF, then require new dark empty evidence.
         let empty=(lastAction=="point" && targetEmptyAt != nil) || targetEmptyAt.map {(0..<1.5).contains(now-$0)} == true
-        let capability=target?.purpose=="centering" ? "stoneCenteringWiggle":target?.purpose=="capture" ? "capturedStoneIndication":nil
+        let capability=target?.purpose=="centering" ? "stoneCenteringWiggle":target?.purpose=="capture" ? "capturedStoneIndication":target?.purpose=="adaptiveCalibration" ? "adaptiveStartupCalibrationV1":nil
         let capable=capability.map {driver?.capabilities?.contains($0)==true} ?? true
         if target?.purpose=="capture" {
             if captureWireSupported != capable {sequence+=1;captureWireSupported=capable}
@@ -1139,6 +1166,7 @@ final class PhysicalGuidanceCoordinator {
         if transientRecovery.isRetainedCameraPending,let target {phase = .cameraRecovery(target)}
         else if transientRecovery.isPending {phase = .recovering(reason)}
         else if controllerResetRequired || gameFaultNeedsRecheck || standbyFault != nil {phase = .stopped(standbyFault ?? gameFaultRecheckReason ?? reason)}
+        else if adaptiveCalibrationResult != nil {phase = .waitingForOFF("calibration_complete")}
         else if negotiating || (wireSchema==2 && admissionBlocker != nil) {
             phase = .waitingForOFF(admissionBlocker?.code ?? "schema_negotiation")
         } else if canPoint,let target {phase = .aiming(target)}

@@ -147,6 +147,12 @@ enum PhysicalGuidanceContract {
                                    thermal?.controllerGeneration==controllerGeneration)
         }
     }
+    struct CalibrationResult: Codable {
+        let outcome: String
+        let probes: Int
+        let elapsedSeconds: Double
+    }
+
     struct DriverStatus: Codable {
         let schemaVersion: Int
         let producer: UUID
@@ -173,6 +179,7 @@ enum PhysicalGuidanceContract {
         var thermal: ThermalStatus?
         var opticalEvidence: OpticalEvidence?
         var admissionSuccessor: PhysicalMotorAdmission.Successor?
+        var calibrationResult: CalibrationResult?
     }
     struct FirstHealthSnapshot:Codable {
         let schemaVersion:Int

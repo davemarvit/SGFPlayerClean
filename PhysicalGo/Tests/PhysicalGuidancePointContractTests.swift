@@ -22,10 +22,11 @@ import Foundation
    l.noteFrame(.init(streamEpoch:l.frames.streamEpoch,frameID:frameID,capturedAtUptime:clock.now,arrivedAtUptime:clock.now,capturedAtUnix:clock.wall,timestampSource:"cameraPresentation",presentationSeconds:clock.now))
    l.observeCamera(hand:false,valid:true,capturedAt:clock.now,now:clock.now,context:context)
   }
-  func bootstrapStatus(_ l:L,state:String="off")throws {
+  func bootstrapStatus(_ l:L,state:String="off",calibration:PhysicalGuidanceContract.CalibrationResult?=nil,
+                       staleRevision:Bool=false)throws {
    let r=try request(l),held=state=="holding"
    let watermark=L.EvidenceAfter(streamEpoch:l.frames.streamEpoch,frameID:1,timestampSource:"cameraPresentation")
-   let value=L.DriverStatus(schemaVersion:r.schemaVersion,producer:l.producer,sequence:r.sequence,updatedAtUnix:clock.wall,mode:"hardware",state:state,laserOn:false,offSinceUnix:held ? nil:clock.wall-1,detail:"Isolated bootstrap",evidenceAfter:held ? nil:watermark,setupId:setup,capabilities:["darkMotorStandbyV1"],playSession:r.playSession,cameraContext:r.cameraContext,streamEpoch:r.streamEpoch,motorsHeld:held,motorBusPowered:held,beamOffSinceUnix:held ? clock.wall-1:nil,darkEvidenceAfter:held ? watermark:nil,thermal:.init(policy:"warm_hold",sampleSequence:1,receivedAtUnix:clock.wall,sampleAgeUpperMs:100,baseC:20,tiltC:21,maxBaseC:22,maxTiltC:23,unavailableReason:held ? nil:"power_off",controllerSession:"A1B2C3D4",controllerGeneration:1))
+   let value=L.DriverStatus(schemaVersion:r.schemaVersion,producer:l.producer,sequence:r.sequence-(staleRevision ? 1:0),updatedAtUnix:clock.wall,mode:"hardware",state:state,laserOn:false,offSinceUnix:held ? nil:clock.wall-1,detail:"Isolated bootstrap",evidenceAfter:held ? nil:watermark,setupId:setup,capabilities:["darkMotorStandbyV1","adaptiveStartupCalibrationV1"],playSession:r.playSession,cameraContext:r.cameraContext,streamEpoch:r.streamEpoch,motorsHeld:held,motorBusPowered:held,beamOffSinceUnix:held ? clock.wall-1:nil,darkEvidenceAfter:held ? watermark:nil,thermal:.init(policy:"warm_hold",sampleSequence:1,receivedAtUnix:clock.wall,sampleAgeUpperMs:100,baseC:20,tiltC:21,maxBaseC:22,maxTiltC:23,unavailableReason:held ? nil:"power_off",controllerSession:"A1B2C3D4",controllerGeneration:1),calibrationResult:calibration)
    try JSONEncoder().encode(value).write(to:l.directory.appendingPathComponent("status.json"),options:.atomic);l.tick()
   }
   func activate(_ name:String,target:L.Target)throws->L {
@@ -33,7 +34,8 @@ import Foundation
    l.setPlaySession(.init(source:target.source,session:target.session,size:target.size));l.setStandbyEnabled(true);l.setEnabled(true);frame(l)
    try bootstrapStatus(l);try bootstrapStatus(l);try bootstrapStatus(l,state:"holding")
    l.setTarget(target);frame(l);try bootstrapStatus(l,state:"holding")
-   l.verifyMoveTarget(capturedAt:clock.now,now:clock.now)
+   if target.purpose=="adaptiveCalibration" {l.verifyCalibration(capturedAt:clock.now,now:clock.now)}
+   else {l.verifyMoveTarget(capturedAt:clock.now,now:clock.now)}
    check(try request(l).action=="point","Fixture must enter point admission through actual native OFF/holding gates")
    return l
   }
@@ -42,6 +44,58 @@ import Foundation
   var quietCues=0;quiet.onTargetIndicated={_ in quietCues+=1};quiet.tick()
   check(quietCues==0,"Admitted point without host optical confirmation emits no indication")
   quiet.setEnabled(false)
+  let calibration=L.Target(source:"ai",session:UUID(),moveNumber:1,size:19,row:9,col:9,
+                           black:false,decisionReceivedAtUnix:clock.wall,purpose:"adaptiveCalibration")
+  let startup=try activate("quick-calibration",target:calibration)
+  var calibrationCues=0;startup.onTargetIndicated={_ in calibrationCues+=1}
+  let calibrated=PhysicalGuidanceContract.CalibrationResult(outcome:"ready",probes:8,elapsedSeconds:12)
+  check(startup.adaptiveCalibrationAvailable,"Matching hardware advertises quick calibration")
+  try bootstrapStatus(startup,state:"holding",calibration:calibrated)
+  check(startup.adaptiveCalibrationResult==nil,"Powered darkness cannot finish calibration")
+  try bootstrapStatus(startup,calibration:calibrated,staleRevision:true)
+  check(startup.adaptiveCalibrationResult==nil,"An old revision cannot finish calibration")
+  try bootstrapStatus(startup,calibration:calibrated)
+  check(startup.adaptiveCalibrationResult?.probes==8,"Matching full OFF admits calibration completion")
+  check(try request(startup).action=="off","Completion retires the calibration point")
+  check(calibrationCues==0,"Calibration never announces a stone placement")
+  let firstMove=L.Target(source:"ai",session:calibration.session,moveNumber:1,size:19,row:7,col:6,
+                        black:true,decisionReceivedAtUnix:clock.wall)
+  startup.setTarget(firstMove)
+  check(startup.adaptiveCalibrationResult==nil,"Ordinary first move cannot reuse the calibration receipt")
+  frame(startup);try bootstrapStatus(startup);try bootstrapStatus(startup,state:"holding")
+  startup.verifyMoveTarget(capturedAt:clock.now,now:clock.now)
+  check(try request(startup).target==firstMove,"Fresh first aim uses normal target admission")
+  startup.setEnabled(false)
+
+  let aiLaser=L(directory:root.appendingPathComponent("new-game-bridge"),automatic:false,
+                wallTime:{clock.wall},uptime:{clock.now})
+  aiLaser.setStandbyEnabled(true);aiLaser.setEnabled(true);frame(aiLaser);try bootstrapStatus(aiLaser)
+  let ai=PhysicalAI(directory:root.appendingPathComponent("new-game"),generate:{_,_ in "pass"},
+                    laser:aiLaser,uptime:{clock.now},wallTime:{clock.wall})
+  ai.draft.size=19;ai.draft.humanBlack=true
+  check(ai.start(),"A fresh assisted game can enter checking")
+  func observeEmpty() throws {
+   clock.now+=0.25;clock.wall+=0.25
+   frame(aiLaser)
+   for _ in 0..<2 {
+    let action=try request(aiLaser).action
+    try bootstrapStatus(aiLaser,state:action=="standby" ? "holding":"off")
+   }
+   var observation=BoardObservation(readings:(0..<361).map {
+       .init(row:$0/19,col:$0%19,occupancy:.empty,confidence:1,delta:0)
+   },size:19)
+   observation.capturedAt=clock.now;observation.handObstructed=false
+   ai.consume(observation,now:clock.now)
+  }
+  for _ in 0..<6 {try observeEmpty()}
+  check(ai.phase == .checking && ai.snapshot?.moves.isEmpty==true,
+        "Calibration keeps the fresh game in checking without recording a move")
+  check(ai.timing.saved(at:clock.now).blackSeconds==0,"Calibration time is outside the player's clock")
+  check(try request(aiLaser).target?.purpose=="adaptiveCalibration","Verified empty board yields the dedicated calibration request")
+  try bootstrapStatus(aiLaser,calibration:calibrated)
+  for _ in 0..<4 where ai.phase == .checking {try observeEmpty()}
+  check(ai.phase == .human && ai.snapshot?.moves.isEmpty==true,"Verified OFF and empty board start ordinary play")
+  ai.pause()
   guard let path=ProcessInfo.processInfo.environment["PHYSICAL_GO_HOST_POINT_FIXTURES"] else {
    print("PASS \(checks) native point conversation checks (external fixture block not requested)");return
   }
