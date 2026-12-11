@@ -114,7 +114,7 @@ import Foundation
             ["publishedAtUnix":999.399,"expiresAtUnix":999.999],
             ["requestSequence":-1],["cameraContext":"another-camera"],
             ["streamEpoch":UUID().uuidString],["controllerSession":"ABCDEF02"],
-            ["controllerGeneration":2],["expiresAtUnix":1001.0]
+            ["controllerGeneration":2],["expiresAtUnix":1005.001]
         ]
         for override in proofOverrides {
             let f=Fixture(standby:true);defer {f.close()}
@@ -158,7 +158,7 @@ import Foundation
             try f.admit(f.target())
             switch rejection {
             case "producer":try f.status(producer:UUID())
-            case "stale":try f.status(age:0.751)
+            case "stale":try f.status(age:PhysicalGuidanceContract.driverStatusMaxAgeSeconds+0.001)
             case "future":try f.status(age: -0.001)
             case "unconfirmed":try f.status(confirmed:nil)
             case "dark":try f.status(on:false)
