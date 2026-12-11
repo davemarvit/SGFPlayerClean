@@ -17,6 +17,51 @@ import Foundation
         func shape(_ p:Int,size:Int=9,dx:Double=0,dy:Double=0,quality:Double=0.99)->StoneFootprint {
             .init(row:p/size,col:p%size,center:.init(x:Double(p%size)+dx,y:Double(p/size)+dy),radiusCol:0.44,radiusRow:0.44,quality:quality)
         }
+        do {
+            // Retained frame 1142 saw ordinary human White at Q4. Its
+            // independent optical body agrees with its classified own fit.
+            let point=288, black=72
+            var previous=Array(repeating:"empty",count:361)
+            previous[black]="black"
+            var input=frame(previous,size:19)
+            reading(&input,point,.white,1)
+            input.footprints=[shape(point,size:19,dx:-0.08,dy:-0.04,quality:0.99405)]
+            func whitePlacement(_ observation:BoardObservation,prisoners:Set<Int>=[],
+                                possibleChanges:Set<Int>=[],marked:Set<Int>=[]) -> Policy.Result {
+                Policy.reconcile(observation:observation,expected:previous,accepted:previous,pendingPoint:nil,
+                    expectedPlacementColor:.white,independentlyOccupied:[point],
+                    appearance:.init(changedTargets:[point],possibleChanges:possibleChanges),
+                    prisonerPoints:prisoners,markedWhiteFits:marked)
+            }
+            let accepted=whitePlacement(input)
+            check(accepted.values[point]=="white" && accepted.uniquelyLocatedPoints.contains(point) &&
+                  accepted.freshPoints.contains(point) && accepted.changedPoints.contains(point) &&
+                  accepted.challengePoints.contains(point) && accepted.unresolvedPoints.isEmpty,
+                  "Independent optical corroboration preserves a unique ordinary White placement and its challenge")
+            var unclassified=input
+            reading(&unclassified,point,.uncertain,0.6)
+            var wrongColor=input
+            reading(&wrongColor,point,.black,1)
+            var displaced=input
+            displaced.footprints=[shape(point,size:19,dx:0.4)]
+            var competing=input
+            competing.centeringEvidence=[.init(color:.white,shape:shape(point+1,size:19,dx:-0.7))]
+            var manual=input;manual.manualPoints.insert(point)
+            var alias=input;alias.trackedAssignments[point+1]=point
+            var covered=input;covered.coveredGridPoints.insert(point)
+            for (name,observation) in [("unclassified",unclassified),("wrong color",wrongColor),
+                                       ("displaced",displaced),("competing",competing),("manual",manual),
+                                       ("aliased",alias),("covered",covered)] {
+                let rejected=whitePlacement(observation)
+                check(rejected.unresolvedPoints.contains(point) && !rejected.retainedPoints.contains(point),
+                      "Independent object remains unresolved with \(name) placement evidence")
+            }
+            check(whitePlacement(input,prisoners:[point]).unresolvedPoints.contains(point),
+                  "A required removal cannot use the ordinary placement exception")
+            check(whitePlacement(input,possibleChanges:[point]).unresolvedPoints.contains(point) &&
+                  whitePlacement(input,marked:[point]).unresolvedPoints.contains(point),
+                  "A competing appearance change or marked fit cannot supply corroboration")
+        }
         let empty=Array(repeating:"empty",count:81), established=30
         var withWhite=empty;withWhite[established]="white"
         let matchedWhite=Policy.AppearanceComparison(matchedWhiteSurface:[established])

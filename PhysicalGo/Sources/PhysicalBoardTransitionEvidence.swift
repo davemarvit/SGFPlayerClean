@@ -284,7 +284,22 @@ enum PhysicalBoardTransitionEvidence {
             result.uniquelyLocatedPoints.insert(p)
             result.ambiguousPoints.remove(p)
         }
-        var geometricChallenges=occupied.filter {expected.indices.contains($0) && expected[$0]=="empty"}
+        var geometricChallenges=occupied.filter {p in
+            guard expected.indices.contains(p),expected[p]=="empty" else {return false}
+            // An independently seen object still challenges empty history.
+            // A uniquely located current placement can explain that object.
+            guard pendingPoint==nil,accepted?[p]=="empty",directOpticalObjects.contains(p),
+                  result.candidatePoints.contains(p),result.uniquelyLocatedPoints.contains(p),
+                  !result.ambiguousPoints.contains(p),!manual.contains(p),!aliases.contains(p),
+                  !observation.coveredGridPoints.contains(p),!prisonerPoints.contains(p),
+                  appearance?.possibleChanges.contains(p) != true else {return true}
+            let crossing=ImagePoint(x:Double(p%size),y:Double(p/size))
+            return contradictionShapes.contains {shape in
+                guard shape.quality>=0.78 else {return false}
+                if shape.row*size+shape.col==p {return !supportsCenteredOutline(shape,at:crossing)}
+                return shape.contains(crossing)
+            }
+        }
         for p in expected.indices {
             let r=byPoint[p]!,crossing=ImagePoint(x:Double(p%size),y:Double(p/size))
             if (r.occupancy == .empty || (!positive(p) && accepted?[p]=="empty")),
