@@ -248,6 +248,18 @@ import CryptoKit
         setPrintedCorners(fresh,empty)
         check(wait(fresh,empty,{fresh.canMeasureBoardOutline}) && !fresh.hasReference,
               "New setup captured a reference before its outline could verify hand clearance")
+        let unfinishedGeneration=try SetupCalibration.read(at:setupURL(freshFolder))!
+        let unfinishedGrid=unfinishedGeneration.directory(nextTo:setupURL(freshFolder)).appendingPathComponent("Grid.json")
+        let gridBeforeRestart=try Data(contentsOf:unfinishedGrid)
+        let reopenedUnfinished=try build(freshFolder,automaticGridDetection:true)
+        reopenedUnfinished.prepareCameraStart()
+        reopenedUnfinished.handleCameraStatus("Synthetic unfinished setup restart",state:.live)
+        check(wait(reopenedUnfinished,empty,{reopenedUnfinished.canMeasureBoardOutline}) &&
+              !reopenedUnfinished.hasReference && reopenedUnfinished.needsBoardOutline,
+              "Unfinished new setup could not resume board outline measurement after restart")
+        check(try SetupCalibration.read(at:setupURL(freshFolder))==unfinishedGeneration &&
+              Data(contentsOf:unfinishedGrid)==gridBeforeRestart,
+              "Relaunch replaced the unfinished setup generation or its saved grid")
         fresh.beginBoardOutline()
         selectWood(fresh)
         fresh.cameraID="changed-camera"
