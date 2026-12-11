@@ -74,6 +74,35 @@ import ImageIO
         precondition(hiddenBorder == nil, "An obscured border supplied enough evidence to change the grid")
         print("PASS: Printed-grid precision, occupancy masking, repeated verification, blank/weak/local ink, obscured border and one-pitch alias")
 
+        let pixels = 700
+        func raster(_ brightness: (ImagePoint) -> Double?) -> GrayFrame {
+            GrayFrame(width:pixels,height:pixels,pixels:(0..<(pixels*pixels)).map { index in
+                let point = ImagePoint(x:Double(index % pixels)/Double(pixels-1),y:Double(index / pixels)/Double(pixels-1))
+                return UInt8(((brightness(point) ?? 0.6)*255).rounded())
+            })
+        }
+        let visible = raster(ink(moved, occupied:true))
+        guard let junctions = PrintedGridJunctions.refine(frame:visible,prior:prior,expected:occupancy) else {
+            fatalError("Distributed printed junctions did not refine a small perspective displacement")
+        }
+        let error = zip(junctions.calibration.corners,moved.corners).map {
+            hypot($0.x-$1.x,$0.y-$1.y)*Double(pixels-1)
+        }.max()!
+        precondition(error < 1.8, "Printed junction fit missed its synthetic grid by \(error) pixels")
+        let repeated = PrintedGridJunctions.refine(frame:visible,prior:junctions.calibration,expected:occupancy)
+        precondition(repeated?.calibration == junctions.calibration,"Same frame churned verified printed geometry")
+        let erasedEdge = raster { point in
+            guard let grid=moved.gridPoint(for:point),grid.x>0.17 else {return 0.6}
+            return alignedInk(point)
+        }
+        precondition(PrintedGridJunctions.refine(frame:erasedEdge,prior:prior,expected:occupancy)==nil,
+                     "An obscured outer rail let the printed lattice qualify")
+        precondition(PrintedGridJunctions.refine(frame:visible,prior:wrongPitch,expected:[]) == nil,
+                     "One-pitch alias passed printed junction verification")
+        precondition(PrintedGridJunctions.refine(frame:raster({ _ in 0.6 }),prior:prior,expected:[]) == nil,
+                     "Blank pixels supplied printed junctions")
+        print("PASS: Pixel-accurate printed junctions, repeat, blank frame, obscured outer rail and one-pitch alias")
+
         if let manifest = ProcessInfo.processInfo.environment["PHYSICAL_GO_PRINTED_GRID_REPLAY"] {
             let cases = try JSONDecoder().decode([Replay].self, from: Data(contentsOf: URL(fileURLWithPath: manifest)))
             for replay in cases { try replayRealFrame(replay) }

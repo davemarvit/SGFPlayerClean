@@ -147,8 +147,8 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         let age=ProcessInfo.processInfo.systemUptime-ticket.frame.capturedAtUptime
         guard age.isFinite,age>=0,age<=1.5,ticket.frame.capturedAtUptime>=ticket.capturedAfterUptime else {return}
         offer(image,frame:ticket.frame,cameraID:ticket.cameraID,context:ticket.context,
-              reference:ticket.reference,current:evidence.aligned,hand:evidence.handObstructed,
-              aligned:evidence.aligned != nil && !evidence.exposureFailure &&
+              reference:ticket.reference,current:evidence.brokerCalibration,hand:evidence.handObstructed,
+              aligned:evidence.brokerCalibration != nil && !evidence.exposureFailure &&
                 !ticket.alignmentNeedsRecovery && evidence.lightingBlocked == false && !evidence.possibleBoardShift,
               qualification:qualificationObservation(image,ticket:ticket,evidence:evidence,
                   inputCalibration:inputCalibration,caller:caller,possibleBoardShift:evidence.possibleBoardShift))
@@ -158,8 +158,8 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
             caller:String,possibleBoardShift:Bool)->QualificationLossCapture.Observation? {
         guard qualificationLoss != nil else {return nil}
         return .init(frame:ticket.frame,cameraID:ticket.cameraID,cameraContext:ticket.context,
-            referenceCalibration:ticket.reference,inputCalibration:inputCalibration,currentCalibration:evidence.aligned,
-            width:image.width,height:image.height,verdict:.init(aligned:evidence.aligned != nil,
+            referenceCalibration:ticket.reference,inputCalibration:inputCalibration,currentCalibration:evidence.brokerCalibration,
+            width:image.width,height:image.height,verdict:.init(aligned:evidence.brokerCalibration != nil,
                 handObstructed:evidence.handObstructed,exposureFailure:evidence.exposureFailure,
                 lightingBlocked:evidence.lightingBlocked,alignmentNeedsRecovery:ticket.alignmentNeedsRecovery,
                 possibleBoardShift:possibleBoardShift,caller:caller,

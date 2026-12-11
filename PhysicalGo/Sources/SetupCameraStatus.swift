@@ -9,11 +9,12 @@ struct SetupCameraMessage {
     var detail:String
     var attention=false
     var buttonTitle="Check alignment"
-    init(alignment:Bool,needsFullBoard:Bool,exhausted:Bool,lighting:Bool,ready:Bool,detecting:Bool,check:AlignmentCheck = .idle) {
+    init(alignment:Bool,needsFullBoard:Bool,exhausted:Bool,lighting:Bool,ready:Bool,detecting:Bool,
+         check:AlignmentCheck = .idle,printedGrid:Bool = false) {
         attention=alignment || lighting
         if check == .checking {
             title="Checking alignment…"
-            detail="Keep the board and camera steady. The result will appear here."
+            detail=printedGrid ? "Keep hands clear and show all four outer grid lines." : "Keep the board and camera steady. The result will appear here."
         } else if check == .failed {
             attention=true;title="Alignment check did not pass"
             detail="Show all four corners and the outer grid lines, then check again."
@@ -28,8 +29,8 @@ struct SetupCameraMessage {
             title="Adjusting to the lighting…"
             detail="Light the board evenly and reduce glare or strong shadows. Leave the stones in place while the view is checked."
         } else if ready {
-            title=check == .passed ? "Alignment passed":"Board is in view"
-            detail=check == .passed ? "The grid is aligned. Keep the camera steady, then save your game setup.":"Grid aligned. Keep the camera steady; continue with game setup below."
+            title=check == .passed ? (printedGrid ? "Printed grid verified" : "Alignment passed") : "Board is in view"
+            detail=check == .passed ? (printedGrid ? "The printed grid is verified for laser calibration." : "The grid is aligned. Keep the camera steady, then save your game setup.") : "Grid aligned. Keep the camera steady; continue with game setup below."
             if check == .passed {buttonTitle="Check alignment again"}
         } else {
             title=detecting ? "Finding the grid…":"Position the camera"
@@ -44,7 +45,9 @@ struct SetupCameraStatus:View {
         SetupCameraStatusContent(message:SetupCameraMessage(
             alignment:model.alignmentNeedsRecovery,needsFullBoard:model.recoveryNeedsFullBoard,
             exhausted:model.recoverySearchExhausted,lighting:model.lightingNeedsRecovery,
-            ready:model.calibration != nil,detecting:model.detectingGrid,check:model.alignmentCheck),
+            ready:model.calibration != nil,detecting:model.detectingGrid,
+            check:model.cameraState == .live && !model.frozen ? model.alignmentCheck : .idle,
+            printedGrid:model.printedGridCheck == .required),
             detecting:model.detectingGrid,
             canRetry:model.image != nil && !model.frozen && model.cameraState == .live && !model.detectingGrid,
             scale:model.interfaceScale,onRetry:{model.detectGrid(reportCheck:true)})

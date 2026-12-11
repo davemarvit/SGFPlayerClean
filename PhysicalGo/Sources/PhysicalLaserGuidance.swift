@@ -139,7 +139,7 @@ import CoreGraphics
     nonisolated func receiveSafety(frame:PhysicalLaserFrameBroker.Frame,evidence:CameraAnalysisPipeline.CameraSafety,
                                   context:String,alignmentNeedsRecovery:Bool) {
         control.receiveSafety(frame:frame,hand:evidence.handObstructed,
-            valid:evidence.aligned != nil && !evidence.exposureFailure && !alignmentNeedsRecovery &&
+            valid:evidence.brokerCalibration != nil && !evidence.exposureFailure && !alignmentNeedsRecovery &&
                 evidence.lightingBlocked == false && !evidence.possibleBoardShift,
             context:context)
     }

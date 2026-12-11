@@ -125,12 +125,16 @@ import AppKit
         for index in 2...4 {
             let f=frame(historyBroker),t=ticket(historyBroker,f)
             var i=input(f);i.checkHands=true
+            i.printedGridCheck = .required
             history.submitPendingSafety(i,scope:historyScope,current:{historyBroker.workerTicketIsCurrent(t)},publish:{e in
                 historyBroker.offerWorker(image,ticket:t,evidence:e);historyBroker.flushSafetyForTesting();historyDone.signal()
             })
             check(historyDone.wait(timeout:.now()+5) == .success,"Pending history stopped")
             let hand=try readSafety(historyBroker).handObstructed
             check(index==4 ? hand==false:hand==nil,"Pending frame restarted or skipped hand evidence history")
+            let required = try readSafety(historyBroker)
+            check(!required.alignmentValid && required.currentCalibration == nil,
+                  "Pending safety published nominal geometry without required printed evidence")
         }
         let newest=try readSafety(historyBroker)
         history.submitPendingSafety(hi,scope:historyScope,current:{historyBroker.workerTicketIsCurrent(ht)},publish:{_ in noPublish.signal()})

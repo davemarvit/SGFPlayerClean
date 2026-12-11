@@ -152,22 +152,29 @@ enum PrintedGridPrecision {
                     normal[i][8] += weight * row[i] * ideal
                 }
             }
-            for i in 0..<8 {
-                for j in 0..<i { normal[i][j] = normal[j][i] }
-            }
-            for column in 0..<8 {
-                let pivot = (column..<8).max { abs(normal[$0][column]) < abs(normal[$1][column]) }!
-                let divisor = normal[pivot][column]
-                guard abs(divisor) > 1e-8 else { return nil }
-                normal.swapAt(column, pivot)
-                for j in column...8 { normal[column][j] /= divisor }
-                for i in 0..<8 where i != column {
-                    let factor = normal[i][column]
-                    for j in column...8 { normal[i][j] -= factor * normal[column][j] }
-                }
-            }
-            h = normal.map { $0[8] }
+            guard let solution = solve(normal) else { return nil }
+            h = solution
         }
         return h
+    }
+
+    /// Solve the symmetric eight-parameter homography normal equations.
+    static func solve(_ upperTriangle: [[Double]]) -> [Double]? {
+        var normal = upperTriangle
+        for i in 0..<8 {
+            for j in 0..<i { normal[i][j] = normal[j][i] }
+        }
+        for column in 0..<8 {
+            let pivot = (column..<8).max { abs(normal[$0][column]) < abs(normal[$1][column]) }!
+            let divisor = normal[pivot][column]
+            guard abs(divisor) > 1e-8 else { return nil }
+            normal.swapAt(column, pivot)
+            for j in column...8 { normal[column][j] /= divisor }
+            for i in 0..<8 where i != column {
+                let factor = normal[i][column]
+                for j in column...8 { normal[i][j] -= factor * normal[column][j] }
+            }
+        }
+        return normal.map { $0[8] }
     }
 }

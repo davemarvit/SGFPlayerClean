@@ -536,7 +536,7 @@ enum AutoGridDetector {
         return errors.count>=calibration.size*4 ? median(errors) : .infinity
     }
 
-    private static func sample(_ frame: GrayFrame, _ p: ImagePoint) -> Double? {
+    static func sample(_ frame: GrayFrame, _ p: ImagePoint) -> Double? {
         guard (0...1).contains(p.x), (0...1).contains(p.y) else { return nil }
         let x = p.x*Double(frame.width-1), y = p.y*Double(frame.height-1)
         let x0 = Int(x), y0 = Int(y), x1 = min(frame.width-1,x0+1), y1 = min(frame.height-1,y0+1)

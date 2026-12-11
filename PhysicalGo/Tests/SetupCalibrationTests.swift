@@ -27,7 +27,7 @@ import CryptoKit
             var s=PhysicalAISettings();s.size=9;return s
         }(),moves:played.map {.init(point:$0)},timing:timing)
 
-        func build(_ folder:URL,automaticGridDetection:Bool=false) throws -> ExperimentModel {
+        func build(_ folder:URL,automaticGridDetection:Bool=false,boardSize:Int=9) throws -> ExperimentModel {
             let aiDirectory=folder.appendingPathComponent("AI")
             let laser=PhysicalLaserGuidance(directory:folder.appendingPathComponent("Bridge"),automatic:false)
             let ai=PhysicalAI(directory:aiDirectory,generate:{_,_ in
@@ -54,7 +54,7 @@ import CryptoKit
                 }),
                 boardOutlineEvidenceRoot:folder.appendingPathComponent("Measurements"))
             model.recoverySpeechEnabled=false;model.soundMode = .off;model.cameraID="fixture-camera"
-            model.size=9;model.straightenBoard=false
+            model.size=boardSize;model.straightenBoard=false
             return model
         }
 
@@ -76,10 +76,10 @@ import CryptoKit
             return (try build(folder),folder,current,original)
         }
 
-        func feed(_ model:ExperimentModel,_ frame:CGImage) {
-            let stamp=ProcessInfo.processInfo.systemUptime
+        func feed(_ model:ExperimentModel,_ frame:CGImage,stamp suppliedStamp:Double?=nil,source:String="cameraPresentation") {
+            let stamp=suppliedStamp ?? ProcessInfo.processInfo.systemUptime
             model.receiveCameraFrame(frame,capturedAt:stamp,
-                frameTimestamp:.init(capturedAt:stamp,arrivedAt:stamp,source:"cameraPresentation",presentationSeconds:stamp))
+                frameTimestamp:.init(capturedAt:stamp,arrivedAt:stamp,source:source,presentationSeconds:stamp))
             settle()
         }
         func wait(_ model:ExperimentModel,_ frame:CGImage,limit:Int=42,_ condition:()->Bool) -> Bool {
@@ -362,6 +362,66 @@ import CryptoKit
               "New-setup flow performed unexpected bridge I/O")
         check(continuing.setupLaserBlocker?.contains("screen marker")==true,
               "Occupied setup advertised availability of laser guidance")
+
+        let precisionFolder = root.appendingPathComponent("printed-precision")
+        let selection = setupURL(precisionFolder)
+        let setup = SetupCalibration(id: UUID(), purpose: .newGame)
+        let directory = setup.directory(nextTo: selection)
+        let gridURL = directory.appendingPathComponent("Grid.json")
+        let referenceURL = directory.appendingPathComponent("EmptyBoardReference.plist")
+        let perimeterURL = directory.appendingPathComponent("wooden-board-perimeter.json")
+        let truth = BoardCalibration(size:19,corners:board.corners)!
+        let nominal = BoardCalibration(size:19,corners:truth.corners.map { .init(x:$0.x+0.005,y:$0.y-0.004) })!
+        let pixels = image(truth,stones:[])
+        try SetupCalibration.save(setup,at:selection)
+        try SetupCalibration.save(SetupCalibration.Grid(calibration:nominal,cameraID:"fixture-camera",
+            width:pixels.width,height:pixels.height),at:gridURL)
+        try ReferenceArchive(url:referenceURL).save(image:pixels,referenceCalibration:nominal,calibration:nominal,
+            cameraID:"fixture-camera",cameraName:"Fixture",bindingCalibration:nominal)
+        let perimeter = HandBoardBoundary(size:19,vertices:[(-1.0,-1.0),(19.0,-1.0),(19.0,19.0),(-1.0,19.0)].map {
+            .init(x:$0.0,y:$0.1)
+        })!
+        try WoodenBoardPerimeter(schemaVersion:1,cameraID:"fixture-camera",
+            referenceCalibrationSHA256:WoodenBoardPerimeter.calibrationSHA256(nominal)!,
+            referenceImageSHA256:String(repeating:"0",count:64),imageWidth:pixels.width,imageHeight:pixels.height,
+            boundary:perimeter, setupGeneration:setup.id).save(to:perimeterURL)
+        let precise = try build(precisionFolder,boardSize:19)
+        precise.prepareCameraStart()
+        precise.handleCameraStatus("Synthetic precision camera",state:.live)
+        let protected = [selection,gridURL,referenceURL,perimeterURL]
+        let originals = try protected.map { try Data(contentsOf:$0) }
+        check(precise.printedGridCheck == .required && wait(precise,pixels,{precise.alignmentCheck == .passed && precise.setupPlayBlocker == nil}),
+              "Managed sparse setup did not automatically verify printed geometry")
+        let capturedBeforeCheck = ProcessInfo.processInfo.systemUptime
+        precise.detectGrid(reportCheck:true)
+        feed(precise,pixels,stamp:capturedBeforeCheck)
+        check(precise.alignmentCheck == .checking,"A pre-check capture passed the explicit printed-grid check")
+        check(wait(precise,pixels,{precise.alignmentCheck == .passed}),"Fresh capture did not pass the explicit printed-grid check")
+        precise.ai.laser.setEnabled(true)
+        let broker = precise.ai.laser.frames
+        let manifestURL = broker.directory.appendingPathComponent("latest.json")
+        func manifest() -> PhysicalLaserFrameBroker.Manifest? {
+            broker.flushForTesting()
+            return try? JSONDecoder().decode(PhysicalLaserFrameBroker.Manifest.self,from:Data(contentsOf:manifestURL))
+        }
+        check(precise.ai.laser.enabled && wait(precise,pixels,{manifest()?.alignmentValid == true}),
+              "The production camera path did not publish verified precision")
+        let preciseFrame = manifest()
+        check(preciseFrame?.currentCalibration != nominal && preciseFrame?.referenceCalibration == nominal &&
+              precise.calibration == nominal && precise.referenceCalibration == nominal &&
+              preciseFrame?.cameraContext == SetupCalibration.cameraContext(cameraID:"fixture-camera",calibration:nominal,setup:setup),
+              "Printed precision changed nominal recognition, reference or setup scope")
+        feed(precise,pixels,source:"callback")
+        check(manifest()?.alignmentValid == false && manifest()?.currentCalibration == nil &&
+              manifest()?.frame.frameID != preciseFrame?.frame.frameID && precise.alignmentCheck == .checking,
+              "An unqualified capture reused earlier precise or nominal broker geometry")
+        check(try protected.map { try Data(contentsOf:$0) } == originals,"Live precision rewrote saved setup, grid, reference or perimeter")
+        let occupiedSave = precisionFolder.appendingPathComponent("AI/current.json")
+        try SetupCalibration.save(PhysicalAI.Snapshot(id:UUID(),settings:{var s=PhysicalAISettings();s.size=19;return s}(),
+            moves:[32,95,158,242].map { .init(point:$0) },timing:timing),at:occupiedSave)
+        let preciseOccupied = try build(precisionFolder,boardSize:19)
+        check(preciseOccupied.printedGridCheck == .optional && preciseOccupied.referenceCalibration == nominal,
+              "Occupied game lost its established fallback alignment or saved reference")
         print("\(failures==0 ? "PASS":"FAIL") \(checks) setup reset checks (\(failures) failures)")
         if failures>0 {exit(1)}
     }

@@ -83,6 +83,25 @@ cannot make an old image fresh. Hardware dark evidence additionally needs a
 post-receipt watermark and a presentation flush; callback timestamps require an
 explicit measured flush bound. See [Laser control](LaserControlCalibration.md).
 
+### Printed grid verification for laser calibration
+
+Managed new-game 19×19 AI setups with a saved empty reference check the
+printed grid automatically on current, aligned camera-presentation frames
+with clear hands and readable lighting. The fit uses bounded junction shifts,
+held-out intersections and separate samples along all four outer rails.
+[PrintedGridJunctions.swift](../../Sources/PrintedGridJunctions.swift)
+
+Recognition and hand clearance keep the retained camera alignment, including
+the saved empty reference and its wooden perimeter. The broker can publish the
+more precise printed grid as `currentCalibration` for those same pixels. With
+zero to three known stones, absent printed proof withholds broker alignment.
+With four or more known stones, verified retained alignment remains available
+when the printed lines are covered. The host still checks optical geometry.
+
+In the sparse setup, **Check alignment** waits for a presentation frame captured
+after the press. It verifies the same printed evidence the broker uses. Setup
+identity and stored calibration files still belong to the setup lifecycle.
+
 ## Freshness and optional difference analysis
 
 Installed 0.261 publishes `safety.json` separately from the image-backed manifest.

@@ -91,7 +91,7 @@ import Darwin
              evidence: CameraAnalysisPipeline.CameraSafety, alignmentNeedsRecovery: Bool) {
             self.image=image;self.frame=frame;self.cameraID=cameraID;self.cameraContext=cameraContext
             handObstructed=evidence.handObstructed
-            alignmentValid=evidence.aligned != nil && !evidence.exposureFailure && !alignmentNeedsRecovery &&
+            alignmentValid=evidence.brokerCalibration != nil && !evidence.exposureFailure && !alignmentNeedsRecovery &&
                 evidence.lightingBlocked == false && !evidence.possibleBoardShift
         }
     }

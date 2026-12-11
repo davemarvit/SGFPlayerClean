@@ -418,6 +418,7 @@ enum PhysicalPlayMode: String, CaseIterable {
     @Published var corners = [ImagePoint]()
     @Published var calibration: BoardCalibration?
     @Published var alignmentCheck=AlignmentCheck.idle
+    private var printedGridCheckAfter: TimeInterval?
     @Published var detectingGrid = false
     @Published var showGridOverlay = true
     @Published var showStoneOutlines = true
@@ -1323,6 +1324,15 @@ enum PhysicalPlayMode: String, CaseIterable {
 
     var managesSetupReference:Bool {setupCalibration != nil || setupSelectionUnreadable}
 
+    var printedGridCheck: CameraAnalysisPipeline.PrintedGridCheck {
+        guard playMode == .ai, size == 19, setupCalibration?.purpose == .newGame,
+              referenceBoundToSetup, hasReference else { return .disabled }
+        // Sparse views must independently verify printed geometry. Later,
+        // occupied positions can retain the established alignment evidence
+        // when stones cover too many printed intersections or outer rails.
+        return recoveryExpected.lazy.filter { $0.stone != nil }.prefix(4).count < 4 ? .required : .optional
+    }
+
     var setupLaserBlocker:String? {
         if setupCalibration?.purpose == .continueGame {
             return "Use the screen marker with this setup. To recalibrate the laser, choose New game with a new setup and clear the board."
@@ -1463,6 +1473,14 @@ enum PhysicalPlayMode: String, CaseIterable {
     }
     func detectGrid(retryAutomatically: Bool = false, recovering: Bool = false,reportCheck:Bool=false) {
         guard let target = image, !detectingGrid else { return }
+        if reportCheck, printedGridCheck == .required, running, cameraState == .live, !frozen,
+           calibration != nil, !alignmentNeedsRecovery, !ai.active, tracksCameraMotion {
+            // Ask the next real frame for the same check that qualifies the
+            // broker. Do not re-fit or persist the recognition reference.
+            printedGridCheckAfter = ProcessInfo.processInfo.systemUptime
+            alignmentCheck = .checking
+            return
+        }
         alignmentCheck=reportCheck ? .checking:.idle
         recorder.suspendVision("Finding the grid. The recorded game is preserved.",preserveOrder:true)
         manualCornerMode = false
@@ -1555,7 +1573,7 @@ enum PhysicalPlayMode: String, CaseIterable {
                     if recovering { self.alignmentRecoveries = previousRecoveries + 1 }
                     self.showGridOverlay = true
                     self.gridStatus = "Grid aligned to the printed lines and verified stones."
-                    if reportCheck { self.alignmentCheck = .passed }
+                    if reportCheck { self.alignmentCheck = self.printedGridCheck == .required ? .checking : .passed }
                     if self.hasReference { self.persistReference() }
                     self.setTrackingAnchor()
                     self.analyze()
@@ -1595,7 +1613,7 @@ enum PhysicalPlayMode: String, CaseIterable {
                     self.aspectStoneCount=previousStoneCount; self.aspectConfident=true
                 }
                 self.orientBoardForPlayer()
-                if reportCheck {self.alignmentCheck = .passed}
+                if reportCheck {self.alignmentCheck = self.printedGridCheck == .required ? .checking : .passed}
                 self.setTrackingAnchor(); self.analyze()
             }
         }
@@ -1771,6 +1789,7 @@ enum PhysicalPlayMode: String, CaseIterable {
                 reference:setupGrid?.calibration ?? referenceBindingGrid ?? referenceCalibration,
                 alignmentNeedsRecovery:recovering):nil
         let incidentMailbox=liveSafetyInput ? incidentRecording?.mailbox:nil
+        let printedGridCheck = self.printedGridCheck
         let analysisInput=CameraAnalysisPipeline.Input(
             target:target,
             calibration:calibration,
@@ -1792,6 +1811,7 @@ enum PhysicalPlayMode: String, CaseIterable {
             trackingFresh:trackingFresh,
             trackingTime:trackingTime,checkHands:(setupCalibration != nil || sameSetupReferenceRefreshAt != nil || self.playMode == .ai ||
                 self.playMode == .local && self.recorder.clock.enabled) && supplied != nil,
+            printedGridCheck:printedGridCheck,
             handTracking:handOutlineTracking,handTimestampSource:frameTimestamp?.source ?? "callback",
             emptyLighting:emptyLighting,lightingContext:lightingContext,
             perimeter:perimeter,originalCaptureUptime:captureUptime,
@@ -1875,6 +1895,17 @@ enum PhysicalPlayMode: String, CaseIterable {
             let freshView=supplied != nil && self.running && self.cameraState == .live && !self.frozen
             if freshView,let captureUptime,ProcessInfo.processInfo.systemUptime-captureUptime>1.5 {
                 diagnosticOutcome="stale analysis frame discarded";return
+            }
+            if freshView, printedGridCheck == .required, self.printedGridCheck == .required,
+               let captureUptime,
+               self.printedGridCheckAfter.map({ captureUptime > $0 }) ?? true {
+                let status: AlignmentCheck
+                if self.alignmentNeedsRecovery || !analysis.printedGridChecked { status = .checking }
+                else {
+                    status = analysis.printedGridReady ? .passed : .failed
+                    self.printedGridCheckAfter = nil
+                }
+                if self.alignmentCheck != status { self.alignmentCheck = status }
             }
             // A completed movement hazard must request recovery even though
             // its safety verdict correctly prevents game-dark admission below.
@@ -2173,7 +2204,7 @@ enum PhysicalPlayMode: String, CaseIterable {
                 // A fresh accepted live frame supersedes a failed grid search.
                 // Keep this after the obstruction, alignment and movement gates;
                 // merely having four corners (or a frozen image) is not a pass.
-                if !result.lightingBlocked && self.alignmentCheck == .failed {
+                if printedGridCheck != .required && !result.lightingBlocked && self.alignmentCheck == .failed {
                     self.alignmentCheck = .passed
                 }
                 var delivered=trackingCurrent && self.stoneTrackingContext==trackingContext && !result.lightingBlocked ? (trackedObservation ?? result):result

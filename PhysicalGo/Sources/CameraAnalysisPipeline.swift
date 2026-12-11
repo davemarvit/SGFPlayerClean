@@ -5,6 +5,8 @@ import CoreGraphics
 /// clock, persistence or UI dependencies. ExperimentModel checks its revision
 /// before applying a result, so a stopped or reconfigured session stays isolated.
 final class CameraAnalysisPipeline {
+    enum PrintedGridCheck { case disabled, optional, required }
+
     private let handPose: (CGImage, BoardCalibration) -> HandMotionPose?
 
     init(handPose: @escaping (CGImage, BoardCalibration) -> HandMotionPose? = BoardHandDetector.pose) {
@@ -33,6 +35,7 @@ final class CameraAnalysisPipeline {
         let trackingFresh: Bool
         var trackingTime: Double
         var checkHands=false
+        var printedGridCheck: PrintedGridCheck = .disabled
         var handTracking=HandOutlineTracker()
         var handTimestampSource="callback"
         var emptyLighting=KnownEmptyLighting()
@@ -50,6 +53,13 @@ final class CameraAnalysisPipeline {
         var alignmentOutcome:String?=nil
         var alignmentRejection:String?=nil
         var possibleBoardShift=false
+        var printedGrid: BoardCalibration? = nil
+        var requiresPrintedGrid = false
+
+        var brokerCalibration: BoardCalibration? {
+            guard aligned != nil else { return nil }
+            return printedGrid ?? (requiresPrintedGrid ? nil : aligned)
+        }
     }
     struct Output {
         let handPose:HandMotionPose?
@@ -71,6 +81,8 @@ final class CameraAnalysisPipeline {
         let rawResult:BoardObservation?
         let preparedReferenceBytes:Int
         var safetyMovementDetected=false
+        var printedGridChecked=false
+        var printedGridReady=false
     }
     private enum RawDetectorMode:Equatable {case reference(adaptLighting:Bool),appearance}
     private struct RawDetectorKey {
@@ -415,13 +427,37 @@ final class CameraAnalysisPipeline {
         } else {if !safetyOnly {tracker.reset()};trackedObservation=nil}
         let trackingResult=tracker
         timing?.mark("tracking")
+        let possibleBoardShift = input.checkAlignment && (movementHazard || trackingResult.report.possibleBoardShift)
+        var printedGrid: PrintedGridJunctions.Result?
+        var printedGridChecked = false
+        if input.printedGridCheck != .disabled {
+            // The retained calibration and reference keep their photometric
+            // correspondence. Only the broker gets a same-frame printed fit.
+            if let frame, let aligned, input.checkAlignment, input.trackingFresh,
+               input.originalCaptureUptime != nil, input.handTimestampSource == "cameraPresentation",
+               handObstructed == false, !exposureFailure, result?.lightingBlocked == false, !possibleBoardShift {
+                printedGridChecked = true
+                printedGrid = PrintedGridJunctions.refine(frame: frame, prior: aligned, expected: alignmentExpected)
+            }
+            var printedReport: [String: Any] = ["required": input.printedGridCheck == .required]
+            if let printedGrid {
+                printedReport["status"] = "verified"
+                printedReport["matchedJunctions"] = printedGrid.matched
+                printedReport["heldOutP90Pixels"] = printedGrid.heldOutError
+            } else {
+                printedReport["status"] = printedGridChecked ? "not verified" : "waiting for a clear aligned frame"
+            }
+            alignmentReport["printedGrid"] = printedReport
+            timing?.mark("printedGrid")
+        }
         // Publish this frame's required safety results before presentation.
         // Game recognition keeps its own Main-approved tracking snapshot.
         safety?(.init(aligned:aligned,handObstructed:handObstructed,
                       exposureFailure:exposureFailure,lightingBlocked:result?.lightingBlocked,
                       alignmentOutcome:alignmentReport["outcome"] as? String,
                       alignmentRejection:alignmentReport["rejectionReason"] as? String,
-                      possibleBoardShift:input.checkAlignment && (movementHazard || trackingResult.report.possibleBoardShift)))
+                      possibleBoardShift:possibleBoardShift,printedGrid:printedGrid?.calibration,
+                      requiresPrintedGrid:input.printedGridCheck == .required))
         timing?.mark("safetyDispatch");timing?.finish()
         // A pending safety job does no presentation work.
         if safetyOnly {
@@ -431,6 +467,7 @@ final class CameraAnalysisPipeline {
                 trackingResult:trackingResult,stoneAspect:nil,applyAspect:false,geometry:nil,corrected:nil,
                 emptyLighting:emptyLighting,rawResult:rawResult,preparedReferenceBytes:reference?.preparedPatchBytes ?? 0)
             output.safetyMovementDetected=input.checkAlignment && movementHazard
+            output.printedGridChecked=printedGridChecked;output.printedGridReady=printedGrid != nil
             return Processed(output:output,rawEntry:reusedEntry ?? newEntry,cacheOutcome:cacheOutcome,movementState:movement)
         }
         let post=CameraStageTiming.start("camera_post_safety_stages",capturedAt:input.originalCaptureUptime,fields:input.traceFields)
@@ -452,6 +489,7 @@ final class CameraAnalysisPipeline {
         // The full pass consumes the cache but never retains its previous entry
         // until the main-queue completion. Only a pending safety pass can seed it.
         output.safetyMovementDetected=input.checkAlignment && movementHazard
+        output.printedGridChecked=printedGridChecked;output.printedGridReady=printedGrid != nil
         return Processed(output:output,rawEntry:nil,cacheOutcome:cacheOutcome,movementState:movement)
     }
 }
