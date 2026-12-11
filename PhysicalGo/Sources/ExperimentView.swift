@@ -261,18 +261,50 @@ struct ExperimentView: View {
                 .background(Color.black.opacity(0.9),in:RoundedRectangle(cornerRadius:12))
                 .clipShape(RoundedRectangle(cornerRadius:12))
                 .overlay(alignment:.topLeading) {
-                    if model.image != nil && model.calibration == nil {
+                    if model.boardOutline == nil && model.image != nil && model.calibration == nil {
                         Text(model.lookingForGrid ? "Looking for grid…":model.cornerPrompt)
                             .padding(10).background(.regularMaterial,in:RoundedRectangle(cornerRadius:8)).padding(12).allowsHitTesting(false)
                     }
                 }
+            if let outline=model.boardOutline {
+                boardOutlineControls(outline)
+            } else {
+                HStack {
+                    Text(model.frozen ? "Frozen frame":model.image == nil ? "Camera preview":"Keep all four corners in view")
+                        .font(.callout).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Flip view") {model.flipView()}.help("Turn the view 180° to face the other player.")
+                    Button("Rotate",systemImage:"rotate.right") {model.rotateView()}.help("Rotate the view 90° clockwise.")
+                }
+            }
+        }
+    }
+    private func boardOutlineControls(_ outline:ExperimentModel.BoardOutlineDraft)->some View {
+        VStack(alignment:.leading,spacing:6) {
             HStack {
-                Text(model.boardOutline != nil ? "Frozen measurement frame":model.frozen ? "Frozen frame":model.image == nil ? "Camera preview":"Keep all four corners in view").font(.callout).foregroundStyle(.secondary)
+                let title=outline.nextCornerName.map {"\($0) wood corner"} ?? "Review outline"
+                Text("\(title) · \(outline.points.count) of 4 marked")
+                    .font(.callout.weight(.semibold))
+                    .accessibilityIdentifier("wood-outline-progress")
                 Spacer()
-                Button("Flip view") {model.flipView()}.help("Turn the view 180° to face the other player.")
-                    .disabled(model.boardOutline != nil)
-                Button("Rotate",systemImage:"rotate.right") {model.rotateView()}.help("Rotate the view 90° clockwise.")
-                    .disabled(model.boardOutline != nil)
+                Button("Undo outline corner") {model.undoBoardOutlineCorner()}.disabled(outline.points.isEmpty)
+                Button("Reset marks") {model.resetBoardOutlineCorners()}
+                    .disabled(outline.points.isEmpty)
+                    .help("Clear the marked corners and keep this frozen camera frame.")
+                    .accessibilityIdentifier("reset-wood-outline-marks")
+                Button("Cancel outline",role:.cancel) {model.cancelBoardOutline()}
+                Button("Save board outline") {model.saveBoardOutline()}
+                    .buttonStyle(.borderedProminent).disabled(!model.canSaveBoardOutline)
+            }
+            if outline.nextCornerName != nil {
+                Text("Hover to magnify, then click the corner on the top wooden surface.")
+                    .font(.callout).foregroundStyle(.secondary)
+            } else if outline.boundary == nil {
+                Text("The marks must enclose the printed grid. Undo a mark or reset the corners.")
+                    .font(.callout).foregroundStyle(.orange)
+            } else {
+                Text("Check that the outline follows the edge of the top wooden surface.")
+                    .font(.callout).foregroundStyle(.secondary)
             }
         }
     }
@@ -288,21 +320,7 @@ struct ExperimentView: View {
                     }
                     Button("Cancel",role:.cancel) {}
                 }
-            if let outline=model.boardOutline {
-                let names=["top-left","top-right","bottom-right","bottom-left"]
-                Text(outline.points.count<4
-                    ? "Hover to magnify, then click the \(names[outline.points.count]) corner of the top wooden surface."
-                    : outline.boundary == nil
-                        ? "The four points must enclose the printed grid. Undo a point and check the wood corners."
-                        : "Check that the yellow outline follows the edge of the top wooden surface.")
-                    .foregroundStyle(.secondary)
-                HStack {
-                    Button("Undo outline corner") {model.undoBoardOutlineCorner()}.disabled(outline.points.isEmpty)
-                    Button("Cancel outline",role:.cancel) {model.cancelBoardOutline()}
-                    Button("Save board outline") {model.saveBoardOutline()}
-                        .buttonStyle(.borderedProminent).disabled(!model.canSaveBoardOutline)
-                }
-            } else if model.needsBoardOutline {
+            if model.boardOutline == nil,model.needsBoardOutline {
                 Button("Measure wooden board outline") {model.beginBoardOutline()}
                     .disabled(!model.canMeasureBoardOutline)
             }
@@ -499,11 +517,15 @@ struct CameraCanvas: View {
     @ObservedObject var model: ExperimentModel
     @State private var pointer: CGPoint?
 
+    private var previewOrientation:BoardOrientation {
+        model.boardOutline.map {BoardOrientation($0.displayedTurns)} ?? model.orientation
+    }
+
     func selectCorner(at location: CGPoint, imageRect: CGRect, rectification: BoardRectifiedGeometry?) {
         guard imageRect.contains(location) else { return }
         let displayed = ImagePoint(x:(location.x-imageRect.minX)/imageRect.width,
                                    y:(location.y-imageRect.minY)/imageRect.height)
-        let source = model.orientation.source(displayed)
+        let source = previewOrientation.source(displayed)
         let point=rectification?.sourcePoint(from:source) ?? source
         if model.boardOutline != nil {model.addBoardOutlineCorner(point)}
         else {model.addCorner(point)}
@@ -542,7 +564,7 @@ struct CameraCanvas: View {
         GeometryReader { geometry in
             if let image = model.cameraPreviewImage {
                 let rectification = model.cameraPreviewGeometry
-                let orientation = model.orientation
+                let orientation = previewOrientation
                 let edgePadding:CGFloat = model.calibration == nil ? 0 : 14
                 let available=CGSize(width:max(1,geometry.size.width-2*edgePadding),height:max(1,geometry.size.height-2*edgePadding))
                 let rect = fittedRect(image:image,orientation:orientation,in:available).offsetBy(dx:edgePadding,dy:edgePadding)
@@ -626,8 +648,11 @@ struct CameraCanvas: View {
                             if points.count==4 {path.closeSubpath()}
                         }
                         context.stroke(path,with:.color(.yellow),lineWidth:2)
-                        for p in points {
+                        for (index,p) in points.enumerated() {
                             context.fill(Path(ellipseIn:CGRect(x:p.x-3,y:p.y-3,width:6,height:6)),with:.color(.yellow))
+                            let label=CGPoint(x:p.x+(p.x<rect.midX ? 12:-12),y:p.y+(p.y<rect.midY ? 12:-12))
+                            context.fill(Path(ellipseIn:CGRect(x:label.x-8,y:label.y-8,width:16,height:16)),with:.color(.yellow))
+                            context.draw(Text("\(index+1)").font(.system(size:11,weight:.bold)).foregroundColor(.black),at:label)
                         }
                     }
                     if model.selectingCorners || (model.boardOutline?.points.count ?? 4)<4, let pointer, rect.contains(pointer) {
@@ -653,7 +678,7 @@ struct CameraCanvas: View {
                 }.foregroundStyle(.white).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        if model.alignmentNeedsRecovery || model.detectingGrid {
+        if model.boardOutline == nil && (model.alignmentNeedsRecovery || model.detectingGrid) {
             VStack(alignment:.leading,spacing:8) {
                 Label("Checking grid alignment",systemImage:"viewfinder").font(.callout.weight(.semibold))
                 Text("Recognition paused").font(.callout)

@@ -36,6 +36,11 @@ enum PhysicalPlayMode: String, CaseIterable {
         let timestamp:CameraFrameTimestamp?
         var points=[ImagePoint]()
 
+        var nextCornerName:String? {
+            let corners=["Top-left","Top-right","Bottom-right","Bottom-left"]
+            return corners.indices.contains(points.count) ? corners[points.count]:nil
+        }
+
         var boundary:HandBoardBoundary? {
             let ordered=BoardOrientation(displayedTurns).canonicalCorners(points)
             let vertices=ordered.compactMap { frameCalibration.gridPoint(for:$0) }.map {
@@ -1359,6 +1364,12 @@ enum PhysicalPlayMode: String, CaseIterable {
     func undoBoardOutlineCorner() {
         guard var outline=boardOutline,!outline.points.isEmpty else {return}
         outline.points.removeLast();boardOutline=outline
+    }
+
+    func resetBoardOutlineCorners() {
+        guard var outline=boardOutline,!outline.points.isEmpty else {return}
+        outline.points.removeAll()
+        boardOutline=outline
     }
 
     func cancelBoardOutline() {boardOutline=nil}

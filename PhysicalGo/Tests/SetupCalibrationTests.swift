@@ -129,8 +129,38 @@ import CryptoKit
         setPrintedCorners(continuing,occupied)
         check(wait(continuing,occupied,{continuing.canMeasureBoardOutline}),"Occupied camera never qualified enough to measure the outline")
         check(!continuing.hasReference && continuing.setupPlayBlocker != nil,"Occupied board became an empty reference or bypassed required outline")
+        continuing.rotateView()
         continuing.beginBoardOutline()
-        selectWood(continuing)
+        let outline=continuing.boardOutline!
+        let rotated=BoardOrientation(outline.displayedTurns)
+        let canvas=CameraCanvas(model:continuing)
+        let portraitPreview=CGRect(x:25,y:12,width:213,height:280)
+        let orderedWood=rotated.displayedCorners(wood)
+        func clickCorner(_ source:ImagePoint) {
+            let displayed=rotated.display(source)
+            canvas.selectCorner(at:CGPoint(x:portraitPreview.minX+displayed.x*portraitPreview.width,
+                y:portraitPreview.minY+displayed.y*portraitPreview.height),imageRect:portraitPreview,rectification:nil)
+        }
+
+        for _ in 0..<4 {clickCorner(orderedWood[0])}
+        check(continuing.boardOutline?.points.count==4 && continuing.boardOutline?.nextCornerName==nil &&
+              !continuing.canSaveBoardOutline,"Four overlapping canvas marks did not show as a complete invalid outline")
+        let oldGrid=continuing.calibration,oldEpoch=continuing.ai.laser.frames.streamEpoch
+        continuing.resetBoardOutlineCorners()
+        let cleared=continuing.boardOutline!
+        check(cleared.points.isEmpty && cleared.nextCornerName=="Top-left" && !continuing.canSaveBoardOutline,
+              "Reset marks did not return selection to the top-left wood corner")
+        check(cleared.image === outline.image && cleared.grid==outline.grid && cleared.frameCalibration==outline.frameCalibration &&
+              cleared.revision==outline.revision && cleared.capturedAt==outline.capturedAt &&
+              cleared.timestamp?.capturedAt==outline.timestamp?.capturedAt && cleared.displayedTurns==outline.displayedTurns &&
+              continuing.calibration==oldGrid && continuing.ai.laser.frames.streamEpoch==oldEpoch,
+              "Reset marks changed the frozen frame, grid, orientation, capture metadata or authority")
+        clickCorner(orderedWood[0])
+        let picked=continuing.boardOutline?.points.first
+        check(continuing.boardOutline?.points.count==1 && continuing.boardOutline?.nextCornerName=="Top-right" &&
+              picked.map{hypot($0.x-orderedWood[0].x,$0.y-orderedWood[0].y)<1e-9}==true,
+              "First canvas click after reset did not visibly advance the rotated draft")
+        for corner in orderedWood.dropFirst() {clickCorner(corner)}
         settle(1.15)
         check(continuing.canSaveBoardOutline,"Draft expired during ordinary selection time")
         check(continuing.saveBoardOutline(),"Reviewed camera outline could not be saved")

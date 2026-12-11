@@ -5,7 +5,9 @@ The physical wood edge is stored independently from `BoardCalibration` in
 Legacy installations keep their existing printed-grid encoding and camera context.
 A native full reset creates a separate setup with its own measured perimeter.
 Use the setup controls to review and save the four corners of the top wooden
-surface in the magnified camera view.
+surface in the magnified camera view. Numbered marks and the next corner
+appear beside the preview. Use **Reset marks** to pick the corners again on
+the frozen frame.
 
 ```json
 {
