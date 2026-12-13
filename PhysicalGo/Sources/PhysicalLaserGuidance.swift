@@ -158,6 +158,7 @@ import CoreGraphics
         send(.enabled(value))
     }
     func setTarget(_ value:Target?) {send(.target(value))}
+    func confirmAcceptedPoint(_ value:Target) {send(.acceptedPoint(value))}
     func belongsToCurrentTarget(_ stamp:Double)->Bool {control.inspect {$0.belongsToCurrentTarget(stamp)}}
     func prepareAlignment(session:UUID,moveNumber:Int,size:Int) {send(.prepareAlignment(session:session,moveNumber:moveNumber,size:size))}
     func clearAlignmentPreparation() {send(.clearAlignment)}
@@ -411,7 +412,7 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
                 let next=events.removeFirst()
                 let readStatus:Bool
                 switch next {
-                case .frame,.resetHandEvidence,.restoreFault,.confirmPhysicalOFF,.publicationCompleted,.consumedDarkObservation,.indicationDelivered,.hardFaultDelivered:readStatus=false
+                case .frame,.resetHandEvidence,.restoreFault,.confirmPhysicalOFF,.publicationCompleted,.consumedDarkObservation,.indicationDelivered,.hardFaultDelivered,.acceptedPoint:readStatus=false
                 case .enabled(true):readStatus=true
                 default:readStatus=coordinator.requiresDriverObservation
                 }

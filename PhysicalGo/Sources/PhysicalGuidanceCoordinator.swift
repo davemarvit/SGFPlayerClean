@@ -38,6 +38,7 @@ final class PhysicalGuidanceCoordinator {
         case verify(Verification,capturedAt:Double,now:Double)
         case resetHandEvidence,resetSetup,invalidateCamera(String),streamChanged,frame(PhysicalLaserFrameBroker.Frame?)
         case suppress(String),showAgain,confirmPhysicalOFF(PlaySession),tick
+        case acceptedPoint(Target)
         case publicationCompleted(Request,error:String?)
         case consumedDarkObservation(capturedAt:Double,now:Double)
         case indicationDelivered(Target,sequence:Int)
@@ -138,6 +139,7 @@ final class PhysicalGuidanceCoordinator {
         case .invalidateCamera:invalidateCamera()
         case .streamChanged:cameraStreamChanged()
         case let .frame(frame):noteFrame(frame)
+        case let .acceptedPoint(value):markAcceptedPoint(value)
         case let .suppress(reason):suppress(reason)
         case .showAgain:showAgain()
         case let .confirmPhysicalOFF(session):confirmed=confirmPhysicalLaserOff(session:session)
@@ -281,6 +283,7 @@ final class PhysicalGuidanceCoordinator {
     var recoveringCamera:Bool {enabled && (transientRecovery.isPending || target != nil && suppressed && ["camera_frame_stale","request_lease_expired"].contains(reason))}
     var interrupted:Bool {enabled && target != nil && suppressed && ["driver_interrupted","driver_link_lost"].contains(reason)}
     private(set) var target: Target?
+    private var acceptedCompletion:Target?
     private(set) var alignmentPreparation: AlignmentPreparation?
     private(set) var sequence=0
     let producer:UUID
@@ -347,6 +350,7 @@ final class PhysicalGuidanceCoordinator {
     private func setPlaySession(_ value: PlaySession?) {
         let value=value?.valid == true ? value:nil
         guard value != playSession else {return}
+        acceptedCompletion=nil
         resetSafetyFrameScope()
         revokeWorkerPublication()
         closeMotorLifecycle()
@@ -391,9 +395,11 @@ final class PhysicalGuidanceCoordinator {
               let stamp=clearAt else {return false}
         return acceptsObservation(capturedAt:stamp,now:clockNow,requireDarkEvidence:true)
     }
-    private func setTarget(_ value: Target?) {
+    private func setTarget(_ value: Target?, accepting:Target?=nil) {
         guard target != value else {return}
         calibrationCompletion=nil
+        let completionChanged=acceptedCompletion != accepting
+        acceptedCompletion=accepting
         let previousScope=recoveryScope
         let retainStandby=continuesDarkStandby(value)
         resetSafetyFrameScope()
@@ -422,11 +428,17 @@ final class PhysicalGuidanceCoordinator {
         target=value;suppressed=retainFault
         // Standby carries no target. Reconcile still advances the revision
         // whenever the resulting action or retain-only permission changes.
-        if lastAction != "standby" {sequence+=1}
+        if completionChanged || lastAction != "standby" {sequence+=1}
         resetHandRecoveryEvidence()
         targetEmptyAt=nil;emptyEvidenceAfter=clockNow
         reason=retainFault ? previousReason:value == nil ? "no_pending_move":value?.purpose=="centering" ? "centering_requested":value?.purpose=="capture" ? "capture_requested":"move_received"
         requestReconcile()
+    }
+    private func markAcceptedPoint(_ value:Target) {
+        guard let target,target==value,target.purpose==nil,value.source=="ai",
+              let session=playSession,session.source==value.source,session.session==value.session,
+              session.size==value.size else {return}
+        setTarget(nil,accepting:value)
     }
     private func prepareAlignment(session: UUID, moveNumber: Int, size: Int) {
         if let p=alignmentPreparation,p.session==session,p.moveNumber==moveNumber,p.size==size {return}
@@ -1267,12 +1279,16 @@ final class PhysicalGuidanceCoordinator {
             phase = .indicating(target)
             if !indicatedMoves.contains(target.id) {effects.append(.indicated(target))}
         }
+        let requestReason:String
+        if action=="standby",acceptedCompletion != nil {requestReason="point_accepted"}
+        else {requestReason = !clear && enabled ? "camera_unverified":enabled && target==nil && alignmentPreparation != nil ? "ai_thinking":reason}
         let request=Request(schemaVersion:wireSchema,producer:producer,sequence:sequence,sentAtUnix:wall,expiresAtUnix:wall+0.6,
-                            action:action,reason:!clear && enabled ? "camera_unverified":enabled && target==nil && alignmentPreparation != nil ? "ai_thinking":reason,
+                            action:action,reason:requestReason,
                             target:(wireSchema==2 && action=="off") || action=="standby" || target?.purpose=="capture" && !capable ? nil:target,cameraContext:cameraContext,streamEpoch:streamEpoch,
                             alignmentPreparation:enabled && !(wireSchema==2 && action=="off") ? alignmentPreparation:nil,
                             playSession:wireSchema==2 ? playSession:nil,retainOnly:retainOnly,
-                            cameraRecovery:recoveryTarget != nil ? true:nil,cameraRecoveryTarget:recoveryTarget)
+                            cameraRecovery:recoveryTarget != nil ? true:nil,cameraRecoveryTarget:recoveryTarget,
+                            completedTarget:action=="standby" ? acceptedCompletion?.cameraRecoveryIdentity:nil)
         hasPendingPublication=true;effects.append(.publish(request))
         if let driver,driver.schemaVersion==wireSchema,driver.producer==producer,driver.sequence==sequence,
            (0..<PhysicalGuidanceContract.driverStatusMaxAgeSeconds).contains(wall-driver.updatedAtUnix) {

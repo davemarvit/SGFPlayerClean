@@ -115,6 +115,32 @@ import Foundation
             check(bounded.count==1 && bounded[0].values.allSatisfy{$0.utf8.count<=512},
                   "Caller diagnostics must remain within bounded trace payload limits")
         }
+        do {
+            let c=C(producer:UUID(),streamEpoch:UUID(),automatic:false)
+            func send(_ event:C.Event)->C.Transition {
+                c.reduce(event,input:.init(now:100,wall:1000,driver:nil,streamEpoch:c.streamEpoch,
+                    frameAuthorityActive:false,statusBytes:nil,provenance:nil))
+            }
+            let session=C.PlaySession(source:"ai",session:UUID(),size:19)
+            let target=C.Target(source:"ai",session:session.session,moveNumber:7,size:19,row:8,col:9,
+                black:true,decisionReceivedAtUnix:999)
+            _=send(.playSession(session));_=send(.target(target))
+            let accepted=send(.acceptedPoint(target))
+            let acceptedRequest=accepted.effects.compactMap {effect -> R? in
+                if case let .publish(value)=effect{return value};return nil
+            }.first
+            check(acceptedRequest?.action=="off" && acceptedRequest?.reason != "point_accepted" && acceptedRequest?.completedTarget==nil && c.target==nil,
+                  "An OFF request never claims a completed standby transition")
+
+            let next=C.Target(source:"ai",session:session.session,moveNumber:8,size:19,row:8,col:10,
+                black:false,decisionReceivedAtUnix:1000)
+            _=send(.target(next))
+            _=send(.acceptedPoint(target)) // stale point proof cannot retire the successor
+            let cleared=send(.target(nil)).effects.compactMap {effect -> R? in
+                if case let .publish(value)=effect{return value};return nil
+            }.first
+            check(cleared?.reason != "point_accepted" && cleared?.completedTarget==nil,"A mismatched acceptance cannot mark a later point complete")
+        }
         print("PASS \(checks) coordinator publication completion checks; no IO or devices")
     }
 }

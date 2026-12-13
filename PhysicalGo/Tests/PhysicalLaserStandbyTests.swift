@@ -101,6 +101,22 @@ import Foundation
   check(request(localDelay).action=="point" && localDelay.target==pendingTarget && !localDelay.recoveringCamera,"Fresh target evidence resumes the preserved move directly")
   localDelay.setEnabled(false);try status(localDelay)
 
+  do {
+   let x=fixture("accepted-point")
+   try activate(x)
+   let old=PhysicalLaserGuidance.Target(source:"ai",session:session.session,moveNumber:7,size:9,row:6,col:5,black:true,decisionReceivedAtUnix:clock.wall)
+   x.setTarget(old);frame(x);try status(x,state:"holding")
+   let prior=request(x)
+   check(prior.action=="standby" && prior.completedTarget==nil,"Holding before acceptance must retain the work deadline")
+   x.confirmAcceptedPoint(old)
+   let accepted=request(x)
+   check(accepted.action=="standby" && accepted.sequence>prior.sequence && accepted.reason=="point_accepted" &&
+         accepted.completedTarget==old.cameraRecoveryIdentity && accepted.target==nil,"Acceptance while already holding names the exact completed target on a new revision")
+   try status(x,state:"holding")
+   check(request(x).completedTarget==accepted.completedTarget,"Heartbeats preserve the completion marker")
+   x.setTarget(.init(source:"ai",session:session.session,moveNumber:9,size:9,row:4,col:6,black:true,decisionReceivedAtUnix:clock.wall))
+   check(request(x).completedTarget==nil && request(x).sequence>accepted.sequence,"A successor removes the marker on its own revision")
+  }
   let l=fixture("normal")
   check(!l.standbyEnabled,"Persistent holding is opt-in and initially off")
   try activate(l)

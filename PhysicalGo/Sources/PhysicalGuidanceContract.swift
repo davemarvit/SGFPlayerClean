@@ -112,6 +112,7 @@ enum PhysicalGuidanceContract {
         var retainOnly: Bool?
         var cameraRecovery: Bool? = nil
         var cameraRecoveryTarget: String? = nil
+        var completedTarget:String? = nil
     }
     struct EvidenceAfter: Codable, Equatable {
         let streamEpoch: UUID
