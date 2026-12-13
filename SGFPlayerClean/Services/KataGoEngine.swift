@@ -38,6 +38,8 @@ class KataGoEngine: ObservableObject {
     private var readers: [KataGoLineReader] = []
     private var processGeneration = 0
     private var playReadinessRequestID: String?
+    private var playPrimeID: String?
+    private var needsPlayPrime = true
     private(set) var isReadyForPhysicalPlay = false
     private var restartTask: OGSCancellable?
     private var cacheSaveTask: OGSCancellable?
@@ -221,7 +223,23 @@ class KataGoEngine: ObservableObject {
         sendQuery(["id": id, "action": "query_version"])
     }
 
+    /// Only the idle fast-test worker calls this. query_version confirms
+    /// process startup, but the first inference still initializes the model.
+    /// This private request never enters game analysis, history or the cache.
+    func primePhysicalPlayIfIdle() {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard needsPlayPrime, isEngineRunning, isReadyForPhysicalPlay,
+              requests.isEmpty, hoverRequest == nil, continuousAnalysisTurn == nil else { return }
+        let id = "physical-prime-" + UUID().uuidString
+        needsPlayPrime = false
+        playPrimeID = id
+        sendQuery(["id": id, "boardXSize": 19, "boardYSize": 19, "komi": 6.5,
+                   "rules": "japanese", "moves": [[String]](), "maxVisits": 1])
+    }
+
     private func releaseProcess() {
+        needsPlayPrime = true
+        playPrimeID = nil
         playReadinessRequestID = nil
         isReadyForPhysicalPlay = false
         continuousAnalysisTurn = nil
@@ -483,6 +501,11 @@ class KataGoEngine: ObservableObject {
         dispatchPrecondition(condition: .onQueue(.main))
         let settings = settings ?? GameAnalysisSettings(rules: "chinese", komi: komi)
         guard id == currentGameId else { return }
+        needsPlayPrime = false
+        if let id = playPrimeID {
+            playPrimeID = nil
+            sendQuery(["id": "cancel-prime-" + UUID().uuidString, "action": "terminate", "terminateId": id])
+        }
         analysisNotice = settings.notice
         let komi = settings.effectiveKomi
         guard settings.analysisRulesSupported, komi.isFinite, (-400...400).contains(komi),
@@ -698,6 +721,12 @@ class KataGoEngine: ObservableObject {
     // Internal for offline protocol fixtures; production calls arrive from the fenced stdout reader.
     func receiveAnalysisLine(_ data: Data) {
         dispatchPrecondition(condition: .onQueue(.main))
+        if let id = playPrimeID,
+           let reply = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           reply["id"] as? String == id {
+            if reply["warning"] == nil && reply["isDuringSearch"] as? Bool != true { playPrimeID = nil }
+            return
+        }
         if let readinessID = playReadinessRequestID,
            let reply = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            reply["id"] as? String == readinessID {
