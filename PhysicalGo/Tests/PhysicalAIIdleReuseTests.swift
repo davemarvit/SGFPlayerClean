@@ -6,9 +6,12 @@ import AppKit
         var isRunning=false
         var configurationValid=true
         var reusableConfiguration:Bool {isRunning && configurationValid}
-        var moves=0,stops=0
+        var moves=0,stops=0,idlePreparations=0
+        var preparations=0
         var suspended=false
         var pending:CheckedContinuation<String,Error>?
+        func prepare() async throws {preparations+=1;isRunning=true}
+        func prepareForIdle() async throws {idlePreparations+=1;try await prepare()}
         func move(_ game:SGFGame) async throws -> String {
             moves+=1;isRunning=true
             if suspended {return try await withCheckedThrowingContinuation {pending=$0}}
@@ -29,6 +32,8 @@ import AppKit
         defer {try? FileManager.default.removeItem(at:root)}
         let backend=Backend();var made=0
         let worker=PhysicalAI.TestWorker(makeEngine:{made+=1;return backend})
+        worker.prewarm();await settled {backend.idlePreparations==1}
+        check(worker.isRunning && backend.moves==0,"Prewarm dispatches to the idle-only preparation hook and submits no move")
         var game=SGFGame();game.boardSize=9
         _ = try await worker.move(game)
         worker.cancelKeepingIdle();worker.cancelKeepingIdle()
@@ -43,9 +48,16 @@ import AppKit
         var time=100.0
         let liveBackend=Backend();var liveMade=0
         let liveWorker=PhysicalAI.TestWorker(makeEngine:{liveMade+=1;return liveBackend})
-        let ai=PhysicalAI(directory:root.appendingPathComponent("idle"),laser:PhysicalLaserGuidance(directory:root.appendingPathComponent("laser-idle"),automatic:false),testWorker:liveWorker,uptime:{time},wallTime:{1000+time})
+        let liveDirectory=root.appendingPathComponent("idle")
+        let ai=PhysicalAI(directory:liveDirectory,laser:PhysicalLaserGuidance(directory:root.appendingPathComponent("laser-idle"),automatic:false),testWorker:liveWorker,uptime:{time},wallTime:{1000+time})
         ai.draft.size=9;ai.draft.humanBlack=false;ai.setFastTestMode(true)
         check(ai.start(),"Test game starts")
+        let savedBeforeWarm=try Data(contentsOf:liveDirectory.appendingPathComponent("current.json"))
+        await settled {liveBackend.preparations>0}
+        let savedAfterWarm=try Data(contentsOf:liveDirectory.appendingPathComponent("current.json"))
+        check(ai.phase == .checking && ai.snapshot!.moves.isEmpty && liveBackend.moves==0 && savedBeforeWarm==savedAfterWarm,
+              "Fast-test engine prewarms during initial board check without a game move or game-file write")
+        check(liveBackend.idlePreparations>0,"Fast-test startup uses idle preparation through the backend protocol")
         func feed(_ ai:PhysicalAI,_ cells:[String]) {
             for _ in 0..<4 {
                 time+=0.2
@@ -64,11 +76,32 @@ import AppKit
         check(ai.snapshot!.moves.last!.decisionReceivedAtUnix==receipt,"Resume preserves original decision receipt")
         check(ai.snapshot!.timing==pausedClock,"Resume does not charge paused time")
         check(liveMade==1 && liveBackend.moves==1,"Resume itself never starts a search")
-        ai.pause();ai.setFastTestMode(false)
+        ai.pause()
+        ai.shutdown()
+        let resumedBackend=Backend();let resumedWorker=PhysicalAI.TestWorker(makeEngine:{resumedBackend})
+        let resumed=PhysicalAI(directory:liveDirectory,laser:PhysicalLaserGuidance(directory:root.appendingPathComponent("laser-resume"),automatic:false),testWorker:resumedWorker,uptime:{time},wallTime:{1000+time})
+        let resumedIdentity=resumed.snapshot!.id,resumedHistory=resumed.snapshot!.moves.map(\.point),resumedReceipt=resumed.snapshot!.moves.last!.decisionReceivedAtUnix
+        resumed.resume();await settled {resumedBackend.preparations>0}
+        check(resumed.phase == .placing && resumed.snapshot!.id==resumedIdentity && resumed.snapshot!.moves.map(\.point)==resumedHistory &&
+              resumed.snapshot!.moves.last!.decisionReceivedAtUnix==resumedReceipt && resumedBackend.moves==0,
+              "Restored pending placement warms on Resume without generating or changing its saved decision")
+        resumed.shutdown()
+        ai.setFastTestMode(false)
         check(!liveWorker.isRunning && liveBackend.stops==1,"Changing mode while paused releases model")
         check(ai.snapshot!.moves.map(\.point)==history,"Mode change preserves history")
         ai.setFastTestMode(true);ai.resume();ai.shutdown()
         check(ai.phase == .paused && !liveWorker.isRunning,"Shutdown stops even from pause")
+
+        let injectedBackend=Backend(),injectedWorker=PhysicalAI.TestWorker(makeEngine:{injectedBackend})
+        let injected=PhysicalAI(directory:root.appendingPathComponent("injected"),
+            generate:{_,_ in "D4"},laser:PhysicalLaserGuidance(directory:root.appendingPathComponent("laser-injected"),automatic:false),
+            testWorker:injectedWorker,uptime:{time},wallTime:{1000+time})
+        injected.draft.size=9;injected.draft.humanBlack=false;injected.setFastTestMode(true)
+        check(injected.start(),"Injected-generator fixture starts")
+        feed(injected,Array(repeating:"empty",count:81));await settled {injected.phase == .placing}
+        check(injectedBackend.preparations==0 && injectedBackend.moves==0 && !injectedWorker.isRunning,
+              "Injected generators never start the default KataGo worker")
+        injected.shutdown()
 
         // Reusing an idle process must not permit stale search results after pause.
         var engines=[Backend(),Backend()];engines.forEach {$0.suspended=true}

@@ -35,8 +35,13 @@ struct PhysicalAIGuidanceTarget: Equatable {
 @MainActor protocol PhysicalAITestBackend: AnyObject {
     var isRunning:Bool {get}
     var reusableConfiguration:Bool {get}
+    func prepare() async throws
+    func prepareForIdle() async throws
     func move(_ game:SGFGame) async throws -> String
     func stop()
+}
+@MainActor extension PhysicalAITestBackend {
+    func prepareForIdle() async throws {try await prepare()}
 }
 
 @MainActor final class PhysicalAI: ObservableObject {
@@ -161,6 +166,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
     @Published private(set) var practiceError:String?
     private let recognitionTrace: AIRecognitionTrace?
     private let generate: Generate
+    private let allowsTestWorkerPrewarm:Bool
     private let testWorker: TestWorker
     private var task: Task<Void,Never>?
     private var generation = UUID()
@@ -275,6 +281,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
         self.practiceStore=practiceStore ?? PhysicalAIPracticeStore(directory:self.directory)
         self.recognitionTrace=recognitionTrace ?? (directory == nil ? AIRecognitionTrace(url:self.directory.appendingPathComponent("recognition-trace.json")):nil)
         let testWorker=testWorker ?? TestWorker();self.testWorker=testWorker
+        allowsTestWorkerPrewarm=generate == nil
         self.generate=generate ?? {game,settings in
             if settings.fastTestMode == true {return try await testWorker.move(game)}
             return try await Self.kataMove(game,visits:settings.strength.visits,rank:settings.humanRank)
@@ -434,6 +441,9 @@ struct PhysicalAIGuidanceTarget: Equatable {
             try save(Snapshot(id:UUID(),settings:draft))
             calibrateAtStart=wantsCalibration
             if !startPaused {phase = .checking}
+            if !startPaused && fastTestMode && allowsTestWorkerPrewarm {
+                testWorker.prewarm(session:snapshot?.id,moveNumber:(snapshot?.moves.count ?? 0)+1)
+            }
             status=startPaused ? "AI game saved. Resume when the empty board is ready.":"Clear the board. Waiting for a verified empty position."
             return true
         } catch {fail(error.localizedDescription);return false}
@@ -864,6 +874,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
         let oldCells=verifiedCells,oldContext=verifiedCameraContext,oldSource=verifiedSource
         let oldAt=verifiedAtUptime,oldOrigins=verifiedManualOrigins,oldReason=verifiedHistoryReason
         let oldAnchor=appearanceAnchor
+        let acceptedPointTarget=acceptedPendingPointTarget()
         verifiedCells=cells;verifiedCameraContext=offer.cameraContext;verifiedSource="user_asserted_expected_position"
         verifiedAtUptime=nil;verifiedManualOrigins.append(receipt);verifiedHistoryReason="user_asserted_expected_position"
         if let image=manualReviewAppearance {bindAppearance(image,reason:verifiedHistoryReason!)}
@@ -878,6 +889,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
             }
             fail(error.localizedDescription);return false
         }
+        if let acceptedPointTarget {laser.confirmAcceptedPoint(acceptedPointTarget)}
         observationChallenges.removeAll();observationWeakWhiteChallenges.removeAll();manualReviewChallenges.removeAll();manualReviewWeakWhiteChallenges.removeAll();mismatch=nil
         interruptObservation();manualReview=nil;if manualPlacementAvailable {manualPlacementAvailable=false}
         if phase == .paused {status="White placement and unchanged board confirmed by you. Game remains paused."}
@@ -907,7 +919,13 @@ struct PhysicalAIGuidanceTarget: Equatable {
         if s.moves.count>=2,s.moves.suffix(2).allSatisfy({$0.point == nil}) {s.ended=true}
         if s.pendingCaptureCleanup == true,lastCapturePoints.count<2 {s.pendingCaptureCleanup=false}
         if !s.ended,s.pendingPlacement,!captureCleanupPending,resumeAfterRecalibration?() != true {timing.resume(at:uptime())}
-        do {try save(s);phase=s.ended ? .finished:s.pendingPlacement ? .placing:.checking;status=s.ended ? "Both players passed. Game saved; no score has been agreed.":"Match the physical board to the saved position."}
+        do {
+            try save(s);phase=s.ended ? .finished:s.pendingPlacement ? .placing:.checking
+            status=s.ended ? "Both players passed. Game saved; no score has been agreed.":"Match the physical board to the saved position."
+            if !s.ended && fastTestMode && allowsTestWorkerPrewarm {
+                testWorker.prewarm(session:s.id,moveNumber:s.moves.count+1)
+            }
+        }
         catch {fail(error.localizedDescription)}
     }
     func finish(resign: Bool = false) {
@@ -1599,8 +1617,10 @@ struct PhysicalAIGuidanceTarget: Equatable {
                     calibrateAtStart=false
                 }
                 if var s=snapshot,s.pendingPlacement || captureCleanupPending || s.captureIndication != nil {
+                    let acceptedPointTarget=s.pendingPlacement ? acceptedPendingPointTarget():nil
                     s.pendingPlacement=false;s.pendingCaptureCleanup=false;s.captureIndication=nil
                     do {try save(s)} catch {fail(error.localizedDescription);return}
+                    if let acceptedPointTarget {laser.confirmAcceptedPoint(acceptedPointTarget)}
                 }
                 advance(at:now)
             }
@@ -1646,7 +1666,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
             observationChallenges.removeAll();observationWeakWhiteChallenges.removeAll()
             outcome="human_move_accepted";detail["point"]=p;detail["combinedAIPlacement"]=pendingAIPlaced
             let countBefore=snapshot?.moves.count
-            commit(p,ai:false,at:now)
+            commit(p,ai:false,at:now,acceptedPlacementTarget:pendingAIPlaced ? acceptedPendingPointTarget():nil)
             if let image,let countBefore,snapshot?.moves.count==countBefore+1,snapshot?.moves.last?.point==p,
                phase == .checking,cells==values,verifiedCells==values,image.epoch==laser.frames.streamEpoch {
                 bindAppearance(image,reason:verifiedHistoryReason ?? "camera_verified_transition")
@@ -1659,7 +1679,8 @@ struct PhysicalAIGuidanceTarget: Equatable {
         }
     }
     func pass(now: Double = ProcessInfo.processInfo.systemUptime) {guard canPass(at:now) else {return};commit(nil,ai:false,at:now)}
-    private func commit(_ point: Int?, ai: Bool, at now: Double, receivedAt: Double? = nil) {
+    private func commit(_ point: Int?, ai: Bool, at now: Double, receivedAt: Double? = nil,
+                        acceptedPlacementTarget:PhysicalGuidanceContract.Target?=nil) {
         defer {syncGuidance()}
         clearCentering()
         guard var s=snapshot,turn == (ai ? human.opponent:human) else {return}
@@ -1678,6 +1699,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
         s.captureIndication=capturedCount>0 ? .init(moveNumber:s.moves.count,acceptedAtUnix:receivedAt ?? wallTime()):nil
         if s.ended || capturedCount>=2 {timing.pause(at:now)}
         do {try save(s)} catch {fail(error.localizedDescription);return}
+        if let acceptedPlacementTarget {laser.confirmAcceptedPoint(acceptedPlacementTarget)}
         interruptObservation()
         if s.ended {testWorker.stop();phase = .finished;status="Both players passed. Game saved; no score has been agreed."}
         else if ai,point != nil {phase = .placing;status="Place the AI’s \(human.opponent.rawValue) stone at the blue ring, then remove captures."}
@@ -1686,7 +1708,13 @@ struct PhysicalAIGuidanceTarget: Equatable {
     private func advance(at now: Double) {
         guard let s=snapshot,!s.ended else {return}
         timing.resume(at:now)
-        if turn == human {phase = .human;status="Your turn · \(human.rawValue.capitalized) to play.";return}
+        if turn == human {
+            phase = .human;status="Your turn · \(human.rawValue.capitalized) to play."
+            if fastTestMode && allowsTestWorkerPrewarm {
+                testWorker.prewarm(session:snapshot?.id,moveNumber:(snapshot?.moves.count ?? 0)+1)
+            }
+            return
+        }
         phase = .thinking;status=s.settings.fastTestMode == true ? "KataGo test move…":"KataGo is thinking…";let token=UUID();generation=token
         let trace=PhysicalLatencyTrace.shared
         let traceFields=["session":s.id.uuidString,"moveNumber":String(s.moves.count+1),"source":"ai","generation":token.uuidString]
@@ -1764,6 +1792,13 @@ struct PhysicalAIGuidanceTarget: Equatable {
         }
         laser.setTarget(centeringEnabled && laser.enabled && [.human,.checking].contains(phase) ? centeringTarget:nil)
     }
+    private func acceptedPendingPointTarget()->PhysicalGuidanceContract.Target? {
+        guard let s=snapshot,s.pendingPlacement,let point=pendingPoint,
+              let target=laser.target,target.purpose==nil,target.session==s.id,
+              target.moveNumber==s.moves.count,target.size==size,
+              target.row*size+target.col==point else {return nil}
+        return target
+    }
     static func point(_ coordinate: String,size: Int)->Int? {
         let chars=Array(coordinate.uppercased()),letters=Array("ABCDEFGHJKLMNOPQRST")
         guard let first=chars.first,let col=letters.firstIndex(of:first),col<size,let row=Int(String(chars.dropFirst())),(1...size).contains(row) else {return nil}
@@ -1791,9 +1826,47 @@ struct PhysicalAIGuidanceTarget: Equatable {
     @MainActor final class TestWorker {
         private var engine:PhysicalAITestBackend?
         private var activeRequest:UUID?
+        private var warmTask:Task<Void,Never>?
+        private var warmRequest:UUID?
         private let makeEngine:@MainActor ()->PhysicalAITestBackend
         init(makeEngine:@escaping @MainActor ()->PhysicalAITestBackend = {KataBackend()}) {self.makeEngine=makeEngine}
         var isRunning:Bool {engine?.isRunning == true}
+        func prewarm(session:UUID?=nil,moveNumber:Int?=nil) {
+            guard activeRequest == nil else {return}
+            if let engine,!engine.reusableConfiguration {stop()}
+            guard warmTask == nil else {return}
+            if engine == nil {engine=makeEngine()}
+            guard let backend=engine else {return}
+            let token=UUID();warmRequest=token
+            let fields=["source":"fast_test","session":session?.uuidString ?? "none","moveNumber":String(moveNumber ?? 0)]
+            let trace=PhysicalLatencyTrace.shared,began=ProcessInfo.processInfo.systemUptime
+            trace?.record("ai_test_worker_prewarm_started",fields:fields)
+            warmTask=Task { [weak self] in
+                guard let self else {return}
+                do {
+                    try await backend.prepareForIdle()
+                }
+                catch {
+                    if self.warmRequest==token {
+                        if self.activeRequest==nil {
+                            backend.stop()
+                            if self.engine === backend {self.engine=nil}
+                        }
+                        self.warmTask=nil;self.warmRequest=nil
+                    }
+                    trace?.record("ai_test_worker_prewarm_finished",fields:fields.merging(["outcome":"failed"],uniquingKeysWith:{$1}),
+                                  metrics:["durationSeconds":ProcessInfo.processInfo.systemUptime-began])
+                    return
+                }
+                let current=self.warmRequest==token
+                if current {
+                    self.warmRequest=nil
+                    if self.activeRequest==nil {self.warmTask=nil}
+                }
+                trace?.record("ai_test_worker_prewarm_finished",fields:fields.merging(["outcome":current ? "ready":"superseded"],uniquingKeysWith:{$1}),
+                              metrics:["durationSeconds":ProcessInfo.processInfo.systemUptime-began])
+            }
+        }
         func move(_ game:SGFGame) async throws -> String {
             try Task.checkCancellation()
             guard activeRequest == nil else {throw Failure(message:"A test search is already running.")}
@@ -1801,11 +1874,23 @@ struct PhysicalAIGuidanceTarget: Equatable {
             // using a retained worker. A paused engine never starts new work.
             if let engine,!engine.reusableConfiguration {stop()}
             if engine == nil {engine=makeEngine()}
-            guard let engine else {throw Failure(message:"Test engine is unavailable.")}
+            guard engine != nil else {throw Failure(message:"Test engine is unavailable.")}
             let token=UUID();activeRequest=token
             defer {if activeRequest == token {activeRequest=nil}}
             do {
-                let move=try await engine.move(game)
+                if let warmTask {
+                    if warmRequest != nil {warmTask.cancel()}
+                    await warmTask.value
+                    if activeRequest==token {self.warmTask=nil;warmRequest=nil}
+                }
+                try Task.checkCancellation()
+                guard activeRequest==token else {throw CancellationError()}
+                if self.engine == nil {self.engine=makeEngine()}
+                guard let backend=self.engine else {throw Failure(message:"Test engine is unavailable.")}
+                try await backend.prepare()
+                try Task.checkCancellation()
+                guard activeRequest==token,self.engine === backend else {throw CancellationError()}
+                let move=try await backend.move(game)
                 try Task.checkCancellation()
                 guard activeRequest == token else {throw CancellationError()}
                 return move
@@ -1819,7 +1904,10 @@ struct PhysicalAIGuidanceTarget: Equatable {
             // No metadata IO on Pause. Revalidation happens before next use.
             if activeRequest != nil {stop()}
         }
-        func stop() {activeRequest=nil;engine?.stop();engine=nil}
+        func stop() {
+            activeRequest=nil;warmRequest=nil;warmTask?.cancel();warmTask=nil
+            engine?.stop();engine=nil
+        }
 
         private final class KataBackend:PhysicalAITestBackend {
             private let engine:KataGoEngine
@@ -1832,6 +1920,29 @@ struct PhysicalAIGuidanceTarget: Equatable {
             var isRunning:Bool {engine.isEngineRunning}
             var reusableConfiguration:Bool {
                 preferences == Self.currentPreferences() && engine.canReuseCurrentConfiguration()
+            }
+            func prepare() async throws {
+                try Task.checkCancellation()
+                if !engine.isEngineRunning {engine.start()}
+                if let error=engine.engineStartupError {throw Failure(message:error)}
+                guard engine.isEngineRunning else {throw CancellationError()}
+                if engine.isReadyForPhysicalPlay {return}
+                engine.requestPhysicalPlayReadiness()
+                let deadline=ProcessInfo.processInfo.systemUptime+180
+                while !engine.isReadyForPhysicalPlay {
+                    try Task.checkCancellation()
+                    if let error=engine.engineStartupError {throw Failure(message:error)}
+                    guard engine.isEngineRunning else {throw CancellationError()}
+                    guard ProcessInfo.processInfo.systemUptime<deadline else {
+                        throw Failure(message:"KataGo did not finish starting within 180 seconds. Check its configuration and Retry.")
+                    }
+                    try await Task.sleep(nanoseconds:100_000_000)
+                }
+            }
+            func prepareForIdle() async throws {
+                try await prepare()
+                try Task.checkCancellation()
+                engine.primePhysicalPlayIfIdle()
             }
             func move(_ game:SGFGame) async throws -> String {
                 try await PhysicalAI.kataMove(game,visits:PhysicalAISettings.Strength.quick.visits,worker:engine)

@@ -7,13 +7,24 @@ import Darwin
     private final class Backend:PhysicalAITestBackend {
         var isRunning=false
         var reusableConfiguration=true
-        var stops=0
+        var stops=0,preparations=0
+        var failPrepare=false
+        var holdPreparation=false
+        var pendingPreparations:[CheckedContinuation<Void,Error>]=[]
         var pending:[CheckedContinuation<String,Error>]=[]
+        func prepare() async throws {
+            preparations+=1
+            if failPrepare {throw InjectedFailure()}
+            if holdPreparation {try await withCheckedThrowingContinuation {pendingPreparations.append($0)}}
+            try Task.checkCancellation()
+            isRunning=true
+        }
         func move(_ game:SGFGame) async throws -> String {
             isRunning=true
             return try await withCheckedThrowingContinuation {pending.append($0)}
         }
         func stop() {stops+=1;isRunning=false}
+        func completePreparation() {pendingPreparations.removeFirst().resume()}
         func finish(_ result:Result<String,Error>) {pending.removeFirst().resume(with:result)}
     }
     private struct InjectedFailure:Error {}
@@ -29,6 +40,18 @@ import Darwin
         func check(_ value:Bool,_ message:String) {precondition(value,message);checks+=1}
         func failed(_ result:Result<String,Error>)->Bool {if case .failure=result {return true};return false}
         let game=SGFGame()
+        do {
+            let old=Backend(),replacement=Backend();old.holdPreparation=true;var created=0
+            let worker=PhysicalAI.TestWorker(makeEngine:{created+=1;return created==1 ? old:replacement})
+            worker.prewarm()
+            try await waitFor {!old.pendingPreparations.isEmpty}
+            worker.stop();worker.prewarm()
+            try await waitFor {replacement.preparations==1 && worker.isRunning}
+            old.completePreparation();try await Task.sleep(nanoseconds:1_000_000)
+            check(created==2 && old.stops==1 && worker.isRunning && replacement.stops==0,
+                  "Late completion from canceled prewarm cannot clear or stop its replacement")
+            worker.stop()
+        }
         for oldFails in [false,true] {
             let first=Backend(),second=Backend();var created=0
             let worker=PhysicalAI.TestWorker(makeEngine:{created+=1;return created==1 ? first:second})
@@ -81,6 +104,19 @@ import Darwin
             try await waitFor {!second.pending.isEmpty}
             check(created==2 && first.stops==1,"Changed configuration must replace idle engine before search")
             second.finish(.success("Q16"));_ = try await next.value
+            worker.stop()
+        }
+        do {
+            let cold=Backend(),replacement=Backend();cold.failPrepare=true;var created=0
+            let worker=PhysicalAI.TestWorker(makeEngine:{created+=1;return created==1 ? cold:replacement})
+            worker.prewarm()
+            try await waitFor {cold.stops==1}
+            let request=Task {try await worker.move(game)}
+            try await waitFor {!replacement.pending.isEmpty}
+            check(created==2 && replacement.preparations==1,
+                  "A failed idle warmup is replaced by normal preparation on the real request")
+            replacement.finish(.success("Q16"))
+            check(try await request.value == "Q16","Warmup failure cannot silently cancel the active turn")
             worker.stop()
         }
         checks += try await guidanceRecoveryAndAmbiguityReview()
@@ -300,6 +336,30 @@ import Darwin
         } catch is CancellationError {
             check(!engine.hasPendingAnalysis && queries().count == 7, "Cancellation rejects even an already queued readiness reply")
         }
+        engine.primePhysicalPlayIfIdle();engine.primePhysicalPlayIfIdle()
+        let prime=try await query(at:7),primeID=prime["id"] as? String
+        check(prime["maxVisits"] as? Int == 1 && (prime["moves"] as? [[String]])?.isEmpty == true &&
+              primeID?.hasPrefix("physical-prime-") == true && !engine.hasPendingAnalysis,
+              "Repeated idle warmup sends one empty-board one-visit prime outside game analysis")
+        var primeFenced=false
+        let primedMove=try await PhysicalAI.kataMove(game,visits:8,worker:engine,uptime:{now},sleep:{_ in
+            if !primeFenced {
+                let stop=try await query(at:8)
+                check(stop["action"] as? String == "terminate" && stop["terminateId"] as? String == primeID,
+                      "The real game search terminates the idle prime")
+                let search=try await query(at:9)
+                check(search["action"] == nil && search["maxVisits"] as? Int == 8 && engine.hasPendingAnalysis,
+                      "The real game search follows the prime on the same worker")
+                try reply(["id":primeID!,"turnNumber":0,"isDuringSearch":false,
+                           "moveInfos":[["move":"A9","visits":1,"winrate":0.9,"scoreLead":1]],
+                           "rootInfo":["visits":1,"winrate":0.9,"scoreLead":1]])
+                check(engine.currentAnalysisData[0] == nil,"A late prime result cannot enter game analysis")
+                try finish(search,move:"Q16")
+                primeFenced=true
+            }
+        })
+        check(primedMove=="Q16" && game.moves.isEmpty && !engine.hasPendingAnalysis,
+              "Only the real game search returns a move and the supplied game remains untouched")
         return checks
     }
 
