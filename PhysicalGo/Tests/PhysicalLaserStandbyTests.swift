@@ -8,6 +8,7 @@ import Foundation
   func check(_ value:Bool,_ why:String) {precondition(value,why);checks+=1}
   final class Clock {var now=100.0;var wall=1000.0}
   let clock=Clock()
+  let limit=PhysicalGuidanceContract.driverStatusMaxAgeSeconds
   func fixture(_ name:String)->PhysicalLaserGuidance {
    PhysicalLaserGuidance(directory:root.appendingPathComponent(name),automatic:false,wallTime:{clock.wall},uptime:{clock.now})
   }
@@ -74,7 +75,7 @@ import Foundation
   let failedRevision=localDelay.sequence
   clock.now+=0.71;clock.wall+=0.71
   try status(localDelay,state:"adequate",mutate:{
-   $0.motorBusPowered=true;$0.thermal?.unavailableReason=nil;$0.thermal?.sampleAgeUpperMs=751
+   $0.motorBusPowered=true;$0.thermal?.unavailableReason=nil;$0.thermal?.sampleAgeUpperMs=limit*1000+1
   })
   let coldRecovery=request(localDelay)
   check(localDelay.recoveringCamera && coldRecovery.action=="off" && coldRecovery.reason=="camera_frame_stale" &&
@@ -150,11 +151,11 @@ import Foundation
    ("same frame",{$0.darkEvidenceAfter = .init(streamEpoch:$0.streamEpoch!,frameID:100,timestampSource:"cameraPresentation")}),
    ("callback without bound",{$0.darkEvidenceAfter = .init(streamEpoch:$0.streamEpoch!,frameID:1,timestampSource:"callback")}),
    ("missing thermal age",{$0.thermal?.sampleAgeUpperMs=nil}),
-   ("stale thermal",{$0.thermal?.sampleAgeUpperMs=751}),
+   ("stale thermal",{$0.thermal?.sampleAgeUpperMs=limit*1000+1}),
    ("missing thermal",{$0.thermal=nil}),
    ("future thermal receipt",{$0.thermal?.receivedAtUnix=clock.wall+1}),
    ("inconsistent thermal age",{$0.thermal?.receivedAtUnix=clock.wall-0.4;$0.thermal?.sampleAgeUpperMs=100}),
-   ("stale receipt",{$0 = .init(schemaVersion:$0.schemaVersion,producer:$0.producer,sequence:$0.sequence,updatedAtUnix:clock.wall-0.8,mode:$0.mode,state:$0.state,laserOn:false,offSinceUnix:nil,detail:"stale")}),
+   ("stale receipt",{$0 = .init(schemaVersion:$0.schemaVersion,producer:$0.producer,sequence:$0.sequence,updatedAtUnix:clock.wall-limit-0.01,mode:$0.mode,state:$0.state,laserOn:false,offSinceUnix:nil,detail:"stale")}),
    ("temperature unavailable",{$0.thermal?.unavailableReason="stale"}),
    ("50C trip",{$0.thermal?.tiltC=50}),
    ("missing held confirmation",{$0.motorsHeld=nil}),
@@ -245,7 +246,7 @@ import Foundation
    try status(x,state:"arming",mutate:{d in
     d.thermal?.unavailableReason="bootstrap"
     if invalid=="old-revision" {change(&d,["sequence":d.sequence-1])}
-    if invalid=="stale" {change(&d,["updatedAtUnix":clock.wall-1])}
+    if invalid=="stale" {change(&d,["updatedAtUnix":clock.wall-limit-0.01])}
     if invalid=="foreign" {change(&d,["producer":UUID().uuidString])}
    })
    check(x.gameFaultRecheckReason != "arming_timeout","Unowned or stale arming cannot diagnose an old admission timeout: \(invalid)")
@@ -311,7 +312,7 @@ import Foundation
     case "controller-session":d.thermal?.controllerSession="ABCDEF02"
     case "controller-generation":d.thermal?.controllerGeneration=2
     case "controller-epoch":d.thermal?.controllerEpoch=2
-    case "stale-thermal":d.thermal?.sampleAgeUpperMs=751
+    case "stale-thermal":d.thermal?.sampleAgeUpperMs=limit*1000+1
     default:d.illuminationConfirmed=nil
     }
    })
@@ -320,7 +321,11 @@ import Foundation
   for example in ["authenticated","replayed","unexplained","unmatched-state","expired-proof"] {
    let x=try beginArming("cold-ga-to-sb-"+example)
    for sample in 46...69 {
-    clock.now+=0.4;clock.wall+=0.4;frame(x);try monitoredArming(x,sample,mutate:{$0.thermal?.controllerEpoch=4})
+    clock.now+=0.4;clock.wall+=0.4;frame(x);try monitoredArming(x,sample,mutate:{
+     $0.thermal?.controllerEpoch=4
+     // Keep the predecessor close to expiry across the successor transition.
+     if example=="replayed" { $0.thermal?.sampleAgeUpperMs=(limit-0.65)*1000 }
+    })
    }
    clock.now+=0.396;clock.wall+=0.396;frame(x)
    let requestBefore=request(x)
@@ -330,7 +335,7 @@ import Foundation
      d.admissionSuccessor = .init(version:1,controllerSession:"ABCDEF01",fromGeneration:1,fromThermalEpoch:4,
       fromSampleSequence:69,gaReceiptEpoch:5,successorGeneration:2,successorThermalEpoch:7,successorSampleSequence:70,
       sbReceiptEpoch:7,sbReceiptState:example=="unmatched-state" ? "RN10":"HN10",
-      stateVerifiedAtUnix:clock.wall-(example=="expired-proof" ? 0.751:0.035))
+      stateVerifiedAtUnix:clock.wall-(example=="expired-proof" ? limit+0.001:0.035))
     }
    })
    if example=="authenticated" || example=="replayed" {
@@ -403,7 +408,7 @@ import Foundation
   try status(hard)
   hard.showAgain();check(!hard.controllerResetRequired && request(hard).action=="off","Recheck after independently healthy full OFF starts a fresh handshake; it never resets firmware")
   let age=fixture("causal-age");try activate(age)
-  try status(age,state:"holding",mutate:{$0.thermal?.sampleAgeUpperMs=650})
+  try status(age,state:"holding",mutate:{$0.thermal?.sampleAgeUpperMs=limit*1000-100})
   clock.now+=0.15;clock.wall+=0.15
   check(!age.acceptsObservation(capturedAt:clock.now-0.15,now:clock.now),"Status transport age adds to causal motor sample bound")
 
@@ -419,7 +424,7 @@ import Foundation
   let firstFault=try JSONDecoder().decode(PhysicalLaserGuidance.FirstHealthSnapshot.self,from:firstFaultData!)
   check(firstFault.reason=="thermal_telemetry_unavailable" && firstFault.thermalRejection=="expiredCausalAge","Thermal failure identifies the exact failed predicate")
   let rejected=try JSONDecoder().decode(PhysicalLaserGuidance.DriverStatus.self,from:firstFault.statusBytes!)
-  check(rejected.state=="holding" && rejected.thermal?.sampleAgeUpperMs==650,"Snapshot retains the consumed status bytes")
+  check(rejected.state=="holding" && rejected.thermal?.sampleAgeUpperMs==limit*1000-100,"Snapshot retains the consumed status bytes")
   try status(age);try status(age,state:"holding")
   check(try Data(contentsOf:age.firstHealthSnapshotURL)==firstFaultData!,"Later healthy/OFF status cannot overwrite the initiating evidence")
 
@@ -430,7 +435,9 @@ import Foundation
     receivedAtUnix:1795933348.4342554,sampleAgeUpperMs:223.78370817750692,baseC:13,tiltC:13)
   let fresh=PhysicalLaserGuidance.ThermalStatus(policy:"warm_hold",sampleSequence:174,
     receivedAtUnix:1795933348.5641737,sampleAgeUpperMs:145.22454096004367,baseC:13,tiltC:13)
-  let consumedAt=1795933349.1,oldPublished=1795933348.540098,newPublished=1795933348.596739
+  let recordedAt=1795933349.1,oldPublished=1795933348.540098,newPublished=1795933348.596739
+  check(old.admissible(statusAge:recordedAt-oldPublished,updatedAtUnix:oldPublished),"Original sample fits the current native consumption window")
+  let consumedAt=oldPublished+limit-0.15
   check(old.rejection(statusAge:consumedAt-oldPublished,updatedAtUnix:oldPublished) == .expiredCausalAge,
     "Older native cached thermal expires while status itself still counts connected")
   check(fresh.admissible(statusAge:consumedAt-newPublished,updatedAtUnix:newPublished),

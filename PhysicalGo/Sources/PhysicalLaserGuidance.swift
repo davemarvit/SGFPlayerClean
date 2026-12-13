@@ -158,6 +158,7 @@ import CoreGraphics
         send(.enabled(value))
     }
     func setTarget(_ value:Target?) {send(.target(value))}
+    func belongsToCurrentTarget(_ stamp:Double)->Bool {control.inspect {$0.belongsToCurrentTarget(stamp)}}
     func prepareAlignment(session:UUID,moveNumber:Int,size:Int) {send(.prepareAlignment(session:session,moveNumber:moveNumber,size:size))}
     func clearAlignmentPreparation() {send(.clearAlignment)}
     func observeCamera(hand:Bool?,valid:Bool,capturedAt:Double,now:Double,context:String) {send(.camera(hand:hand,valid:valid,capturedAt:capturedAt,now:now,context:context))}

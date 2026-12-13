@@ -109,8 +109,13 @@ import Foundation
         phases.observeMonitor(monitor(6,111.8,epoch:3),now:111.9)
         phases.observeMonitor(monitor(7,111.9,epoch:4),now:112)
         check(phases.armingTimedOut(now:112,transientRecovery:false,currentMonitor:monitor(7,111.9,epoch:4)),"Regressing state epoch permanently denies same-episode grace")
-        let stale=progressing()
-        check(stale.armingTimedOut(now:112.6,transientRecovery:false,currentMonitor:monitor(3,111.7)),"Stale sample/progress never extends grace")
+        let limit=PhysicalGuidanceContract.driverStatusMaxAgeSeconds
+        var stale=Admission()
+        stale.reduce(.motorRequest(at:100))
+        stale.observeMonitor(monitor(2,112-limit-0.3),now:112-limit-0.2)
+        stale.observeMonitor(monitor(3,112-limit),now:112-limit+0.1)
+        check(!stale.armingTimedOut(now:112,transientRecovery:false,currentMonitor:monitor(3,112-limit)),"Causal age is inclusive at the configured boundary")
+        check(stale.armingTimedOut(now:112.6,transientRecovery:false,currentMonitor:monitor(3,112-limit)),"Stale sample/progress never extends grace")
         var resetGrace=progressing();resetGrace.reduce(.confirmedFullOFF);resetGrace.reduce(.motorRequest(at:112))
         resetGrace.observeMonitor(monitor(4,111.9),now:112.1)
         check(resetGrace.armingTimedOut(now:124,transientRecovery:false,currentMonitor:monitor(4,111.9)),"Previous episode cannot seed new grace")
@@ -127,14 +132,14 @@ import Foundation
                   gaReceiptEpoch:ga,successorGeneration:to,successorThermalEpoch:toEpoch,successorSampleSequence:toSequence,
                   sbReceiptEpoch:sb,sbReceiptState:state,stateVerifiedAtUnix:verified)
         }
-        func scopedProgress(advance:Bool=true,sameOperation:Bool=true)->Admission {
+        func scopedProgress(advance:Bool=true,sameOperation:Bool=true,offset:Double=0)->Admission {
             var a=Admission();a.reduce(.motorRequest(at:100))
-            a.observeMonitor(monitor(68,111.9,epoch:4),now:112,operation:operation(sameOperation ? 13:12))
-            if advance {a.observeMonitor(monitor(69,112.1,epoch:4),now:112.2,operation:operation())}
+            a.observeMonitor(monitor(68,111.9-offset,epoch:4),now:112-offset,operation:operation(sameOperation ? 13:12))
+            if advance {a.observeMonitor(monitor(69,112.1-offset,epoch:4),now:112.2-offset,operation:operation())}
             return a
         }
         let next=monitor(70,112.4,generation:2,epoch:7)
-        var carried=scopedProgress()
+        var carried=scopedProgress(offset:limit-0.75)
         carried.observeMonitor(next,now:112.496,operation:operation(),successor:successor())
         check(!carried.armingTimedOut(now:112.496,transientRecovery:false,currentMonitor:next),"Only a scoped verified GA-to-SB successor carries fresh progress past 12s")
         carried.observeMonitor(next,now:112.8,operation:operation(),successor:successor())
@@ -190,11 +195,11 @@ import Foundation
             var a=scopedProgress();a.observeMonitor(next,now:112.496,operation:scope,successor:successor())
             check(a.armingTimedOut(now:112.496,transientRecovery:false,currentMonitor:next),"A successor cannot cross native-operation scope")
         }
-        var expiredPrior=scopedProgress()
+        var expiredPrior=scopedProgress(offset:limit-0.75)
         let lateNext=monitor(70,112.9,generation:2,epoch:7)
         expiredPrior.observeMonitor(lateNext,now:112.9,operation:operation(),successor:successor())
         check(expiredPrior.armingTimedOut(now:112.9,transientRecovery:false,currentMonitor:lateNext),"A fresh successor cannot revive stale predecessor evidence")
-        for time in [Double.nan,0,999.2,1000.3] {
+        for time in [Double.nan,0,1000.1-limit,1000.3] {
             check(!successor(verified:time).current(statusAt:1000.2,wall:1000.2,episodeAge:12.496),"Invalid, stale or post-publication state proof is unavailable")
         }
         check(!successor().current(statusAt:1000.2,wall:1000.2,episodeAge:0.05),"Proof observed before the cold episode is unavailable")

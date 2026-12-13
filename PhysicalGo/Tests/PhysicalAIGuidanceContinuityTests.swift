@@ -152,7 +152,7 @@ import Foundation
    switch kind {
    case "old-revision":try status(l,sequence:l.sequence-1)
    case "other-producer":try status(l,producer:UUID())
-   case "stale":try status(l,age:1)
+   case "stale":try status(l,age:PhysicalGuidanceContract.driverStatusMaxAgeSeconds+0.1)
    case "simulation":try status(l,mode:"simulation")
    case "disabled":l.setEnabled(false);try status(l)
    case "unclassified":try status(l,reason:nil)
@@ -247,7 +247,7 @@ import Foundation
    })
    check(field=="current" ? ai.phase == .paused:ai.active,"Only fully scoped v2 fault pauses active AI: \(field)")
   }
-  // Replay the actual receipts around the recorded 1.788-second gap. Only
+  // Replay the recorded receipts with a gap beyond today's link deadline. Only
   // identity and clock origin are rebound to this isolated game.
   func recordedReceipt(_ name:String,_ l:PhysicalLaserGuidance)throws {
    let folder=URL(fileURLWithPath:#filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/GuidanceWarmHandoff")
@@ -272,7 +272,8 @@ import Foundation
   ll.observeCamera(hand:true,valid:true,capturedAt:now,now:now,context:"grid")
   check(try request(ll).action=="standby","Recorded hand interruption requests warm standby")
   let lostMoves=lost.snapshot!.moves.map(\.point)
-  now+=0.829;wall+=0.829;ll.tick()
+  let linkGap=PhysicalGuidanceContract.driverStatusMaxAgeSeconds+0.1
+  now+=linkGap;wall+=linkGap;ll.tick()
   check(try request(ll).action=="off" && ll.holdingInterrupted && lost.active,"Missing status stops hardware while allowing a returning classified recovery")
   now+=1.7876689434051514-0.829;wall+=1.7876689434051514-0.829
   let lostTiming=lost.timing.saved(at:now)
@@ -286,7 +287,7 @@ import Foundation
    let ai=try fixture("returning-transient-"+code,pending:true),l=ai.laser
    l.setStandbyEnabled(true);l.setEnabled(true);camera(l)
    try v2status(l);try v2status(l);try v2status(l,state:"holding")
-   now+=0.8;wall+=0.8;l.tick()
+   now+=linkGap;wall+=linkGap;l.tick()
    try v2status(l,mutate:{$0.reasonCode=code})
    check(ai.active && l.recoveringCamera && !l.holdingInterrupted && !l.gameFaultNeedsRecheck,"Returning classified transient retains automatic recovery: \(code)")
    now+=3;wall+=3;l.tick()
@@ -351,7 +352,7 @@ import Foundation
   let absent=try fixture("link-never-returns",pending:true),al=absent.laser
   al.setStandbyEnabled(true);al.setEnabled(true);camera(al)
   try v2status(al);try v2status(al);try v2status(al,state:"holding")
-  now+=0.8;wall+=0.8;al.tick()
+  now+=linkGap;wall+=linkGap;al.tick()
   now+=3;wall+=3;al.tick()
   check(absent.phase == .paused && absent.snapshot!.guidanceInterruption=="driver_link_lost","Missing driver cannot leave own-session clock running after bounded recovery wait")
 
@@ -421,7 +422,7 @@ import Foundation
     case "producer":bad["producer"]=UUID().uuidString
     case "revision":bad["sequence"]=l.sequence-1
     case "schema":bad["schemaVersion"]=2
-    case "stale":bad["updatedAtUnix"]=wall-1
+    case "stale":bad["updatedAtUnix"]=wall-PhysicalGuidanceContract.driverStatusMaxAgeSeconds-0.1
     case "simulation":bad["mode"]="simulation"
     case "lit":bad["laserOn"]=true
     case "not-off":bad["state"]="holding"
@@ -483,7 +484,7 @@ import Foundation
     switch invalid {
     case "producer":other["producer"]=UUID().uuidString
     case "revision":other["sequence"]=rejected-1
-    case "stale":other["updatedAtUnix"]=wall-1
+    case "stale":other["updatedAtUnix"]=wall-PhysicalGuidanceContract.driverStatusMaxAgeSeconds-0.1
     case "schema":other["schemaVersion"]=2
     default:other["reasonCode"]="laser_optical_fault"
     }

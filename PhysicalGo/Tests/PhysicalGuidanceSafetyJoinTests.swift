@@ -39,7 +39,90 @@ import Foundation
         }
     }
 
+    static func testOrdinaryTurn() {
+        let f=Fixture()
+        f.send(.playSession(f.session))
+        f.send(.standby(true))
+        f.send(.enabled(true))
+        f.safety(f.frame(10,at:f.now))
+        func status(_ schema:Int,_ state:String) {
+            let held=state=="holding", off=state=="off"
+            let mark=Coordinator.EvidenceAfter(streamEpoch:f.control.streamEpoch,frameID:1,timestampSource:"cameraPresentation")
+            f.driver = .init(schemaVersion:schema,producer:f.control.producer,sequence:f.control.sequence,
+                updatedAtUnix:f.wall,mode:"hardware",state:state,laserOn:false,offSinceUnix:off ? f.wall-1:nil,
+                detail:state,evidenceAfter:off ? mark:nil,setupId:"setup",capabilities:["darkMotorStandbyV1"],
+                playSession:schema==2 ? f.session:nil,cameraContext:"camera/board",streamEpoch:f.control.streamEpoch,
+                motorsHeld:held,motorBusPowered:held,beamOffSinceUnix:held ? f.wall-1:nil,darkEvidenceAfter:held ? mark:nil,
+                thermal:.init(policy:"warm_hold",sampleSequence:1,receivedAtUnix:f.wall,sampleAgeUpperMs:100,
+                    baseC:20,tiltC:21,maxBaseC:22,maxTiltC:23,baseTrendCPerMinute:0,tiltTrendCPerMinute:0,
+                    unavailableReason:held ? nil:"power_off"))
+            f.send(.tick)
+        }
+        func clear(_ id:UInt64)->Frame {
+            f.now+=0.1
+            let frame=f.frame(id,at:f.now)
+            f.safety(frame)
+            return frame
+        }
+        status(1,"off")
+        status(2,"off")
+        precondition(f.control.phase.action=="off","No motor startup on human turn")
+        f.hasFrameAuthority=true
+        f.send(.target(f.target(19)))
+        let occupied=clear(11)
+        status(2,"off")
+        f.send(.suppress("stone_seen_at_target"))
+        precondition(f.control.phase.action=="off" && f.accepts(occupied),"Already placed stone needs only dark camera evidence")
+        f.send(.target(nil))
+        f.send(.target(f.target(21)))
+        _=clear(12)
+        status(2,"off")
+        f.send(.verify(.move,capturedAt:f.now,now:f.now))
+        precondition(f.control.phase.action=="standby","Cold start begins only after fresh target check")
+        f.send(.suppress("stone_seen_at_target"))
+        precondition(f.control.phase.action=="off","Placement cancels unfinished motor preparation")
+        status(2,"off")
+        f.send(.target(nil))
+        f.send(.target(f.target(22)))
+        _=clear(12)
+        status(2,"off")
+        f.send(.verify(.move,capturedAt:f.now,now:f.now))
+        precondition(f.control.phase.action=="standby")
+        f.now+=0.1
+        f.safety(f.frame(13,at:f.now),hand:true)
+        precondition(f.control.phase.action=="off")
+        _=clear(14)
+        precondition(f.control.phase.action=="off","Wait for confirmed OFF even after the hand clears")
+        status(2,"off")
+        f.send(.target(nil))
+        f.send(.target(f.target(23)))
+        _=clear(13)
+        status(2,"off")
+        f.send(.verify(.move,capturedAt:f.now,now:f.now))
+        status(2,"holding")
+        let prev=clear(14)
+        let epoch=f.control.streamEpoch
+        f.now+=0.05
+        f.send(.target(nil))
+        precondition(f.control.streamEpoch==epoch && f.control.phase.action=="standby","Retain dark motors after placement")
+        precondition(!f.accepts(prev),"Prior placement frame must expire")
+        let human=clear(15)
+        precondition(f.accepts(human))
+        f.now+=0.05
+        f.send(.target(f.target(25)))
+        precondition(!f.control.belongsToCurrentTarget(human.capturedAtUptime))
+        f.safety(human)
+        f.send(.verify(.move,capturedAt:human.capturedAtUptime,now:f.now))
+        precondition(f.control.streamEpoch==epoch && f.control.phase.action=="standby" && !f.accepts(human))
+        _=clear(16)
+        f.send(.verify(.move,capturedAt:f.now,now:f.now))
+        precondition(f.control.phase.action=="point","New target needs new evidence")
+        f.send(.target(nil))
+        precondition(f.control.streamEpoch != epoch,"An active point is never a dark handoff")
+    }
+
     static func main() {
+        testOrdinaryTurn()
         // Processing may take seconds while independent hand/controller checks remain live.
         let producer=UUID(),epoch=UUID()
         let target=PhysicalGuidanceContract.Target(source:"ai",session:UUID(),moveNumber:10,size:19,row:13,col:16,black:false,decisionReceivedAtUnix:999)

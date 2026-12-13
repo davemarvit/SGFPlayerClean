@@ -1109,6 +1109,9 @@ struct PhysicalAIGuidanceTarget: Equatable {
         guard active else {return}
         let stamp=observation.capturedAt ?? now
         if observation.handObstructed == true {laser.suppress("hand_entered_board")}
+        // Late recognition from a previous turn cannot latch a stone on the
+        // new target. Hand inhibition remains unconditional.
+        guard laser.belongsToCurrentTarget(stamp) else {return}
         if calibrationTarget != nil, now>=stamp,now-stamp<1.5,observation.size==size,
            !observation.lightingBlocked, observation.readings.contains(where: {
                $0.occupancy.stone != nil && $0.confidence >= 0.8
@@ -1734,7 +1737,12 @@ struct PhysicalAIGuidanceTarget: Equatable {
         laser.setPlaySession(active ? snapshot.map {.init(source:"ai",session:$0.id,size:$0.settings.size)}:nil)
         if let s=snapshot,phase == .thinking {
             laser.prepareAlignment(session:s.id,moveNumber:s.moves.count+1,size:s.settings.size)
-        } else if phase != .placing {laser.clearAlignmentPreparation()}
+        } else if phase != .placing {
+            // Release the accepted cue against the dark receipt that actually
+            // verified it, before clearing preparation advances the revision.
+            if active,phase == .human,laser.target?.purpose==nil {laser.setTarget(nil)}
+            laser.clearAlignmentPreparation()
+        }
         guard active else {laser.setTarget(nil);return}
         if phase == .checking,let calibrationTarget {laser.setTarget(calibrationTarget);return}
         // Placement confirmation selects guidance only. pendingPlacement and all

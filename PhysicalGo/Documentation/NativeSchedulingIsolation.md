@@ -32,7 +32,13 @@ pre-architecture backup are outside the implementation's write set.
 ## Contracts and ordering
 
 The existing request sequence binds target/session intent. Actual session and active-output target changes revoke old camera authority
-before replacement intent. Disabled camera-only logical cue changes reset target
+before replacement intent. An ordinary AI turn can retain the camera epoch only
+with a current matching dark standby receipt, healthy monitoring and paired clear
+evidence. Each turn still resets target proof and the capture-time floor. Queued
+pre-turn results cannot authorize a point or latch a placement on the new turn.
+From full OFF, check the board before requesting motors and check again after
+dark standby. A hand or placement interrupting startup requests full OFF.
+Disabled camera-only logical cue changes reset target
 proof while preserving the independent manual physical-OFF camera barrier. Explicit
 configuration changes and capture termination also revoke. Camera configuration
 carries model revision, camera/context, expected occupancy, reference/anchor,

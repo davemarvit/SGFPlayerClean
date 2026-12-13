@@ -8,6 +8,10 @@ Only the root integration chat operates hardware unless ownership is explicitly
 transferred. Read the laser [AGENTS.md](</Users/dave/Personal/Fab Files/DYNAMIXEL Go Pointer/AGENTS.md>)
 and shared handoff before any serial operation.
 
+## Ordinary AI turns after an unlit placement
+
+The December 12 source candidate on `codex/turn-continuity-20261212` checks the board in full OFF before cold startup. A monitored, beam-off hold can span turns in the same game. Check `PhysicalGuidanceCoordinator.continuesDarkStandby` and the `ordinary_turn_standby_retained` trace when investigating delays. Each target still needs its own camera evidence. In `bridge_feedback.point_feedback`, look for `unmeasured_turn_reacquisition` or `warm_turn_reacquisition` if no usable center survived. Those events begin a new measurement. They do not confirm that the dot landed. See the [shared installation checklist](/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/IntegrationChecklist.md) and [Offline turn recovery report](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/turn-continuity/Result.md>).
+
 ## Source map
 
 The links below identify components in the canonical repository. Current runtime

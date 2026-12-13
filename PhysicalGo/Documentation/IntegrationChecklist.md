@@ -1,3 +1,9 @@
+## December 12 — O5 recovery and ordinary turn timing in source
+
+**Offline candidate only.** The native app checks for an already placed AI stone before cold motor startup. During ordinary changes of turn it retains healthy, monitored dark standby when the game, camera and controller evidence agree. The host starts a fresh measurement when an intervening move was accepted without a dot. The recorded O5 refusal reproduced while the intersection was still empty. Replay of the later occupied frame advanced a copy of the game to White once with no motor request. [Offline turn recovery report](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/turn-continuity/Result.md>)
+
+Installed native 0.323/build 324 and host `403f463` with v44 remain unchanged. Last attended state was paused and full OFF. Keep Black O5 on the board with White waiting. The save has 18 accepted stones and move 19 pending. Paired release and attended timing remain open.
+
 # December 5 — local control exchange candidate
 
 Native 0.307/build308 source adds bounded local delivery of unchanged request,

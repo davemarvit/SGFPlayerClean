@@ -185,8 +185,9 @@ import Foundation
             check(rig.request.action=="off" && rig.request.sequence>standby.sequence && rig.request.target==nil &&
                   rig.request.cameraRecovery==nil,"\(obstruction) must reach full OFF with no retained authority")
         }
+        let expired=(PhysicalGuidanceContract.driverStatusMaxAgeSeconds-0.5)*1000+1
         let thermalCases:[(tracing:Bool,sampleAge:Double?,action:String)]=[
-            (true,240,"standby"),(true,300,"off"),(false,300,"off"),(true,nil,"off"),
+            (true,240,"standby"),(true,expired,"off"),(false,expired,"off"),(true,nil,"off"),
         ]
         for trigger in ["native","host"] {
             for (tracing,sampleAge,action) in thermalCases {

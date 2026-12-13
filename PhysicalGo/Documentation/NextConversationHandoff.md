@@ -1,3 +1,9 @@
+## December 12 — O5 recovery and ordinary turn timing in source
+
+**Offline candidate only.** The native app checks for an already placed AI stone before cold motor startup. During ordinary changes of turn it retains healthy, monitored dark standby when the game, camera and controller evidence agree. The host starts a fresh measurement when an intervening move was accepted without a dot. The recorded O5 refusal reproduced while the intersection was still empty. Replay of the later occupied frame advanced a copy of the game to White once with no motor request. [Offline turn recovery report](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/turn-continuity/Result.md>)
+
+Installed native 0.323/build 324 and host `403f463` with v44 remain unchanged. Last attended state was paused and full OFF. Keep Black O5 on the board with White waiting. The save has 18 accepted stones and move 19 pending. Paired release and attended timing remain open.
+
 # Physical Go — current handoff
 
 **0.288/build289 physically accepted Black P10 as move 43.** The live camera accepted P10 4.0 seconds after its first candidate in the restarted game. O11 was verified empty, White Q9 remained on the board, and all 42 prior moves and both manual confirmations matched. KataGo then saved White O11 as move 44 with no captures. The new detector can separate touching Black stones when their dark surfaces reflect light differently from the surrounding wood. The signed update and pinned launcher were installed after a verified rollback backup. All 219 protected files matched before play resumed. [Live camera result](</Users/Dave/Documents/SGF PLayer/work/p10-release-0288-20261130/attended/20261130-214020/physical-p10-result.json>) · [Installed verification](</Users/Dave/Documents/SGF PLayer/work/p10-release-0288-20261130/installed-review.json>).

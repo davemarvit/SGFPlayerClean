@@ -63,7 +63,10 @@ import Foundation
    if blocked=="camera_stream_changed" {laser.cameraStreamChanged()}
    else if blocked=="camera_context_changed" {laser.observeCamera(hand:false,valid:true,capturedAt:now,now:now,context:"moved-grid")}
    else if blocked=="driver_interrupted" {try status(state:"fault",requiresNew:true)}
-   else if blocked=="driver_link_lost" {now+=1;wall+=1;laser.tick()}
+   else if blocked=="driver_link_lost" {
+    let expired=PhysicalGuidanceContract.driverStatusMaxAgeSeconds+0.1
+    now+=expired;wall+=expired;laser.tick()
+   }
    else {laser.suppress(blocked)}
    frame();try status()
    check(request().action=="off" && laser.suppressed,"Stronger latch setup stays OFF")

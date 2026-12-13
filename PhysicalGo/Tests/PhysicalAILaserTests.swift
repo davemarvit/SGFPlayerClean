@@ -72,7 +72,8 @@ import ImageIO
         laser.observeCamera(hand:false,valid:true,capturedAt:now,now:now,context:"camera/grid")
         laser.verifyEmptyTarget(capturedAt:now,now:now)
         check(request().action=="point","explicit re-show after verified empty target")
-        now+=2;wall+=2;laser.tick()
+        let expiredStatus=PhysicalGuidanceContract.driverStatusMaxAgeSeconds+0.1
+        now+=expiredStatus;wall+=expiredStatus;laser.tick()
         check(request().action=="off" && laser.suppressed,"camera/status expiry stops pointing and latches driver loss")
         laser.setTarget(nil);check(request().target==nil,"pause/end removes target")
         laser.setEnabled(false)
@@ -564,7 +565,7 @@ import ImageIO
         asyncLaser.observeCamera(hand:false,valid:true,capturedAt:now,now:now,context:"async-camera")
         asyncLaser.verifyEmptyTarget(capturedAt:now,now:now)
         check(try await until {asyncRequest()?.action=="point"},"async fresh proof admits point")
-        now+=2;wall+=2
+        now+=expiredStatus;wall+=expiredStatus
         check(try await until {asyncRequest()?.action=="off"},"cached async status cannot remain fresh after expiry")
         check(asyncLaser.suppressed,"async stale status still suppresses guidance")
         asyncLaser.setEnabled(false)
