@@ -214,13 +214,15 @@ import Foundation
    try feedHolding(ai.cells)
    let placed=try request(laser)
    check(ai.phase == .human && ai.snapshot?.pendingPlacement==false && laser.target==nil && placed.action=="standby" &&
-    placed.alignmentPreparation==nil && placed.sequence==clearStandby.sequence+1,
+    placed.alignmentPreparation==nil && placed.sequence==clearStandby.sequence+1 &&
+    placed.reason=="point_accepted" && placed.completedTarget==firstPoint.target?.cameraRecoveryIdentity &&
+    placed.streamEpoch==firstPoint.streamEpoch,
     "White placement clears alignment preparation with one revision while retiring the internal target")
    var blackReply=ai.cells;blackReply[40]="black";try feedHolding(blackReply)
    try feedHolding(ai.cells)
    let secondPreparation=try request(laser)
    check(ai.phase == .thinking && secondPreparation.action=="standby" && secondPreparation.sequence>placed.sequence &&
-    secondPreparation.alignmentPreparation?.moveNumber==4,"The next confirmed Black move prepares White without releasing standby")
+    secondPreparation.completedTarget==nil && secondPreparation.alignmentPreparation?.moveNumber==4,"The next confirmed Black move prepares White without releasing standby")
    await finishThinking()
    check(try request(laser).sequence==secondPreparation.sequence && laser.target?.moveNumber==4,
     "The next pending White target also preserves the standby revision")

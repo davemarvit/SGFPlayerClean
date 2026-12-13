@@ -441,7 +441,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
             try save(Snapshot(id:UUID(),settings:draft))
             calibrateAtStart=wantsCalibration
             if !startPaused {phase = .checking}
-            if !startPaused && fastTestMode && allowsTestWorkerPrewarm {
+            if !startPaused && fastTestMode && allowsTestWorkerPrewarm && !laser.gameFaultNeedsRecheck {
                 testWorker.prewarm(session:snapshot?.id,moveNumber:(snapshot?.moves.count ?? 0)+1)
             }
             status=startPaused ? "AI game saved. Resume when the empty board is ready.":"Clear the board. Waiting for a verified empty position."
@@ -922,7 +922,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
         do {
             try save(s);phase=s.ended ? .finished:s.pendingPlacement ? .placing:.checking
             status=s.ended ? "Both players passed. Game saved; no score has been agreed.":"Match the physical board to the saved position."
-            if !s.ended && fastTestMode && allowsTestWorkerPrewarm {
+            if !s.ended && fastTestMode && allowsTestWorkerPrewarm && !laser.gameFaultNeedsRecheck {
                 testWorker.prewarm(session:s.id,moveNumber:s.moves.count+1)
             }
         }
@@ -1710,7 +1710,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
         timing.resume(at:now)
         if turn == human {
             phase = .human;status="Your turn · \(human.rawValue.capitalized) to play."
-            if fastTestMode && allowsTestWorkerPrewarm {
+            if fastTestMode && allowsTestWorkerPrewarm && !laser.gameFaultNeedsRecheck {
                 testWorker.prewarm(session:snapshot?.id,moveNumber:(snapshot?.moves.count ?? 0)+1)
             }
             return
@@ -1832,10 +1832,12 @@ struct PhysicalAIGuidanceTarget: Equatable {
         init(makeEngine:@escaping @MainActor ()->PhysicalAITestBackend = {KataBackend()}) {self.makeEngine=makeEngine}
         var isRunning:Bool {engine?.isRunning == true}
         func prewarm(session:UUID?=nil,moveNumber:Int?=nil) {
-            guard activeRequest == nil else {return}
-            if let engine,!engine.reusableConfiguration {stop()}
-            guard warmTask == nil else {return}
-            if engine == nil {engine=makeEngine()}
+            guard activeRequest == nil, warmTask == nil else {return}
+            if let engine {
+                if engine.reusableConfiguration {return}
+                stop()
+            }
+            engine=makeEngine()
             guard let backend=engine else {return}
             let token=UUID();warmRequest=token
             let fields=["source":"fast_test","session":session?.uuidString ?? "none","moveNumber":String(moveNumber ?? 0)]
@@ -1902,7 +1904,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
         }
         func cancelKeepingIdle() {
             // No metadata IO on Pause. Revalidation happens before next use.
-            if activeRequest != nil {stop()}
+            if activeRequest != nil || warmRequest != nil {stop()}
         }
         func stop() {
             activeRequest=nil;warmRequest=nil;warmTask?.cancel();warmTask=nil

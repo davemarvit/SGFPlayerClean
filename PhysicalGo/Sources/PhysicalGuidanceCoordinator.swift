@@ -438,10 +438,13 @@ final class PhysicalGuidanceCoordinator {
         guard let target,target==value,target.purpose==nil,value.source=="ai",
               let session=playSession,session.source==value.source,session.session==value.session,
               session.size==value.size else {return}
+        // Retire the preparation and its accepted target in one standby revision.
+        alignmentPreparation=nil
         setTarget(nil,accepting:value)
     }
     private func prepareAlignment(session: UUID, moveNumber: Int, size: Int) {
         if let p=alignmentPreparation,p.session==session,p.moveNumber==moveNumber,p.size==size {return}
+        acceptedCompletion=nil
         alignmentPreparation = .init(session:session,moveNumber:moveNumber,size:size,positionConfirmedAtUnix:clockWall)
         sequence+=1;requestReconcile()
     }

@@ -412,7 +412,7 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
                 let next=events.removeFirst()
                 let readStatus:Bool
                 switch next {
-                case .frame,.resetHandEvidence,.restoreFault,.confirmPhysicalOFF,.publicationCompleted,.consumedDarkObservation,.indicationDelivered,.hardFaultDelivered,.acceptedPoint:readStatus=false
+                case .frame,.resetHandEvidence,.restoreFault,.confirmPhysicalOFF,.publicationCompleted,.consumedDarkObservation,.indicationDelivered,.hardFaultDelivered:readStatus=false
                 case .enabled(true):readStatus=true
                 default:readStatus=coordinator.requiresDriverObservation
                 }
