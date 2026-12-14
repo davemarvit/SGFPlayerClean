@@ -1,3 +1,11 @@
+# Start every Physical Go session here
+
+Read [Design principles](/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/DesignPrinciples.md) first.
+Then read the current checkpoint in the [integration checklist](/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/IntegrationChecklist.md)
+and the [ordered roadmap](/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/ImplementationRoadmap.md).
+Use the principles to evaluate tradeoffs. When Dave clarifies a lasting principle,
+update the same page and the relevant decision ID. Keep live status and the task list in their own documents.
+
 # Physical Go failure reports
 
 The user has authorized this response whenever they report that the app is stuck,
@@ -30,8 +38,8 @@ Its task routes point to focused capability, subsystem and troubleshooting pages
 Keep architecture/entry-point changes in the relevant guide page; the checklist
 below remains the authority for current implementation, installation and tests.
 
-Maintain `PhysicalGo/Documentation/IntegrationChecklist.md` as the current work
-list, as requested by Dave. Read it when continuing integration work and update
+The shared integration checklist above owns installation and validation state.
+The shared roadmap owns the work list. Read it when continuing integration work and update
 it after meaningful changes or tests. Distinguish implemented, offline-tested,
 installed and physically validated work. A shared handoff request is not an active
 dependency unless the other agent has acknowledged ownership.
