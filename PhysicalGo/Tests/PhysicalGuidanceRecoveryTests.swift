@@ -85,8 +85,10 @@ import Foundation
               healthyOFF:false,frameAdmissible:true,now:0.85,retainedReceipt:held))) == .recovered(at:0.75,cause:.camera),
               "Only a fresh held-dark receipt plus post-dark target verification consumes warm recovery")
         var expired=R();_=expired.reduce(.beginRetainedCamera(scope,operation,setup:"setup",at:0))
-        check(expired.reduce(warmObserve(1.4)) == .requestOFF && expired.isPending && !expired.isRetainedCameraPending,
-              "Nonrenewable 1.5-second warm recovery deadline discards retained authority")
+        check(expired.reduce(warmObserve(1.4)) == .none && expired.isRetainedCameraPending,
+              "A fresh observation at the old cutoff leaves only monitored dark recovery pending")
+        check(expired.reduce(warmObserve(2.4)) == .requestOFF && expired.isPending && !expired.isRetainedCameraPending,
+              "Nonrenewable 2.5-second warm recovery deadline discards retained authority")
         var wrongReceipt=R();_=wrongReceipt.reduce(.beginRetainedCamera(scope,operation,setup:"setup",at:0))
         let full=R.Receipt(scope:scope,setup:"setup",offSince:0.1,watermark:9)
         let noWarm=wrongReceipt.reduce(.observe(.init(scope:scope,target:"E5",enabled:true,cause:.camera,
