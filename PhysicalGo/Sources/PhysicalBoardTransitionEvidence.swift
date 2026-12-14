@@ -251,12 +251,13 @@ enum PhysicalBoardTransitionEvidence {
                     (0.36...0.65).contains($0.radiusCol) && (0.36...0.65).contains($0.radiusRow)}) else {continue}
             result.uniquelyLocatedPoints.insert(p)
         }
-        // A displaced disk can still be unambiguous. Require its own strong label,
-        // one covered crossing and separation from every adjacent crossing.
-        for p in result.candidatePoints.intersection(result.ambiguousPoints) {
+        // A disk can cover exactly one crossing even if the raw offset is
+        // large. A weak neighbor can also require this proof just below the
+        // offset cutoff. Neither check should depend on crossing that cutoff.
+        for p in result.candidatePoints.subtracting(result.uniquelyLocatedPoints) {
             guard accepted?[p]=="empty",result.candidatePoints.count==1,
                   let color=expectedPlacementColor, color.stone != nil, let reading=byPoint[p],reading.occupancy==color,
-                  reading.confidence>=0.95,!manual.contains(p),!aliases.contains(p),
+                  reading.confidence>=0.8,!manual.contains(p),!aliases.contains(p),
                   !observation.coveredGridPoints.contains(p),!prisonerPoints.contains(p),
                   appearance?.possibleChanges.contains(p) != true,
                   observation.handObstructed == false,!observation.lightingBlocked,
@@ -266,6 +267,14 @@ enum PhysicalBoardTransitionEvidence {
             guard own.count==1,let disk=own.first,disk.quality>=0.86,
                   (0.36...0.65).contains(disk.radiusCol),(0.36...0.65).contains(disk.radiusRow),
                   disk.contains(.init(x:Double(col),y:Double(row)),padding:-0.08) else {continue}
+            // Preserve the strong-label path for displaced placements.
+            // For a human addition only, a high-quality outline and signed
+            // contrast against the empty reference can corroborate the normal
+            // positive reading. Contrast alone never selects a move.
+            let contrast = color == .white ? reading.delta : -reading.delta
+            let corroborated = pendingPoint==nil && expected[p]=="empty" &&
+                disk.quality>=0.97 && contrast.isFinite && contrast>=0.15
+            guard (result.ambiguousPoints.contains(p) && reading.confidence>=0.95) || corroborated else {continue}
             let d=hypot(disk.center.x-Double(col),disk.center.y-Double(row))
             var separated=true
             for r in max(0,row-1)...min(size-1,row+1) {

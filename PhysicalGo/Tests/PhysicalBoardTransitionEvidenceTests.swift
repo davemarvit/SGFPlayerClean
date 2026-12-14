@@ -50,6 +50,49 @@ import Foundation
             }
         }
         do {
+            // White 70 E4 had a strong fit on either side of the 0.30
+            // offset cutoff. D3 was a weak previously empty diagonal.
+            var previous=Array(repeating:"empty",count:361)
+            previous[78]="black";previous[97]="white";previous[99]="black"
+            for color:Occupancy in [.white,.black] {
+                for offset in [0.28,0.32] {
+                    for kind in ["observed","wrongSign","noContrast","nonfinite","weak","uncertain","split",
+                                 "competing","covered","hand","manual","alias","extra","duplicate","prisoner",
+                                 "changedNeighbor","changedTarget","lighting","pending","neighborObject"] {
+                        var o=frame(previous,size:19)
+                        let contrast=kind=="noContrast" ? 0.10:kind=="nonfinite" ? Double.nan:kind=="wrongSign" ? -0.20:0.20
+                        o.readings[79] = .init(row:4,col:3,occupancy:color,confidence:kind=="uncertain" ? 0.79:0.827586,
+                            delta:color == .white ? contrast:-contrast)
+                        reading(&o,59,.uncertain,0.59)
+                        let disk=StoneFootprint(row:4,col:3,center:.init(x:2.92,y:kind=="split" ? 3.5:4-offset),
+                            radiusCol:0.44,radiusRow:0.4664,quality:kind=="weak" ? 0.96:0.9915)
+                        o.footprints=[disk,shape(78,size:19,dx:-0.04,dy:-0.36),shape(97,size:19,dy:-0.36)]
+                        var expected=previous
+                        switch kind {
+                        case "competing":o.footprints.append(shape(60,size:19,dy:0.70))
+                        case "covered":o.coveredGridPoints=[59]
+                        case "alias":o.trackedAssignments=[79:60]
+                        case "hand":o.handObstructed=true
+                        case "manual":o.manualPoints=[79]
+                        case "lighting":o.lightingBlocked=true
+                        case "neighborObject":o.footprints.append(shape(59,size:19))
+                        case "duplicate":o.footprints.append(disk)
+                        case "extra":reading(&o,60,color,1)
+                        case "pending":expected[79]=color.rawValue
+                        default:break
+                        }
+                        let result=Policy.reconcile(observation:o,expected:expected,accepted:previous,
+                            pendingPoint:kind=="pending" ? 79:nil,expectedPlacementColor:color,
+                            appearance:.init(possibleChanges:kind=="changedNeighbor" ? [59]:kind=="changedTarget" ? [79]:[]),
+                            prisonerPoints:kind=="prisoner" ? [79]:[])
+                        let clear=result.uniquelyLocatedPoints.contains(79) && !result.ambiguousPoints.contains(79) &&
+                            result.reusedPlacementNeighbors[79]==[59] && result.freshPoints.contains(79)
+                        check(clear == (kind=="observed"),"Human \(color) disk, \(offset) offset, \(kind)")
+                    }
+                }
+            }
+        }
+        do {
             // Retained frame 1142 saw ordinary human White at Q4. Its
             // independent optical body agrees with its classified own fit.
             let point=288, black=72
