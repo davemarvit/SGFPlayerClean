@@ -86,7 +86,8 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
         var count=0
         var qualifiedFrames=[Double]()
         var retainsWarmHold=false
-        var deadline:Double {began+1.5}
+        // Fixed dark-only budget shared with bridge_lease. No frame or light lease changes.
+        var deadline:Double {began+2.5}
         mutating func resetWitnesses() {first=nil;last=nil;count=0;qualifiedFrames.removeAll(keepingCapacity:true)}
         var ready:Bool {count>=3 && first != nil && last != nil && last!-first!>=0.45}
     }

@@ -251,6 +251,37 @@ enum PhysicalBoardTransitionEvidence {
                     (0.36...0.65).contains($0.radiusCol) && (0.36...0.65).contains($0.radiusRow)}) else {continue}
             result.uniquelyLocatedPoints.insert(p)
         }
+        // A displaced disk can still be unambiguous. Require its own strong label,
+        // one covered crossing and separation from every adjacent crossing.
+        for p in result.candidatePoints.intersection(result.ambiguousPoints) {
+            guard accepted?[p]=="empty",result.candidatePoints.count==1,
+                  let color=expectedPlacementColor, color.stone != nil, let reading=byPoint[p],reading.occupancy==color,
+                  reading.confidence>=0.95,!manual.contains(p),!aliases.contains(p),
+                  !observation.coveredGridPoints.contains(p),!prisonerPoints.contains(p),
+                  appearance?.possibleChanges.contains(p) != true,
+                  observation.handObstructed == false,!observation.lightingBlocked,
+                  observation.centeringEvidence.isEmpty else {continue}
+            let row=p/size,col=p%size
+            let own=shapes.filter { $0.row==row && $0.col==col }
+            guard own.count==1,let disk=own.first,disk.quality>=0.86,
+                  (0.36...0.65).contains(disk.radiusCol),(0.36...0.65).contains(disk.radiusRow),
+                  disk.contains(.init(x:Double(col),y:Double(row)),padding:-0.08) else {continue}
+            let d=hypot(disk.center.x-Double(col),disk.center.y-Double(row))
+            var separated=true
+            for r in max(0,row-1)...min(size-1,row+1) {
+                for c in max(0,col-1)...min(size-1,col+1) where r != row || c != col {
+                    let q=ImagePoint(x:Double(c),y:Double(r))
+                    if disk.contains(q,padding:0.08) || hypot(disk.center.x-q.x,disk.center.y-q.y)-d<0.10 {
+                        separated=false
+                    }
+                }
+            }
+            guard separated,!shapes.contains(where:{ other in
+                (other.row != row || other.col != col) && other.contains(.init(x:Double(col),y:Double(row)))
+            }) else {continue}
+            result.ambiguousPoints.remove(p)
+            result.uniquelyLocatedPoints.insert(p)
+        }
         // A new object on a previously verified empty point has two independent
         // location witnesses: a changed target patch and its current disk outline.
         // This applies to either color and to pending as well as human placements.

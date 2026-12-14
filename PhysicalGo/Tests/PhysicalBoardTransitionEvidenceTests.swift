@@ -18,6 +18,38 @@ import Foundation
             .init(row:p/size,col:p%size,center:.init(x:Double(p%size)+dx,y:Double(p/size)+dy),radiusCol:0.44,radiusRow:0.44,quality:quality)
         }
         do {
+            // Black 67 E3. The crossing is inside the disk despite the
+            // 0.36-cell displacement toward an uncertain, previously empty D3.
+            var previous=Array(repeating:"empty",count:361)
+            previous[97]="white"
+            for color:Occupancy in [.black,.white] {
+                var expected=previous
+                expected[78]=color.rawValue
+                for kind in ["single","split","mirror","weak","covered","alias","hand","manual","neighbor","extra","wrong","duplicate"] {
+                    var o=frame(previous,size:19)
+                    reading(&o,78,kind=="wrong" ? (color == .black ? .white:.black):color,1)
+                    reading(&o,59,.uncertain,0.5)
+                    let y=kind=="split" ? 3.5:kind=="mirror" ? 3.36:3.64
+                    let disk=StoneFootprint(row:4,col:2,center:.init(x:2.04,y:y),radiusCol:0.50,radiusRow:0.53,quality:kind=="weak" ? 0.80:0.881)
+                    o.footprints=[disk,shape(97,size:19,dy:-0.36)]
+                    switch kind {
+                    case "covered":o.coveredGridPoints=[59]
+                    case "alias":o.trackedAssignments=[78:59]
+                    case "hand":o.handObstructed=true
+                    case "manual":o.manualPoints=[78]
+                    case "neighbor":o.footprints.append(shape(59,size:19))
+                    case "duplicate":o.footprints.append(disk)
+                    case "extra":reading(&o,60,color,1)
+                    default:break
+                    }
+                    let result=Policy.reconcile(observation:o,expected:expected,accepted:previous,pendingPoint:78,expectedPlacementColor:color)
+                    let clear=result.uniquelyLocatedPoints.contains(78) && !result.ambiguousPoints.contains(78) &&
+                        (result.unresolvedPlacementNeighbors[78] ?? []).isEmpty && result.freshPoints.contains(78)
+                    check(clear == (kind=="single"),"Displaced \(color) disk, \(kind)")
+                }
+            }
+        }
+        do {
             // Retained frame 1142 saw ordinary human White at Q4. Its
             // independent optical body agrees with its classified own fit.
             let point=288, black=72

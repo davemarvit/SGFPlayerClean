@@ -156,12 +156,33 @@ import Foundation
                   "The exact verified target must resume in the same scope on a newer point revision")
             wire.append(["point":try json(point),"standby":fields,"resume":resumeFields])
         }
+        // E3 delivered four full comparisons spanning only 391 ms. A late
+        // qualifying verdict must still name a fresh, post-barrier frame.
+        do {
+            let rig=try Rig()
+            let (point,standby,began)=try rig.interrupt("transitioning")
+            let dark=rig.wall+0.1,mark=rig.frameID
+            for t in [0.65,0.836,0.929,1.041] {
+                rig.now=began+t
+                try rig.deliver("holding",offSince:dark,watermark:mark)
+                let frame=rig.camera()
+                check(rig.verify(frame)==nil,"Short streak cannot authorize recovery")
+            }
+            rig.now=began+1.226
+            try rig.deliver("holding",offSince:dark,watermark:mark)
+            let frame=rig.camera()
+            rig.now=began+1.61
+            try rig.deliver("holding",offSince:dark,watermark:mark)
+            check(rig.request.sequence==standby.sequence,"Remain dark while the verdict is pending")
+            let recovered=try require(rig.verify(frame))
+            check(recovered.action=="point" && recovered.target==point.target,"Same-target recovery with delayed verdict")
+        }
         for obstruction in ["hand","geometry","old-frame","wrong-setup","deadline","retarget"] {
             let rig=try Rig()
             let (_,standby,began)=try rig.interrupt("transitioning")
             let dark=rig.wall
             let watermark=rig.frameID
-            let offsets=obstruction=="deadline" ? [0.70,0.95,1.20]:[0.40,0.66,0.92]
+            let offsets=obstruction=="deadline" ? [1.70,1.95,2.20]:[0.40,0.66,0.92]
             for offset in offsets {
                 rig.now=began+offset
                 try rig.deliver("holding",offSince:dark,watermark:watermark,setup:obstruction=="wrong-setup" ? "foreign":nil)
@@ -177,7 +198,7 @@ import Foundation
                     size:old.size,row:old.row,col:old.col-1,black:old.black,decisionReceivedAtUnix:old.decisionReceivedAtUnix)))
             } else {
                 let stamp=rig.now
-                rig.now=began+1.5
+                rig.now=began+2.5
                 rig.status=try rig.driver("holding",offSince:dark,watermark:watermark)
                 check(rig.verify(stamp,asOf:stamp)==nil,"Elapsed recovery deadline cannot use a stale verifier clock")
                 rig.send(.tick)
