@@ -1514,13 +1514,19 @@ struct PhysicalAIGuidanceTarget: Equatable {
         detail["readingsOfInterest"]=observation.readings.filter {
             $0.occupancy.rawValue != cells[$0.row*size+$0.col] || $0.confidence<0.8 || $0.row*size+$0.col==pendingPoint
         }.prefix(40).map { ["point":$0.row*size+$0.col,"occupancy":$0.occupancy.rawValue,"confidence":$0.confidence] as [String:Any] }
-        // The engine supplied this exact pending coordinate. A clear validated
-        // view authorizes its placement cue even if stone classification is
-        // uncertain here. Positive stone evidence above still latches OFF, and
-        // all physical placement/capture confirmation below remains independent.
+        // A return from hand obstruction needs an actual vacant target. Other
+        // weak readings may retain their existing labels. Fresh contradictions
+        // elsewhere can signal that the player did change the board.
         let pendingMoveCue=pendingPoint != nil && laser.target?.purpose==nil
-        if pendingMoveCue {
-            laser.verifyMoveTarget(capturedAt:stamp,now:now)
+        if pendingMoveCue,let point=pendingPoint {
+            let vacant=transition.freshPoints.contains(point) && transition.values[point]=="empty" &&
+                observation.trackedAssignments[point]==nil && !observation.trackedAssignments.values.contains(point)
+            let boardConsistent=transition.freshPoints.allSatisfy {p in
+                p==point || transition.values[p]==cells[p] ||
+                    (capturePoints.contains(p) && transition.values[p]==referenceCells[p])
+            }
+            if vacant && boardConsistent {laser.verifyEmptyTarget(capturedAt:stamp,now:now)}
+            else {laser.verifyMoveTarget(capturedAt:stamp,now:now)}
         } else if laser.target?.purpose==nil {laser.resetHandRecoveryEvidence()}
         guard active,generation==observationGeneration else {return}
         observeCaptures(transition,stamp:stamp,now:now)

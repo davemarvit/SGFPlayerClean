@@ -39,12 +39,13 @@ import Foundation
         }
     }
 
-    static func testOrdinaryTurn() {
+    static func testOrdinaryTurn(cameraDelay:Bool=false) {
         let f=Fixture()
         f.send(.playSession(f.session))
         f.send(.standby(true))
         f.send(.enabled(true))
         f.safety(f.frame(10,at:f.now))
+        var darkSince:Double?
         func status(_ schema:Int,_ state:String) {
             let held=state=="holding", off=state=="off"
             let mark=Coordinator.EvidenceAfter(streamEpoch:f.control.streamEpoch,frameID:1,timestampSource:"cameraPresentation")
@@ -52,7 +53,7 @@ import Foundation
                 updatedAtUnix:f.wall,mode:"hardware",state:state,laserOn:false,offSinceUnix:off ? f.wall-1:nil,
                 detail:state,evidenceAfter:off ? mark:nil,setupId:"setup",capabilities:["darkMotorStandbyV1"],
                 playSession:schema==2 ? f.session:nil,cameraContext:"camera/board",streamEpoch:f.control.streamEpoch,
-                motorsHeld:held,motorBusPowered:held,beamOffSinceUnix:held ? f.wall-1:nil,darkEvidenceAfter:held ? mark:nil,
+                motorsHeld:held,motorBusPowered:held,beamOffSinceUnix:held ? (darkSince ?? f.wall-1):nil,darkEvidenceAfter:held ? mark:nil,
                 thermal:.init(policy:"warm_hold",sampleSequence:1,receivedAtUnix:f.wall,sampleAgeUpperMs:100,
                     baseC:20,tiltC:21,maxBaseC:22,maxTiltC:23,baseTrendCPerMinute:0,tiltTrendCPerMinute:0,
                     unavailableReason:held ? nil:"power_off"))
@@ -117,12 +118,47 @@ import Foundation
         _=clear(16)
         f.send(.verify(.move,capturedAt:f.now,now:f.now))
         precondition(f.control.phase.action=="point","New target needs new evidence")
+        let pending=f.control.target
+        let oldClear=f.frame(16,at:f.now)
+        if cameraDelay {
+            f.now+=0.75
+            status(2,"holding")
+            precondition(f.control.phase == .cameraRecovery(pending!),"Local camera delay should request dark recovery")
+        }
+        f.now+=0.1
+        f.safety(f.frame(17,at:f.now),hand:true)
+        let darkPhase:Coordinator.Phase=cameraDelay ? .cameraRecovery(pending!):.standby(retainOnly:true)
+        precondition(f.control.phase==darkPhase,"Hand must cut the point or preserve an existing dark camera recovery")
+        // Keep the same dark receipt through the clear streak.
+        darkSince=f.wall
+        status(2,"holding")
+        f.send(.verify(.empty,capturedAt:oldClear.capturedAtUptime,now:f.now))
+        precondition(f.control.phase.action=="standby","Pre-hand vacancy must not revive guidance")
+        for id in 18...20 {
+            _=clear(UInt64(id))
+            status(2,"holding")
+            f.send(.verify(.move,capturedAt:f.now,now:f.now))
+            precondition(f.control.phase.action=="standby","Clear hand alone cannot restore the point")
+        }
+        for id in 21...23 {
+            f.now+=0.25
+            let empty=f.frame(UInt64(id),at:f.now)
+            f.safety(empty)
+            status(2,"holding")
+            f.send(.verify(.empty,capturedAt:f.now,now:f.now))
+            // Retained camera recovery qualifies clear frames separately.
+            // Both paths need an exact empty observation to issue the point.
+            let firstReturn=cameraDelay ? 22:23
+            precondition(f.control.phase.action==(id>=firstReturn ? "point":"standby"),"Post-dark vacancy timing")
+        }
+        precondition(f.control.target==pending && f.control.streamEpoch==epoch,"Return uses the same pending point and stream")
         f.send(.target(nil))
         precondition(f.control.streamEpoch != epoch,"An active point is never a dark handoff")
     }
 
     static func main() {
         testOrdinaryTurn()
+        testOrdinaryTurn(cameraDelay:true)
         // Processing may take seconds while independent hand/controller checks remain live.
         let producer=UUID(),epoch=UUID()
         let target=PhysicalGuidanceContract.Target(source:"ai",session:UUID(),moveNumber:10,size:19,row:13,col:16,black:false,decisionReceivedAtUnix:999)

@@ -12,6 +12,12 @@ and shared handoff before any serial operation.
 
 The December 12 source candidate on `codex/turn-continuity-20261212` checks the board in full OFF before cold startup. A monitored, beam-off hold can span turns in the same game. Check `PhysicalGuidanceCoordinator.continuesDarkStandby` and the `ordinary_turn_standby_retained` trace when investigating delays. Each target still needs its own camera evidence. In `bridge_feedback.point_feedback`, look for `unmeasured_turn_reacquisition` or `warm_turn_reacquisition` if no usable center survived. Those events begin a new measurement. They do not confirm that the dot landed. See the [shared installation checklist](/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/IntegrationChecklist.md) and [Offline turn recovery report](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/turn-continuity/Result.md>).
 
+## L12 · Return after an empty-hand withdrawal
+
+For a pending AI move the hand interrupts the cue. Preserve the pending target. The native coordinator waits for matching fresh camera evidence after dark confirmation. A target that is still uncertain, assigned to another stone or contradicted by a fresh board change cannot prove that the hand withdrew empty. A stone seen at the target uses the placement path. An unrelated weak intersection alone need not block the return.
+
+When the same calibrated target resumes from verified powered standby, the host carries the original work budget forward. Look for `hand_resume_reobserve` if a fresh stationary encoder pair matches the previous measurement. Check for a new dark scene, a vacant target and a new optical measurement before counting a return. With no measured pose or a changed pose, `hand_resume_reacquire` requires a newly qualified dark route. A missing or stale receipt grants no right to reuse the pose. See the [offline withdrawal tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot-hand-return/Result.md>).
+
 ## Source map
 
 The links below identify components in the canonical repository. Current runtime

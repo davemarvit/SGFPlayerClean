@@ -337,10 +337,10 @@ import ImageIO
             check(resumed.phase == .placing && resumed.snapshot?.pendingPlacement == true,"Uncertain restored board cannot complete placement")
             check(resumed.snapshot?.moves.last?.decisionReceivedAtUnix==receiptWall,"Restore aim preserves decision time")
             if scenario=="target uncertain" {
-                for recovery in ["hand_entered_board","camera_frame_stale","request_lease_expired"] {
+                for recovery in ["camera_frame_stale","request_lease_expired","hand_entered_board"] {
                     pointer.suppress(recovery)
                     let offTime=wall
-                    for i in 0..<3 {
+                    func returnSample() throws -> PhysicalLaserGuidance.Request {
                         now+=0.3;wall+=0.3
                         let status=PhysicalLaserGuidance.DriverStatus(schemaVersion:1,producer:pointer.producer,sequence:pointer.sequence,
                             updatedAtUnix:wall,mode:"simulation",state:"off",laserOn:false,offSinceUnix:offTime,detail:"off",
@@ -348,10 +348,40 @@ import ImageIO
                         try JSONEncoder().encode(status).write(to:pointer.directory.appendingPathComponent("status.json"),options:.atomic)
                         pointer.tick();pointer.observeCamera(hand:false,valid:true,capturedAt:now,now:now,context:"fixture/grid")
                         observation.capturedAt=now;resumed.consume(observation,now:now)
-                        let current=try JSONDecoder().decode(PhysicalLaserGuidance.Request.self,from:Data(contentsOf:pointer.directory.appendingPathComponent("request.json")))
-                        check(current.action==(i==2 ? "point":"off"),"Uncertain pending move recovery must preserve its independent clear-frame streak: "+recovery)
+                        return try JSONDecoder().decode(PhysicalLaserGuidance.Request.self,from:Data(contentsOf:pointer.directory.appendingPathComponent("request.json")))
+                    }
+                    let hand=recovery=="hand_entered_board"
+                    for i in 0..<3 {
+                        let current=try returnSample()
+                        check(current.action==(i==2 && !hand ? "point":"off"),"Uncertain pending move recovery: "+recovery)
                         check(resumed.phase == .placing && resumed.snapshot?.pendingPlacement == true,"Cue recovery accepted an uncertain physical stone")
                         check(resumed.snapshot?.moves.last?.decisionReceivedAtUnix==receiptWall,"Cue recovery changed the decision clock boundary")
+                    }
+                    if hand {
+                        let targetReading=IntersectionReading(row:5,col:3,occupancy:.empty,confidence:1,delta:0)
+                        observation.readings[48]=targetReading
+                        observation.readings[49] = .init(row:5,col:4,occupancy:.black,confidence:1,delta:0)
+                        for _ in 0..<4 {
+                            let current=try returnSample()
+                            check(current.action=="off","A different fresh stone keeps the dot off after hand withdrawal")
+                        }
+                        observation.readings[49] = .init(row:5,col:4,occupancy:.uncertain,confidence:0.2,delta:0)
+                        for i in 0..<3 {
+                            let current=try returnSample()
+                            check(current.action==(i==2 ? "point":"off"),"Only three fresh vacant target readings restore the cue")
+                            if i==2 {
+                                check(current.target==request.target && current.reason=="empty_after_hand","Restored cue uses the same engine decision")
+                            }
+                        }
+                        let before=resumed.snapshot
+                        pointer.suppress("hand_entered_board")
+                        observation.readings[48] = .init(row:5,col:3,occupancy:.white,confidence:1,delta:0)
+                        for _ in 0..<3 {
+                            let current=try returnSample()
+                            check(current.action=="off","A stone at the target keeps the cue dark after withdrawal")
+                        }
+                        check(resumed.snapshot?.moves.last?.decisionReceivedAtUnix==before?.moves.last?.decisionReceivedAtUnix &&
+                              resumed.snapshot?.pendingPlacement==true,"Wrong-color stone cannot change the pending decision")
                     }
                 }
             }

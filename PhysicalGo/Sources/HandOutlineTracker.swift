@@ -74,13 +74,14 @@ struct HandOutlineTracker {
         let clearPoseSamples:Int
         let stallReported:Bool
         var removal:RemovalWitness?=nil
+        var lighting:LightingWitness?=nil
     }
     var checkpoint:Checkpoint {
         .init(background:baseline,active:active,edge:edge,center:[center.x,center.y],
               direction:direction.map{[$0.0,$0.1,$0.2]},appearance:appearance.map{[$0.0,$0.1]},
               temporal:.init(references:references,lastTime:lastTime,source:source,clearTimes:clearTimes,
                   timing:timing,initialization:initialization,clearPoseSince:clearPoseSince,
-                  clearPoseSamples:clearPoseSamples,stallReported:stallReported,removal:removal))
+                  clearPoseSamples:clearPoseSamples,stallReported:stallReported,removal:removal,lighting:lighting))
     }
     init() {}
     init(checkpoint c:Checkpoint) {
@@ -91,7 +92,7 @@ struct HandOutlineTracker {
         if let t=c.temporal {
             references=t.references;lastTime=t.lastTime;source=t.source;clearTimes=t.clearTimes
             timing=t.timing;initialization=t.initialization;clearPoseSince=t.clearPoseSince
-            clearPoseSamples=t.clearPoseSamples;stallReported=t.stallReported;removal=t.removal
+            clearPoseSamples=t.clearPoseSamples;stallReported=t.stallReported;removal=t.removal;lighting=t.lighting
         }
     }
     struct Result:Codable {
@@ -119,6 +120,7 @@ struct HandOutlineTracker {
     private var clearPoseSamples=0
     private var stallReported=false
     private var removal:RemovalWitness?
+    private var lighting:LightingWitness?
     private struct Component {var indices:[Int];var x:Double;var y:Double;var minimum:Double;var maximum:Double;var coreInside=false}
     private var baseline:HandOutlineFrame?
     private var references=[Reference]()
@@ -161,8 +163,8 @@ struct HandOutlineTracker {
         guard time.isFinite else {return .init(reason:"Invalid frame time")}
         if let lastTime,time<=lastTime {return .init(obstructed:active ? true:nil,reason:"Duplicate frame")}
         if let lastTime,time-lastTime>0.65 || self.source != source {reset()}
-        let priorRemoval=removal
-        removal=nil
+        let priorRemoval=removal,priorLighting=lighting
+        removal=nil;lighting=nil
         lastTime=time;self.source=source
         if let boundary=frame.boundary,boundary.size != frame.cells {reset();return .init(reason:"Physical board perimeter size changed")}
         let relevant=frame.pixels.indices.filter {i in
@@ -284,11 +286,23 @@ struct HandOutlineTracker {
             }
             return false
         }.flatMap(\.indices))
+        // A hand can merge with a large illumination change. Its centroid
+        // then jumps away even while the original rim crossing is visible.
+        // Keep that local crossing as the anchor until the shapes separate.
+        func stillCrossingNearEntry(_ c:Component)->Bool {
+            guard let boundary=frame.boundary,hand==false,direction==nil else {return false}
+            return c.indices.contains {i in
+                guard crossingCore.contains(i) else {return false}
+                let (x,y)=frame.grid(i)
+                let d=boundary.depth(x:x,y:y,edge:edge)
+                return d>=0 && d<=0.5 && abs(edge%2==0 ? x-center.x:y-center.y)<1
+            }
+        }
         let components=components(mask.closed,core:mask.core,frame:frame)
         let candidates=components.filter {c in
             if frame.boundary != nil,hand==false,!c.coreInside {return false}
             let lateral=edge%2==0 ? abs(c.x-center.x):abs(c.y-center.y)
-            guard lateral<3.5 && (c.minimum<0 || points.contains{p in hypot(p.x-c.x,p.y-c.y)<2}) else {return false}
+            guard (lateral<3.5 || stillCrossingNearEntry(c)) && (c.minimum<0 || points.contains{p in hypot(p.x-c.x,p.y-c.y)<2}) else {return false}
             // Off-board clutter must not lend its solid-core evidence to
             // thin changes on the board after the actual hand has withdrawn.
             if hand==false,c.maximum>0,!c.indices.contains(where:{crossingCore.contains($0)}) {return false}
@@ -305,6 +319,19 @@ struct HandOutlineTracker {
                                      preservesEntryRim(c,frame:frame,background:background))
         }
         let component=candidates.min{hypot($0.x-center.x,$0.y-center.y)<hypot($1.x-center.x,$1.y-center.y)}
+        if let component,hand==false,pose?.reliable==true,pose?.hands.isEmpty==true,
+           direction==nil,appearance==nil,clearPoseSamples>=2,source=="cameraPresentation",
+           let reference=emptyReference,
+           let proof=liftedShadow(component,relevant:relevant,frame:frame,background:background,
+                                  reference:reference,time:time) {
+            clearTimes=[];timing.reset()
+            if let priorLighting,proof.agrees(with:priorLighting) {
+                active=false;baseline=frame;references=[]
+                return .init(obstructed:false,edge:edge,poseLost:true,reason:"Board texture verified after lighting change")
+            }
+            lighting=proof
+            return .init(obstructed:true,edge:edge,poseLost:true,reason:"Confirming board texture after lighting change")
+        }
         // A fast withdrawal can leave the learned color/location before the
         // pose detector reacquires it. Require independent boundary clearance
         // before allowing that lost track to disappear.
@@ -314,8 +341,11 @@ struct HandOutlineTracker {
                 return .init(obstructed:true,edge:edge,poseLost:true,
                              reason:"Dark surface crosses the board rim; waiting for visual clearance")
             }
+            // Reacquisition after losing a learned color uses the original
+            // fully supported core. A diagonal fringe can join an unrelated
+            // shadow to the two-stone silhouette used for removal evidence.
             let broad=direction==nil ? mask:foreground(frame,background:background,direction:nil,
-                                                       whiteStones:frame.verifiedWhiteStones)
+                whiteStones:frame.verifiedWhiteStones,retainDiagonal:false)
             let solids=self.components(broad.core,core:broad.core,frame:frame).filter(\.coreInside)
             for c in solids {
                 // Only a continuous solid path from outside the rim into the
@@ -361,7 +391,7 @@ struct HandOutlineTracker {
             }
         }
         if let component {
-            center=(component.x,component.y)
+            if !stillCrossingNearEntry(component) {center=(component.x,component.y)}
             let depth=component.maximum
             timing.observe(depth:depth,at:time)
             if depth>0 || hand==true {
@@ -423,13 +453,118 @@ struct HandOutlineTracker {
         }
         return false
     }
-    // A removed pair at the far edge can leave a single dark-to-wood
-    // difference that crosses the physical rim. This proof applies only to
-    // the broad reacquisition search, never to a tracked hand or new entry.
     struct EmptyReference {
         let id:UUID
         let sample:(Double,Double)->HandOutlineFrame.Pixel?
     }
+    struct LightingWitness:Codable {
+        let reference:UUID
+        let time:Double
+        let levels:[Float]
+        func agrees(with prior:Self)->Bool {
+            guard reference==prior.reference,time>prior.time,time-prior.time<=0.65,
+                  !levels.isEmpty,levels.count==prior.levels.count else {return false}
+            var total:Float=0
+            for (a,b) in zip(levels,prior.levels) {
+                let delta=abs(a-b)
+                guard delta<=12 else {return false}
+                total+=delta
+            }
+            return total<=3*Float(levels.count)
+        }
+    }
+
+    // A broad shadow lifting can leave a solid difference connected to the
+    // edge. Require the newly exposed rim to match the independent wood view.
+    // Check overlapping half-cell patches over the entire unmasked board so a
+    // simultaneous finger, cuff or stone change cannot hide in the average.
+    private func liftedShadow(_ component:Component,relevant:[Int],frame:HandOutlineFrame,
+                              background:HandOutlineFrame,reference:EmptyReference,time:Double)->LightingWitness? {
+        guard let boundary=frame.boundary,component.minimum<0,component.maximum>=2,
+              component.indices.count>=500,!darkRimCrossing(frame,background:background) else {return nil}
+        typealias Pixel=HandOutlineFrame.Pixel
+        func different(_ a:Pixel,_ b:Pixel)->Bool {
+            let r=a.red-b.red,g=a.green-b.green
+            return r*r+g*g+(r+g)*(r+g)>0.034*0.034
+        }
+        let n=frame.width
+        var inside=Array(repeating:false,count:frame.pixels.count),unexplained=inside
+        var exposed=0,brightened=0
+        for i in relevant {
+            inside[i]=true
+            let a=background.pixels[i],b=frame.pixels[i]
+            guard a.valid,b.valid else {continue}
+            let brighter=(b.light-a.light)*255>=24
+            if brighter {brightened+=1}
+            guard min(a.light,b.light)*255>95 else {continue}
+            let changedColor=different(a,b)
+            guard brighter || changedColor else {continue}
+            let (x,y)=frame.grid(i)
+            let rim=brighter && boundary.depth(x:x,y:y,edge:edge)<0.65
+            guard rim || changedColor else {continue}
+            guard let wood=reference.sample(x,y),wood.valid else {return nil}
+            unexplained[i]=different(wood,b) || (rim && abs(wood.light-b.light)*255>20)
+            if rim && !unexplained[i] {exposed+=1}
+        }
+        guard brightened>=800,exposed>=200 else {return nil}
+        // A narrow obstruction can leave enough surrounding grain for a
+        // half-cell average. Reject flat strips of two by four samples in
+        // either orientation on the wood, including the outermost row.
+        for i in relevant where frame.pixels[i].light>0.35 {
+            let (x,y)=frame.grid(i)
+            guard boundary.minimumDepth(x:x,y:y)<1 else {continue}
+            for (width,height) in [(2,4),(4,2)] where i%n+width<=n && i/n+height<=n {
+                let level=frame.pixels[i].light
+                var flat=true
+                for r in 0..<height {
+                    for c in 0..<width {
+                        let j=i+r*n+c
+                        if !inside[j] || abs(frame.pixels[j].light-level)*255>0.05 {flat=false;break}
+                    }
+                    if !flat {break}
+                }
+                if flat {return nil}
+            }
+        }
+        var levels=[Float](),features=0
+        for row in stride(from:1,to:n-1,by:2) {for col in stride(from:1,to:n-1,by:2) {
+            guard inside[row*n+col] else {continue}
+            var possible=0,count=0,darker=0,lostBlack=0,newWhite=0,unknown=0
+            var x=0.0,y=0.0,xx=0.0,yy=0.0,xy=0.0
+            for r in max(0,row-2)...min(n-1,row+2) {for c in max(0,col-2)...min(n-1,col+2) {
+                let i=r*n+c
+                guard inside[i] else {continue}
+                possible+=1
+                let a=background.pixels[i],b=frame.pixels[i]
+                guard a.valid,b.valid else {continue}
+                let u=Double(a.light)*255,v=Double(b.light)*255
+                if u-v>16 {darker+=1}
+                if u<80 && v>110 {lostBlack+=1}
+                if u<175 && v>210 {newWhite+=1}
+                if unexplained[i] {unknown+=1}
+                count+=1;x+=u;y+=v;xx+=u*u;yy+=v*v;xy+=u*v
+            }}
+            guard count>=8,3*count>=2*possible,darker<4,lostBlack<6,newWhite<6,unknown<7 else {return nil}
+            let m=Double(count),vx=xx-x*x/m,vy=yy-y*y/m
+            guard x-y<=5*m,count<25 || vy>0.1*m else {return nil}
+            if vx>900*m {
+                guard vy>=0.35*vx,xy-x*y/m>=0.75*sqrt(vx*vy) else {return nil}
+                features+=1
+            } else if vx>400*m {
+                let (u,v)=frame.grid(row*n+col)
+                if boundary.minimumDepth(x:u,y:v)<0.75 {
+                    guard vy>=0.25*vx,xy-x*y/m>=0.7*sqrt(vx*vy) else {return nil}
+                }
+            }
+            if row%6==1 && col%6==1 {levels.append(Float(y/m))}
+        }}
+        guard features>=50 else {return nil}
+        return .init(reference:reference.id,time:time,levels:levels)
+    }
+
+    // A removed pair at the far edge can leave a single dark-to-wood
+    // difference that crosses the physical rim. This proof applies only to
+    // the broad reacquisition search, never to a tracked hand or new entry.
     struct RemovalWitness:Codable {
         let reference:UUID
         let edge:Int
@@ -723,7 +858,7 @@ struct HandOutlineTracker {
         let rim=Component(indices:indices,x:component.x,y:component.y,minimum:-0.4,maximum:0.5)
         return preservesBackground(rim,frame:frame,background:background)
     }
-    private func foreground(_ frame:HandOutlineFrame,background:HandOutlineFrame,direction:(Double,Double,Double)?,whiteStones:[HandOutlineFrame.WhiteStone])->(closed:[Bool],core:[Bool]) {
+    private func foreground(_ frame:HandOutlineFrame,background:HandOutlineFrame,direction:(Double,Double,Double)?,whiteStones:[HandOutlineFrame.WhiteStone],retainDiagonal:Bool=true)->(closed:[Bool],core:[Bool]) {
         let raw=frame.pixels.indices.map {i->Bool in
             let p=frame.pixels[i],b=background.pixels[i]
             guard p.valid,b.valid else {return false}
@@ -756,7 +891,16 @@ struct HandOutlineTracker {
         for y in 1..<n-1 {for x in 1..<n-1 {
             let i=y*n+x
             expanded[i]=(-1...1).contains{dy in (-1...1).contains{dx in raw[i+dy*n+dx]}}
-            core[i]=(-1...1).allSatisfy{dy in (-1...1).allSatisfy{dx in raw[i+dy*n+dx]}}
+            guard raw[i],raw[i-1],raw[i+1],raw[i-n],raw[i+n] else {continue}
+            let corners=(raw[i-n-1] ? 1:0)+(raw[i-n+1] ? 1:0)+(raw[i+n-1] ? 1:0)+(raw[i+n+1] ? 1:0)
+            core[i]=corners==4
+            // A diagonal fingertip can lose one corner of a 3x3 patch
+            // exactly at the measured wood edge. Keep all four axial
+            // neighbors mandatory so a narrow noise bridge cannot qualify.
+            if retainDiagonal,corners==3,let boundary=frame.boundary {
+                let p=frame.grid(i)
+                core[i]=abs(boundary.minimumDepth(x:p.0,y:p.1))<=0.35
+            }
         }}
         for y in 1..<n-1 {for x in 1..<n-1 {
             let i=y*n+x

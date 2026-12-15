@@ -422,6 +422,78 @@ import Foundation
                     check(held.obstructed==true && held.estimate==nil,"Stillness bypassed \(kind)")
                 }
             }
+            // C08. The only exterior support at depth -0.15 has
+            // one missing corner. A single-pixel thread cannot substitute.
+            func diagonal(_ thread:Bool)->HandOutlineFrame {
+                var p=wood.pixels
+                for i in p.indices {
+                    let (u,v)=local(i%n-20,i/n-20)
+                    if (abs(u)<=3 && (-8...3).contains(v)) ||
+                        (v == -9 && (u==0 || (!thread && u==1))) {
+                        p[i] = .init(red:0.12,green:-0.02,light:0.4)
+                    }
+                }
+                return .init(width:n,cells:size,pixels:p,boundary:boundary)
+            }
+            var finger=HandOutlineTracker()
+            for time in [0.0,0.1,0.2] {_=finger.observe(wood,pose:clear,at:time,source:"cameraPresentation")}
+            var noise=finger
+            check(noise.observe(diagonal(true),pose:clear,at:0.3,source:"cameraPresentation").obstructed==false,
+                  "Single pixel bridge seeded an obstruction")
+            for time in [0.3,0.4,0.5,0.6,0.7] {
+                check(finger.observe(diagonal(false),pose:clear,at:time,source:"cameraPresentation").obstructed==true,
+                      "Diagonal fingertip lost at the physical rim")
+            }
+            _=finger.observe(wood,pose:clear,at:0.8,source:"cameraPresentation")
+            check(finger.observe(wood,pose:clear,at:0.9,source:"cameraPresentation").obstructed==false,
+                  "Diagonal fingertip held after withdrawal")
+
+            // C09. Registered wood brightens unevenly across printed lines.
+            // An unrelated change on another edge must veto this explanation.
+            func scene(_ kind:String)->HandOutlineFrame {
+                var p=wood.pixels
+                for i in p.indices {
+                    let (u,v)=local(i%n-20,i/n-20)
+                    let ink=(u%10==0 || v%10==0)
+                    var level=(ink ? 80:180)+(u+40)%3+(v+40)%4
+                    if kind=="old" && abs(u)<30 && v<35 {level-=u<0 ? 30:51}
+                    if kind=="strip" && (13...14).contains(u) && (82...85).contains(v) {level=181}
+                    if abs(u-14)<=3 && v>80 {
+                        if kind=="fabric" {level=25}
+                        if kind=="blank" {level=175}
+                        if kind=="lost" {p[i] = .invalid;continue}
+                        if kind=="skin" {p[i].red=0.14}
+                    }
+                    p[i].light=Float(level)/255
+                }
+                return .init(width:n,cells:size,pixels:p,boundary:boundary)
+            }
+            let bright=scene("bright")
+            func comparison()->HandOutlineTracker.EmptyReference {
+                .init(id:UUID()) {x,y in bright.index(x:x,y:y).map{bright.pixels[$0]}}
+            }
+            let binding=comparison()
+            var shadow=HandOutlineTracker(checkpoint:.init(background:scene("old"),active:true,edge:edge,
+                center:[4,4],direction:nil,appearance:nil))
+            for time in [1.0,1.1] {
+                check(shadow.observe(bright,pose:clear,at:time,source:"cameraPresentation").obstructed==true,
+                      "No independent wood reference")
+            }
+            check(shadow.observe(bright,pose:clear,at:1.2,source:"cameraPresentation",emptyReference:binding).reason.hasPrefix("Confirming board texture"),
+                  "Missing first lighting witness")
+            var witnessed=try restored(shadow)
+            check(witnessed.observe(bright,pose:clear,at:1.2,source:"cameraPresentation",emptyReference:binding).obstructed==true,
+                  "Duplicate lighting proof")
+            let ready=witnessed.observe(bright,pose:clear,at:1.3,source:"cameraPresentation",emptyReference:binding)
+            check(ready.obstructed==false && ready.estimate==nil,"Lighting confirmation fabricated a hand time or held")
+            for kind in ["fabric","strip","blank","lost","skin","pose","unreliable","reference","gap","source","missing"] {
+                var trial=shadow
+                let r=trial.observe(scene(kind),pose:kind=="pose" ? pose(edge:edge):
+                    (kind=="unreliable" ? HandMotionPose(hands:[],reliable:false):clear),
+                    at:kind=="gap" ? 2:1.3,source:kind=="source" ? "callback":"cameraPresentation",
+                    emptyReference:kind=="missing" ? nil:(kind=="reference" ? comparison():binding))
+                check(r.obstructed != false && r.estimate==nil,"Lighting proof bypassed \(kind)")
+            }
         }
         print("PASS: \(checks) outline checks: four edges, lost poses, visual confirmation, original press/error, gaps, timestamp epochs, stationary motion and white-stone mask safety")
         try HandBoundaryPhotoTests.run()

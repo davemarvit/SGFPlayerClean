@@ -1,7 +1,7 @@
 import Foundation
 
 enum HandOutlineSampling {
-    // Deferred until the tracker has one plausible projected removal.
+    // Deferred until the tracker has a plausible removal or broad lighting change.
     static func emptyReference(_ frame:GrayFrame,grid:BoardCalibration)->HandOutlineTracker.EmptyReference {
         .init(id:frame.patchIdentity) {x,y in
             let point=grid.point(col:x,row:y)

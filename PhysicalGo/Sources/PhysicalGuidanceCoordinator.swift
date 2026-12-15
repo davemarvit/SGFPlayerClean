@@ -296,6 +296,7 @@ final class PhysicalGuidanceCoordinator {
     private(set) var cameraScopeBeganAt=0.0
     private var lastHazardFrameID:UInt64?
     private var lastPositiveHandFrameID:UInt64?
+    private var handReturnNeedsVacancy=false
     private var currentFrameFencedByLateHazard=false
     private var clearAt: Double?
     private var targetEmptyAt: Double?
@@ -397,6 +398,7 @@ final class PhysicalGuidanceCoordinator {
     }
     private func setTarget(_ value: Target?, accepting:Target?=nil) {
         guard target != value else {return}
+        handReturnNeedsVacancy=false
         calibrationCompletion=nil
         let completionChanged=acceptedCompletion != accepting
         acceptedCompletion=accepting
@@ -559,7 +561,7 @@ final class PhysicalGuidanceCoordinator {
     /// observation. Prior-to-decision or illuminated frames cannot authorize aim.
     private func verifyEmptyTarget(capturedAt: Double, now: Double) {
         guard target?.purpose==nil else {return}
-        verifyTarget(capturedAt:capturedAt,now:now)
+        verifyTarget(capturedAt:capturedAt,now:now,verifiedVacancy:true)
     }
     /// An authoritative pending move supplies its coordinate, not a guessed
     /// camera assignment. The caller must reject positively observed stones and
@@ -580,12 +582,16 @@ final class PhysicalGuidanceCoordinator {
         guard target?.purpose=="capture" else {return}
         verifyTarget(capturedAt:capturedAt,now:now)
     }
-    private func verifyTarget(capturedAt:Double,now:Double) {
+    private func verifyTarget(capturedAt:Double,now:Double,verifiedVacancy:Bool=false) {
         let now=hasPairedCameraEvidence ? max(now,clockNow):now
         let matchingClearAt=clearEvidenceAt(capturedAt:capturedAt,now:now)
         // A delayed full result without an exact match is not a new loss of
         // clearance. Safety invalidation already revoked the affected streak.
         if hasPairedCameraEvidence,matchingClearAt==nil {return}
+        if handReturnNeedsVacancy && !verifiedVacancy {
+            if capturedAt>=emptyEvidenceAfter,matchingClearAt != nil {resetHandRecoveryEvidence()}
+            return
+        }
         if transientRecovery.isPending {
             let now=transientRecovery.isRetainedCameraPending ? clockNow:now
             let effect=transientRecovery.reduce(.verify(.init(enabled:enabled,hasTarget:target != nil,
@@ -654,6 +660,9 @@ final class PhysicalGuidanceCoordinator {
     }
     private func suppress(_ why: String) {
         guard target != nil else {return}
+        if why=="hand_entered_board",target?.source=="ai",target?.purpose==nil {
+            handReturnNeedsVacancy=true
+        }
         resetHandRecoveryEvidence()
         // Recoverable hand/capture observations must not downgrade an existing
         // different latch, including camera/lease faults with stricter recovery.
@@ -945,6 +954,9 @@ final class PhysicalGuidanceCoordinator {
         effects.append(.trace("camera_recovery_admission",fields:fields,metrics:metrics))
     }
     private func enterTransientRecovery(cause:Recovery.Cause,setup:String?,now:Double,retainWarm:Bool=false) {
+        if cause == .hand,target?.source=="ai",target?.purpose==nil {
+            handReturnNeedsVacancy=true
+        }
         if retainWarm {
             transientRecovery.reduce(.beginRetainedCamera(recoveryScope,recoveryOperation(target),setup:setup,at:now))
         } else {
@@ -1251,7 +1263,10 @@ final class PhysicalGuidanceCoordinator {
             if action != "point" {targetEmptyAt=nil;emptyEvidenceAfter=now}
             sequence+=1;lastAction=action
         }
-        if action == "point" {mayHaveIlluminated=true}
+        if action == "point" {
+            mayHaveIlluminated=true
+            handReturnNeedsVacancy=false
+        }
         if wireSchema==2,action != "off" {
             motorAdmission.reduce(.motorRequest(at:now))
         }

@@ -175,6 +175,14 @@ The frozen view can contain two dark stones whose projected outline crosses the 
 
 For a recurrence preserve both rotating hand-clearance stall snapshots, their camera timestamps and the original empty-board calibration. Check the current and frozen edges, reference availability, lighting, pose reliability and other crossings, including on distant edges. Replay with and without the reference. Use `--hand-outline-test`, `--hand-stone-pipeline-test`, `--hand-clock-test` and the recorded R13, A18 and A19 controls. A different stone arrangement or an obscured rim may still require waiting for a clear view.
 
+## C08 and C09 · A missed fingertip or a lingering shadow
+
+A stationary finger can have no recognized joints. At the calibrated wood edge a diagonal outline can lose one corner of its three-by-three neighborhood. The center, all four direct neighbors and three corners still have to be present. Away from that edge all nine samples are required. The broad search after losing a learned hand color also keeps all nine, since a diagonal fringe can join the previous two-stone outline to a shadow. When a shadow joins a finger, check the solid crossing near the last entry. The center of the combined shape can jump several cells.
+
+A broad change after a shadow lifts can persist in the frozen comparison. The tracker checks independently registered wood along the affected rim, then overlapping half-cell patches across the unmasked board. Darkening, new stone-like patches, lost edges, insufficient coverage, unexplained color and flat strips can reject that explanation. “Confirming board texture after lighting change” still blocks play. Two consistent observations with fresh camera timestamps, reliable empty poses, the same reference and no learned hand appearance can verify the new background. No clock press is inferred. Silence, a long hold and stillness alone carry no clearance authority.
+
+Preserve the original frames, timestamps, reference and both rotating checkpoints. Compare the safety callback with the complete analysis. Run the hand outline and photographed pipeline tests and the [December 15 replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hand-recovery/Result.md>). For a missing cue after clearance, also check the [guidance sequence](LaserControlCalibration.md#l12--return-after-an-empty-hand-withdrawal).
+
 ## Evidence to collect for a failure
 
 Use the [diagnostic pause procedure](Troubleshooting.md#first-response-to-a-reported-malfunction)
