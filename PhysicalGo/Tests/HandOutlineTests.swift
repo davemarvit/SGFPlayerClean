@@ -448,6 +448,28 @@ import Foundation
             check(finger.observe(wood,pose:clear,at:0.9,source:"cameraPresentation").obstructed==false,
                   "Diagonal fingertip held after withdrawal")
 
+            // A low-contrast crossing can be below the ordinary change
+            // threshold. A matching patch confined to the table stays clear.
+            func faint(_ end:Int)->HandOutlineFrame {
+                var pixels=wood.pixels
+                for i in pixels.indices {
+                    let (u,v)=local(i%n-20,i/n-20)
+                    if abs(u)<=4 && (-11...end).contains(v) {pixels[i].red+=0.021}
+                }
+                return .init(width:n,cells:size,pixels:pixels,boundary:boundary)
+            }
+            var rim=HandOutlineTracker()
+            for time in [0.0,0.1,0.2] {_=rim.observe(wood,pose:clear,at:time,source:"cameraPresentation")}
+            check(rim.observe(faint(-7),pose:clear,at:0.3,source:"cameraPresentation").obstructed==false,
+                  "Weak off-board color seeded a crossing")
+            for step in 4...13 {
+                check(rim.observe(faint(-2),pose:clear,at:Double(step)/10,source:"cameraPresentation").obstructed==true,
+                      "Weak fingertip blended into the reference")
+            }
+            _=rim.observe(wood,pose:clear,at:1.4,source:"cameraPresentation")
+            check(rim.observe(wood,pose:clear,at:1.5,source:"cameraPresentation").obstructed==false,
+                  "Faint crossing remained after exit")
+
             // C09. Registered wood brightens unevenly across printed lines.
             // An unrelated change on another edge must veto this explanation.
             func scene(_ kind:String)->HandOutlineFrame {
@@ -468,6 +490,35 @@ import Foundation
                 }
                 return .init(width:n,cells:size,pixels:p,boundary:boundary)
             }
+            // A stale shadow in the frozen view distorts a printed rim
+            // patch. The independent reference must verify the actual line.
+            func printed(_ old:Bool,shift:Int=0)->HandOutlineFrame {
+                let frame=scene(old ? "old":"bright")
+                var pixels=frame.pixels
+                for i in pixels.indices {
+                    let (u,v)=local(i%n-20,i/n-20)
+                    guard (4...24).contains(u),(-6...7).contains(v) else {continue}
+                    let line=(u-shift)%5==0 ? 28:0
+                    let shade=old ? (v == -2 ? 102:51):0
+                    pixels[i].light=Float(180+(u+40)%3+(v+40)%4-line-shade)/255
+                }
+                return .init(width:n,cells:size,pixels:pixels,boundary:boundary)
+            }
+            let exposed=printed(false),offset=printed(false,shift:1)
+            var blocked=HandOutlineTracker(checkpoint:.init(background:printed(true),active:true,edge:edge,
+                center:[4,4],direction:nil,appearance:nil))
+            for time in [1.0,1.1] {_=blocked.observe(exposed,pose:clear,at:time,source:"cameraPresentation")}
+            let independent=HandOutlineTracker.EmptyReference(id:UUID()){x,y in exposed.index(x:x,y:y).map{exposed.pixels[$0]}}
+            let displaced=HandOutlineTracker.EmptyReference(id:UUID()){x,y in offset.index(x:x,y:y).map{offset.pixels[$0]}}
+            var wrong=blocked
+            for time in [1.2,1.3,1.4] {
+                check(wrong.observe(exposed,pose:clear,at:time,source:"cameraPresentation",emptyReference:displaced).obstructed==true,
+                      "Mismatched line proved clearance")
+            }
+            let linePending=blocked.observe(exposed,pose:clear,at:1.2,source:"cameraPresentation",emptyReference:independent)
+            check(linePending.obstructed==true && linePending.reason.hasPrefix("Confirming board texture"),"Independent line not verified")
+            let exit=blocked.observe(exposed,pose:clear,at:1.3,source:"cameraPresentation",emptyReference:independent)
+            check(exit.obstructed==false && exit.estimate==nil,"Registered line did not clear after confirmation")
             let bright=scene("bright")
             func comparison()->HandOutlineTracker.EmptyReference {
                 .init(id:UUID()) {x,y in bright.index(x:x,y:y).map{bright.pixels[$0]}}

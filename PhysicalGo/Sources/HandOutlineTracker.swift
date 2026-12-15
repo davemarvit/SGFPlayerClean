@@ -553,13 +553,34 @@ struct HandOutlineTracker {
             } else if vx>400*m {
                 let (u,v)=frame.grid(row*n+col)
                 if boundary.minimumDepth(x:u,y:v)<0.75 {
-                    guard vy>=0.25*vx,xy-x*y/m>=0.7*sqrt(vx*vy) else {return nil}
+                    if vy<0.25*vx || xy-x*y/m<0.7*sqrt(vx*vy) {
+                        // A missed finger can be part of the frozen background.
+                        // Require independent evidence of a complete printed
+                        // patch at the rim. Keep all other vetoes in effect.
+                        guard count==25,unknown==0,y>x,
+                              matchesPrintedPatch(row:row,col:col,frame:frame,reference:reference)
+                        else {return nil}
+                    }
                 }
             }
             if row%6==1 && col%6==1 {levels.append(Float(y/m))}
         }}
         guard features>=50 else {return nil}
         return .init(reference:reference.id,time:time,levels:levels)
+    }
+
+    private func matchesPrintedPatch(row:Int,col:Int,frame:HandOutlineFrame,reference:EmptyReference)->Bool {
+        var x=0.0,y=0.0,xx=0.0,yy=0.0,xy=0.0
+        for r in row-2...row+2 {for c in col-2...col+2 {
+            let i=r*frame.width+c
+            let p=frame.grid(i)
+            guard let wood=reference.sample(p.0,p.1),wood.valid else {return false}
+            let u=Double(wood.light)*255,v=Double(frame.pixels[i].light)*255
+            guard abs(u-v)<=20 else {return false}
+            x+=u;y+=v;xx+=u*u;yy+=v*v;xy+=u*v
+        }}
+        let vx=xx-x*x/25,vy=yy-y*y/25
+        return vx>=64*25 && vy>=0.5*vx && vy<=2*vx && xy-x*y/25>=0.85*sqrt(vx*vy)
     }
 
     // A removed pair at the far edge can leave a single dark-to-wood
@@ -881,8 +902,14 @@ struct HandOutlineTracker {
                 }
                 return r*d.0+g*d.1+(-r-g)*d.2>0.018
             }
-            // Low chromatic contrast keeps a conservative difference mask.
-            return abs(p.light-b.light)>0.10 || sqrt(r*r+g*g+(r+g)*(r+g))>0.035
+            // At the physical edge a low-contrast fingertip can disappear
+            // between two stronger regions. Include the diagonal band plus
+            // one sample of support, only in the ordinary unlearned mask.
+            // The solid crossing and separate learned-color search stay intact.
+            let delta=sqrt(r*r+g*g+(r+g)*(r+g))
+            if retainDiagonal,delta>0.020,let boundary=frame.boundary,
+               abs(boundary.minimumDepth(x:point.0,y:point.1))<=0.45 {return true}
+            return abs(p.light-b.light)>0.10 || delta>0.035
         }
         // Close one-pixel gaps from grid texture/compression without assuming
         // that disconnected stones belong to the hand.
