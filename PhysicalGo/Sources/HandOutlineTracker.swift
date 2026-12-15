@@ -73,13 +73,14 @@ struct HandOutlineTracker {
         let clearPoseSince:Double?
         let clearPoseSamples:Int
         let stallReported:Bool
+        var removal:RemovalWitness?=nil
     }
     var checkpoint:Checkpoint {
         .init(background:baseline,active:active,edge:edge,center:[center.x,center.y],
               direction:direction.map{[$0.0,$0.1,$0.2]},appearance:appearance.map{[$0.0,$0.1]},
               temporal:.init(references:references,lastTime:lastTime,source:source,clearTimes:clearTimes,
                   timing:timing,initialization:initialization,clearPoseSince:clearPoseSince,
-                  clearPoseSamples:clearPoseSamples,stallReported:stallReported))
+                  clearPoseSamples:clearPoseSamples,stallReported:stallReported,removal:removal))
     }
     init() {}
     init(checkpoint c:Checkpoint) {
@@ -90,7 +91,7 @@ struct HandOutlineTracker {
         if let t=c.temporal {
             references=t.references;lastTime=t.lastTime;source=t.source;clearTimes=t.clearTimes
             timing=t.timing;initialization=t.initialization;clearPoseSince=t.clearPoseSince
-            clearPoseSamples=t.clearPoseSamples;stallReported=t.stallReported
+            clearPoseSamples=t.clearPoseSamples;stallReported=t.stallReported;removal=t.removal
         }
     }
     struct Result:Codable {
@@ -117,6 +118,7 @@ struct HandOutlineTracker {
     private var clearPoseSince:Double?
     private var clearPoseSamples=0
     private var stallReported=false
+    private var removal:RemovalWitness?
     private struct Component {var indices:[Int];var x:Double;var y:Double;var minimum:Double;var maximum:Double;var coreInside=false}
     private var baseline:HandOutlineFrame?
     private var references=[Reference]()
@@ -131,10 +133,10 @@ struct HandOutlineTracker {
     private var timing=HandOutlineTiming()
     private var initialization=0
     mutating func reset() {self=Self()}
-    mutating func observe(_ frame:HandOutlineFrame,pose:HandMotionPose?,at time:Double,source:String)->Result {
+    mutating func observe(_ frame:HandOutlineFrame,pose:HandMotionPose?,at time:Double,source:String,emptyReference:EmptyReference?=nil)->Result {
         stallEvidence=nil
         let before=checkpoint,previousTime=lastTime
-        var result=observeFrame(frame,pose:pose,at:time,source:source)
+        var result=observeFrame(frame,pose:pose,at:time,source:source,emptyReference:emptyReference)
         // Gaps/source changes reset this state inside observeFrame. Duplicates
         // cannot build a duration or provide additional independent evidence.
         guard time.isFinite,previousTime.map({time>$0}) ?? true else {return result}
@@ -155,10 +157,12 @@ struct HandOutlineTracker {
         }
         return result
     }
-    private mutating func observeFrame(_ frame:HandOutlineFrame,pose:HandMotionPose?,at time:Double,source:String)->Result {
+    private mutating func observeFrame(_ frame:HandOutlineFrame,pose:HandMotionPose?,at time:Double,source:String,emptyReference:EmptyReference?)->Result {
         guard time.isFinite else {return .init(reason:"Invalid frame time")}
         if let lastTime,time<=lastTime {return .init(obstructed:active ? true:nil,reason:"Duplicate frame")}
         if let lastTime,time-lastTime>0.65 || self.source != source {reset()}
+        let priorRemoval=removal
+        removal=nil
         lastTime=time;self.source=source
         if let boundary=frame.boundary,boundary.size != frame.cells {reset();return .init(reason:"Physical board perimeter size changed")}
         let relevant=frame.pixels.indices.filter {i in
@@ -305,9 +309,15 @@ struct HandOutlineTracker {
         // pose detector reacquires it. Require independent boundary clearance
         // before allowing that lost track to disappear.
         if hand==false,component == nil || component!.maximum<=0 {
+            if darkRimCrossing(frame,background:background) {
+                clearTimes=[];timing.reset()
+                return .init(obstructed:true,edge:edge,poseLost:true,
+                             reason:"Dark surface crosses the board rim; waiting for visual clearance")
+            }
             let broad=direction==nil ? mask:foreground(frame,background:background,direction:nil,
                                                        whiteStones:frame.verifiedWhiteStones)
-            for c in self.components(broad.core,core:broad.core,frame:frame) where c.coreInside {
+            let solids=self.components(broad.core,core:broad.core,frame:frame).filter(\.coreInside)
+            for c in solids {
                 // Only a continuous solid path from outside the rim into the
                 // grid, beyond the footprint of a single edge stone, can override
                 // a lost color/location track. Thin links
@@ -322,6 +332,26 @@ struct HandOutlineTracker {
                 }
                 guard !entries.isEmpty,!preservesBackground(c,frame:frame,background:background),
                       !entries.allSatisfy({preservesEntryRim(c,frame:frame,background:background,entryEdge:$0)}) else {continue}
+                // A pose miss alone cannot clear the board. Require a single
+                // explained edge change, no other entry and two fresh views.
+                if component==nil,pose?.reliable==true,pose?.hands.isEmpty==true,
+                   clearPoseSamples>=2,entries.count==1,let reference=emptyReference,
+                   let proof=restoredPair(c,side:entries[0],frame:frame,background:background,
+                                          reference:reference,time:time),
+                   !solids.contains(where:{other in
+                       other.indices.first != c.indices.first &&
+                       (0..<4).contains(where:{hasSolidExteriorCore(other,frame:frame,edge:$0)})
+                   }) {
+                    clearTimes=[]
+                    if let priorRemoval,proof.agrees(with:priorRemoval) {
+                        let estimate=direction==nil ? nil:timing.estimate(firstClear:priorRemoval.time,source:source)
+                        active=false;baseline=frame;references=[];timing.reset()
+                        return .init(obstructed:false,edge:edge,poseLost:true,estimate:estimate,
+                                     reason:"Exposed grid and rim verified after stone removal")
+                    }
+                    removal=proof
+                    return .init(obstructed:true,edge:edge,poseLost:true,reason:"Confirming exposed grid after stone removal")
+                }
                 clearTimes=[];center=(c.x,c.y)
                 // Cross-edge reacquisition cannot extend the old velocity fit.
                 // Retain an observed interval for the clock instead.
@@ -353,6 +383,162 @@ struct HandOutlineTracker {
         active=false;baseline=frame;references=[];clearTimes=[];timing.reset()
         return .init(obstructed:false,depth:component?.maximum,edge:edge,poseLost:true,estimate:estimate,reason:"Visible hand exit verified")
     }
+    // Dark fabric over a Black stone may match it closely enough to
+    // disconnect the difference mask. Test continuity in the current image
+    // across the wood and beyond a single stone. Require new dark material
+    // outside and evidence of coverage inside, so a bowl beside an unchanged
+    // stone cannot establish a crossing on its own.
+    private func darkRimCrossing(_ frame:HandOutlineFrame,background:HandOutlineFrame)->Bool {
+        guard let boundary=frame.boundary else {return false}
+        let last=(frame.cells-1)*10
+        for side in 0..<4 {
+            var run=0,insideChanges=0
+            for u in 0...last {
+                var outside=0,inside=0,changed=0
+                for v in -15 ... -3 {
+                    let a=Double(u)/10,b=Double(v)/10,end=Double(frame.cells-1)
+                    let point:(Double,Double)
+                    switch side {
+                    case 0:point=(a,b)
+                    case 1:point=(end-b,a)
+                    case 2:point=(a,end-b)
+                    default:point=(b,a)
+                    }
+                    guard let i=frame.index(x:point.0,y:point.1) else {break}
+                    let p=frame.pixels[i],old=background.pixels[i]
+                    // A clipped highlight in the frozen stone contributes
+                    // no change evidence. Only current pixels must connect.
+                    guard p.valid,p.light<0.22 else {break}
+                    let depth=boundary.depth(x:point.0,y:point.1,edge:side)
+                    if depth < -0.1,old.valid,old.light-p.light>0.12 {outside+=1}
+                    if depth>0,boundary.contains(x:point.0,y:point.1) {
+                        inside+=1
+                        if old.valid,abs(old.light-p.light)>0.04 {changed+=1}
+                    }
+                }
+                guard outside>=2,inside>=3 else {run=0;insideChanges=0;continue}
+                run+=1;insideChanges+=changed
+                if run>=3,insideChanges>=3 {return true}
+            }
+        }
+        return false
+    }
+    // A removed pair at the far edge can leave a single dark-to-wood
+    // difference that crosses the physical rim. This proof applies only to
+    // the broad reacquisition search, never to a tracked hand or new entry.
+    struct EmptyReference {
+        let id:UUID
+        let sample:(Double,Double)->HandOutlineFrame.Pixel?
+    }
+    struct RemovalWitness:Codable {
+        let reference:UUID
+        let edge:Int
+        let column:Int
+        let time:Double
+        let pixels:[HandOutlineFrame.Pixel]
+
+        func agrees(with prior:Self)->Bool {
+            guard reference==prior.reference,edge==prior.edge,column==prior.column,
+                  time>prior.time,time-prior.time<=0.65,pixels.count==prior.pixels.count else {return false}
+            var total=0.0
+            for (a,b) in zip(pixels,prior.pixels) {
+                let delta=abs(Double(a.light-b.light))
+                guard delta<=0.075,abs(a.red-b.red)<=0.015,abs(a.green-b.green)<=0.015 else {return false}
+                total+=delta
+            }
+            return total/Double(pixels.count)<=0.025
+        }
+    }
+
+    private func restoredPair(_ c:Component,side:Int,frame:HandOutlineFrame,background:HandOutlineFrame,
+                              reference:EmptyReference,time:Double)->RemovalWitness? {
+        guard let boundary=frame.boundary,side==edge,(70...200).contains(c.indices.count),
+              (1.55...2.35).contains(c.maximum) else {return nil}
+        let lateral=side%2==0 ? c.x:c.y
+        let column=Int(lateral.rounded()),last=Double(frame.cells-1)
+        guard column>0,column<frame.cells-1,abs(lateral-Double(column))<=0.20 else {return nil}
+        // Require the whole core to fit the projected pair, including the
+        // overhang outside the wood. A larger connected hand cannot qualify.
+        for i in c.indices {
+            let (x,y)=frame.grid(i)
+            guard abs((side%2==0 ? x:y)-Double(column))<=0.55,
+                  boundary.depth(x:x,y:y,edge:side) >= -0.55 else {return nil}
+        }
+        func point(_ u:Int,_ v:Int)->(Double,Double) {
+            let a=Double(column)+Double(u)/10,b=Double(v)/10
+            switch side {case 0:return (a,b);case 1:return (last-b,a);case 2:return (a,last-b);default:return (b,a)}
+        }
+        // The frozen view must show two broad dark bodies separated by a
+        // waist. Ignore invalid samples, including clipped black highlights.
+        func darkWidth(_ v:Int)->Int {
+            (-4...4).filter {u in
+                let (x,y)=point(u,v)
+                guard let i=background.index(x:x,y:y) else {return false}
+                let p=background.pixels[i]
+                return p.valid && p.light<0.40
+            }.count
+        }
+        let waist=darkWidth(1)
+        guard (3...7).contains(waist),darkWidth(-4)>waist,darkWidth(6)>waist,
+              darkWidth(-4)>=7,darkWidth(6)>=7,darkWidth(10)>=3,darkWidth(14)<=2 else {return nil}
+
+        // Register the full strip against an independent empty-board image.
+        // Include every in-board sample out to the measured wooden perimeter.
+        let width=13
+        var pixels=[HandOutlineFrame.Pixel](),wood=[Double](),ink=[Double]()
+        for v in -10...14 {
+            for u in -6...6 {
+                let (x,y)=point(u,v)
+                guard let i=frame.index(x:x,y:y) else {return nil}
+                let p=frame.pixels[i]
+                if !boundary.contains(x:x,y:y) {
+                    guard v < -4 else {return nil}
+                    pixels.append(.invalid)
+                    continue
+                }
+                guard v > -10,p.valid,let ref=reference.sample(x,y),ref.valid,
+                      (0.36...0.83).contains(p.light),(0.36...0.83).contains(ref.light),
+                      abs(p.red-ref.red)<=0.022,abs(p.green-ref.green)<=0.018 else {return nil}
+                let delta=Double(p.light-ref.light)
+                if v==0 || v==10 || (v>0 && u==0) {ink.append(delta)} else {wood.append(delta)}
+                pixels.append(p)
+            }
+        }
+        guard !wood.isEmpty else {return nil}
+        let bias=wood.sorted()[wood.count/2]
+        guard abs(bias)<0.08,wood.allSatisfy({abs($0-bias)<0.072}),
+              ink.allSatisfy({abs($0-bias)<0.145}) else {return nil}
+        func light(_ u:Int,_ v:Int)->Double {Double(pixels[(v+10)*width+u+6].light)*255}
+        // Verify both transverse rails and the connecting ink. Current wood
+        // cannot be inferred from the disappearance of a dark surface.
+        for v in [0,10] {
+            let contrast=(-4...4).map {u in min(light(u,v-2),light(u,v+2))-light(u,v)}
+            guard contrast.filter({$0>4}).count>=8,contrast.sorted()[4]>9 else {return nil}
+        }
+        let stem=(2...8).map {v in (light(-2,v)+light(2,v))/2-light(0,v)}
+        guard stem.sorted()[3]>3,let low=stem.min(),let high=stem.max(),low>0,high-low<15 else {return nil}
+        // A fingertip can stop on bare wood. Require a visible gradient
+        // on every adjacent pair of paths from the rim toward the grid.
+        // Pairing suppresses one-sample noise without averaging across a hand.
+        for u in -4..<4 {
+            func level(_ v:Int)->Double {(light(u,v)+light(u+1,v))/2}
+            guard light(u,-5)>=0,light(u+1,-5)>=0,
+                  level(-2)-level(-5)>2,level(-1)-level(-5)>2 else {return nil}
+        }
+        // A flat patch can match the average wood brightness while hiding
+        // local texture. Test overlapping tiles including the shoulders.
+        for u in -6..<6 {
+            for v in -9...12 {
+                let tile=[light(u,v),light(u+1,v),light(u,v+1),light(u+1,v+1),light(u,v+2),light(u+1,v+2)]
+                guard let lo=tile.min(),let hi=tile.max(),lo>=0 else {continue}
+                // Bare wood outside the first line must retain variation.
+                // Inside, allow low-contrast grain but never a flat patch.
+                guard hi-lo>(v<0 ? 0.8:0.25) else {return nil}
+            }
+        }
+        return .init(reference:reference.id,edge:side,column:column,time:time,pixels:pixels)
+    }
+
     /// A solid interior stone cannot borrow a sub-sample exterior sliver to
     /// become a hand crossing. Match the existing interior core evidence rule
     /// at the calibrated physical edge; never infer clearance from elapsed time.
@@ -546,6 +732,11 @@ struct HandOutlineTracker {
             if p.light>=0.65,neutral,whiteStones.contains(where:{$0.contains(x:point.0,y:point.1)}) {return false}
             // Chroma is unreliable near black, but a hand covering a black
             // stone (or a dark sleeve over wood) still changes luminance.
+            // During broad reacquisition a dark sleeve can cover an already
+            // dark stone. A large relative drop can fall below the normal
+            // absolute threshold. Keep a noise floor and require the same
+            // solid crossing as every other foreground change.
+            if active,direction==nil,p.light<=0.16,p.light<=0.60*b.light,b.light-p.light>0.05 {return true}
             if p.light<=0.08 || b.light<=0.08 {return abs(p.light-b.light)>0.10}
             let r=Double(p.red-b.red),g=Double(p.green-b.green)
             if let d=direction {

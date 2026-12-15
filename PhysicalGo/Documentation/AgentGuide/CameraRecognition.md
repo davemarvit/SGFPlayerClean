@@ -167,6 +167,14 @@ recovery while retaining expectations for unfinished/paused games. A historical
 game is not automatically a valid setup constraint after the physical board is
 cleared. Preserve the old save; do not repair setup by deleting game history.
 
+## C07 · A hand appears to remain after two edge stones are removed
+
+The frozen view can contain two dark stones whose projected outline crosses the measured wood edge. After removal, the exposed grid looks like a connected change entering the board. In the broad search for a lost hand, `HandOutlineTracker` checks for one narrow, two-lobed prior footprint at the tracked edge. The footprint only selects a region to examine. The registered empty-board reference, visible rim texture, wood color, both printed lines and the stroke between them must agree. An active track also treats a substantial relative drop in brightness over an already dark stone as possible foreground, so dark fabric can retain the crossing. If dark fabric blends into the stone, a continuous dark surface crossing the rim can still inhibit clearance. This requires newly dark pixels outside the board and a change inside. This inhibition drops the old motion fit.
+
+“Confirming exposed grid after stone removal” still inhibits play. Two consistent observations must have advancing camera times, the same reference and geometry, reliable empty hand detections and no competing solid crossing. A duplicate adds no evidence. Movement, another hand or a changed reference interrupts confirmation. “Exposed grid and rim verified after stone removal” refreshes the background and retains the first qualifying observation for existing clock estimation. Board acceptance runs independently. No timeout or stillness rule grants clearance.
+
+For a recurrence preserve both rotating hand-clearance stall snapshots, their camera timestamps and the original empty-board calibration. Check the current and frozen edges, reference availability, lighting, pose reliability and other crossings, including on distant edges. Replay with and without the reference. Use `--hand-outline-test`, `--hand-stone-pipeline-test`, `--hand-clock-test` and the recorded R13, A18 and A19 controls. A different stone arrangement or an obscured rim may still require waiting for a clear view.
+
 ## Evidence to collect for a failure
 
 Use the [diagnostic pause procedure](Troubleshooting.md#first-response-to-a-reported-malfunction)

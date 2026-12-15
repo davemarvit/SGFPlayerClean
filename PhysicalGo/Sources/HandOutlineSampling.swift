@@ -1,6 +1,15 @@
 import Foundation
 
 enum HandOutlineSampling {
+    // Deferred until the tracker has one plausible projected removal.
+    static func emptyReference(_ frame:GrayFrame,grid:BoardCalibration)->HandOutlineTracker.EmptyReference {
+        .init(id:frame.patchIdentity) {x,y in
+            let point=grid.point(col:x,row:y)
+            guard let light=frame.patchMean(point),let color=frame.patchColor(point) else {return nil}
+            return .init(red:Float(color.red),green:Float(color.green),light:Float(light))
+        }
+    }
+
     static func sample(_ frame:GrayFrame,calibration:BoardCalibration,observation:BoardObservation?=nil,boundary:HandBoardBoundary?=nil)->HandOutlineFrame {
         let n=Int((Double(calibration.size-1)+2*HandOutlineFrame.margin)*HandOutlineFrame.scale)+1
         var pixels=[HandOutlineFrame.Pixel]();pixels.reserveCapacity(n*n)

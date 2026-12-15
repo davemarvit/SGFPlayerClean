@@ -394,8 +394,14 @@ final class CameraAnalysisPipeline {
             handTracking.reset();handOutline = .init(obstructed:nil,reason:failure)
         } else if input.checkHands,input.trackingFresh,let frame,!exposureFailure,
            aligned != nil || BoardAlignmentGate.likelyObstruction(alignmentReport) {
+            let emptyReference:HandOutlineTracker.EmptyReference?
+            if aligned != nil,rawResult?.lightingBlocked==false,input.originalCaptureUptime==trackingTime,
+               input.handTimestampSource=="cameraPresentation",let reference,let grid=referenceCalibration,
+               grid.size==calibration.size,reference.width==frame.width,reference.height==frame.height {
+                emptyReference=HandOutlineSampling.emptyReference(reference,grid:grid)
+            } else {emptyReference=nil}
             handOutline=handTracking.observe(HandOutlineSampling.sample(frame,calibration:aligned ?? calibration,observation:rawResult,boundary:input.perimeter.boundary),
-                pose:handPose,at:trackingTime,source:input.handTimestampSource)
+                pose:handPose,at:trackingTime,source:input.handTimestampSource,emptyReference:emptyReference)
         } else {handTracking.reset();handOutline=nil}
         let handObstructed=handOutline != nil ? handOutline!.obstructed:handPose?.obstructed(size:calibration.size,boundary:input.perimeter.boundary)
         timing?.mark("outline")

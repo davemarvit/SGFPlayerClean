@@ -339,6 +339,90 @@ import Foundation
         check(newHand.obstructed==true && !newHand.clearanceDelayed,"New hand inherited the previous stall timer")
         let newGap=delayed.observe(frame(nil),pose:clear,at:10,source:"delay")
         check(newGap.obstructed==nil && !newGap.clearanceDelayed && delayed.stallEvidence==nil,"Gap fabricated stall recovery or retained disagreement")
+        // C07. Two removed dark stones can project through the physical
+        // perimeter in the frozen view. Simulate all four orientations.
+        for edge in 0..<4 {
+            let boundary=HandBoardBoundary(size:9,vertices:[.init(x:-0.65,y:-0.65),.init(x:8.65,y:-0.65),
+                .init(x:8.65,y:8.65),.init(x:-0.65,y:8.65)])!
+            func local(_ x:Int,_ y:Int)->(Int,Int) {
+                switch edge {
+                case 0:return (x-40,y)
+                case 1:return (y-40,80-x)
+                case 2:return (x-40,80-y)
+                default:return (y-40,x)
+                }
+            }
+            func view(_ kind:String)->HandOutlineFrame {
+                var pixels=[HandOutlineFrame.Pixel]()
+                for row in 0..<n {for col in 0..<n {
+                    let (u,v)=local(col-20,row-20)
+                    var l=166+((u+50)%3)*2+((v+30)%3)*2
+                    if v<0 {l+=v*3}
+                    if v==0 || v==10 {l-=25}
+                    if u==0 && v>0 {l-=12}
+                    let body = (-10...12).contains(v) && abs(u)<=((0...2).contains(v) ? 2:4)
+                    if kind=="old" && body {l=45}
+                    if kind=="rail" && v==0 {l=165}
+                    if kind=="rim" && (-5 ... -2).contains(v) && (0...1).contains(u) {l=161}
+                    if kind=="tip" && v<=0 && abs(u)<=2 {l=160}
+                    // A 25/255 drop on the projected Black stone falls
+                    // just below the ordinary absolute change threshold.
+                    if kind=="sleeve" && v<4 && abs(u)<=4 {l=20}
+                    if kind=="fabric" && v<4 && abs(u)<=4 {l=25}
+                    if kind=="blend" && v < -2 && abs(u)<=1 {l=33}
+                    if kind=="beside" && body {l=45}
+                    if kind=="beside" && v < -7 && abs(u)<=1 {l=33}
+                    if kind=="other" && v<4 && (17...24).contains(u) {l=40}
+                    if kind=="shift" {l+=10}
+                    if kind=="missing" && u==0 && v == -4 {pixels.append(.invalid);continue}
+                    let red:Float=kind=="color" && v<0 && abs(u)<=2 ? 0.1:0.02
+                    pixels.append(.init(red:red,green:0.01,light:Float(l)/255))
+                }}
+                return .init(width:n,cells:size,pixels:pixels,boundary:boundary)
+            }
+            let wood=view("wood"),prior=view("old")
+            func reference()->HandOutlineTracker.EmptyReference {
+                .init(id:UUID()) {x,y in wood.index(x:x,y:y).map {wood.pixels[$0]}}
+            }
+            let ref=reference()
+            var t=HandOutlineTracker(checkpoint:.init(background:prior,active:true,edge:edge,center:[4,4],
+                direction:[1,0,0],appearance:nil))
+            for time in [1.0,1.1,1.2] {
+                let held=t.observe(wood,pose:clear,at:time,source:"cameraPresentation")
+                check(held.obstructed==true && held.reason.hasPrefix("Changed board edge"),"No independent reference")
+            }
+            var first=t
+            let pending=first.observe(wood,pose:clear,at:1.3,source:"cameraPresentation",emptyReference:ref)
+            check(pending.obstructed==true && pending.reason.hasPrefix("Confirming exposed"),"First removal view")
+            var next=try restored(first)
+            check(next.observe(wood,pose:clear,at:1.3,source:"cameraPresentation",emptyReference:ref).obstructed==true,
+                  "Duplicate confirmed removal")
+            let done=next.observe(wood,pose:clear,at:1.4,source:"cameraPresentation",emptyReference:ref)
+            check(done.obstructed==false && done.estimate?.observedUpper==1.3,"Exit or press lost")
+            // A dark object outside an unchanged stone must not borrow
+            // the stone to create a crossing. A narrow blended sleeve must.
+            var outside=t
+            let beside=view("beside")
+            _=outside.observe(beside,pose:clear,at:1.3,source:"cameraPresentation",emptyReference:ref)
+            check(outside.observe(beside,pose:clear,at:1.4,source:"cameraPresentation",emptyReference:ref).obstructed==false,
+                  "Off-board object borrowed an unchanged stone")
+            for kind in ["rim","rail","missing","tip","color","other","sleeve","fabric","blend","pose","unreliable","reference","shift","gap","source"] {
+                var trial=first
+                let second=trial.observe(view(kind),pose:kind=="pose" ? pose(edge:edge):
+                    (kind=="unreliable" ? HandMotionPose(hands:[],reliable:false):clear),
+                    at:kind=="gap" ? 2.1:1.4,source:kind=="source" ? "callback":"cameraPresentation",
+                    emptyReference:kind=="reference" ? reference():ref)
+                check(second.obstructed != false && second.estimate==nil,"Unexpected removal clearance \(edge) \(kind)")
+            }
+            for kind in ["rim","rail","missing","tip","color","other","sleeve","fabric","blend"] {
+                var trial=t
+                let stuck=view(kind)
+                for time in [1.3,1.4,1.5] {
+                    let held=trial.observe(stuck,pose:clear,at:time,source:"cameraPresentation",emptyReference:ref)
+                    check(held.obstructed==true && held.estimate==nil,"Stillness bypassed \(kind)")
+                }
+            }
+        }
         print("PASS: \(checks) outline checks: four edges, lost poses, visual confirmation, original press/error, gaps, timestamp epochs, stationary motion and white-stone mask safety")
         try HandBoundaryPhotoTests.run()
         _=try HandOutlineRecordedTests.run()
