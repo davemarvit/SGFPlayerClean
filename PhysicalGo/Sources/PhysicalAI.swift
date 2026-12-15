@@ -1403,6 +1403,11 @@ struct PhysicalAIGuidanceTarget: Equatable {
                 return KnownPendingWhiteEvidence.showsExposedEdgeCrossing(image.frame,image.calibration,at:p)
             })
         }()
+        // Only the admitted, matching dark frame can disambiguate an exposed
+        // crossing beside a pending Black placement. No baseline or light authority.
+        let placementImage = phase == .placing && pendingPoint != nil && placementColor == .black &&
+            !captureCleanupPending && verifiedCameraContext != nil && verifiedCameraContext==laser.cameraContext
+            ? image.map { (frame:$0.frame,grid:$0.calibration) } : nil
         func reconcile(restoredEmpty:Set<Int>=[]) -> PhysicalBoardTransitionEvidence.Result {
             PhysicalBoardTransitionEvidence.reconcile(observation:observation,
                 expected:cells,accepted:useExpectedBaseline ? cells:verifiedCells,pendingPoint:pendingPoint,
@@ -1410,7 +1415,8 @@ struct PhysicalAIGuidanceTarget: Equatable {
                 weakWhiteChallenges:observationWeakWhiteChallenges,retainedEmpty:retained,
                 independentlyVerifiedPendingWhite:naturalWhite != nil,
                 independentlyOccupied:independentlyOccupied,
-                appearance:comparison,opticalWhiteTarget:opticalTarget,prisonerPoints:capturePoints,
+                appearance:comparison,opticalWhiteTarget:opticalTarget,placementImage:placementImage,
+                prisonerPoints:capturePoints,
                 capturedEdgeEmptyProof:capturedEdgeEmptyProof,
                 stabilizedEmptyRestorations:restoredEmpty,markedWhiteFits:proof?.marked ?? [],
                 earlyReplyColor:earlyReplyColor,opticallyCorroboratedBlack:corroboratedBlack,opticallyCorroboratedEdgeBlack:edgeBlack)

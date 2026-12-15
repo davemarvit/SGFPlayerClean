@@ -10,6 +10,10 @@ things to verify after equipment moves. The current AUSDOM camera ID is
 Desktop screenshots are not board-camera evidence and require advance notice to
 Dave because confidential information may be visible.
 
+## Pending Black placement beside a weak crossing
+
+In `PhysicalAI.consume`, a pending Black placement can supply the aligned dark image to `PhysicalBoardTransitionEvidence.reconcile`. When one previously empty crossing has a strong new Black reading and a previously empty neighbor has weak support, inspect `exposedBesideBlack`. The new stone can darken the neighbor’s sampling window on one side. Check the two centers, exposed wood and three grid arms away from that edge. The raw reading stays available for diagnosis. A successful check appears in `freshEmptyPlacementNeighbors`. A competing stone, contradictory outline, covered view or unresolved prior challenge requires its own resolution. This path has no authority to indicate a target or alter the last verified position on its own.
+
 ## Setup reset
 
 The Setup screen offers Continue with recalibration, New game with a new setup,

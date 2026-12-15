@@ -18,6 +18,65 @@ import Foundation
             .init(row:p/size,col:p%size,center:.init(x:Double(p%size)+dx,y:Double(p/size)+dy),radiusCol:0.44,radiusRow:0.44,quality:quality)
         }
         do {
+            // D3 beside C3. The adjacent disk hides one arm of the grid.
+            // Neither a pending decision nor a weak disk fit proves placement.
+            let grid=BoardCalibration(size:9,corners:[.init(x:0,y:0),.init(x:1,y:0),.init(x:1,y:1),.init(x:0,y:1)])!
+            let q=40
+            for step in [-9,9,-1,1] {
+                let p=q+step
+                let dx=p%9-q%9,dy=p/9-q/9
+                for kind in ["visible","noFit","missingImage","wrongPoint","white","noStone","both","centerCovered",
+                             "missingArm","blank","shadow","hand","lighting","manual","alias","quarantined",
+                             "covered","secondDisk","split","extra","moved","prisoner","weak","darkNeighbor","unknown"] {
+                    var previous=Array(repeating:"empty",count:81)
+                    if kind=="unknown" {previous[q]="black"}
+                    var expected=previous
+                    expected[q]="empty";expected[p]="black"
+                    var o=frame(previous)
+                    o.readings[p] = .init(row:p/9,col:p%9,occupancy:kind=="white" ? .white:.black,
+                                          confidence:kind=="weak" ? 0.90:1,delta:-0.55)
+                    o.readings[q] = .init(row:q/9,col:q%9,occupancy:.uncertain,confidence:0.64,
+                                          delta:kind=="darkNeighbor" ? -0.3:-0.006)
+                    var image=Array(repeating:UInt8(174),count:321*321)
+                    for u in -14...14 {
+                        for v in -14...47 {
+                            let x=160+u*dy+v*dx,y=160-u*dx+v*dy
+                            var value:UInt8=174
+                            if kind != "blank" && (u==0 || (v==0 && !(kind=="missingArm" && u<0))) {value=133}
+                            if v>=5 && kind != "noStone" {value=kind=="shadow" ? 121:28}
+                            if kind=="both" && v<5 {value=23}
+                            if kind=="centerCovered" && u==0 && v==0 {value=25}
+                            image[y*321+x]=value
+                        }
+                    }
+                    let photo=GrayFrame(width:321,height:321,pixels:image)
+                    let shift=kind=="split" ? 0.5:0.40
+                    if kind != "noFit" {
+                        o.footprints=[shape(p,dx:-Double(dx)*shift,dy:-Double(dy)*shift,quality:0.79)]
+                    }
+                    var comparison=Policy.AppearanceComparison()
+                    switch kind {
+                    case "hand":o.handObstructed=true
+                    case "lighting":o.lightingBlocked=true
+                    case "manual":o.manualPoints=[q]
+                    case "alias":o.trackedAssignments=[p:q]
+                    case "covered":o.coveredGridPoints=[q]
+                    case "secondDisk":o.footprints.append(shape(q))
+                    case "extra":reading(&o,0,.black,1)
+                    case "moved":comparison.possibleChanges=[q]
+                    default:break
+                    }
+                    let result=Policy.reconcile(observation:o,expected:expected,accepted:previous,
+                        pendingPoint:kind=="wrongPoint" ? 0:p,expectedPlacementColor:.black,
+                        quarantined:kind=="quarantined" ? [q]:[],appearance:comparison,
+                        placementImage:kind=="missingImage" ? nil:(photo,grid),prisonerPoints:kind=="prisoner" ? [q]:[])
+                    let clear=result.freshPoints.contains(p) && result.values[q]=="empty" &&
+                        result.freshEmptyPlacementNeighbors[p]==[q] && !result.ambiguousPoints.contains(p)
+                    check(clear == (kind=="visible" || kind=="noFit"),"Weak neighbor \(kind), direction \(step)")
+                }
+            }
+        }
+        do {
             // Black 67 E3. The crossing is inside the disk despite the
             // 0.36-cell displacement toward an uncertain, previously empty D3.
             var previous=Array(repeating:"empty",count:361)

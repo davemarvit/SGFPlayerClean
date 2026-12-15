@@ -58,6 +58,40 @@ enum PhysicalBoardTransitionEvidence {
             shape.contains(crossing,padding:-0.08)
     }
 
+    // A neighboring stone can cover the arm pointing toward it. Check the
+    // center, the two transverse arms and the receding arm in the same image.
+    // Coordinates are in cells, with +v toward the new black stone.
+    static func exposedBesideBlack(_ frame:GrayFrame,grid:BoardCalibration,empty:Int,stone:Int)->Bool {
+        let size=grid.size
+        guard size>2,(0..<size*size).contains(empty),(0..<size*size).contains(stone) else {return false}
+        let x=Double(empty%size),y=Double(empty/size)
+        let dx=Double(stone%size)-x,dy=Double(stone/size)-y
+        guard abs(dx)+abs(dy)==1,x>0,y>0,x<Double(size-1),y<Double(size-1) else {return false}
+        func level(_ u:Double,_ v:Double)->Double? {
+            frame.sample(grid.point(col:x+u*dy+v*dx,row:y-u*dx+v*dy))
+        }
+        // A dark target center and visible board at the other center must
+        // coexist. A label or the saved move alone never supplies either.
+        for u in [-0.05,0,0.05] {
+            for v in [-0.05,0,0.05] {
+                guard let center=level(u,v),(0.36...0.80).contains(center),
+                      let body=level(u,1+v),body<0.35 else {return false}
+            }
+        }
+        // Require wood on the far side of each arm. Search across a narrow
+        // band for the ink to tolerate the subpixel registration error.
+        var left=0,right=0,away=0
+        for d in [0.12,0.18,0.24] {
+            guard let a=level(-d,-d),let b=level(d,-d),
+                  (0.45...0.80).contains(a),(0.45...0.80).contains(b) else {return false}
+            let band=[-0.05,-0.025,0,0.025,0.05]
+            if let ink=band.compactMap({level(-d,$0)}).min(),ink>=0.36,a-ink>=0.025 {left+=1}
+            if let ink=band.compactMap({level(d,$0)}).min(),ink>=0.36,b-ink>=0.025 {right+=1}
+            if let ink=band.compactMap({level($0,-d)}).min(),ink>=0.36,min(a,b)-ink>=0.025 {away+=1}
+        }
+        return min(left,right,away)>=2
+    }
+
     static func reconcile(observation:BoardObservation,expected:[String],accepted:[String]?,
                           pendingPoint:Int?,expectedPlacementColor:Occupancy?,
                           quarantined:Set<Int>=[],weakWhiteChallenges:Set<Int>=[],
@@ -65,6 +99,7 @@ enum PhysicalBoardTransitionEvidence {
                           independentlyVerifiedPendingWhite:Bool=false,independentlyOccupied:Set<Int>=[],
                           appearance:AppearanceComparison?=nil,
                           opticalWhiteTarget:KnownPendingWhiteEvidence.OpticalTargetWitness?=nil,
+                          placementImage:(frame:GrayFrame,grid:BoardCalibration)?=nil,
                           prisonerPoints:Set<Int>=[],capturedEdgeEmptyProof:Set<Int>=[],
                           stabilizedEmptyRestorations:Set<Int>=[],
                           markedWhiteFits:Set<Int>=[],earlyReplyColor:Occupancy?=nil,
@@ -399,6 +434,36 @@ enum PhysicalBoardTransitionEvidence {
         result.challengePoints.formUnion(geometricChallenges)
         result.weakWhiteChallengePoints=result.weakWhiteChallengePoints.intersection(result.challengePoints)
             .subtracting(Set(expected.indices.filter {hasObject($0)})).subtracting(geometricChallenges)
+        // Resolve only this weak neighbor of a single positive Black addition.
+        // A low-quality/missing rim is not a reason to require the hidden fourth
+        // arm. A conflicting disk, challenged history or ambiguous target still wins.
+        func exposedNeighbor(_ q:Int,beside p:Int)->Bool {
+            guard pendingPoint==p,let image=placementImage,image.grid.size==size,
+                  accepted?[p]=="empty",accepted?[q]=="empty",prisonerPoints.isEmpty,
+                  result.candidatePoints==[p],!result.ambiguousPoints.contains(p),
+                  !result.ambiguousPoints.contains(q),!result.challengePoints.contains(q),
+                  !hasObject(q),!aliases.contains(p),!aliases.contains(q),manual.isEmpty,
+                  observation.handObstructed==false,!observation.lightingBlocked,
+                  observation.centeringEvidence.isEmpty,
+                  appearance?.possibleChanges.contains(q) != true,
+                  appearance?.possibleChanges.contains(p) != true,
+                  let target=byPoint[p],target.occupancy == .black,target.confidence>=0.95,
+                  target.delta.isFinite,target.delta <= -0.15,
+                  let neighbor=byPoint[q],neighbor.occupancy == .uncertain || neighbor.occupancy == .empty,
+                  neighbor.confidence>=0.5,abs(neighbor.delta)<=0.065 else {return false}
+            let crossing=ImagePoint(x:Double(p%size),y:Double(p/size))
+            let other=ImagePoint(x:Double(q%size),y:Double(q/size))
+            let own=shapes.filter{$0.row*size+$0.col==p}
+            guard own.count<=1,!shapes.contains(where:{
+                $0.row*size+$0.col != p && $0.contains(crossing,padding:0.08)
+            }) else {return false}
+            if let disk=own.first {
+                let distance=hypot(disk.center.x-crossing.x,disk.center.y-crossing.y)
+                guard disk.contains(crossing),!disk.contains(other,padding:0.08),
+                      hypot(disk.center.x-other.x,disk.center.y-other.y)-distance>=0.10 else {return false}
+            }
+            return exposedBesideBlack(image.frame,grid:image.grid,empty:q,stone:p)
+        }
         // Keep the original neighbor rule for every new stone, including wrong
         // colors. Only CURRENT unique geometry plus unchallenged accepted empty
         // neighbors permits retention; a missing fit/offset is never unique.
@@ -412,7 +477,7 @@ enum PhysicalBoardTransitionEvidence {
                           neighbor.occupancy == .uncertain || neighbor.confidence<0.8 || retainedNoise.contains(q) else {continue}
                     if capturedEdgeEmpty.contains(q) && !geometricChallenges.contains(q) ||
                         neighbor.occupancy == .empty && observation.hasFreshEmptyCrossingEvidence(at:q) &&
-                        !manual.contains(q) && !aliases.contains(q) {
+                        !manual.contains(q) && !aliases.contains(q) || exposedNeighbor(q,beside:p) {
                         result.freshEmptyPlacementNeighbors[p,default:[]].append(q)
                     } else if (result.uniquelyLocatedPoints.contains(p) || (independentlyVerifiedPendingWhite && p==pendingPoint)),accepted?[q]=="empty",
                               !prisonerPoints.contains(q),
