@@ -45,6 +45,8 @@ enum PhysicalBoardTransitionEvidence {
         var unresolvedPoints=Set<Int>()
         var unresolvedPlacementNeighbors=[Int:[Int]]()
         var freshEmptyPlacementNeighbors=[Int:[Int]]()
+        var edgeProfiles=[Int:EdgeProfile]()
+        var projectedEmptyNeighbors=Set<Int>()
         var reusedPlacementNeighbors=[Int:[Int]]()
     }
 
@@ -58,15 +60,24 @@ enum PhysicalBoardTransitionEvidence {
             shape.contains(crossing,padding:-0.08)
     }
 
-    // A neighboring stone can cover the arm pointing toward it. Check the
-    // center, the two transverse arms and the receding arm in the same image.
+    // A neighboring stone can cover the arm pointing toward it. Check both
+    // centers and the remaining printed lines in the same image.
     // Coordinates are in cells, with +v toward the new black stone.
-    static func exposedBesideBlack(_ frame:GrayFrame,grid:BoardCalibration,empty:Int,stone:Int)->Bool {
+    static func exposedBesideBlack(_ frame:GrayFrame,grid:BoardCalibration,empty:Int,stone:Int,
+                                   requireCompleteEdge:Bool=false)->Bool {
         let size=grid.size
         guard size>2,(0..<size*size).contains(empty),(0..<size*size).contains(stone) else {return false}
         let x=Double(empty%size),y=Double(empty/size)
         let dx=Double(stone%size)-x,dy=Double(stone/size)-y
-        guard abs(dx)+abs(dy)==1,x>0,y>0,x<Double(size-1),y<Double(size-1) else {return false}
+        guard abs(dx)+abs(dy)==1 else {return false}
+        let last=Double(size-1)
+        let edge=x==0 || y==0 || x==last || y==last
+        guard edge || !requireCompleteEdge else {return false}
+        // Only a move one line inward can hide the stem of a noncorner T.
+        // Exclude corners and neighbors along the same edge.
+        if edge {
+            guard x+dx>0,y+dy>0,x+dx<last,y+dy<last else {return false}
+        }
         func level(_ u:Double,_ v:Double)->Double? {
             frame.sample(grid.point(col:x+u*dy+v*dx,row:y-u*dx+v*dy))
         }
@@ -76,6 +87,35 @@ enum PhysicalBoardTransitionEvidence {
             for v in [-0.05,0,0.05] {
                 guard let center=level(u,v),(0.36...0.80).contains(center),
                       let body=level(u,1+v),body<0.35 else {return false}
+            }
+        }
+        if edge {
+            // There is no outward arm. Require a visible strip of wood beyond
+            // the line, including directly opposite the stone. A clipped view
+            // cannot establish this. Keep the inner flank close to the line
+            // because the projected stone can obscure wood farther inward.
+            let distances=[0.12,0.18,0.24]
+            for d in distances {
+                guard let wood=level(0,-d),(0.45...0.80).contains(wood) else {return false}
+                for u in [-d,d] {
+                    guard let side=level(u,-d),(0.45...0.80).contains(side),
+                          abs(side-wood)<=0.10 else {return false}
+                }
+            }
+            // One shared alignment must explain the center and both halves
+            // of the perimeter line. A shadow boundary has only one light flank.
+            return [-0.05,-0.025,0,0.025,0.05].contains { offset in
+                guard let center=level(0,offset),let outside=level(0,-0.12),
+                      outside-center>=0.025 else {return false}
+                func visible(_ u:Double)->Bool {
+                    guard let ink=level(u,offset),ink>=0.36,
+                          let outer=level(u,-0.12),let inner=level(u,0.075),
+                          (0.45...0.80).contains(outer),(0.45...0.80).contains(inner) else {return false}
+                    return min(outer,inner)-ink>=0.025
+                }
+                let required=requireCompleteEdge ? distances.count:2
+                return distances.filter{visible(-$0)}.count>=required &&
+                    distances.filter{visible($0)}.count>=required
             }
         }
         // Require wood on the far side of each arm. Search across a narrow
@@ -90,6 +130,49 @@ enum PhysicalBoardTransitionEvidence {
             if let ink=band.compactMap({level($0,-d)}).min(),ink>=0.36,min(a,b)-ink>=0.025 {away+=1}
         }
         return min(left,right,away)>=2
+    }
+
+    // A thick stone can project over the perimeter. Compare the predicted
+    // exterior of an edge stone with the full silhouette of an inward stone.
+    // This classifies the pixels only. It cannot create a placement.
+    enum EdgeProfile:String {case darkExterior,brightExterior,inconclusive,wood,inwardBlack}
+    static func edgeProfile(_ frame:GrayFrame,grid:BoardCalibration,edge:Int,stone:Int)->EdgeProfile? {
+        let size=grid.size,last=size-1
+        guard size>2,(0..<size*size).contains(edge),(0..<size*size).contains(stone) else {return nil}
+        let x=edge%size,y=edge/size,dx=stone%size-x,dy=stone/size-y
+        guard x==0 || y==0 || x==last || y==last,abs(dx)+abs(dy)==1,
+              x+dx>0,y+dy>0,x+dx<last,y+dy<last else {return nil}
+        func strip(_ v:Double,_ half:Int)->[Double] {
+            (-half...half).compactMap { i in
+                let u=Double(i)/10
+                let pt=grid.point(col:Double(x)+u*Double(dy)+v*Double(dx),
+                                  row:Double(y)-u*Double(dx)+v*Double(dy))
+                guard pt.x*Double(frame.width-1)>=1,(1-pt.x)*Double(frame.width-1)>=1,
+                      pt.y*Double(frame.height-1)>=1,(1-pt.y)*Double(frame.height-1)>=1 else {return nil}
+                return frame.patchMean(pt)
+            }
+        }
+        let exterior=[-0.18,-0.26,-0.34].flatMap{strip($0,2)}
+        guard exterior.count==15,let low=exterior.min(),let high=exterior.max() else {return .inconclusive}
+        if exterior.filter({$0<0.45}).count>=10 {return .darkExterior}
+        if exterior.filter({$0>0.80}).count>=10 {return .brightExterior}
+        guard low>=0.48,high<=0.78,high-low<=0.12 else {return .inconclusive}
+
+        // The body must widen from the line, remain continuous across
+        // the gap and extend past the inner crossing. Reject a flat shadow,
+        // a halfway disk ending at the target and a dark line on its own.
+        func width(_ v:Double)->Int {
+            let row=strip(v,4)
+            return row.count==9 ? row.filter{$0<0.43}.count : -1
+        }
+        let core=strip(1,1)
+        guard core.count==3,core.allSatisfy({$0<0.35}),
+              (0...4).contains(width(0)),width(0.10)>=3,
+              [0.22,0.36,0.5,0.64,0.78,0.92].allSatisfy({
+                  width($0)>=6 && strip($0,2).filter{$0<0.43}.count>=3
+              }),
+              width(1)>=5,width(1.10)>=3 else {return .wood}
+        return .inwardBlack
     }
 
     static func reconcile(observation:BoardObservation,expected:[String],accepted:[String]?,
@@ -436,11 +519,12 @@ enum PhysicalBoardTransitionEvidence {
             .subtracting(Set(expected.indices.filter {hasObject($0)})).subtracting(geometricChallenges)
         // Resolve only this weak neighbor of a single positive Black addition.
         // A low-quality/missing rim is not a reason to require the hidden fourth
-        // arm. A conflicting disk, challenged history or ambiguous target still wins.
-        func exposedNeighbor(_ q:Int,beside p:Int)->Bool {
+        // arm. Only a separately verified inward projection can resolve
+        // assignment ambiguity. Conflicts and challenged neighbors still win.
+        func exposedNeighbor(_ q:Int,beside p:Int,profile:EdgeProfile?)->Bool {
             guard pendingPoint==p,let image=placementImage,image.grid.size==size,
                   accepted?[p]=="empty",accepted?[q]=="empty",prisonerPoints.isEmpty,
-                  result.candidatePoints==[p],!result.ambiguousPoints.contains(p),
+                  result.candidatePoints==[p],profile==nil || !observation.coveredGridPoints.contains(p),
                   !result.ambiguousPoints.contains(q),!result.challengePoints.contains(q),
                   !hasObject(q),!aliases.contains(p),!aliases.contains(q),manual.isEmpty,
                   observation.handObstructed==false,!observation.lightingBlocked,
@@ -450,7 +534,7 @@ enum PhysicalBoardTransitionEvidence {
                   let target=byPoint[p],target.occupancy == .black,target.confidence>=0.95,
                   target.delta.isFinite,target.delta <= -0.15,
                   let neighbor=byPoint[q],neighbor.occupancy == .uncertain || neighbor.occupancy == .empty,
-                  neighbor.confidence>=0.5,abs(neighbor.delta)<=0.065 else {return false}
+                  neighbor.delta.isFinite else {return false}
             let crossing=ImagePoint(x:Double(p%size),y:Double(p/size))
             let other=ImagePoint(x:Double(q%size),y:Double(q/size))
             let own=shapes.filter{$0.row*size+$0.col==p}
@@ -459,10 +543,35 @@ enum PhysicalBoardTransitionEvidence {
             }) else {return false}
             if let disk=own.first {
                 let distance=hypot(disk.center.x-crossing.x,disk.center.y-crossing.y)
-                guard disk.contains(crossing),!disk.contains(other,padding:0.08),
+                guard disk.contains(crossing),!disk.contains(other),
                       hypot(disk.center.x-other.x,disk.center.y-other.y)-distance>=0.10 else {return false}
+                // With the printed line hidden require a separate, strong
+                // inward outline, closer to the target than every alternative.
+                if profile == .inwardBlack,neighbor.occupancy == .uncertain,neighbor.delta <= -0.15,
+                   disk.quality>=0.86,(0.36...0.65).contains(disk.radiusCol),
+                   (0.36...0.65).contains(disk.radiusRow) {
+                    for row in p/size-1...p/size+1 {
+                        for col in p%size-1...p%size+1 where row*size+col != p && row*size+col != q {
+                            let rival=ImagePoint(x:Double(col),y:Double(row))
+                            guard !disk.contains(rival,padding:0.08),
+                                  hypot(disk.center.x-rival.x,disk.center.y-rival.y)-distance>=0.10 else {return false}
+                        }
+                    }
+                    result.projectedEmptyNeighbors.insert(q)
+                    return true
+                }
+                guard !disk.contains(other,padding:0.08) else {return false}
             }
-            return exposedBesideBlack(image.frame,grid:image.grid,empty:q,stone:p)
+            guard !result.ambiguousPoints.contains(p),abs(neighbor.delta)<=0.065 else {return false}
+            // Reference votes include wood hidden by the adjacent disk. When
+            // fewer than half agree, require a nearly unchanged median and
+            // all six perimeter samples. Never reuse this exception inside.
+            let weak=neighbor.confidence<0.5
+            if weak {
+                guard neighbor.occupancy == .uncertain,neighbor.confidence>=0.40,
+                      abs(neighbor.delta)<=0.025 else {return false}
+            }
+            return exposedBesideBlack(image.frame,grid:image.grid,empty:q,stone:p,requireCompleteEdge:weak)
         }
         // Keep the original neighbor rule for every new stone, including wrong
         // colors. Only CURRENT unique geometry plus unchallenged accepted empty
@@ -475,12 +584,27 @@ enum PhysicalBoardTransitionEvidence {
                     let q=r*size+c
                     guard q != p,expected[q]=="empty",let neighbor=byPoint[q],
                           neighbor.occupancy == .uncertain || neighbor.confidence<0.8 || retainedNoise.contains(q) else {continue}
+                    // Exterior evidence of another stone (or a clipped or
+                    // mixed strip) must also block fallback to empty history.
+                    if p==pendingPoint,effectiveColor(p) == .black,accepted?[q]=="empty",prisonerPoints.isEmpty,
+                       let image=placementImage,image.grid.size==size,
+                       let profile=edgeProfile(image.frame,grid:image.grid,edge:q,stone:p) {
+                        result.edgeProfiles[q]=profile
+                        if profile != .wood && profile != .inwardBlack {
+                            result.unresolvedPlacementNeighbors[p,default:[]].append(q)
+                            result.ambiguousPoints.insert(p)
+                            continue
+                        }
+                    }
                     if capturedEdgeEmpty.contains(q) && !geometricChallenges.contains(q) ||
                         neighbor.occupancy == .empty && observation.hasFreshEmptyCrossingEvidence(at:q) &&
-                        !manual.contains(q) && !aliases.contains(q) || exposedNeighbor(q,beside:p) {
+                        !manual.contains(q) && !aliases.contains(q) || exposedNeighbor(q,beside:p,profile:result.edgeProfiles[q]) {
                         result.freshEmptyPlacementNeighbors[p,default:[]].append(q)
                     } else if (result.uniquelyLocatedPoints.contains(p) || (independentlyVerifiedPendingWhite && p==pendingPoint)),accepted?[q]=="empty",
                               !prisonerPoints.contains(q),
+                              // A large change at the edge needs a current
+                              // explanation even if the target fit is unique.
+                              result.edgeProfiles[q]==nil || abs(neighbor.delta)<0.15,
                               appearance?.possibleChanges.contains(q) != true,!result.challengePoints.contains(q),!manual.contains(q),!aliases.contains(q),
                               !observation.coveredGridPoints.contains(q),
                               !contradictionShapes.contains(where:{$0.row*size+$0.col==q && $0.quality>=0.78}) {
@@ -491,6 +615,11 @@ enum PhysicalBoardTransitionEvidence {
                     }
                 }
             }
+        }
+        if let p=pendingPoint,!result.projectedEmptyNeighbors.isEmpty,
+           result.unresolvedPlacementNeighbors[p]==nil {
+            result.ambiguousPoints.remove(p)
+            result.uniquelyLocatedPoints.insert(p)
         }
         // An opt-in exact-target pixel witness can resolve the pending White's
         // unknown-neighbor ambiguity, but never aliases, physical displacement,

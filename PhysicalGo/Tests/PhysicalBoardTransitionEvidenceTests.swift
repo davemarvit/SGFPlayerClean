@@ -18,16 +18,24 @@ import Foundation
             .init(row:p/size,col:p%size,center:.init(x:Double(p%size)+dx,y:Double(p/size)+dy),radiusCol:0.44,radiusRow:0.44,quality:quality)
         }
         do {
-            // D3 beside C3. The adjacent disk hides one arm of the grid.
-            // Neither a pending decision nor a weak disk fit proves placement.
-            let grid=BoardCalibration(size:9,corners:[.init(x:0,y:0),.init(x:1,y:0),.init(x:1,y:1),.init(x:0,y:1)])!
-            let q=40
-            for step in [-9,9,-1,1] {
+            // D3 beside C3 and the edge case B3 beside A3, in all orientations.
+            // Leave one cell of wood outside the grid for the perimeter checks.
+            let grid=BoardCalibration(size:9,corners:[.init(x:0.1,y:0.1),.init(x:0.9,y:0.1),
+                .init(x:0.9,y:0.9),.init(x:0.1,y:0.9)])!
+            let clipped=BoardCalibration(size:9,corners:[.init(x:0,y:0),.init(x:1,y:0),
+                .init(x:1,y:1),.init(x:0,y:1)])!
+            for (q,step) in [(40,-9),(40,9),(40,-1),(40,1),(4,9),(76,-9),(36,1),(44,-1),(0,9),(4,1)] {
+                let edge=q != 40
                 let p=q+step
                 let dx=p%9-q%9,dy=p/9-q/9
-                for kind in ["visible","noFit","missingImage","wrongPoint","white","noStone","both","centerCovered",
+                let cases = ["visible","noFit","missingImage","wrongPoint","white","noStone","both","centerCovered",
                              "missingArm","blank","shadow","hand","lighting","manual","alias","quarantined",
-                             "covered","secondDisk","split","extra","moved","prisoner","weak","darkNeighbor","unknown"] {
+                             "covered","secondDisk","split","extra","moved","prisoner","weak","darkNeighbor","unknown",
+                             "oneGap","fewVotes","fewVotesMissingInk","fewVotesChanged","insufficient","zeroVotes"]
+                let edgeCases=["outsideDark","outsideBright","brokenLine","wrongAlignment",
+                               "shadowBoundary","missingCenter","halfway","edgeShift","coveredWhite"]
+                let excluded=q==0 || (q==4 && step==1)
+                for kind in excluded ? ["visible"] : cases + (edge ? edgeCases : []) {
                     var previous=Array(repeating:"empty",count:81)
                     if kind=="unknown" {previous[q]="black"}
                     var expected=previous
@@ -35,21 +43,45 @@ import Foundation
                     var o=frame(previous)
                     o.readings[p] = .init(row:p/9,col:p%9,occupancy:kind=="white" ? .white:.black,
                                           confidence:kind=="weak" ? 0.90:1,delta:-0.55)
-                    o.readings[q] = .init(row:q/9,col:q%9,occupancy:.uncertain,confidence:0.64,
-                                          delta:kind=="darkNeighbor" ? -0.3:-0.006)
-                    var image=Array(repeating:UInt8(174),count:321*321)
+                    let votes=kind.hasPrefix("fewVotes") ? 13.0/28 : 0.64
+                    let support=kind=="zeroVotes" ? 0 : (kind=="insufficient" ? 0.39:votes)
+                    let delta=kind=="fewVotesChanged" ? -0.04 : (kind=="darkNeighbor" ? -0.3:-0.006)
+                    o.readings[q] = .init(row:q/9,col:q%9,occupancy:.uncertain,confidence:support,delta:delta)
+                    var image=Array(repeating:UInt8(174),count:401*401)
                     for u in -14...14 {
                         for v in -14...47 {
-                            let x=160+u*dy+v*dx,y=160-u*dx+v*dy
+                            let x=(q%9+1)*40+u*dy+v*dx,y=(q/9+1)*40-u*dx+v*dy
                             var value:UInt8=174
-                            if kind != "blank" && (u==0 || (v==0 && !(kind=="missingArm" && u<0))) {value=133}
+                            let line=kind=="edgeShift" ? 1 : (kind=="wrongAlignment" && u<0 ? -2:0)
+                            if kind != "blank" && ((u==0 && (!edge || v>0)) ||
+                                (v==line && !(kind=="missingArm" && u<0))) {value=133}
                             if v>=5 && kind != "noStone" {value=kind=="shadow" ? 121:28}
                             if kind=="both" && v<5 {value=23}
                             if kind=="centerCovered" && u==0 && v==0 {value=25}
-                            image[y*321+x]=value
+                            if (kind=="fewVotesMissingInk" || kind=="oneGap") && u>8 && v==0 {value=174}
+                            if kind=="outsideDark" && v < -3 {value=30}
+                            if kind=="outsideBright" && v < -3 {value=240}
+                            if kind=="brokenLine" && u>0 && v==0 && u<9 {value=174}
+                            if kind=="shadowBoundary" && v>=0 && v<5 {value=133}
+                            if kind=="missingCenter" && u==0 && abs(v)<=2 {value=174}
+                            if kind=="halfway" {value=(1...39).contains(v) ? 30:174}
+                            if kind=="coveredWhite" && v<5 {value=235}
+                            image[y*401+x]=value
                         }
                     }
-                    let photo=GrayFrame(width:321,height:321,pixels:image)
+                    let photo=GrayFrame(width:401,height:401,pixels:image)
+                    if edge && !excluded && kind=="visible" {
+                        // Keep the same pixels but move the calibrated edge onto
+                        // the image boundary. Interior samples remain visible.
+                        let originX=dx==1 ? 0 : (dx == -1 ? 80:40)
+                        let originY=dy==1 ? 0 : (dy == -1 ? 80:40)
+                        let cropped=(0...320).flatMap { y in
+                            let start=(y+originY)*401+originX
+                            return image[start...start+320]
+                        }
+                        let crop=GrayFrame(width:321,height:321,pixels:cropped)
+                        check(!Policy.exposedBesideBlack(crop,grid:clipped,empty:q,stone:p),"Clipped edge")
+                    }
                     let shift=kind=="split" ? 0.5:0.40
                     if kind != "noFit" {
                         o.footprints=[shape(p,dx:-Double(dx)*shift,dy:-Double(dy)*shift,quality:0.79)]
@@ -72,7 +104,69 @@ import Foundation
                         placementImage:kind=="missingImage" ? nil:(photo,grid),prisonerPoints:kind=="prisoner" ? [q]:[])
                     let clear=result.freshPoints.contains(p) && result.values[q]=="empty" &&
                         result.freshEmptyPlacementNeighbors[p]==[q] && !result.ambiguousPoints.contains(p)
-                    check(clear == (kind=="visible" || kind=="noFit"),"Weak neighbor \(kind), direction \(step)")
+                    let allowed = !excluded && (["visible","noFit","edgeShift","oneGap"].contains(kind) || (edge && kind=="fewVotes"))
+                    check(clear == allowed,"Weak neighbor \(kind), neighbor \(q), direction \(step)")
+                }
+            }
+            for (q,step) in [(4,9),(76,-9),(36,1),(44,-1)] {
+                let p=q+step,dx=p%9-q%9,dy=p/9-q/9
+                let prior=Array(repeating:"empty",count:81)
+                var expected=prior
+                expected[p]="black"
+                for kind in ["inward","doubleBlack","doubleWhite","mixed","shadow","gap","halfway",
+                             "noFit","poorFit","split","hand","light","manual","covered","alias","prior",
+                             "quarantine","contradiction","second","extra","prisoner","changed","wrong",
+                             "weak","darkHistory","brightHistory","gapHistory","otherNeighbor","missingImage"] {
+                    var pixels=Array(repeating:UInt8(172),count:401*401)
+                    for v in -16...50 {
+                        for u in -20...20 {
+                            let x=(q%9+1)*40+u*dy+v*dx,y=(q/9+1)*40-u*dx+v*dy
+                            let disk=pow(Double(v-22)/23,2)+pow(Double(u)/19,2)<=1
+                            var ink:UInt8=disk ? 30:172
+                            if kind=="shadow" && v>=0 {ink=30}
+                            if (kind=="gap" || kind=="gapHistory") && (16...24).contains(v) {ink=172}
+                            if kind=="halfway" && v>=40 {ink=172}
+                            if v < -3 {
+                                if ["doubleBlack","darkHistory"].contains(kind) {ink=30}
+                                if ["doubleWhite","brightHistory"].contains(kind) {ink=242}
+                                if kind=="mixed" && u>0 {ink=240}
+                            }
+                            pixels[y*401+x]=ink
+                        }
+                    }
+                    let photo=GrayFrame(width:401,height:401,pixels:pixels)
+                    var o=frame(prior)
+                    o.readings[p] = .init(row:p/9,col:p%9,occupancy:kind=="wrong" ? .white:.black,
+                                          confidence:kind=="weak" ? 0.91:1,delta:-0.45)
+                    o.readings[q] = .init(row:q/9,col:q%9,occupancy:.uncertain,confidence:0,delta:-0.36)
+                    let shift=kind=="split" ? 0.5:0.4
+                    o.footprints=[.init(row:p/9,col:p%9,center:.init(x:Double(p%9)-shift*Double(dx),
+                        y:Double(p/9)-shift*Double(dy)),radiusCol:0.52,radiusRow:0.52,quality:kind=="poorFit" ? 0.8:0.90)]
+                    var changes=Policy.AppearanceComparison()
+                    switch kind {
+                    case "darkHistory","brightHistory","gapHistory":o.footprints=[shape(p)]
+                    case "otherNeighbor":reading(&o,p+step,.uncertain,0)
+                    case "noFit":o.footprints=[]
+                    case "hand":o.handObstructed=true
+                    case "light":o.lightingBlocked=true
+                    case "manual":o.manualPoints=[q]
+                    case "covered":o.coveredGridPoints=[q]
+                    case "alias":o.trackedAssignments=[p:q]
+                    case "second":o.footprints.append(shape(q))
+                    case "extra":reading(&o,0,.black,1)
+                    case "changed":changes.possibleChanges=[q]
+                    default:break
+                    }
+                    let r=Policy.reconcile(observation:o,expected:expected,accepted:kind=="prior" ? nil:prior,
+                        pendingPoint:p,expectedPlacementColor:.black,quarantined:kind=="quarantine" ? [q]:[],
+                        independentlyOccupied:kind=="contradiction" ? [q]:[],appearance:changes,
+                        placementImage:kind=="missingImage" ? nil:(photo,grid),prisonerPoints:kind=="prisoner" ? [q]:[])
+                    if kind=="inward" {
+                        check(r.projectedEmptyNeighbors==[q] && r.values[q]=="empty" && r.freshPoints.contains(p) &&
+                              r.uniquelyLocatedPoints==[p],"Inward outline at \(p)")
+                    } else {
+                        check(r.values[p] != "black","Projected rival \(kind) at \(p)")
+                    }
                 }
             }
         }

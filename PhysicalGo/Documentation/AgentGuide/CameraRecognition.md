@@ -12,7 +12,11 @@ Dave because confidential information may be visible.
 
 ## Pending Black placement beside a weak crossing
 
-In `PhysicalAI.consume`, a pending Black placement can supply the aligned dark image to `PhysicalBoardTransitionEvidence.reconcile`. When one previously empty crossing has a strong new Black reading and a previously empty neighbor has weak support, inspect `exposedBesideBlack`. The new stone can darken the neighbor’s sampling window on one side. Check the two centers, exposed wood and three grid arms away from that edge. The raw reading stays available for diagnosis. A successful check appears in `freshEmptyPlacementNeighbors`. A competing stone, contradictory outline, covered view or unresolved prior challenge requires its own resolution. This path has no authority to indicate a target or alter the last verified position on its own.
+In `PhysicalAI.consume`, a pending Black placement can supply the current aligned dark image to `PhysicalBoardTransitionEvidence.reconcile`. For a single strong addition beside a weak, previously empty crossing, `exposedBesideBlack` checks both centers, exposed wood and three printed arms away from the new stone. At a noncorner edge with the stone one line inward, check both halves of the perimeter line on one alignment and wood outside the grid. Sparse reference votes require all six line samples and nearly unchanged brightness. Success appears in `freshEmptyPlacementNeighbors`.
+
+When thickness or perspective hides the crossing, inspect `edgeProfiles`. A stone on the edge should change a strip outside the line. The check samples 15 small patches there. Dark, bright, clipped or mixed exterior evidence blocks fallback to the old empty label. Wood alone cannot resolve an occlusion. The `inwardBlack` profile also requires a dark silhouette widening from the edge, spanning the gap and extending beyond the inner crossing. To resolve the assignment, a separate current strong Black reading and a fitted outline must favor the inward intersection over every rival. Inspect `projectedEmptyNeighbors` for that result. An uncertain target still waits.
+
+The raw readings and offsets remain available. A competing stone, contradictory outline, covered view, unresolved prior challenge or another unresolved neighbor still blocks acceptance. This comparison has no authority to indicate a target, clear a hand, accept captures or advance a move by itself.
 
 ## Setup reset
 

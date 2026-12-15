@@ -1504,6 +1504,10 @@ struct PhysicalAIGuidanceTarget: Equatable {
         if !unresolvedNeighbors.isEmpty {
             detail["unresolvedPlacementNeighbors"]=unresolvedNeighbors.map { ["point":$0.key,"neighbors":$0.value] as [String:Any] }
         }
+        if !transition.edgeProfiles.isEmpty {
+            detail["edgeProfiles"]=transition.edgeProfiles.map {["point":$0.key,"profile":$0.value.rawValue] as [String:Any]}
+            detail["projectedEmptyNeighbors"]=transition.projectedEmptyNeighbors.sorted()
+        }
         if !freshEmptyNeighbors.isEmpty {
             detail["freshEmptyPlacementNeighbors"]=freshEmptyNeighbors.map { ["point":$0.key,"neighbors":$0.value] as [String:Any] }
         }
