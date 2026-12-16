@@ -235,7 +235,14 @@ struct HandOutlineTracker {
                             let entries=(0..<4).filter {side in
                                 hasSolidExteriorCore(component,frame:frame,edge:side)
                             }
-                            guard !entries.isEmpty,!entryPreservesTexture(component,frame:frame,background:background) else {continue}
+                            guard !entries.isEmpty else {continue}
+                            // An exterior change can contribute hundreds of samples to
+                            // a one-sample fringe on the wood. Require independent
+                            // interior support before a weak, pose-free fringe can
+                            // start a track. Never release an existing track here.
+                            if pose?.reliable==true,pose?.hands.isEmpty==true,
+                               !hasInteriorSupport(component,frame:frame,background:background) {continue}
+                            guard !entryPreservesTexture(component,frame:frame,background:background) else {continue}
                             active=true;edge=entries.min{boundary.depth(x:component.x,y:component.y,edge:$0)<boundary.depth(x:component.x,y:component.y,edge:$1)}!
                             center=(component.x,component.y);direction=nil;appearance=nil;clearTimes=[];timing.reset()
                             timing.observe(depth:max(0.01,component.maximum),at:time)
@@ -292,17 +299,7 @@ struct HandOutlineTracker {
         let solidComponents=hand==false ? components(mask.core,core:mask.core,frame:frame):[]
         let crossingCore=Set(solidComponents.filter {c in
             guard c.minimum<0,hasSolidExteriorCore(c,frame:frame,edge:edge) else {return false}
-            var inside=0
-            for i in c.indices {
-                let p=frame.grid(i),high=Double(frame.cells)-0.25
-                let depth=frame.boundary?.minimumDepth(x:p.0,y:p.1) ?? min(p.0+0.75,p.1+0.75,high-p.0,high-p.1)
-                // Retain a narrow fingertip with a full core pixel inside the
-                // guard, or a broad shallow intrusion. A few half-pixel edge
-                // samples cannot borrow an off-board object's solid area.
-                if depth>=1/HandOutlineFrame.scale-(frame.boundary == nil ? 0:1e-9) {return true}
-                if depth>0 {inside+=1;if inside>=9 {return true}}
-            }
-            return false
+            return hasInteriorSupport(c,frame:frame)
         }.flatMap(\.indices))
         // A hand can merge with a large illumination change. Its centroid
         // then jumps away even while the original rim crossing is visible.
@@ -711,6 +708,30 @@ struct HandOutlineTracker {
             }
         }
         return .init(reference:reference.id,edge:side,column:column,time:time,pixels:pixels)
+    }
+
+    /// Count only core samples within the physical polygon, even at corners.
+    /// Use the established one-sample depth or broad shallow crossing rule.
+    /// For new entries preserve even a single shallow sample if it passes
+    /// the ordinary foreground test without the diagonal rim allowance.
+    private func hasInteriorSupport(_ component:Component,frame:HandOutlineFrame,
+                                    background:HandOutlineFrame?=nil)->Bool {
+        var inside=0
+        for i in component.indices {
+            let p=frame.grid(i),high=Double(frame.cells)-0.25
+            let depth=frame.boundary?.minimumDepth(x:p.0,y:p.1) ?? min(p.0+0.75,p.1+0.75,high-p.0,high-p.1)
+            if depth>=1/HandOutlineFrame.scale-(frame.boundary == nil ? 0:1e-9) {return true}
+            guard depth>0 else {continue}
+            inside+=1
+            if inside>=9 {return true}
+            if let background {
+                let current=frame.pixels[i],prior=background.pixels[i]
+                if abs(current.light-prior.light)>0.10 {return true}
+                let r=Double(current.red-prior.red),g=Double(current.green-prior.green)
+                if r*r+g*g+(r+g)*(r+g)>0.035*0.035 {return true}
+            }
+        }
+        return false
     }
 
     /// A solid interior stone cannot borrow a sub-sample exterior sliver to

@@ -129,6 +129,28 @@ import Foundation
             check(missed.observe(frame(edge:edge,tip:0.3,lateral:lateral),pose:clear,at:0.3,source:"missed").obstructed==true,
                   "Boundary-crossing shallow fingertip must seed without a hand pose")
         }}
+        // A large exterior change grazes one sampled row just inside the
+        // measured rim. Test width, depth and strength independently.
+        let fractional=HandBoardBoundary(size:9,vertices:[.init(x:-0.85,y:-0.85),.init(x:8.85,y:-0.85),
+            .init(x:8.85,y:8.85),.init(x:-0.85,y:8.85)])!
+        for edge in 0..<4 {for mode in ["fringe","strong","wide","deep","pose","unknown"] {
+            let background=frame(boundary:fractional)
+            var fringePixels=background.pixels,tracker=HandOutlineTracker()
+            for i in fringePixels.indices {
+                let (x,y)=background.grid(i),d=[y+0.85,8.85-x,8.85-y,x+0.85][edge]
+                let lateral=abs((edge%2==0 ? x:y)-4)
+                if d<0 && lateral<1.6 {fringePixels[i].red+=0.07}
+                if d>0 && d<(mode=="deep" ? 0.35:0.21) && lateral<(mode=="wide" ? 0.8:0.25) {
+                    fringePixels[i].red += mode=="strong" ? 0.07:0.021
+                }
+            }
+            for t in [0.0,0.1,0.2] {_=tracker.observe(background,pose:clear,at:t,source:"fringe")}
+            let evidence:HandMotionPose?=mode=="unknown" ? nil:(mode=="pose" ? pose(edge:edge,y:0):clear)
+            let result=tracker.observe(HandOutlineFrame(width:n,cells:9,pixels:fringePixels,boundary:fractional),pose:evidence,at:0.3,source:"fringe")
+            check(result.obstructed==(mode=="unknown" ? nil:mode != "fringe"),
+                  "Exterior support, edge \(edge), mode \(mode), \(result.reason)")
+        }}
+
         var missed=HandOutlineTracker()
         for t in [0.0,0.1,0.2] {_=missed.observe(frame(),pose:clear,at:t,source:"missed")}
         var mismatch=frame()

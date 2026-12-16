@@ -57,6 +57,20 @@ final class CameraAnalysisPipeline {
         var printedGrid: BoardCalibration? = nil
         var requiresPrintedGrid = false
         var lightweightHeartbeat = false
+        var handReason:String?
+        var handEdge:Int?
+        var handDepth:Double?
+        var detectedHands:Int?
+        var poseReliable:Bool?
+
+        var handTraceFields:[String:String] {
+            ["lightweightHeartbeat":String(lightweightHeartbeat),
+             "handReason":String((handReason ?? "unavailable").prefix(96)),
+             "handEdge":handEdge.map {String($0)} ?? "none",
+             "detectedHands":detectedHands.map {String($0)} ?? "unknown",
+             "poseReliable":poseReliable.map {String($0)} ?? "unknown",
+             "handDepth":handDepth.map {String($0)} ?? "none"]
+        }
 
         var brokerCalibration: BoardCalibration? {
             guard aligned != nil else { return nil }
@@ -214,7 +228,7 @@ final class CameraAnalysisPipeline {
                 let ready=ProcessInfo.processInfo.systemUptime
                 job.publish(evidence)
                 PhysicalLatencyTrace.shared?.record("camera_direct_safety_ready",fields:input.traceFields.merging(
-                    ["lightweightHeartbeat":String(evidence.lightweightHeartbeat)],uniquingKeysWith:{$1}),metrics:[
+                    evidence.handTraceFields,uniquingKeysWith:{$1}),metrics:[
                     "queueSeconds":began-submitted,"analysisSeconds":ready-began,
                     "captureAgeSeconds":ready-captured,"handoffSeconds":ProcessInfo.processInfo.systemUptime-ready])
                 self.traceJob(input,route:"pending",outcome:"publication_offered",submitted:submitted)
@@ -283,6 +297,7 @@ final class CameraAnalysisPipeline {
                     // Bounded text only: no image, readings, checkpoint or new IO.
                     let fields=input.traceFields.merging([
                         "aligned":String(processed.output.aligned != nil),
+                        "handReason":String((processed.output.handOutline?.reason ?? "unavailable").prefix(96)),
                         "handObstructed":processed.output.handObstructed.map {String($0)} ?? "unknown",
                         "exposureFailure":String(processed.output.exposureFailure),
                         "lightingBlocked":processed.output.result.map {String($0.lightingBlocked)} ?? "unknown",
@@ -517,7 +532,9 @@ final class CameraAnalysisPipeline {
                       alignmentRejection:alignmentReport["rejectionReason"] as? String,
                       possibleBoardShift:possibleBoardShift,printedGrid:printedGrid?.calibration,
                       requiresPrintedGrid:input.printedGridCheck == .required,
-                      lightweightHeartbeat:heartbeat))
+                      lightweightHeartbeat:heartbeat,handReason:handOutline?.reason,
+                      handEdge:handOutline?.edge,handDepth:handOutline?.depth,
+                      detectedHands:handPose?.hands.count,poseReliable:handPose?.reliable))
         timing?.mark("safetyDispatch");timing?.finish()
         // A pending safety job does no presentation work.
         if safetyOnly {

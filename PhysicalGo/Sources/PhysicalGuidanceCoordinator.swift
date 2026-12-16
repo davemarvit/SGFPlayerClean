@@ -311,6 +311,9 @@ final class PhysicalGuidanceCoordinator {
     private var lastHazardFrameID:UInt64?
     private var lastPositiveHandFrameID:UInt64?
     private var handReturnNeedsVacancy=false
+    // A hand verdict can publish standby before the host's stop reaches us.
+    // Keep only the point withdrawn for this AI placement and camera scope.
+    private var interruptedPlacement:(sequence:Int,target:Target,scope:Recovery.Scope,setup:String)?
     private var currentFrameFencedByLateHazard=false
     private var clearAt: Double?
     private var targetEmptyAt: Double?
@@ -334,6 +337,7 @@ final class PhysicalGuidanceCoordinator {
     }
     private(set) var dotProof:VerifiedDotMonitor.Proof?
     private static let placementInterruptions=["hand_entered_board","verified_dot_changed"]
+    private static let placementStops=placementInterruptions+["stone_seen_at_target"]
     private var calibrationCompletion: (Target, String?, UUID, PhysicalGuidanceContract.CalibrationResult)?
 
     var adaptiveCalibrationAvailable: Bool {
@@ -362,6 +366,7 @@ final class PhysicalGuidanceCoordinator {
     }
     private func setStandbyEnabled(_ value: Bool) {
         guard value != standbyEnabled else {return}
+        interruptedPlacement=nil
         standbyEnabled=value
         if !value {
             if transientRecovery.isRetainedCameraPending {transientRecovery.reduce(.cancel)}
@@ -372,6 +377,7 @@ final class PhysicalGuidanceCoordinator {
     private func setPlaySession(_ value: PlaySession?) {
         let value=value?.valid == true ? value:nil
         guard value != playSession else {return}
+        interruptedPlacement=nil
         acceptedCompletion=nil
         resetSafetyFrameScope()
         revokeWorkerPublication()
@@ -392,6 +398,7 @@ final class PhysicalGuidanceCoordinator {
     private func setEnabled(_ value: Bool) {
         if value,automatic {readerRequested=true;effects.append(.reader(true))}
         transientRecovery.reduce(.cancel)
+        interruptedPlacement=nil
         if value {manualDarkBarrier=nil}
         resetHandRecoveryEvidence()
         targetEmptyAt=nil;emptyEvidenceAfter=clockNow
@@ -419,6 +426,7 @@ final class PhysicalGuidanceCoordinator {
     }
     private func setTarget(_ value: Target?, accepting:Target?=nil) {
         guard target != value else {return}
+        interruptedPlacement=nil
         handReturnNeedsVacancy=false
         calibrationCompletion=nil
         let completionChanged=acceptedCompletion != accepting
@@ -685,6 +693,13 @@ final class PhysicalGuidanceCoordinator {
             handReturnNeedsVacancy=true
         }
         resetHandRecoveryEvidence()
+        if recoveringPlacementCoverage {
+            if why=="hand_entered_board" {
+                clearAt=nil;clearSafetyFrames.removeAll(keepingCapacity:true)
+                emptyEvidenceAfter=clockNow;requestReconcile()
+            }
+            if Self.placementStops.contains(why) {return}
+        }
         // Recoverable hand/capture observations must not downgrade an existing
         // different latch, including camera/lease faults with stricter recovery.
         if (Self.placementInterruptions+["capture_evidence_changed"]).contains(why),suppressed,reason != why {return}
@@ -705,6 +720,7 @@ final class PhysicalGuidanceCoordinator {
         }
         if standbyFault != nil {standbyFault=nil;holdingInterrupted=false;closeMotorLifecycle()}
         transientRecovery.reduce(.cancel);targetEmptyAt=nil;emptyEvidenceAfter=clockNow
+        interruptedPlacement=nil
         resetHandRecoveryEvidence()
         blockedMove=nil;suppressed=false;reason="explicit_show_again";sequence+=1;requestReconcile()
     }
@@ -769,8 +785,8 @@ final class PhysicalGuidanceCoordinator {
         guard let frame=currentFrame,abs(frame.capturedAtUptime-clearAt)<0.000001 else {return false}
         return acceptsObservation(capturedAt:frame.capturedAtUptime,now:now,requireDarkEvidence:true,wall:wall)
     }
-    private func currentHardFaultScope(_ d:DriverStatus?,wall:Double)->PlaySession? {
-        guard enabled,let d,d.mode=="hardware",d.producer==producer,d.sequence==sequence,
+    private func currentHardFaultScope(_ d:DriverStatus?,wall:Double,revision:Int?=nil)->PlaySession? {
+        guard enabled,let d,d.mode=="hardware",d.producer==producer,d.sequence==(revision ?? sequence),
               d.schemaVersion==wireSchema,(0..<PhysicalGuidanceContract.driverStatusMaxAgeSeconds).contains(wall-d.updatedAtUnix),
               let session=playSession,session.valid else {return nil}
         if wireSchema==2 {
@@ -785,6 +801,20 @@ final class PhysicalGuidanceCoordinator {
             if let p=alignmentPreparation,p.session != session.session || p.size != session.size {return nil}
         }
         return session
+    }
+    private var ordinaryAIPlacement:Target? {
+        guard wireSchema==2,let target,target.purpose==nil,target.source=="ai",
+              recoveryOperation(target).owner==playSession else {return nil}
+        return target
+    }
+    private var interruptedPlacementRevision:Int? {
+        guard let interruptedPlacement,interruptedPlacement.target==ordinaryAIPlacement,
+              interruptedPlacement.scope==recoveryScope else {return nil}
+        return interruptedPlacement.sequence
+    }
+    private var recoveringPlacementCoverage:Bool {
+        transientRecovery.isPending && reason==Recovery.Cause.evidence.rawValue &&
+            interruptedPlacementRevision != nil
     }
     private func latchStandby(_ why: String) {
         transientRecovery.reduce(.cancel)
@@ -848,6 +878,12 @@ final class PhysicalGuidanceCoordinator {
         guard let driver,driver.producer==producer,driver.sequence==sequence,
               driver.schemaVersion==wireSchema,(0..<PhysicalGuidanceContract.driverStatusMaxAgeSeconds).contains(wall-driver.updatedAtUnix),
               !driver.laserOn else {return false}
+        if recoveringPlacementCoverage {
+            guard capturedAt>=emptyEvidenceAfter,matchedStandby(driver),fullOff(driver,wall:wall),
+                  driver.setupId==interruptedPlacement?.setup,
+                  driver.requiresNewRevision != true,
+                  driver.reasonCode==nil || Self.transientReasons.contains(driver.reasonCode!) else {return false}
+        }
         let off: Double
         let watermark: EvidenceAfter?
         if fullOff(driver,wall:wall),let since=driver.offSinceUnix {
@@ -899,13 +935,18 @@ final class PhysicalGuidanceCoordinator {
     }
     private func beginTransientRecovery(_ d:DriverStatus?,now:Double,wall:Double) {
         guard enabled,!gameFaultNeedsRecheck,!controllerResetRequired,
-              let d,d.producer==producer,d.sequence==sequence,d.schemaVersion==wireSchema,
+              let d,d.producer==producer,d.schemaVersion==wireSchema,
               ["hardware","simulation"].contains(d.mode),(0..<PhysicalGuidanceContract.driverStatusMaxAgeSeconds).contains(wall-d.updatedAtUnix),
               let code=d.reasonCode,let cause=Recovery.Cause(rawValue:code),
               cameraContext != nil,blockedMove==nil,
-              standbyFault==nil || standbyFault=="driver_link_lost",
-              !suppressed || (Self.placementInterruptions+["capture_evidence_changed","driver_link_lost"]+Self.transientReasons).contains(reason) else {return}
-        if wireSchema==2 {guard currentHardFaultScope(d,wall:wall) != nil else {return}}
+              standbyFault==nil || standbyFault=="driver_link_lost" else {return}
+        let placementStop=cause == .evidence && d.sequence==interruptedPlacementRevision &&
+            d.setupId==interruptedPlacement?.setup &&
+            (d.sequence==sequence || !transientRecovery.isPending && Self.placementStops.contains(reason))
+        guard d.sequence==sequence || placementStop,
+              !suppressed || (Self.placementInterruptions+["capture_evidence_changed","driver_link_lost"]+Self.transientReasons).contains(reason) ||
+                  placementStop && reason=="stone_seen_at_target" else {return}
+        if wireSchema==2 {guard currentHardFaultScope(d,wall:wall,revision:placementStop ? d.sequence:nil) != nil else {return}}
         let hostCameraStop=cause == .camera && wireSchema==2 && lastAction=="point" &&
             ["transitioning","holding","cooling","off"].contains(d.state)
         guard d.state=="fault" || d.requiresNewRevision==true || hostCameraStop ||
@@ -928,6 +969,7 @@ final class PhysicalGuidanceCoordinator {
             traceCameraRecoveryAdmission(d,wall:wall,trigger:"host",retainWarm:retainWarm,thermalRejection:thermalRejection,
                                          preconditionRejection:eligiblePose ? "standby_precondition":"no_retained_host_handoff")
         }
+        if placementStop {handReturnNeedsVacancy=true}
         enterTransientRecovery(cause:cause,setup:d.setupId,now:now,retainWarm:retainWarm)
     }
     /// The camera gate can expire before the host's matching timeout reaches
@@ -1042,6 +1084,11 @@ final class PhysicalGuidanceCoordinator {
             calibrationCompletion=(target,cameraContext,streamEpoch,result)
         }
         let faultScope=currentHardFaultScope(driver,wall:wall)
+        var interruptedScope:PlaySession?
+        if Self.placementStops.contains(reason) || recoveringPlacementCoverage,
+           let revision=interruptedPlacementRevision,driver?.setupId==interruptedPlacement?.setup {
+            interruptedScope=currentHardFaultScope(driver,wall:wall,revision:revision)
+        }
         let statusAtEntry=driver
         var currentHealthFault:String?
         var admissionMonitor:PhysicalMotorAdmission.Monitor?
@@ -1206,13 +1253,14 @@ final class PhysicalGuidanceCoordinator {
         // Provenance was captured before revisions changed. Notification is an
         // effect dispatched after the resulting OFF, never during mutation.
         var notification=localLinkFault
-        if let session=faultScope,let d=statusAtEntry {
+        if let session=faultScope ?? interruptedScope,let d=statusAtEntry {
             // Host unclassified failures can include normal hand/alignment
             // races. Only explicit hard classification pauses the local game.
             let hardReasons=["controller_fault","laser_transport_fault","serial_authority_expired","laser_setup_fault","laser_optical_fault","laser_operation_fault"]
             let reported=(d.state=="fault" || d.requiresNewRevision==true) && d.reasonCode.map {hardReasons.contains($0)}==true
-            if reported || currentHealthFault != nil {
+            if reported || faultScope != nil && currentHealthFault != nil {
                 let code=reported ? (d.reasonCode ?? "driver_interrupted"):currentHealthFault!
+                if reported,faultScope==nil {latchStandby(code)}
                 notification = .init(session:session,requestSequence:d.sequence,reason:code,detectedAtUptime:now)
             }
         }
@@ -1287,6 +1335,7 @@ final class PhysicalGuidanceCoordinator {
         if action == "point" {
             mayHaveIlluminated=true
             handReturnNeedsVacancy=false
+            if interruptedPlacement?.sequence != sequence {interruptedPlacement=nil}
         }
         if wireSchema==2,action != "off" {
             motorAdmission.reduce(.motorRequest(at:now))
@@ -1317,6 +1366,9 @@ final class PhysicalGuidanceCoordinator {
                target:target,context:cameraContext,epoch:streamEpoch,thermal:driver.thermal,schema:wireSchema)==true {
             if indicatedSession != target.session {indicatedSession=target.session;indicatedMoves=[]}
             phase = .indicating(target)
+            if ordinaryAIPlacement==target,let setup=standbySetup,matchedStandby(driver) {
+                interruptedPlacement=(sequence,target,recoveryScope,setup)
+            }
             if dotScope != nil,let optical=driver.opticalEvidence {
                 dotProof = .init(id:optical.frameID,capturedAt:optical.capturedAtUptime)
             }

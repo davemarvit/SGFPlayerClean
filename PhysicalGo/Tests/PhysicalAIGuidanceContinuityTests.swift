@@ -23,13 +23,16 @@ import Foundation
    let s=PhysicalLaserGuidance.DriverStatus(schemaVersion:1,producer:producer ?? l.producer,sequence:sequence ?? l.sequence,updatedAtUnix:wall-age,mode:mode,state:state,laserOn:false,offSinceUnix:state=="off" ? wall-1:nil,detail:state,evidenceAfter:state=="off" ? .init(streamEpoch:l.frames.streamEpoch,frameID:0,timestampSource:"cameraPresentation"):nil,reasonCode:reason,requiresNewRevision:state=="fault")
    try JSONEncoder().encode(s).write(to:l.directory.appendingPathComponent("status.json"),options:.atomic);if tick {l.tick()}
   }
-  func camera(_ l:PhysicalLaserGuidance) {
-   now+=0.25;wall+=0.25;frameID+=1
-   l.noteFrame(.init(streamEpoch:l.frames.streamEpoch,frameID:frameID,capturedAtUptime:now,arrivedAtUptime:now,capturedAtUnix:wall,timestampSource:"cameraPresentation",presentationSeconds:now))
-   l.observeCamera(hand:false,valid:true,capturedAt:now,now:now,context:"grid")
+  func camera(_ l:PhysicalLaserGuidance,after interval:Double=0.25,hand:Bool=false,valid:Bool=true,paired:Bool=false) {
+   now+=interval;wall+=interval;frameID+=1
+   let frame=PhysicalLaserFrameBroker.Frame(streamEpoch:l.frames.streamEpoch,frameID:frameID,capturedAtUptime:now,
+    arrivedAtUptime:now,capturedAtUnix:wall,timestampSource:"cameraPresentation",presentationSeconds:now)
+   if paired {l.observeCameraFrame(frame,hand:hand,valid:valid,now:now,context:"grid")}
+   else {l.noteFrame(frame);l.observeCamera(hand:hand,valid:valid,capturedAt:now,now:now,context:"grid")}
   }
   func consume(_ ai:PhysicalAI,_ cells:[String]) {
-   var observation=BoardObservation(readings:cells.enumerated().map{.init(row:$0.offset/9,col:$0.offset%9,occupancy:Occupancy(rawValue:$0.element)!,confidence:1,delta:0)},size:9)
+   let size=ai.size
+   var observation=BoardObservation(readings:cells.enumerated().map{.init(row:$0.offset/size,col:$0.offset%size,occupancy:Occupancy(rawValue:$0.element)!,confidence:1,delta:0)},size:size)
    observation.capturedAt=now;observation.handObstructed=false;ai.consume(observation,now:now)
   }
   func feed(_ ai:PhysicalAI,_ cells:[String],count:Int=3) {
@@ -167,11 +170,117 @@ import Foundation
    check(ai.phase == .paused && ai.snapshot!.guidanceInterruption==code && !l.controllerResetRequired,"Explicit reviewed non-controller hard reason pauses without claiming firmware reset: \(code)")
   }
 
-  func v2status(_ l:PhysicalLaserGuidance,state:String="off",mutate:((inout PhysicalLaserGuidance.DriverStatus)->Void)?=nil)throws {
+  func v2status(_ l:PhysicalLaserGuidance,state:String="off",sequence:Int?=nil,laserOn:Bool=false,offSince:Double?=nil,
+                mutate:((inout PhysicalLaserGuidance.DriverStatus)->Void)?=nil)throws {
    let r=try request(l),dark=state=="holding"
    let evidence=PhysicalLaserGuidance.EvidenceAfter(streamEpoch:l.frames.streamEpoch,frameID:0,timestampSource:"cameraPresentation")
-   var d=PhysicalLaserGuidance.DriverStatus(schemaVersion:r.schemaVersion,producer:l.producer,sequence:r.sequence,updatedAtUnix:wall,mode:"hardware",state:state,laserOn:false,offSinceUnix:state=="off" ? wall-1:nil,detail:state,evidenceAfter:state=="off" ? evidence:nil,setupId:"setup",reasonCode:state=="fault" ? "controller_fault":nil,requiresNewRevision:state=="fault",capabilities:["darkMotorStandbyV1"],playSession:r.playSession,cameraContext:r.cameraContext,streamEpoch:r.streamEpoch,motorsHeld:dark,motorBusPowered:dark,beamOffSinceUnix:dark ? wall-1:nil,darkEvidenceAfter:dark ? evidence:nil,thermal:.init(policy:"warm_hold",sampleSequence:1,receivedAtUnix:wall,sampleAgeUpperMs:100,baseC:20,tiltC:20,unavailableReason:dark ? nil:"power_off"))
+   var d=PhysicalLaserGuidance.DriverStatus(schemaVersion:r.schemaVersion,producer:l.producer,sequence:sequence ?? r.sequence,updatedAtUnix:wall,mode:"hardware",state:state,laserOn:laserOn,offSinceUnix:state=="off" ? offSince ?? wall-1:nil,detail:state,evidenceAfter:state=="off" ? evidence:nil,setupId:"setup",reasonCode:state=="fault" ? "controller_fault":nil,requiresNewRevision:state=="fault",capabilities:["darkMotorStandbyV1"],playSession:r.playSession,cameraContext:r.cameraContext,streamEpoch:r.streamEpoch,motorsHeld:dark,motorBusPowered:dark,beamOffSinceUnix:dark ? wall-1:nil,darkEvidenceAfter:dark ? evidence:nil,thermal:.init(policy:"warm_hold",sampleSequence:1,receivedAtUnix:wall,sampleAgeUpperMs:100,baseC:20,tiltC:20,unavailableReason:dark || laserOn ? nil:"power_off"))
    mutate?(&d);try JSONEncoder().encode(d).write(to:l.directory.appendingPathComponent("status.json"),options:.atomic);l.tick()
+  }
+  // Reproduce the recorded 91 B7 decision and host-before-hand timing with
+  // synthetic camera verdicts. The rejected source image was not retained.
+  for handFirst in [false,true] {
+   for outcome in ["placed","vacant","hard-fault"] {
+    let folder=root.appendingPathComponent("b7-\(handFirst)-\(outcome)")
+    try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+    let points=[72,288,300,41,306,287,307,289,309,290,310,173,291,66,253,317,231,232,251,250,
+     233,213,249,269,230,305,193,324,326,194,267,286,174,212,211,192,154,191,210,153,190,172,
+     176,175,155,156,134,51,255,314,137,138,118,196,332,119,99,97,100,121,318,136,135,117,
+     101,140,78,115,152,79,98,116,171,77,59,58,40,39,21,20,114,96,22,42,60,61,44,63,62,43,25]
+    var settings=PhysicalAISettings();settings.size=19;settings.humanBlack=false
+    let saved=PhysicalAI.Snapshot(id:UUID(),settings:settings,
+     moves:points.map{.init(point:$0,decisionReceivedAtUnix:wall-1)},pendingPlacement:true,
+     timing:PhysicalAITiming(blackToPlay:false))
+    try JSONEncoder().encode(saved).write(to:folder.appendingPathComponent("current.json"))
+    let l=PhysicalLaserGuidance(directory:folder.appendingPathComponent("bridge"),automatic:false,wallTime:{wall},uptime:{now})
+    let ai=PhysicalAI(directory:folder,generate:{_,_ in "pass"},laser:l,uptime:{now},wallTime:{wall})
+    func sample(after interval:Double=0.25,hand:Bool=false,valid:Bool=true) {
+     camera(l,after:interval,hand:hand,valid:valid,paired:true)
+    }
+    ai.resume();l.setStandbyEnabled(true);l.setEnabled(true);sample()
+    try v2status(l);try v2status(l)
+    var empty=ai.cells;empty[25]="empty"
+    sample();try v2status(l);consume(ai,empty)
+    sample();try v2status(l,state:"holding");consume(ai,empty)
+    let point=try request(l)
+    guard let target=point.target else {throw NSError(domain:"B7 fixture never requested the point",code:1)}
+    check(point.action=="point" && target.moveNumber==91 && target.row==1 && target.col==6 && target.black,
+     "Recorded move is the pending Black B7 cue")
+    try v2status(l,state:"adequate",laserOn:true) { d in
+     d.illuminationConfirmed=true;d.motorBusPowered=true
+     d.thermal?.controllerSession="ABCDEF01";d.thermal?.controllerGeneration=1
+     d.opticalEvidence = .init(policy:"captured_optical_result_v1",producer:l.producer,requestSequence:point.sequence,
+      target:target,cameraContext:point.cameraContext!,streamEpoch:l.frames.streamEpoch,frameID:frameID,
+      capturedAtUptime:now,arrivedAtUptime:now,capturedAtUnix:wall,publishedAtUnix:wall,
+      expiresAtUptime:now+0.6,expiresAtUnix:wall+0.6,controllerSession:"ABCDEF01",controllerGeneration:1)
+    }
+    var requests=[PhysicalLaserGuidance.Request]()
+    l.onRequestPublished={requests.append($0)}
+    if handFirst {
+     sample(after:0.01,hand:true)
+     check(try request(l).action=="standby","Hand-first retires point before host stop")
+     try v2status(l,state:"fault",sequence:point.sequence-1)
+     try v2status(l,state:"fault",sequence:point.sequence) {$0.setupId="other-setup";$0.reasonCode="camera_evidence_unavailable"}
+     check(try request(l).action=="standby" && ai.active && !l.recoveringCamera,
+      "Only the interrupted revision and its own setup may report a late stop")
+    }
+    try v2status(l,state:handFirst ? "off":"fault",sequence:point.sequence,laserOn:!handFirst) {
+     $0.reasonCode="camera_evidence_unavailable";$0.requiresNewRevision=true;$0.illuminationConfirmed=false
+    }
+    let recovery=try request(l)
+    check(recovery.action=="off" && recovery.sequence>point.sequence && l.recoveringCamera && ai.active,
+     "Both event orders start full OFF recovery with the same pending B7")
+    let offTime=wall,watermark=frameID
+    func healthyOFF(setup:String="setup")throws {
+     try v2status(l,offSince:offTime) {
+      $0.setupId=setup
+      $0.evidenceAfter = .init(streamEpoch:l.frames.streamEpoch,frameID:watermark,timestampSource:"cameraPresentation")
+     }
+    }
+    try healthyOFF()
+    if !handFirst {
+     for interval in [0.13,0.13,0.135] {
+      sample(after:interval);try healthyOFF();consume(ai,outcome=="vacant" ? empty:ai.cells)
+     }
+     sample(after:0.21,hand:true)
+    }
+    check(ai.active && ai.snapshot!.pendingPlacement && l.target==target && l.recoveringCamera,
+     "Late hand and buffered clear frames keep placement pending")
+    if outcome=="hard-fault" {
+     try v2status(l,state:"fault",sequence:point.sequence)
+     check(try ai.phase == .paused && ai.snapshot!.pendingPlacement && ai.snapshot!.guidanceInterruption=="controller_fault" &&
+      l.controllerResetRequired && !l.recoveringCamera && request(l).action=="off",
+      "Late controller fault on the interrupted point cancels recovery and pauses the same decision")
+    } else {
+     sample(after:0.1,valid:false);try healthyOFF();consume(ai,outcome=="vacant" ? empty:ai.cells)
+     check(try request(l).action=="off" && ai.snapshot!.pendingPlacement,"Invalid alignment cannot accept or rearm")
+     for _ in 0..<3 {
+      sample();try healthyOFF(setup:"other-setup");consume(ai,outcome=="vacant" ? empty:ai.cells)
+     }
+     check(try request(l).action=="off" && ai.snapshot!.pendingPlacement,"Another setup's OFF cannot admit B7 evidence")
+     for index in 0..<3 {
+      sample();try healthyOFF()
+      l.verifyMoveTarget(capturedAt:now,now:now)
+      check(try request(l).action=="off","An unqualified move reading cannot rearm")
+      consume(ai,outcome=="vacant" ? empty:ai.cells)
+      if index<2 {check(ai.snapshot!.pendingPlacement,"Partial post-dark evidence cannot accept the placement")}
+     }
+     if outcome=="placed" {
+      for _ in 0..<3 {sample();try healthyOFF();consume(ai,ai.cells)}
+      check(ai.phase == .human && !ai.snapshot!.pendingPlacement && l.target==nil && !requests.contains{$0.action=="point"},
+       "Matching placed B7 is accepted in place without another point")
+     } else {
+      check(try request(l).action=="standby" && ai.phase == .placing && ai.snapshot!.pendingPlacement,
+       "Fresh board-consistent vacancy restores motor admission and preserves pending B7")
+      sample();try v2status(l,state:"holding");consume(ai,empty)
+      check(try request(l).action=="point" && request(l).target==target && ai.snapshot!.pendingPlacement,
+       "Empty withdrawal restores the original B7 on fresh held-dark evidence")
+     }
+    }
+    l.onRequestPublished=nil
+    check(ai.snapshot!.id==saved.id && ai.snapshot!.moves.map(\.point)==points.map(Optional.some),
+     "Recovery preserves the game and B7 decision history exactly once")
+   }
   }
   do {
    let folder=root.appendingPathComponent("ordinary-warm-turns")
