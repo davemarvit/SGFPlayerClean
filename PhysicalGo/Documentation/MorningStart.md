@@ -1,5 +1,15 @@
 # Resume Physical Go
 
+## December 16 — Accepted through Black 91 B7
+
+**Black 89 D6, White 90 C6 and Black 91 B7 were accepted once each. White 92 is next. Three final views matched all 361 points. No pending placement or cleanup. Clocks paused, app and driver closed, full OFF verified twice. No controller mismatch or reset.**
+
+Installed host 0882a0c includes 839e973. Physical Go 0.335 build 336 (dd81621), AimControl v44, runtime settings and commissioned grid are unchanged. D6 reached verified light and was accepted. The live paths did not record a transit exception. Exact E5 coverage remains offline only. [Host installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-live/Install.md>)
+
+Dave reported both first cues disappeared before he approached. Brief camera hand flags occurred near both losses. Both cues returned automatically. Scheduled refresh on D6 also interrupted light confirmation twice for about 4.03 and 3.49 seconds. During B7 placement the worker rejected frame 669 for reduced tracking coverage. The app paused with B7 down. A fresh resume accepted B7 without another point request. The full failure queue did not retain frame 669. [D6 and B7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-live/Trial.md>)
+
+Keep B7 down. Investigate the premature interruptions and the B7 pause separately. At the next attended session confirm the saved position in three fresh views before resuming for White 92. Monitor clocks, recognition and dot continuity. Preserve the first controller mismatch before any reset.
+
 ## December 16 — D6 path check verified offline
 
 **White 88 D7 is saved. Black 89 D6 is pending and unplaced. Leave D6 empty and hold White 90. The app and driver are closed, clocks paused and full OFF verified. No reset needed.**

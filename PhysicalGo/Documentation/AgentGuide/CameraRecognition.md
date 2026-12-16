@@ -12,6 +12,14 @@ Dave because confidential information may be visible.
 
 Build 335 compares an exact verified reference with the current crop. A substantial change can request darkness. Only a fresh direct camera verdict can renew camera clearance. That queue bypasses move recognition and disk writes but still runs board-wide detection for stone footprints and hand assessment. At C7 the image reached the comparison at a median age of 54 ms. Median age at direct readiness was 211 ms. The 400 ms communications heartbeat and 600 ms image lifetime are independent. With the 140 ms standby reserve, compare each new handoff against the previous capture plus 460 ms. A later standby trace can follow the next handoff because it is logged after initiation. [Host guard timing](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot-live/host-analysis/Result.md>)
 
+## December 16 — Accepted through Black 91 B7
+
+Installed host 0882a0c includes 839e973. Physical Go 0.335 build 336 (dd81621), AimControl v44, runtime settings and commissioned grid are unchanged. D6 reached verified light and was accepted. The live paths did not record a transit exception. Exact E5 coverage remains offline only. [Host installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-live/Install.md>)
+
+Dave reported both first cues disappeared before he approached. Brief camera hand flags occurred near both losses. Both cues returned automatically. Scheduled refresh on D6 also interrupted light confirmation twice for about 4.03 and 3.49 seconds. During B7 placement the worker rejected frame 669 for reduced tracking coverage. The app paused with B7 down. A fresh resume accepted B7 without another point request. The full failure queue did not retain frame 669. [D6 and B7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-live/Trial.md>)
+
+Black 89 D6, White 90 C6 and Black 91 B7 were accepted once each. White 92 is next. Three final views matched all 361 points. No pending placement or cleanup. Clocks paused, app and driver closed, full OFF verified twice. No controller mismatch or reset.
+
 ## December 16 — D6 path check verified offline
 
 Host 839e973 is offline-tested only. Physical Go 0.335 build 336 (dd81621) with host b5ec75a remains installed. AimControl v44, calibration and settings are unchanged. [D6 replay and controls](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-fix/Result.md>)
