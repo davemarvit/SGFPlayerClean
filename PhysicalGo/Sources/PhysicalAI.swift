@@ -1403,10 +1403,14 @@ struct PhysicalAIGuidanceTarget: Equatable {
                 return KnownPendingWhiteEvidence.showsExposedEdgeCrossing(image.frame,image.calibration,at:p)
             })
         }()
-        // Only the admitted, matching dark frame can disambiguate an exposed
-        // crossing beside a pending Black placement. No baseline or light authority.
-        let placementImage = phase == .placing && pendingPoint != nil && placementColor == .black &&
-            !captureCleanupPending && verifiedCameraContext != nil && verifiedCameraContext==laser.cameraContext
+        // Only the matching admitted frame can establish a visible neighbor.
+        // A human addition may already be on the board at Resume. Require
+        // the same verified position and camera context in both phases.
+        let checkingAddition = [.human,.checking].contains(phase) && turn==human &&
+            snapshot?.pendingPlacement==false && verifiedCells==cells
+        let placementImage = (checkingAddition || (phase == .placing && pendingPoint != nil)) &&
+            !captureCleanupPending && capturePoints.isEmpty && verifiedCameraContext != nil &&
+            verifiedCameraContext==laser.cameraContext
             ? image.map { (frame:$0.frame,grid:$0.calibration) } : nil
         func reconcile(restoredEmpty:Set<Int>=[]) -> PhysicalBoardTransitionEvidence.Result {
             PhysicalBoardTransitionEvidence.reconcile(observation:observation,

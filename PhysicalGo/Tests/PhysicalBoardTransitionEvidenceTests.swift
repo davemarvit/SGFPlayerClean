@@ -24,6 +24,92 @@ import Foundation
                 .init(x:0.9,y:0.9),.init(x:0.1,y:0.9)])!
             let clipped=BoardCalibration(size:9,corners:[.init(x:0,y:0),.init(x:1,y:0),
                 .init(x:1,y:1),.init(x:0,y:1)])!
+            // B2 beside the weak A3 crossing. Rotate the edge normal independently
+            // of the move. Also test both directions along the same diagonal.
+            for (q,p) in [(4,12),(4,14),(76,66),(76,68),(36,28),(36,46),(44,34),(44,52),
+                          (4,13),(76,67),(36,37),(44,43),(40,30),(40,32),(40,48),(40,50),
+                          (40,31),(40,39),(40,41),(40,49)] {
+                let prior=Array(repeating:"empty",count:81)
+                let edge=q != 40
+                let x=q%9,y=q/9
+                let dx=p%9-x,dy=p/9-y
+                let nx=edge ? (x==0 ? 1 : (x==8 ? -1 : 0)) : (dy==0 ? dx:0)
+                let ny=edge ? (y==0 ? 1 : (y==8 ? -1 : 0)) : dy
+                for color:Occupancy in [.white,.black] {
+                    for pending in [false,true] {
+                        let cases = ["visible","second","covered","hand","light","wrongColor","changed",
+                                     "alias","manual","quarantine","noImage","capture","unknownPrior",
+                                     "booked","contradiction","rival","opposite","obscured","missingInk",
+                                     "weakLabel","weakContrast","blankTarget","missingFit","poorFit",
+                                     "halfway","otherWeak","otherChange","duplicate","overlap","moved",
+                                     "matchedEmpty","coveredTarget","wrongBody","changedTarget","exterior"]
+                        for kind in cases {
+                            var expected=prior
+                            if pending {expected[p]=color.rawValue}
+                            var o=frame(expected)
+                            let other:Occupancy=color == .white ? .black:.white
+                            let delta:Double=kind=="weakContrast" ? 0.04:0.22
+                            o.readings[p] = .init(row:p/9,col:p%9,occupancy:kind=="wrongColor" ? other:color,
+                                confidence:kind=="weakLabel" ? 0.88:0.9375,delta:color == .white ? delta : -delta)
+                            o.readings[q] = .init(row:y,col:x,occupancy:.uncertain,confidence:0.63,
+                                delta:kind=="moved" ? 0.25 : -0.012)
+                            let shift=kind=="halfway" ? 0.50:0.32
+                            o.footprints=[shape(p,dx:-Double(nx)*shift,dy:-Double(ny)*shift,
+                                                quality:kind=="poorFit" ? 0.83:0.91)]
+                            var changes=Policy.AppearanceComparison()
+                            var occupied:Set<Int>=color == .white && !pending ? [p]:[]
+                            var baseline=prior
+                            switch kind {
+                            case "hand":o.handObstructed=true
+                            case "light":o.lightingBlocked=true
+                            case "manual":o.manualPoints=[q]
+                            case "alias":o.trackedAssignments=[p:q]
+                            case "covered":o.coveredGridPoints=[q]
+                            case "coveredTarget":o.coveredGridPoints=[p]
+                            case "matchedEmpty":changes.matchedEmpty=[p]
+                            case "changedTarget":changes.possibleChanges=[p]
+                            case "second":o.footprints.append(shape(q))
+                            case "rival":reading(&o,q,color,1)
+                            case "opposite":reading(&o,q,other,1)
+                            case "changed":changes.possibleChanges=[q]
+                            case "otherChange":reading(&o,0,color,1)
+                            case "otherWeak":reading(&o,p+1 == q ? p-1:p+1,.uncertain,0)
+                            case "contradiction":occupied.insert(q)
+                            case "booked":baseline[q]="black"
+                            case "missingFit":o.footprints=[]
+                            case "duplicate":o.footprints.append(shape(p))
+                            case "overlap":o.footprints.append(shape(q,dx:Double(dx),dy:Double(dy)))
+                            default:break
+                            }
+                            var pixels=Array(repeating:UInt8(174),count:401*401)
+                            for j in -15...15 {
+                                for i in -15...15 {
+                                    let ink = i==0 || j==0
+                                    let k=((y+1)*40+j)*401+(x+1)*40+i
+                                    if ink && kind != "missingInk" && (!edge || i*nx+j*ny>=0) {pixels[k]=132}
+                                    if kind=="obscured" {pixels[k]=color == .black ? 238:23}
+                                    if kind=="exterior" && (!edge || i*nx+j*ny < -6) {pixels[k]=29}
+                                    if kind != "blankTarget" {
+                                        pixels[k+dy*40*401+dx*40]=(kind=="wrongBody" ? other:color) == .white ? 240:30
+                                    }
+                                }
+                            }
+                            let image=GrayFrame(width:401,height:401,pixels:pixels)
+                            let result=Policy.reconcile(observation:o,expected:expected,
+                                accepted:kind=="unknownPrior" ? nil:baseline,pendingPoint:pending ? p:nil,
+                                expectedPlacementColor:color,quarantined:kind=="quarantine" ? [q]:[],
+                                independentlyOccupied:occupied,appearance:changes,
+                                placementImage:kind=="noImage" ? nil:(image,grid),
+                                prisonerPoints:kind=="capture" ? [q]:[])
+                            let resolved=result.values[p]==color.rawValue && result.values[q]=="empty" &&
+                                result.freshPoints.contains(p) && result.freshEmptyPlacementNeighbors[p]==[q] &&
+                                result.uniquelyLocatedPoints.contains(p) && result.unresolvedPlacementNeighbors[p]==nil
+                            check(resolved == (kind=="visible"),
+                                  "Neighbor \(q), target \(p), \(color), pending \(pending), \(kind)")
+                        }
+                    }
+                }
+            }
             for (q,step) in [(40,-9),(40,9),(40,-1),(40,1),(4,9),(76,-9),(36,1),(44,-1),(0,9),(4,1)] {
                 let edge=q != 40
                 let p=q+step

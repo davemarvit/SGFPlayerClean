@@ -60,33 +60,41 @@ enum PhysicalBoardTransitionEvidence {
             shape.contains(crossing,padding:-0.08)
     }
 
-    // A neighboring stone can cover the arm pointing toward it. Check both
-    // centers and the remaining printed lines in the same image.
-    // Coordinates are in cells, with +v toward the new black stone.
     static func exposedBesideBlack(_ frame:GrayFrame,grid:BoardCalibration,empty:Int,stone:Int,
                                    requireCompleteEdge:Bool=false)->Bool {
+        exposedBesideStone(frame,grid:grid,empty:empty,stone:stone,color:.black,
+                           requireCompleteEdge:requireCompleteEdge)
+    }
+
+    // The stone and the weak crossing need separate witnesses. On the edge
+    // sample perpendicular to the perimeter even when the move is diagonal.
+    // In the interior a diagonal move leaves both axes available for inspection.
+    private static func exposedBesideStone(_ frame:GrayFrame,grid:BoardCalibration,empty:Int,stone:Int,
+                                           color:Occupancy,requireCompleteEdge:Bool)->Bool {
         let size=grid.size
         guard size>2,(0..<size*size).contains(empty),(0..<size*size).contains(stone) else {return false}
         let x=Double(empty%size),y=Double(empty/size)
-        let dx=Double(stone%size)-x,dy=Double(stone/size)-y
-        guard abs(dx)+abs(dy)==1 else {return false}
+        let sx=Double(stone%size),sy=Double(stone/size)
         let last=Double(size-1)
+        guard max(abs(sx-x),abs(sy-y))==1 else {return false}
+        let diagonal=sx != x && sy != y
         let edge=x==0 || y==0 || x==last || y==last
         guard edge || !requireCompleteEdge else {return false}
-        // Only a move one line inward can hide the stem of a noncorner T.
-        // Exclude corners and neighbors along the same edge.
+        var dx=sx-x,dy=sy-y
         if edge {
-            guard x+dx>0,y+dy>0,x+dx<last,y+dy<last else {return false}
-        }
+            guard sx>0,sy>0,sx<last,sy<last,(x==0 || x==last) != (y==0 || y==last) else {return false}
+            if x==0 || x==last {dy=0} else {dx=0}
+        } else if diagonal {dx=0}
         func level(_ u:Double,_ v:Double)->Double? {
             frame.sample(grid.point(col:x+u*dy+v*dx,row:y-u*dx+v*dy))
         }
-        // A dark target center and visible board at the other center must
+        // A target center of the observed color and visible board at the other center must
         // coexist. A label or the saved move alone never supplies either.
         for u in [-0.05,0,0.05] {
             for v in [-0.05,0,0.05] {
                 guard let center=level(u,v),(0.36...0.80).contains(center),
-                      let body=level(u,1+v),body<0.35 else {return false}
+                      let body=frame.sample(grid.point(col:sx+u,row:sy+v)),
+                      color == .black ? body<0.35 : color == .white && body>0.80 else {return false}
             }
         }
         if edge {
@@ -120,7 +128,7 @@ enum PhysicalBoardTransitionEvidence {
         }
         // Require wood on the far side of each arm. Search across a narrow
         // band for the ink to tolerate the subpixel registration error.
-        var left=0,right=0,away=0
+        var left=0,right=0,away=0,toward=0
         for d in [0.12,0.18,0.24] {
             guard let a=level(-d,-d),let b=level(d,-d),
                   (0.45...0.80).contains(a),(0.45...0.80).contains(b) else {return false}
@@ -128,8 +136,13 @@ enum PhysicalBoardTransitionEvidence {
             if let ink=band.compactMap({level(-d,$0)}).min(),ink>=0.36,a-ink>=0.025 {left+=1}
             if let ink=band.compactMap({level(d,$0)}).min(),ink>=0.36,b-ink>=0.025 {right+=1}
             if let ink=band.compactMap({level($0,-d)}).min(),ink>=0.36,min(a,b)-ink>=0.025 {away+=1}
+            if diagonal {
+                guard let c=level(-d,d),let e=level(d,d),
+                      (0.45...0.80).contains(c),(0.45...0.80).contains(e) else {return false}
+                if let ink=band.compactMap({level($0,d)}).min(),ink>=0.36,min(c,e)-ink>=0.025 {toward+=1}
+            }
         }
-        return min(left,right,away)>=2
+        return min(left,right,away)>=2 && (!diagonal || toward>=2)
     }
 
     // A thick stone can project over the perimeter. Compare the predicted
@@ -369,6 +382,20 @@ enum PhysicalBoardTransitionEvidence {
                     (0.36...0.65).contains($0.radiusCol) && (0.36...0.65).contains($0.radiusRow)}) else {continue}
             result.uniquelyLocatedPoints.insert(p)
         }
+        func separatedOutline(_ disk:StoneFootprint,at p:Int)->Bool {
+            let row=p/size,col=p%size,center=ImagePoint(x:Double(col),y:Double(row))
+            guard disk.quality>=0.86,(0.36...0.65).contains(disk.radiusCol),
+                  (0.36...0.65).contains(disk.radiusRow),disk.contains(center,padding:-0.08) else {return false}
+            let distance=hypot(disk.center.x-center.x,disk.center.y-center.y)
+            for r in max(0,row-1)...min(size-1,row+1) {
+                for c in max(0,col-1)...min(size-1,col+1) where r != row || c != col {
+                    let other=ImagePoint(x:Double(c),y:Double(r))
+                    guard !disk.contains(other,padding:0.08),
+                          hypot(disk.center.x-other.x,disk.center.y-other.y)-distance>=0.10 else {return false}
+                }
+            }
+            return true
+        }
         // A disk can cover exactly one crossing even if the raw offset is
         // large. A weak neighbor can also require this proof just below the
         // offset cutoff. Neither check should depend on crossing that cutoff.
@@ -382,9 +409,7 @@ enum PhysicalBoardTransitionEvidence {
                   observation.centeringEvidence.isEmpty else {continue}
             let row=p/size,col=p%size
             let own=shapes.filter { $0.row==row && $0.col==col }
-            guard own.count==1,let disk=own.first,disk.quality>=0.86,
-                  (0.36...0.65).contains(disk.radiusCol),(0.36...0.65).contains(disk.radiusRow),
-                  disk.contains(.init(x:Double(col),y:Double(row)),padding:-0.08) else {continue}
+            guard own.count==1,let disk=own.first,separatedOutline(disk,at:p) else {continue}
             // Preserve the strong-label path for displaced placements.
             // For a human addition only, a high-quality outline and signed
             // contrast against the empty reference can corroborate the normal
@@ -393,17 +418,7 @@ enum PhysicalBoardTransitionEvidence {
             let corroborated = pendingPoint==nil && expected[p]=="empty" &&
                 disk.quality>=0.97 && contrast.isFinite && contrast>=0.15
             guard (result.ambiguousPoints.contains(p) && reading.confidence>=0.95) || corroborated else {continue}
-            let d=hypot(disk.center.x-Double(col),disk.center.y-Double(row))
-            var separated=true
-            for r in max(0,row-1)...min(size-1,row+1) {
-                for c in max(0,col-1)...min(size-1,col+1) where r != row || c != col {
-                    let q=ImagePoint(x:Double(c),y:Double(r))
-                    if disk.contains(q,padding:0.08) || hypot(disk.center.x-q.x,disk.center.y-q.y)-d<0.10 {
-                        separated=false
-                    }
-                }
-            }
-            guard separated,!shapes.contains(where:{ other in
+            guard !shapes.contains(where:{ other in
                 (other.row != row || other.col != col) && other.contains(.init(x:Double(col),y:Double(row)))
             }) else {continue}
             result.ambiguousPoints.remove(p)
@@ -517,12 +532,13 @@ enum PhysicalBoardTransitionEvidence {
         result.challengePoints.formUnion(geometricChallenges)
         result.weakWhiteChallengePoints=result.weakWhiteChallengePoints.intersection(result.challengePoints)
             .subtracting(Set(expected.indices.filter {hasObject($0)})).subtracting(geometricChallenges)
-        // Resolve only this weak neighbor of a single positive Black addition.
-        // A low-quality/missing rim is not a reason to require the hidden fourth
-        // arm. Only a separately verified inward projection can resolve
-        // assignment ambiguity. Conflicts and challenged neighbors still win.
+        // A current, separated outline plus the printed crossing can resolve
+        // a displaced stone. Defer assignment until ALL weak neighbors pass.
+        // The older hidden-edge proof stays limited to an inward Black move.
+        var outlinedPlacement:Int?
         func exposedNeighbor(_ q:Int,beside p:Int,profile:EdgeProfile?)->Bool {
-            guard pendingPoint==p,let image=placementImage,image.grid.size==size,
+            guard pendingPoint==nil || pendingPoint==p,let image=placementImage,image.grid.size==size,
+                  pendingPoint==nil ? expected[p]=="empty" : expected[p]==expectedPlacementColor?.rawValue,
                   accepted?[p]=="empty",accepted?[q]=="empty",prisonerPoints.isEmpty,
                   result.candidatePoints==[p],profile==nil || !observation.coveredGridPoints.contains(p),
                   !result.ambiguousPoints.contains(q),!result.challengePoints.contains(q),
@@ -531,8 +547,8 @@ enum PhysicalBoardTransitionEvidence {
                   observation.centeringEvidence.isEmpty,
                   appearance?.possibleChanges.contains(q) != true,
                   appearance?.possibleChanges.contains(p) != true,
-                  let target=byPoint[p],target.occupancy == .black,target.confidence>=0.95,
-                  target.delta.isFinite,target.delta <= -0.15,
+                  let target=byPoint[p],target.occupancy==expectedPlacementColor,target.occupancy.stone != nil,
+                  target.delta.isFinite,(target.occupancy == .white ? target.delta : -target.delta)>=0.15,
                   let neighbor=byPoint[q],neighbor.occupancy == .uncertain || neighbor.occupancy == .empty,
                   neighbor.delta.isFinite else {return false}
             let crossing=ImagePoint(x:Double(p%size),y:Double(p/size))
@@ -541,13 +557,25 @@ enum PhysicalBoardTransitionEvidence {
             guard own.count<=1,!shapes.contains(where:{
                 $0.row*size+$0.col != p && $0.contains(crossing,padding:0.08)
             }) else {return false}
+            let orthogonal=abs(crossing.x-other.x)+abs(crossing.y-other.y)==1
+            // Preserve the direct dark-center proof for strong pending Black
+            // moves, including cases with no fitted rim. All other placements
+            // need their own separated outline and a matching observed body.
+            let directBlack=pendingPoint==p && target.occupancy == .black && orthogonal &&
+                target.confidence>=0.95
+            if !directBlack {
+                guard target.confidence>=0.90,let disk=own.first,separatedOutline(disk,at:p),
+                      !observation.coveredGridPoints.contains(p),
+                      result.changedPoints.isSubset(of:[p]),!geometricChallenges.contains(q),
+                      appearance?.matchedEmpty.contains(p) != true else {return false}
+            }
             if let disk=own.first {
                 let distance=hypot(disk.center.x-crossing.x,disk.center.y-crossing.y)
                 guard disk.contains(crossing),!disk.contains(other),
                       hypot(disk.center.x-other.x,disk.center.y-other.y)-distance>=0.10 else {return false}
                 // With the printed line hidden require a separate, strong
                 // inward outline, closer to the target than every alternative.
-                if profile == .inwardBlack,neighbor.occupancy == .uncertain,neighbor.delta <= -0.15,
+                if directBlack,profile == .inwardBlack,neighbor.occupancy == .uncertain,neighbor.delta <= -0.15,
                    disk.quality>=0.86,(0.36...0.65).contains(disk.radiusCol),
                    (0.36...0.65).contains(disk.radiusRow) {
                     for row in p/size-1...p/size+1 {
@@ -562,7 +590,7 @@ enum PhysicalBoardTransitionEvidence {
                 }
                 guard !disk.contains(other,padding:0.08) else {return false}
             }
-            guard !result.ambiguousPoints.contains(p),abs(neighbor.delta)<=0.065 else {return false}
+            guard !directBlack || !result.ambiguousPoints.contains(p),abs(neighbor.delta)<=0.065 else {return false}
             // Reference votes include wood hidden by the adjacent disk. When
             // fewer than half agree, require a nearly unchanged median and
             // all six perimeter samples. Never reuse this exception inside.
@@ -571,7 +599,10 @@ enum PhysicalBoardTransitionEvidence {
                 guard neighbor.occupancy == .uncertain,neighbor.confidence>=0.40,
                       abs(neighbor.delta)<=0.025 else {return false}
             }
-            return exposedBesideBlack(image.frame,grid:image.grid,empty:q,stone:p,requireCompleteEdge:weak)
+            guard exposedBesideStone(image.frame,grid:image.grid,empty:q,stone:p,
+                                     color:target.occupancy,requireCompleteEdge:weak) else {return false}
+            if !directBlack {outlinedPlacement=p}
+            return true
         }
         // Keep the original neighbor rule for every new stone, including wrong
         // colors. Only CURRENT unique geometry plus unchallenged accepted empty
@@ -586,9 +617,13 @@ enum PhysicalBoardTransitionEvidence {
                           neighbor.occupancy == .uncertain || neighbor.confidence<0.8 || retainedNoise.contains(q) else {continue}
                     // Exterior evidence of another stone (or a clipped or
                     // mixed strip) must also block fallback to empty history.
-                    if p==pendingPoint,effectiveColor(p) == .black,accepted?[q]=="empty",prisonerPoints.isEmpty,
+                    // Use the edge normal for the exterior strip. A silhouette
+                    // under a diagonal neighbor cannot locate the new stone.
+                    let normal = r==0 || r==size-1 ? row*size+c : r*size+col
+                    if (p==pendingPoint || pendingPoint==nil),effectiveColor(p)==expectedPlacementColor,
+                       accepted?[q]=="empty",prisonerPoints.isEmpty,
                        let image=placementImage,image.grid.size==size,
-                       let profile=edgeProfile(image.frame,grid:image.grid,edge:q,stone:p) {
+                       let profile=edgeProfile(image.frame,grid:image.grid,edge:q,stone:normal) {
                         result.edgeProfiles[q]=profile
                         if profile != .wood && profile != .inwardBlack {
                             result.unresolvedPlacementNeighbors[p,default:[]].append(q)
@@ -614,6 +649,15 @@ enum PhysicalBoardTransitionEvidence {
                         result.ambiguousPoints.insert(p)
                     }
                 }
+            }
+        }
+        if let p=outlinedPlacement,result.unresolvedPlacementNeighbors[p]==nil {
+            result.ambiguousPoints.remove(p)
+            result.uniquelyLocatedPoints.insert(p)
+            // The new White disk itself can trigger the optical object check
+            // at the formerly empty target. Never release another crossing.
+            if pendingPoint==nil,byPoint[p]?.occupancy == .white,directOpticalObjects.contains(p) {
+                geometricChallenges.remove(p)
             }
         }
         if let p=pendingPoint,!result.projectedEmptyNeighbors.isEmpty,
