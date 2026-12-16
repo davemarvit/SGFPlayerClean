@@ -120,9 +120,13 @@ final class CameraAnalysisPipeline {
     private var rawDetectorCacheHits=0
     private var rawDetectorCacheMisses=0
     private var rawDetectorCacheKeyMisses=0
-    private let queue = DispatchQueue(label: "PhysicalGo.detection", qos: .userInitiated)
+    // The direct lane owns history, the one-entry raw cache and reference
+    // snapshots. Full recognition takes a snapshot here, then leaves the lane
+    // before inspecting pixels. The direct lane never waits for full work.
+    private let queue = DispatchQueue(label: "PhysicalGo.directSafety", qos: .userInitiated)
+    private let fullQueue = DispatchQueue(label: "PhysicalGo.detection", qos: .userInitiated)
     private let preparationQueue = DispatchQueue(label:"PhysicalGo.referencePreparation",qos:.utility)
-    // Accessed only on the detection queue. Keep one ready reference and at
+    // Accessed only on the direct lane. Keep one ready reference and at
     // most one preparation job; a replacement supersedes stale queued work.
     private var latestReference:GrayFrame?
     private var preparedReference:GrayFrame?
@@ -143,7 +147,7 @@ final class CameraAnalysisPipeline {
         PhysicalLatencyTrace.shared?.record("camera_analysis_job",fields:input.traceFields.merging([
             "route":route,"outcome":outcome],uniquingKeysWith:{$1}),metrics:metrics)
     }
-    // Detection-queue owned. Continue hand history from completed pixel work,
+    // Direct-lane owned. Continue hand history from completed pixel work,
     // never from a main completion that may still be waiting. Lighting/tracker
     // state remains the immutable main-accepted snapshot (lit frames cannot
     // silently become a new lighting/reference baseline).
@@ -156,10 +160,10 @@ final class CameraAnalysisPipeline {
         }
         return value
     }
-    private func rememberHand(_ output:Output,input:Input,scope:String?,movement:EstablishedStoneTracker) {
+    private func rememberHand(_ tracking:HandOutlineTracker,input:Input,scope:String?,movement:EstablishedStoneTracker) {
         guard let scope else {return}
         if let previous=handContinuation,previous.scope==scope,previous.capturedAt>=input.trackingTime {return}
-        handContinuation=(scope,input.trackingTime,output.handTracking,movement)
+        handContinuation=(scope,input.trackingTime,tracking,movement)
     }
     /// An already-delivered latest frame may earn its own safety verdict while
     /// UI application of the previous frame waits. This never applies a game,
@@ -187,7 +191,8 @@ final class CameraAnalysisPipeline {
                 traceJob(job.input,route:"pending",outcome:"revoked_or_missing_capture",submitted:submitted)
                 self.rawDetectorEntry=nil;return
             }
-            let age=ProcessInfo.processInfo.systemUptime-captured
+            let began=ProcessInfo.processInfo.systemUptime
+            let age=began-captured
             guard age.isFinite,age>=0,age<=0.2 else {
                 traceJob(job.input,route:"pending",outcome:"capture_age_rejected",submitted:submitted)
                 self.rawDetectorEntry=nil;return
@@ -204,34 +209,47 @@ final class CameraAnalysisPipeline {
                 guard job.current() else {
                     self.traceJob(input,route:"pending",outcome:"revoked_before_publish",submitted:submitted);return
                 }
+                let ready=ProcessInfo.processInfo.systemUptime
                 job.publish(evidence)
+                PhysicalLatencyTrace.shared?.record("camera_direct_safety_ready",fields:input.traceFields,metrics:[
+                    "queueSeconds":began-submitted,"analysisSeconds":ready-began,
+                    "captureAgeSeconds":ready-captured,"handoffSeconds":ProcessInfo.processInfo.systemUptime-ready])
                 self.traceJob(input,route:"pending",outcome:"publication_offered",submitted:submitted)
             })
             if job.current() {
                 if let entry=processed.rawEntry {self.rawDetectorEntry=entry}
                 self.recordRawDetectorCache(processed.cacheOutcome,input:input)
-                rememberHand(processed.output,input:input,scope:job.scope,movement:processed.movementState)
+                rememberHand(processed.output.handTracking,input:input,scope:job.scope,movement:processed.movementState)
             }
         }
     }
     func submit(_ input: Input, safetyScope:String?=nil, safetyCurrent:(()->Bool)?=nil, workerSafety: ((CameraSafety)->Void)? = nil, safety: (@MainActor (CameraSafety)->Void)? = nil, completion: @escaping @MainActor (Output) -> Void) {
         let submitted=ProcessInfo.processInfo.systemUptime
         traceJob(input,route:"full",outcome:"queued",submitted:submitted)
-        queue.async {
+        fullQueue.async {
+            let cacheScope=safetyScope
+            let (input,reusable)=self.queue.sync { () -> (Input,RawDetectorEntry?) in
+                var snapshot=self.continuing(input,scope:safetyScope)
+                self.latestReference=snapshot.reference
+                if self.preparedReference?.patchIdentity != snapshot.reference?.patchIdentity {self.preparedReference=nil}
+                if let prepared=self.preparedReference {snapshot.reference=prepared}
+                guard let cacheScope else {self.rawDetectorEntry=nil;return (snapshot,nil)}
+                let entry=self.takeRawDetectorEntry(image:snapshot.target,scope:cacheScope,capturedAt:snapshot.originalCaptureUptime)
+                return (snapshot,entry)
+            }
             let began=ProcessInfo.processInfo.systemUptime
             self.traceJob(input,route:"full",outcome:"started",submitted:submitted)
-            var input=self.continuing(input,scope:safetyScope)
-            self.latestReference=input.reference
-            if self.preparedReference?.patchIdentity != input.reference?.patchIdentity {self.preparedReference=nil}
-            if let prepared=self.preparedReference {input.reference=prepared}
-            let cacheScope=safetyScope
-            let reusable:RawDetectorEntry?
-            if let cacheScope {
-                reusable=self.takeRawDetectorEntry(image:input.target,scope:cacheScope,capturedAt:input.originalCaptureUptime)
-            } else {
-                self.rawDetectorEntry=nil;reusable=nil
-            }
-            let processed = Self.processed(input,scope:cacheScope,reusable:reusable,handPose:self.handPose,safety:{ evidence in
+            let processed = Self.processed(input,scope:cacheScope,reusable:reusable,handPose:self.handPose,history:{ tracking,movement in
+                // Submit before callbacks so an immediate successor can continue
+                // history even while full-frame delivery/presentation is blocked.
+                // Late completions cannot overwrite newer direct observations.
+                guard safetyCurrent != nil else {return}
+                self.queue.async {
+                    if safetyCurrent?() == true {
+                        self.rememberHand(tracking,input:input,scope:safetyScope,movement:movement)
+                    }
+                }
+            },safety:{ evidence in
                 let ready=ProcessInfo.processInfo.systemUptime,captured=input.trackingTime
                 if let workerSafety {
                     PhysicalLatencyTrace.shared?.record("camera_safety_ready",fields:input.traceFields.merging(["delivery":"worker"],uniquingKeysWith:{$1}),metrics:[
@@ -247,8 +265,11 @@ final class CameraAnalysisPipeline {
                     safety(evidence)
                 }}
             })
-            if cacheScope != nil {self.recordRawDetectorCache(processed.cacheOutcome,input:input)}
-            if safetyCurrent?() == true {self.rememberHand(processed.output,input:input,scope:safetyScope,movement:processed.movementState)}
+            let outcome=processed.cacheOutcome
+            self.queue.async {
+                if cacheScope != nil {self.recordRawDetectorCache(outcome,input:input)}
+                self.prepareReferenceIfNeeded()
+            }
             let completed=CameraStageTiming.enabled ? ProcessInfo.processInfo.systemUptime:nil
             DispatchQueue.main.async {
                 let timing=CameraStageTiming.start("camera_completion_apply",capturedAt:input.originalCaptureUptime,fields:input.traceFields)
@@ -271,9 +292,6 @@ final class CameraAnalysisPipeline {
                 completion(processed.output)
                 timing?.mark("apply");timing?.finish()
             }
-            // The current camera result never waits for preparation. The next
-            // observations use ordinary exact sampling until the cache is ready.
-            self.prepareReferenceIfNeeded()
         }
     }
     private func takeRawDetectorEntry(image:CGImage,scope:String,capturedAt:Double?)->RawDetectorEntry? {
@@ -315,7 +333,8 @@ final class CameraAnalysisPipeline {
         processed(input,safetyOnly:safetyOnly,scope:nil,safety:safety).output
     }
     private static func processed(_ input:Input,safetyOnly:Bool=false,scope:String?,reusable:RawDetectorEntry?=nil,
-                                  handPose detectHandPose: (CGImage, BoardCalibration) -> HandMotionPose? = BoardHandDetector.pose,
+                                  handPose detectHandPose: @escaping (CGImage, BoardCalibration) -> HandMotionPose? = BoardHandDetector.pose,
+                                  history:((HandOutlineTracker,EstablishedStoneTracker)->Void)?=nil,
                                   safety:((CameraSafety)->Void)?=nil)->Processed {
         var cacheOutcome=scope == nil ? "disabled" : (reusable == nil ? "miss":"key_miss")
         var reusedEntry:RawDetectorEntry?
@@ -351,6 +370,13 @@ final class CameraAnalysisPipeline {
             alignmentReport["rejectionReason"]=frame==nil ? "camera frame decoding failed":"tracking anchor unavailable"
         }
         timing?.mark("alignment")
+        // Both operations use only this capture and its checked calibration.
+        // Overlap Vision with stone detection on the serial direct lane. Join
+        // before history, movement or publication, including a nil pose.
+        let concurrentPose=safetyOnly && input.checkHands && scope != nil
+        var pose:HandMotionPose?
+        let poseWork=DispatchWorkItem {pose=detectHandPose(target,aligned ?? calibration)}
+        if concurrentPose {DispatchQueue.global(qos:.userInitiated).async(execute:poseWork)}
         var result:BoardObservation? = exposureFailure
             ? BoardObservation(readings:(0..<calibration.size*calibration.size).map {
                 .init(row:$0/calibration.size,col:$0%calibration.size,occupancy:.uncertain,confidence:0,delta:0)
@@ -386,7 +412,9 @@ final class CameraAnalysisPipeline {
         }
         timing?.mark("detect")
         let rawResult=result
-        let handPose=input.checkHands ? detectHandPose(target,aligned ?? calibration):nil
+        if concurrentPose {poseWork.wait()}
+        else if input.checkHands {pose=detectHandPose(target,aligned ?? calibration)}
+        let handPose=pose
         timing?.mark("pose")
         var handTracking=input.handTracking
         let handOutline:HandOutlineTracker.Result?
@@ -458,6 +486,7 @@ final class CameraAnalysisPipeline {
         }
         // Publish this frame's required safety results before presentation.
         // Game recognition keeps its own Main-approved tracking snapshot.
+        history?(handTracking,movement)
         safety?(.init(aligned:aligned,handObstructed:handObstructed,
                       exposureFailure:exposureFailure,lightingBlocked:result?.lightingBlocked,
                       alignmentOutcome:alignmentReport["outcome"] as? String,

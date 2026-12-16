@@ -71,6 +71,14 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     private let lock=NSLock()
     private let queue=DispatchQueue(label:"PhysicalGo.laserFrames",qos:.userInitiated)
     private let safetyQueue=DispatchQueue(label:"PhysicalGo.laserSafety",qos:.userInitiated)
+    private let mirrorQueue=DispatchQueue(label:"PhysicalGo.laserSafetyMirror",qos:.userInitiated)
+    private struct MirrorItem {
+        let bytes:Data
+        let frame:Frame
+        let publicationBegan:Double
+    }
+    private var mirrorPending:MirrorItem?
+    private var mirrorWorking=false
     private var epoch=UUID()
     private var nextID: UInt64=0
     private var workerAuthorityIssued=false // lock-owned, coalesces one transition into one revocation
@@ -107,7 +115,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         lock.lock()
         if onlyIfWorkerAuthority && !workerAuthorityIssued && nextID==0 {lock.unlock();return false}
         epoch=newEpoch;nextID=0;pending=nil;pendingPreparation=nil
-        workerAuthorityIssued=false;safetyPending=nil;lastOffered=nil;lock.unlock()
+        workerAuthorityIssued=false;safetyPending=nil;mirrorPending=nil;lastOffered=nil;lock.unlock()
         // Leave any old safety file to fail its epoch/age checks. Removing it
         // could make a reader mistake a failed new producer for a legacy one.
         queue.async { [self] in
@@ -237,22 +245,55 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
                 item.publishedAtUnix=Date().timeIntervalSince1970
                 let bytes=try JSONEncoder().encode(item)
                 guard item.frame.streamEpoch==streamEpoch else {continue}
-                publishLive?(bytes)
-                // Independent from PNG compression, image retention and pixel IO.
-                // No filesystem work runs under the shared admission lock.
-                try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
-                guard item.frame.streamEpoch==streamEpoch else {continue}
-                try writeFile(bytes,directory.appendingPathComponent("safety.json"))
-                PhysicalLatencyTrace.shared?.record("laser_safety_published",fields:[
-                    "frameID":String(item.frame.frameID),"streamEpoch":item.frame.streamEpoch.uuidString],metrics:[
-                        "totalSeconds":ProcessInfo.processInfo.systemUptime-began,
-                        "captureAgeSeconds":Date().timeIntervalSince1970-item.frame.capturedAtUnix])
+                if let publishLive {
+                    publishLive(bytes)
+                    PhysicalLatencyTrace.shared?.record("laser_safety_live_handoff",fields:[
+                        "frameID":String(item.frame.frameID),"streamEpoch":item.frame.streamEpoch.uuidString],metrics:[
+                            "totalSeconds":ProcessInfo.processInfo.systemUptime-began,
+                            "captureAgeSeconds":Date().timeIntervalSince1970-item.frame.capturedAtUnix])
+                }
+                enqueueMirror(MirrorItem(bytes:bytes,frame:item.frame,publicationBegan:began))
             } catch {
                 // Atomic failure retains the prior message with its ORIGINAL
                 // capture/publication times; host expiry must still stop use.
                 PhysicalLatencyTrace.shared?.record("laser_safety_publication_failed",fields:[
                     "frameID":String(item.frame.frameID)],metrics:[
                         "totalSeconds":ProcessInfo.processInfo.systemUptime-began])
+            }
+        }
+    }
+    // One write in flight and one replaceable successor. Live and file-only
+    // consumers receive identical serialized observations with original clocks.
+    private func enqueueMirror(_ item:MirrorItem) {
+        lock.lock()
+        guard item.frame.streamEpoch==epoch else {lock.unlock();return}
+        mirrorPending=item
+        let start = !mirrorWorking
+        mirrorWorking=true
+        lock.unlock()
+        if start {mirrorQueue.async {[self] in drainMirror()}}
+    }
+
+    private func drainMirror() {
+        while true {
+            lock.lock()
+            guard let item=mirrorPending else {mirrorWorking=false;lock.unlock();return}
+            mirrorPending=nil
+            lock.unlock()
+            let began=ProcessInfo.processInfo.systemUptime
+            do {
+                try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
+                guard item.frame.streamEpoch==streamEpoch else {continue}
+                try writeFile(item.bytes,directory.appendingPathComponent("safety.json"))
+                PhysicalLatencyTrace.shared?.record("laser_safety_published",fields:[
+                    "frameID":String(item.frame.frameID),"streamEpoch":item.frame.streamEpoch.uuidString],metrics:[
+                        "totalSeconds":ProcessInfo.processInfo.systemUptime-item.publicationBegan,
+                        "mirrorSeconds":ProcessInfo.processInfo.systemUptime-began,
+                        "captureAgeSeconds":Date().timeIntervalSince1970-item.frame.capturedAtUnix])
+            } catch {
+                PhysicalLatencyTrace.shared?.record("laser_safety_publication_failed",fields:[
+                    "frameID":String(item.frame.frameID),"streamEpoch":item.frame.streamEpoch.uuidString,
+                    "stage":"mirror"],metrics:["totalSeconds":ProcessInfo.processInfo.systemUptime-item.publicationBegan])
             }
         }
     }
@@ -344,6 +385,6 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
             // unpublished image is removed, and readers enforce original ages.
         }
     }
-    func flushSafetyForTesting() {safetyQueue.sync {}}
-    func flushForTesting() {safetyQueue.sync {};queue.sync {}}
+    func flushSafetyForTesting() {safetyQueue.sync {};mirrorQueue.sync {}}
+    func flushForTesting() {flushSafetyForTesting();queue.sync {}}
 }

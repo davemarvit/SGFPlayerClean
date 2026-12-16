@@ -42,10 +42,8 @@ enum BoardAppearanceDetector {
             let p=calibration.point(col:Double(c)+0.5,row:Double(r)+0.5)
             if let value=frame.patchMean(p) { gaps[r*(n-1)+c]=Wood(level:value,color:frame.patchColor(p)) }
         } }
-        func classifyPoints(_ gaps:[Wood?],prior:[IntersectionReading]?=nil)->[IntersectionReading] {
-        var readings=[IntersectionReading]()
-        for r in 0..<n { for c in 0..<n {
-            if let prior,prior[r*n+c].occupancy != .uncertain { readings.append(prior[r*n+c]); continue }
+        func reading(_ r:Int,_ c:Int,_ gaps:[Wood?],_ prior:[IntersectionReading]?)->IntersectionReading {
+            if let prior,prior[r*n+c].occupancy != .uncertain { return prior[r*n+c] }
             var neighbors=[Neighbor]()
             for y in max(0,r-2)..<min(n-1,r+2) { for x in max(0,c-2)..<min(n-1,c+2) {
                 if let wood=gaps[y*(n-1)+x] { neighbors.append(Neighbor(x:Double(x)+0.5-Double(c),y:Double(y)+0.5-Double(r),wood:wood)) }
@@ -72,9 +70,24 @@ enum BoardAppearanceDetector {
                     } }
                 }
             }
-            readings.append(.init(row:r,col:c,occupancy:candidate.state,confidence:candidate.confidence,delta:candidate.delta))
-        } }
-        return readings
+            return .init(row:r,col:c,occupancy:candidate.state,confidence:candidate.confidence,delta:candidate.delta)
+        }
+        // Within each pass every crossing reads the same immutable wood samples.
+        // Keep each row in grid order and finish the entire first pass before
+        // masking any wood for the second. Never share mutable classification state.
+        func classifyPoints(_ gaps:[Wood?],prior:[IntersectionReading]?=nil)->[IntersectionReading] {
+            func row(_ r:Int)->[IntersectionReading] { (0..<n).map { reading(r,$0,gaps,prior) } }
+            guard n==19 else {return (0..<n).flatMap(row)}
+            let workers=min(4,ProcessInfo.processInfo.activeProcessorCount)
+            let lock=NSLock()
+            var rows=Array(repeating:[IntersectionReading](),count:n)
+            DispatchQueue.concurrentPerform(iterations:workers) { worker in
+                for r in stride(from:worker,to:n,by:workers) {
+                    let result=row(r)
+                    lock.lock();rows[r]=result;lock.unlock()
+                }
+            }
+            return rows.flatMap { $0 }
         }
         let initial=classifyPoints(gaps)
         // Confident stones can cover cell-center samples or shade the adjacent

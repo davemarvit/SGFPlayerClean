@@ -33,11 +33,11 @@ import AppKit
         func readSafety(_ broker:PhysicalLaserFrameBroker)throws->PhysicalLaserFrameBroker.SafetyManifest {
             try JSONDecoder().decode(PhysicalLaserFrameBroker.SafetyManifest.self,from:Data(contentsOf:broker.directory.appendingPathComponent("safety.json")))
         }
-        func input(_ f:PhysicalLaserFrameBroker.Frame)->CameraAnalysisPipeline.Input {
+        func input(_ f:PhysicalLaserFrameBroker.Frame,trackingFresh:Bool=true)->CameraAnalysisPipeline.Input {
             .init(target:image,calibration:calibration,threshold:0.2,reference:nil,referenceCalibration:calibration,
                 straighten:false,longAxisRows:false,checkStoneAspect:false,previousStoneCount:0,pendingAxis:nil,
                 trackingAnchor:nil,alignmentExpected:[],checkAlignment:false,trackingState:EstablishedStoneTracker(),
-                trackingExpected:[],trackingContext:"test",trackingManualPoints:[],trackingFresh:true,
+                trackingExpected:[],trackingContext:"test",trackingManualPoints:[],trackingFresh:trackingFresh,
                 trackingTime:f.capturedAtUptime,checkHands:false,originalCaptureUptime:f.capturedAtUptime)
         }
         func export(_ name:String,_ broker:PhysicalLaserFrameBroker,epoch:UUID)throws {
@@ -111,7 +111,42 @@ import AppKit
         var futureInput=input(frame(invalidBroker));futureInput.originalCaptureUptime=ProcessInfo.processInfo.systemUptime+1
         pendingPipeline.submitPendingSafety(futureInput,scope:"future",current:{true},publish:{_ in noPublish.signal()})
         check(noPublish.wait(timeout:.now()+0.1) == .timedOut,"Future pending input gained authority")
-        // The same serial worker continues the completed full frame's hand
+        // D4 and B3. Hold an older full recognition inside pixel work.
+        // Four direct observations must complete and earn independent clearance
+        // before the old worker can resume. A late hazard must still be delivered.
+        let fullImage=bitmap.makeImage()!
+        let fullEntered=DispatchSemaphore(value:0),allowFull=DispatchSemaphore(value:0)
+        let lateHazard=DispatchSemaphore(value:0),directDone=DispatchSemaphore(value:0)
+        let concurrent=CameraAnalysisPipeline(handPose:{ photo,_ in
+            if photo === fullImage {
+                fullEntered.signal()
+                precondition(allowFull.wait(timeout:.now()+20) == .success)
+                return .init(hands:[[.init(id:"finger",x:3,y:3,confidence:1)]])
+            }
+            return .init(hands:[])
+        })
+        let parallelBroker=PhysicalLaserFrameBroker(directory:root.appendingPathComponent("parallel"))
+        var older=input(frame(parallelBroker),trackingFresh:false)
+        older.target=fullImage;older.checkHands=true
+        concurrent.submit(older,safetyScope:"d4",safetyCurrent:{true},workerSafety:{ evidence in
+            precondition(evidence.handObstructed==true)
+            lateHazard.signal()
+        }) {_ in}
+        check(fullEntered.wait(timeout:.now()+10) == .success,"Full recognition did not enter pixel work")
+        func direct(_ index:Int) {
+            var next=input(frame(parallelBroker));next.checkHands=true
+            concurrent.submitPendingSafety(next,scope:"d4",current:{true},publish:{evidence in
+                precondition(index<4 ? evidence.handObstructed==nil:evidence.handObstructed==false,
+                             "Direct history restarted or was overwritten by an earlier full observation")
+                directDone.signal()
+            })
+            check(directDone.wait(timeout:.now()+5) == .success,"Full recognition blocked direct safety")
+        }
+        for index in 1...4 {direct(index)}
+        allowFull.signal()
+        check(lateHazard.wait(timeout:.now()+5) == .success,"Late full-frame hazard disappeared")
+        direct(5)
+        // The direct lane continues the completed full frame's hand
         // history while main still holds its completion. Every template starts
         // empty, so silently restarting history cannot pass the fourth frame.
         let history=CameraAnalysisPipeline(),historyBroker=PhysicalLaserFrameBroker(directory:root.appendingPathComponent("pending-history"))
@@ -295,7 +330,7 @@ import AppKit
         let session=PhysicalLaserGuidance.PlaySession(source:"ai",session:UUID(),size:19)
         laser.setPlaySession(session);held=authority()
         laser.setTarget(.init(source:"ai",session:session.session,moveNumber:1,size:19,row:3,col:4,black:false,decisionReceivedAtUnix:Date().timeIntervalSince1970))
-        check(laser.frames.streamEpoch==held.frame.streamEpoch,"Normal target changed camera authority")
+        check(laser.frames.streamEpoch != held.frame.streamEpoch,"Target without verified dark standby retained camera authority")
         laser.setTarget(nil)
         // Wait for earlier redraw work before the controlled actual-model test.
         RunLoop.main.run(until:Date().addingTimeInterval(0.3))
@@ -312,17 +347,19 @@ import AppKit
         check(try readSafety(laser.frames).frame==mf,"Actual model did not publish while main blocked")
         // Reproduce frame907: a newer input reaches the model while the prior
         // pixel worker finished but its main completion is deliberately held.
-        // The installed baseline leaves this in a main-owned waiting slot.
-        let pendingFrame=frame(laser.frames)
-        model.analyze(image,captureUptime:pendingFrame.capturedAtUptime,laserFrame:pendingFrame)
+        // Enter through capture delivery. Calling analyze directly would only
+        // queue full recognition and bypass the independent safety submission.
+        let pendingCapture=ProcessInfo.processInfo.systemUptime
+        model.receiveCameraFrame(image,capturedAt:pendingCapture,frameTimestamp:.init(
+            capturedAt:pendingCapture,arrivedAt:pendingCapture,source:"cameraPresentation",presentationSeconds:pendingCapture))
         let pendingDeadline=Date().addingTimeInterval(5)
         while Date()<pendingDeadline {
-            if let data=try? Data(contentsOf:safetyURL),let m=try? JSONDecoder().decode(PhysicalLaserFrameBroker.SafetyManifest.self,from:data),m.frame==pendingFrame {break}
+            if let data=try? Data(contentsOf:safetyURL),let m=try? JSONDecoder().decode(PhysicalLaserFrameBroker.SafetyManifest.self,from:data),m.frame.capturedAtUptime==pendingCapture {break}
             Thread.sleep(forTimeInterval:0.005)
         }
         let pendingSafety=try readSafety(laser.frames)
-        check(pendingSafety.frame==pendingFrame,"Pending latest frame safety waited for old main completion")
-        check(pendingSafety.frame.capturedAtUptime==pendingFrame.capturedAtUptime,"Pending safety renewed original capture time")
+        check(pendingSafety.frame.streamEpoch==mf.streamEpoch && pendingSafety.frame.frameID>mf.frameID,"Pending latest frame safety waited for old main completion")
+        check(pendingSafety.frame.capturedAtUptime==pendingCapture,"Pending safety renewed original capture time")
         laser.frames.flushForTesting()
         let pendingOptical=try JSONDecoder().decode(PhysicalLaserFrameBroker.Manifest.self,
             from:Data(contentsOf:laser.frames.directory.appendingPathComponent("latest.json")))

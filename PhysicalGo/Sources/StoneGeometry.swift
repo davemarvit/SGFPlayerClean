@@ -283,7 +283,10 @@ enum StoneGeometry {
         let candidates=readings.filter{$0.occupancy.stone != nil}
         var fittedSlots=[StoneFootprint?](repeating:nil,count:candidates.count)
         var attemptSlots=[StoneFitAttempt?](repeating:nil,count:candidates.count)
-        let workers=candidates.count>=8 ? min(4,ProcessInfo.processInfo.activeProcessorCount):1
+        // Crowded boards spend most of their direct camera check in these
+        // independent fits. Keep smaller jobs at the original concurrency.
+        let limit=candidates.count>=64 ? 8:4
+        let workers=candidates.count>=8 ? min(limit,ProcessInfo.processInfo.activeProcessorCount):1
         let lock=NSLock()
         DispatchQueue.concurrentPerform(iterations:workers) { worker in
             var local=[(Int,StoneFootprint?,StoneFitAttempt?)]()

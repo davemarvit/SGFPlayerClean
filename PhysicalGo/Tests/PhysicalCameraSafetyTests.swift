@@ -63,17 +63,41 @@ import CoreGraphics
             }
             try EphemeralAtomicFile.write(data,to:url)
         })
+        let clearLive=DispatchSemaphore(value:0),handLive=DispatchSemaphore(value:0)
+        let resetLive=DispatchSemaphore(value:0)
+        var liveHand:PhysicalLaserFrameBroker.SafetyManifest?
+        var resetBytes:Data?
+        broker.setLiveSafetyPublisher { bytes in
+            let observation=try! JSONDecoder().decode(PhysicalLaserFrameBroker.SafetyManifest.self,from:bytes)
+            if observation.frame.frameID==2 && observation.handObstructed==false {clearLive.signal()}
+            if observation.handObstructed==true {
+                liveHand=observation
+                handLive.signal()
+            }
+            if !observation.alignmentValid {
+                resetBytes=bytes
+                resetLive.signal()
+            }
+        }
         let old=frame(broker);offer(broker,old)
         check(blocked.wait(timeout:.now()+5) == .success,"safety stall not reached")
+        offer(broker,frame(broker))
+        check(clearLive.wait(timeout:.now()+2) == .success,"live clearance waited for safety.json")
+        let obstructed=frame(broker)
+        offer(broker,obstructed,hand:true)
+        check(handLive.wait(timeout:.now()+2) == .success,"live hand waited for safety.json")
+        check(liveHand?.frame==obstructed,"live hand lost original capture clocks")
         for _ in 0..<100 {offer(broker,frame(broker))}
         broker.resetStream()
         let newest=frame(broker);offer(broker,newest,hand:nil,aligned:false)
         offer(broker,old) // A late callback from the old epoch cannot replace it.
+        check(resetLive.wait(timeout:.now()+2) == .success,"new epoch waited for retired mirror")
         release.signal();broker.flushForTesting()
         let final=try safety(coalesced)
         check(safetyWrites==2,"unbounded safety write backlog")
         check(final.frame==newest && final.handObstructed==nil && !final.alignmentValid,"reset or unknown verdict lost")
         let original=try Data(contentsOf:coalesced.appendingPathComponent("safety.json"))
+        check(original==resetBytes,"disk copy changed live observation or publication time")
         offer(broker,newest,hand:false,aligned:true);broker.flushForTesting()
         check(try Data(contentsOf:coalesced.appendingPathComponent("safety.json"))==original,"duplicate mutated immutable observation")
         // Failed new safety writes leave original timestamps; fresh optical
