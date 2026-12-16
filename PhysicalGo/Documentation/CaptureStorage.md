@@ -1,3 +1,7 @@
+## December 16 — Build 335 and repeated withdrawal
+
+The shared registry, prior app, signed candidate and installed app agree on the internal ActiveCaptures root and volume. No recording moved. [Build 335 installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot-change/release335/Install.md>)
+
 ## December 16 — Build 334 storage verification
 
 Build 333, signed build 334, the installed readback and the registry agree on the internal ActiveCaptures path, volume and configuration. No recordings moved. [Build 334 installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b4-fix/release334/Install.md>)

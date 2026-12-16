@@ -1,3 +1,13 @@
+## December 16 — Build 335 and repeated withdrawal
+
+**White 86 D5 is accepted. Black 87 C7 is saved and unplaced. Leave C7 empty and hold White 88. Three paused views matched all 361 points. The app and driver are closed, clocks paused and full OFF verified. No mismatch or reset.**
+
+Installed Physical Go 0.334 build 335 (2fdc691), host 2a3c1e2 and AimControl v44. The release includes camera scheduling 0f2e5e6 and local comparison 9e9d02e. [Build 335 installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot-change/release335/Install.md>)
+
+C7 returned after withdrawal, then went dark again before verification. Camera standby interrupted three verified cues and one acquisition. The only local change alert followed standby. Both dark occupancy calls timed out. The exact retry frame read empty in 12 offline runs. [Trial evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/dot-live-1/Result.md>)
+
+Investigate fresh clearance during both acquisition and hold, and the separate dark detector deadline offline. No further board attempt until Dave is present again. Verify three matching views through D5 and resume the saved C7 decision only on a fresh cue. Track withdrawal, return, uninterrupted placement, recognition and clocks over 10–20 moves. Preserve the first controller mismatch before any reset.
+
 ## December 16 — Comparing a verified cue with incoming camera frames
 
 **Black 85 D4 is saved and on the board. Leave D4 in place, K10 empty and White 86 unplayed. The game is paused, the app is closed and the controller is fully OFF. No reset is due.**

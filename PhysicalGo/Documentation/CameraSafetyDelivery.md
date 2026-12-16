@@ -1,5 +1,17 @@
 # Independent camera safety delivery and offline follow-up
 
+Build 335 compares an exact verified reference with the current crop. A substantial change can request darkness. Only a fresh direct camera verdict can renew camera clearance. That queue bypasses move recognition and disk writes but still runs board-wide detection for stone footprints and hand assessment. At C7 the image reached the comparison at a median age of 54 ms. Median age at direct readiness was 211 ms. The 400 ms communications heartbeat and 600 ms image lifetime are independent. With the 140 ms standby reserve, compare each new handoff against the previous capture plus 460 ms. A later standby trace can follow the next handoff because it is logged after initiation. [Host guard timing](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot-live/host-analysis/Result.md>)
+
+After a hand withdrawal, distinguish visible light during approach from a verified cue. If recovery stays dark, inspect both occupancy calls in request 56. Frame 1249 was killed without output. Frame 1281 had exited successfully by cleanup, with no proof of its precise exit time or a valid live reading. Keep the deadline, cancellation and vacancy checks distinct. [Detector replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot-live/detector-analysis/Result.md>)
+
+## December 16 — Build 335 and repeated withdrawal
+
+Installed Physical Go 0.334 build 335 (2fdc691), host 2a3c1e2 and AimControl v44. The release includes camera scheduling 0f2e5e6 and local comparison 9e9d02e. [Build 335 installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot-change/release335/Install.md>)
+
+Use the ordinary pending AI move for repeat trials. A paused game has no eligible target and the K10 commissioning tool needs an empty board. A withdrawal keeps the same decision if no move is accepted. Separate hand-first interruptions from verified_dot_changed and check the next optical verification. [20 withdrawals in simulation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot-change/release335/repeat.log>)
+
+C7 returned after withdrawal, then went dark again before verification. Camera standby interrupted three verified cues and one acquisition. The only local change alert followed standby. Both dark occupancy calls timed out. The exact retry frame read empty in 12 offline runs. [Trial evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/dot-live-1/Result.md>)
+
 ## December 16 — Comparing a verified cue with incoming camera frames
 
 Native 9e9d02e includes the camera timing work in 0f2e5e6 and the reversible comparison. Both passed offline tests. Installation and attended validation are pending. Physical Go 0.333 build 334 (472d0ad), host 2a3c1e2 and AimControl v44 remain installed. [Dot comparison and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot-change/Result.md>)
