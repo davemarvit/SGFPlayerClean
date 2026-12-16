@@ -1,5 +1,15 @@
 # Next attended Physical Go test
 
+## December 16 — Comparing a verified cue with incoming camera frames
+
+**Black 85 D4 is saved and on the board. Leave D4 in place, K10 empty and White 86 unplayed. The game is paused, the app is closed and the controller is fully OFF. No reset is due.**
+
+Native 9e9d02e includes the camera timing work in 0f2e5e6 and the reversible comparison. Both passed offline tests. Installation and attended validation are pending. Physical Go 0.333 build 334 (472d0ad), host 2a3c1e2 and AimControl v44 remain installed. [Dot comparison and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot-change/Result.md>)
+
+The comparison stayed quiet on 25 steady pairs, detected all 14 light removals at D4 and B3 and distinguished eight before-and-after pairs across four Black and White moves. Seven weak changes on an already-present White stone stayed below threshold. These image comparisons do not establish hand-entry timing or performance on other equipment.
+
+Qualify and install the paired candidate before another trial. Obtain fresh attendance and verify the mount and all 361 points through D4. Dave offered K10 for a separate paused comparison. Use it only with game state isolated and normal shutdowns active. Leave K10 empty unless specifically cued. Confirm the original position and White turn before cueing White 86. Monitor 10–20 moves, including cue continuity, recognition and clocks. Preserve the first controller mismatch before resetting.
+
 ## December 16 — D4 and B3 cue continuity tested offline
 
 **Black 85 D4 is saved and on the board. Leave it in place and hold White 86. The game is paused, the app is closed and the controller is fully OFF. No reset is due.**

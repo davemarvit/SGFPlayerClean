@@ -1,5 +1,15 @@
 # Independent camera safety delivery and offline follow-up
 
+## December 16 — Comparing a verified cue with incoming camera frames
+
+Native 9e9d02e includes the camera timing work in 0f2e5e6 and the reversible comparison. Both passed offline tests. Installation and attended validation are pending. Physical Go 0.333 build 334 (472d0ad), host 2a3c1e2 and AimControl v44 remain installed. [Dot comparison and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot-change/Result.md>)
+
+During a verified AI placement, compare each fresh view near the target with the exact image the driver verified. Subtract the surrounding lighting change. A substantial local difference requests darkness even if a spot remains visible. It cannot accept a stone or renew camera authority. The independent hand and camera stops can still act first. Three fresh, clear, consistent dark vacancy readings spanning at least 450 ms can restore the same cue after withdrawal.
+
+Trace verified_dot_comparison, verified_dot_changed, the dark receipt and empty_after_dot_change by request and frame. A missing reference means the comparison is unavailable. Separate a prior hand stop from a camera delay and from L17, the earlier D4 possible-stone stop before verification. Launch once with `-DisableVerifiedDotMonitor YES` to restore the previous behavior for comparison. Host and firmware are unchanged.
+
+[CameraSafetyLane](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/native/PhysicalGo/Sources/CameraSafetyLane.swift>) · [VerifiedDotMonitor](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/native/PhysicalGo/Sources/VerifiedDotMonitor.swift>) · [PhysicalLaserGuidance](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/native/PhysicalGo/Sources/PhysicalLaserGuidance.swift>) · [PhysicalGuidanceCoordinator](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/native/PhysicalGo/Sources/PhysicalGuidanceCoordinator.swift>)
+
 ## December 16 — D4 and B3 cue continuity tested offline
 
 Native 0f2e5e6 passed offline tests. Installation and attended verification are pending. Physical Go 0.333 build 334 (472d0ad), host 2a3c1e2 and AimControl v44 remain installed. [Camera interruption replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d4-hold/Result.md>)
