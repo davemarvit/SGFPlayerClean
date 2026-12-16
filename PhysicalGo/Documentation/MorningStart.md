@@ -1,5 +1,13 @@
 # Resume Physical Go
 
+## December 16 — D6 path check verified offline
+
+**White 88 D7 is saved. Black 89 D6 is pending and unplaced. Leave D6 empty and hold White 90. The app and driver are closed, clocks paused and full OFF verified. No reset needed.**
+
+Host 839e973 is offline-tested only. Physical Go 0.335 build 336 (dd81621) with host b5ec75a remains installed. AimControl v44, calibration and settings are unchanged. Every improving D6 correction crossed the uncertain E5 cell beside Black F5. The exact dark frame shows three grid arms and bare wood. With this evidence the planner predicts a reduction from 0.374 to 0.075 cells in one step. The actual landing remains untested. [D6 replay and controls](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-fix/Result.md>)
+
+Qualify the host with build 336 and install on request. With Dave present and hands clear, verify three fresh views including D7 and empty D6. Resume the saved decision and wait for verified light before cueing Black 89. Monitor recognition, interruptions and clocks. Preserve the first controller mismatch before any reset. The separate scheduled 3.19-second interruption at C7 remains open under L20.
+
 ## December 16 — Build 336 at C7
 
 **Black 87 C7 and White 88 D7 were accepted. Black 89 D6 is saved and unplaced. Leave D6 empty and hold White 90. The app and driver are closed, clocks paused and full OFF verified. No reset needed. All three withdrawals restored C7 automatically without accepting a move. Neither a camera age stop nor a detector timeout recurred. A separate scheduled dark grid refresh interrupted the second hold for 3.19 seconds. D6 frame 196 measured a dot on wood 0.374 cells from target. Replaying the installed planner against dark frame 180 reproduced 18 improving steps. Every predicted sweep overlapped the full E5 cell marked uncertain. E5 was empty in the verified game and all three paused checks.**

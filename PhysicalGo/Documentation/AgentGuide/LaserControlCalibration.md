@@ -1,5 +1,13 @@
 # Laser control, calibration and thermal holding
 
+## December 16 — D6 path check verified offline
+
+Host 839e973 is offline-tested only. Physical Go 0.335 build 336 (dd81621) with host b5ec75a remains installed. AimControl v44, calibration and settings are unchanged. [D6 replay and controls](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-fix/Result.md>)
+
+B3 and B2 concerned placement recognition. D4 checked the requested point. A visible correction from wood or stone now checks any blocking full cell with mild uncertainty against the same dark frame, setup, saved position and pending decision. Only interior crossings with matching neighbors, one corroborated adjacent stone and visible grid and wood qualify. The selected proposal records `verified_transit_crossings`. The detector map, stone outlines, other unknowns, target and landing checks, learning rules and fresh post-step observation remain independent.
+
+Every improving D6 correction crossed the uncertain E5 cell beside Black F5. The exact dark frame shows three grid arms and bare wood. With this evidence the planner predicts a reduction from 0.374 to 0.075 cells in one step. The actual landing remains untested.
+
 ## December 14 — C3 and C2 accepted, Black B3 placed and awaiting recognition
 
 **Paused after White 78 C2. Black 79 B3 is on the board and saved, with camera acceptance pending. Leave all stones in place and hold White 80.** [White C2 and Black B3](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/c2-continue-1/Result.md>) · [B3 edge investigation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c2-continue/Result.md>)

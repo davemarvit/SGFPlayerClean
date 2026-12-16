@@ -12,6 +12,14 @@ Dave because confidential information may be visible.
 
 Build 335 compares an exact verified reference with the current crop. A substantial change can request darkness. Only a fresh direct camera verdict can renew camera clearance. That queue bypasses move recognition and disk writes but still runs board-wide detection for stone footprints and hand assessment. At C7 the image reached the comparison at a median age of 54 ms. Median age at direct readiness was 211 ms. The 400 ms communications heartbeat and 600 ms image lifetime are independent. With the 140 ms standby reserve, compare each new handoff against the previous capture plus 460 ms. A later standby trace can follow the next handoff because it is logged after initiation. [Host guard timing](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot-live/host-analysis/Result.md>)
 
+## December 16 — D6 path check verified offline
+
+Host 839e973 is offline-tested only. Physical Go 0.335 build 336 (dd81621) with host b5ec75a remains installed. AimControl v44, calibration and settings are unchanged. [D6 replay and controls](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-fix/Result.md>)
+
+B3 and B2 concerned placement recognition. D4 checked the requested point. A visible correction from wood or stone now checks any blocking full cell with mild uncertainty against the same dark frame, setup, saved position and pending decision. Only interior crossings with matching neighbors, one corroborated adjacent stone and visible grid and wood qualify. The selected proposal records `verified_transit_crossings`. The detector map, stone outlines, other unknowns, target and landing checks, learning rules and fresh post-step observation remain independent.
+
+Every improving D6 correction crossed the uncertain E5 cell beside Black F5. The exact dark frame shows three grid arms and bare wood. With this evidence the planner predicts a reduction from 0.374 to 0.075 cells in one step. The actual landing remains untested.
+
 ## December 16 — Build 336 at C7
 
 Physical Go 0.335 build 336 (dd81621) and host b5ec75a are installed together. AimControl v44, calibration and effective runtime settings are unchanged. The camera can report fresh clearance before stone recognition finishes. The detector can wait up to 500 ms for the stationary vacancy check after acknowledged dark PREPARE. The original deadline and single fresh retry remain in force. [Installation and checks](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c7-fix/release336/Install.md>) · [C7 evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c7-live/Trial.md>)
