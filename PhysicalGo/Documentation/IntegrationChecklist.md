@@ -1,3 +1,15 @@
+## December 16 — D6 and B7 recovery tested offline
+
+**Black 91 B7 is saved and physically present. White 92 is next. No pending placement, captures or reset. Game and clocks paused, app and driver closed, full OFF verified at the end of the trial.**
+
+Native d315a0a and host 3475460 passed focused offline checks. No installation or physical validation. Physical Go 0.335 build 336 (dd81621), installed host 0882a0c, AimControl v44 and calibration are unchanged.
+
+A weak change at the rim now needs independent support on the wood. Exact triggering images are missing. The held scheduler kept observing at all three recorded D6 and C7 refresh times. Longer holds still have a deadline. B7 coverage loss now goes through priority full OFF and fresh board verification, with the same pending move and terminal evidence retained. The B7 replay used the original measurements with synthetic pixels. [D6 and B7 offline results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b7-fix/Result.md>)
+
+Dave wants a stationary verified cue to respond to change at the dot, with hand withdrawal serving as the clock press after board confirmation. This alternative is simulated only. All 2,199 live comparisons were unchanged before other stops intervened. Three empty C7 withdrawals produced no simulated press. Current hand inhibition and decision-time practice clocks remain in force.
+
+Keep B7 down. Check the local trigger in isolation with a simulated or non-laser spot. Qualify the paired candidate before installation. At the next attended session match the saved board in three fresh views before White 92. Monitor cue continuity, recognition, clocks and controller health. Preserve the first mismatch before any reset.
+
 ## December 16 — Accepted through Black 91 B7
 
 **Black 89 D6, White 90 C6 and Black 91 B7 were accepted once each. White 92 is next. Three final views matched all 361 points. No pending placement or cleanup. Clocks paused, app and driver closed, full OFF verified twice. No controller mismatch or reset.**

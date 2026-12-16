@@ -1,5 +1,13 @@
 # Laser control, calibration and thermal holding
 
+## December 16 — D6 and B7 recovery tested offline
+
+Native d315a0a and host 3475460 passed focused offline checks. No installation or physical validation. Physical Go 0.335 build 336 (dd81621), installed host 0882a0c, AimControl v44 and calibration are unchanged.
+
+A weak change at the rim now needs independent support on the wood. Exact triggering images are missing. The held scheduler kept observing at all three recorded D6 and C7 refresh times. Longer holds still have a deadline. B7 coverage loss now goes through priority full OFF and fresh board verification, with the same pending move and terminal evidence retained. The B7 replay used the original measurements with synthetic pixels. [D6 and B7 offline results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b7-fix/Result.md>)
+
+Dave wants a stationary verified cue to respond to change at the dot, with hand withdrawal serving as the clock press after board confirmation. This alternative is simulated only. All 2,199 live comparisons were unchanged before other stops intervened. Three empty C7 withdrawals produced no simulated press. Current hand inhibition and decision-time practice clocks remain in force.
+
 ## December 16 — Accepted through Black 91 B7
 
 Installed host 0882a0c includes 839e973. Physical Go 0.335 build 336 (dd81621), AimControl v44, runtime settings and commissioned grid are unchanged. D6 reached verified light and was accepted. The live paths did not record a transit exception. Exact E5 coverage remains offline only. [Host installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-live/Install.md>)
