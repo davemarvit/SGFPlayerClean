@@ -246,6 +246,52 @@ import Foundation
                 }
             }
         }
+        do {
+            let rig=try Rig()
+            let scope=try require(rig.coordinator.dotScope)
+            check(rig.coordinator.dotProof==nil,"Aiming alone cannot nominate a reference")
+            var lit=try rig.driver("adequate")
+            lit.opticalEvidence = .init(policy:"captured_optical_result_v1",producer:rig.coordinator.producer,
+                requestSequence:rig.request.sequence,target:rig.target,cameraContext:rig.context,streamEpoch:scope.epoch,
+                frameID:rig.frameID,capturedAtUptime:rig.now,arrivedAtUptime:rig.now,capturedAtUnix:rig.wall,
+                publishedAtUnix:rig.wall,expiresAtUptime:rig.now+1,expiresAtUnix:rig.wall+1,
+                controllerSession:"ABCDEF01",controllerGeneration:1)
+            rig.status=lit;rig.send(.tick)
+            let proof=try require(rig.coordinator.dotProof)
+            check(proof.id==rig.frameID && proof.capturedAt==rig.now,"Use the driver's verified source")
+            let began=rig.now,watermark=rig.frameID
+            rig.now+=0.3
+            func changed(_ stamp:Double,_ proof:VerifiedDotMonitor.Proof)->C.Event {
+                .dotChanged(.init(scope:scope,proof:proof,
+                    frame:.init(streamEpoch:scope.epoch,frameID:watermark+1,capturedAtUptime:stamp,
+                        arrivedAtUptime:stamp,capturedAtUnix:rig.wall,timestampSource:"cameraPresentation",
+                        presentationSeconds:stamp),scores:.init(local:84,broad:4,noise:3)))
+            }
+            rig.send(changed(began+0.01,proof))
+            rig.send(changed(rig.now,.init(id:watermark-1,capturedAt:began)))
+            check(rig.request.action=="point","Old capture and superseded reference cannot blank")
+            rig.tracing=true
+            let stop=try require(rig.send(changed(rig.now,proof)))
+            check(stop.action=="standby" && stop.reason=="verified_dot_changed" && stop.target==nil &&
+                  rig.coordinator.target==rig.target && rig.coordinator.dotScope==nil,
+                  "A change requests darkness while retaining the pending move")
+            check(rig.effects.contains {if case .trace("verified_dot_changed",_,_)=$0 {return true};return false},
+                  "Keep the two frame identities and measured change")
+            let dark=rig.wall,stopped=rig.now
+            for offset in [0.10,0.35,0.60,0.85,1.10] {
+                rig.now=stopped+offset
+                try rig.deliver("holding",offSince:dark,watermark:watermark)
+                let stamp=rig.camera()
+                rig.send(.verify(offset==0.35 ? .move:.empty,capturedAt:stamp,now:stamp))
+                if offset<1.10 {check(rig.request.action=="standby","Unflushed, ambiguous or insufficient clear views")}
+            }
+            check(rig.request.action=="point" && rig.request.target==rig.target &&
+                  rig.request.reason=="empty_after_dot_change","Three dark vacancy checks restore only the same move")
+            rig.send(changed(rig.now,proof))
+            check(rig.request.action=="point","Prior episode cannot inhibit the restart")
+            rig.camera(hand:true)
+            check(rig.request.action != "point","Hand still stops independently")
+        }
         if CommandLine.arguments.contains("--wire-json") {
             print(String(decoding:try JSONSerialization.data(withJSONObject:wire,options:.sortedKeys),as:UTF8.self))
         }

@@ -17,12 +17,14 @@ final class CameraSafetyLane: @unchecked Sendable {
     private let broker:PhysicalLaserFrameBroker
     private let publish:(PhysicalLaserFrameBroker.Frame,CameraAnalysisPipeline.CameraSafety,String,Bool)->Void
     private let observe:((CGImage,PhysicalLaserFrameBroker.WorkerTicket,CameraAnalysisPipeline.CameraSafety)->Void)?
+    private let dotCapture:((CGImage,PhysicalLaserFrameBroker.WorkerTicket,BoardCalibration)->Void)?
     private let revoked:()->Void
     init(pipeline:CameraAnalysisPipeline,broker:PhysicalLaserFrameBroker,
          publish:@escaping (PhysicalLaserFrameBroker.Frame,CameraAnalysisPipeline.CameraSafety,String,Bool)->Void,
          observe:((CGImage,PhysicalLaserFrameBroker.WorkerTicket,CameraAnalysisPipeline.CameraSafety)->Void)?=nil,
+         dotCapture:((CGImage,PhysicalLaserFrameBroker.WorkerTicket,BoardCalibration)->Void)?=nil,
          revoked:@escaping ()->Void = {}) {
-        self.pipeline=pipeline;self.broker=broker;self.publish=publish;self.observe=observe;self.revoked=revoked
+        self.pipeline=pipeline;self.broker=broker;self.publish=publish;self.observe=observe;self.revoked=revoked;self.dotCapture=dotCapture
     }
     func install(_ value:Configuration) {
         lock.lock();configuration=value;lock.unlock()
@@ -65,6 +67,8 @@ final class CameraSafetyLane: @unchecked Sendable {
                     inputCalibration:input.calibration,caller:"capture.directSafety")
                 observe?(image,ticket,evidence)
             })
+        // Submit safety first. This independent crop never waits for a verdict.
+        if !ticket.alignmentNeedsRecovery {dotCapture?(image,ticket,input.calibration)}
         return frame
     }
 }

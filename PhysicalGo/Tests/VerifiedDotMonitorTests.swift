@@ -1,0 +1,80 @@
+import Foundation
+import CoreGraphics
+
+@main struct VerifiedDotMonitorTests {
+    typealias M=VerifiedDotMonitor
+    typealias Color=SIMD3<Int>
+    static func main() {
+        var count=0
+        func check(_ ok:Bool,_ message:String) {precondition(ok,message);count+=1}
+        let grid=BoardCalibration(size:19,corners:[.init(x:0.05,y:0.05),.init(x:0.95,y:0.05),
+            .init(x:0.95,y:0.95),.init(x:0.05,y:0.95)])!
+        let epoch=UUID(),session=UUID()
+        func frame(_ id:UInt64,_ stream:UUID?=nil)->M.Frame {
+            let t=100+Double(id)*0.04
+            return .init(streamEpoch:stream ?? epoch,frameID:id,capturedAtUptime:t,arrivedAtUptime:t,
+                         capturedAtUnix:t+1000,timestampSource:"cameraPresentation",presentationSeconds:t)
+        }
+        for (row,col,pitch) in [(9,9,40),(0,18,24),(18,0,58)] {
+            let target=M.Target(source:"ai",session:session,moveNumber:87,size:19,row:row,col:col,
+                black:true,decisionReceivedAtUnix:1090)
+            let scope=M.Scope(target:target,sequence:7,epoch:epoch,context:"board")
+            let proof=M.Proof(id:1,capturedAt:frame(1).capturedAtUptime)
+            for (wood,light,offset) in [(Color(165,132,107),Color(255,248,240),0),
+                                        (Color(70,63,58),Color(190,77,85),-10),
+                                        (Color(198,187,163),Color(230,228,252),12)] {
+                func picture(_ spot:Color?,surface:Color?=nil,shift:Int=0,ambient:Int=0,distant:Bool=false)->CGImage {
+                    let n=20*pitch+1,cx=(col+1)*pitch,cy=(row+1)*pitch
+                    var pixels=[UInt8](repeating:255,count:n*n*4)
+                    for j in -pitch...pitch {for i in -pitch...pitch {
+                        let x=i*40/pitch,y=j*40/pitch
+                        var color=wood
+                        if let surface,x*x+y*y<18*18 {color=surface}
+                        if distant,x > 24 {color=Color(25,17,2)}
+                        let dx=x-offset-shift
+                        if let spot,dx*dx+y*y<=16 {color=spot}
+                        let base=((cy+j)*n+cx+i)*4
+                        for k in 0..<3 {pixels[base+k]=UInt8(clamping:color[k]+ambient)}
+                    }}
+                    let provider=CGDataProvider(data:Data(pixels) as CFData)!
+                    return CGImage(width:n,height:n,bitsPerComponent:8,bitsPerPixel:32,bytesPerRow:n*4,
+                        space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:.init(rawValue:CGImageAlphaInfo.premultipliedLast.rawValue),
+                        provider:provider,decode:nil,shouldInterpolate:false,intent:.defaultIntent)!
+                }
+                let baseline=picture(light),covered=picture(nil)
+                let watch=M(enabled:true)
+                func sample(_ image:CGImage,_ id:UInt64,_ ctx:String="board")->M.Change? {
+                    watch.observe(image,frame:frame(id),context:ctx,calibration:grid)
+                }
+                watch.configure(scope,proof:nil)
+                check(sample(baseline,1)==nil && sample(covered,2)==nil,"Acquisition is outside the rule")
+                watch.configure(scope,proof:proof)
+                check(sample(baseline,3)==nil,"Steady")
+                check(sample(picture(light,ambient:22),4)==nil,"Room light")
+                check(sample(picture(light,distant:true),5)==nil,"Unrelated motion")
+                check(sample(covered,6) != nil,"Spot covered")
+                check(sample(picture(light,shift:offset>0 ? -10:10),7) != nil,"Spot displaced")
+                for color in [Color(13,16,19),Color(237,236,231)] {
+                    check(sample(picture(light,surface:color),color.x==13 ? 8:9) != nil,
+                          "A stone can leave the same bright return")
+                }
+                check(sample(covered,9)==nil && sample(covered,3)==nil,"Old or duplicate capture")
+                check(sample(covered,10,"other")==nil,"Wrong camera")
+                check(watch.observe(covered,frame:frame(10,UUID()),context:"board",calibration:grid)==nil,"Old stream")
+                watch.configure(scope,proof:.init(id:1,capturedAt:100.4))
+                check(sample(covered,11)==nil,"A timestamp mismatch cannot select a reference")
+                watch.configure(scope,proof:.init(id:99,capturedAt:frame(99).capturedAtUptime))
+                check(sample(covered,12)==nil,"Missing reference")
+                watch.configure(nil,proof:nil)
+                watch.configure(scope,proof:proof)
+                check(sample(covered,13)==nil,"No reuse after retirement")
+                let disabled=M(enabled:false)
+                disabled.configure(scope,proof:nil)
+                _=disabled.observe(baseline,frame:frame(1),context:"board",calibration:grid)
+                disabled.configure(scope,proof:proof)
+                check(disabled.observe(covered,frame:frame(2),context:"board",calibration:grid)==nil,"Rollback")
+            }
+        }
+        print("PASS \(count) verified dot checks")
+    }
+}

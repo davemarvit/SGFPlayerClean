@@ -597,6 +597,8 @@ enum PhysicalPlayMode: String, CaseIterable {
             },observe:{image,ticket,evidence in
                 incidentMailbox?.offer(.init(image:image,frame:ticket.frame,cameraID:ticket.cameraID,
                     cameraContext:ticket.context,evidence:evidence,alignmentNeedsRecovery:ticket.alignmentNeedsRecovery))
+            },dotCapture:{image,ticket,calibration in
+                guidance.observeDot(image,ticket:ticket,calibration:calibration)
             },revoked:{guidance.invalidateWorkerCamera()})
     }()
     private struct WaitingLaserAnalysis {

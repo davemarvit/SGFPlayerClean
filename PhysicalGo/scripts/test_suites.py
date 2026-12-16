@@ -36,6 +36,7 @@ SUITES = {
     'diagnostic-storage-budget-test': Suite('DiagnosticStorageBudgetTests','app',('Tests/DiagnosticStorageBudgetTests.swift',),optimized=False),
     'guidance-coordinator-schedule-test': Suite('PhysicalGuidanceCoordinatorScheduleTests','app',('Tests/PhysicalGuidanceCoordinatorScheduleTests.swift',),optimized=False),
     'guidance-coordinator-publication-test': Suite('PhysicalGuidanceCoordinatorPublicationTests','app',('Tests/PhysicalGuidanceCoordinatorPublicationTests.swift',),optimized=False),
+    'verified-dot-test': Suite('VerifiedDotMonitorTests','app',('Tests/VerifiedDotMonitorTests.swift',)),
     'guidance-warm-camera-test': Suite('PhysicalGuidanceWarmCameraTests','vision',('Tests/PhysicalGuidanceWarmCameraTests.swift',),
         extra=('Sources/PhysicalGuidanceCoordinator.swift','Sources/PhysicalGuidanceContract.swift',
                'Sources/PhysicalGuidanceRecovery.swift','Sources/PhysicalMotorAdmission.swift',

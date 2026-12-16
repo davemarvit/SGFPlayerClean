@@ -144,6 +144,10 @@ import CoreGraphics
             context:context)
     }
 
+    nonisolated func observeDot(_ image:CGImage,ticket:PhysicalLaserFrameBroker.WorkerTicket,calibration:BoardCalibration) {
+        control.observeDot(image,ticket:ticket,calibration:calibration)
+    }
+
     nonisolated func invalidateWorkerCamera() {
         control.invalidateWorkerCamera()
     }
@@ -255,6 +259,7 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
     private let directory:URL
     private let frames:PhysicalLaserFrameBroker
     private let producer:UUID
+    private let dotMonitor=VerifiedDotMonitor()
     private let coordinator:Coordinator
     private var timer:DispatchSourceTimer?
     private var scheduledTick:Double?
@@ -298,6 +303,12 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
             send([.consumedDarkObservation(capturedAt:capturedAt,now:now)])
         }
         return accepted
+    }
+
+    func observeDot(_ image:CGImage,ticket:PhysicalLaserFrameBroker.WorkerTicket,calibration:BoardCalibration) {
+        guard automatic,let change=dotMonitor.observe(image,frame:ticket.frame,context:ticket.context,
+                                                     calibration:calibration) else {return}
+        queue.async { [self] in send([.dotChanged(change)]) }
     }
 
     func receiveSafety(frame:PhysicalLaserFrameBroker.Frame,hand:Bool?,valid:Bool,context:String) {
@@ -418,6 +429,7 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
                 }
                 let previousSequence=coordinator.sequence,previousEpoch=coordinator.streamEpoch
                 let transition=coordinator.reduce(next,input:snapshot(readStatus:readStatus))
+                if automatic {dotMonitor.configure(coordinator.dotScope,proof:coordinator.dotProof)}
                 confirmed = confirmed || transition.confirmedPhysicalOFF
                 for effect in transition.effects {
                     if case let .resetFrames(epoch)=effect {frames.resetStream(to:epoch)}

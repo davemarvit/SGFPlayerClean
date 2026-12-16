@@ -35,6 +35,7 @@ final class PhysicalGuidanceCoordinator {
         case prepareAlignment(session:UUID,moveNumber:Int,size:Int),clearAlignment
         case camera(hand:Bool?,valid:Bool,capturedAt:Double,now:Double,context:String)
         case cameraFrame(PhysicalLaserFrameBroker.Frame,hand:Bool?,valid:Bool,now:Double,context:String)
+        case dotChanged(VerifiedDotMonitor.Change)
         case verify(Verification,capturedAt:Double,now:Double)
         case resetHandEvidence,resetSetup,invalidateCamera(String),streamChanged,frame(PhysicalLaserFrameBroker.Frame?)
         case suppress(String),showAgain,confirmPhysicalOFF(PlaySession),tick
@@ -116,6 +117,19 @@ final class PhysicalGuidanceCoordinator {
         case let .camera(hand,valid,capturedAt,now,context):observeCamera(hand:hand,valid:valid,capturedAt:capturedAt,now:now,context:context)
         case let .cameraFrame(frame,hand,valid,now,context):
             observeCameraFrame(frame,hand:hand,valid:valid,now:now,context:context)
+        case let .dotChanged(change):
+            if change.scope==dotScope,change.proof==dotProof,change.frame.streamEpoch==streamEpoch,
+               change.frame.frameID>change.proof.id,change.frame.capturedAtUptime>change.proof.capturedAt,
+               (0..<0.2).contains(clockNow-change.frame.capturedAtUptime),change.scores.changed {
+                if input.tracing {
+                    effects.append(.trace("verified_dot_changed",fields:[
+                        "sequence":String(sequence),"streamEpoch":streamEpoch.uuidString,
+                        "referenceFrame":String(change.proof.id),"frameID":String(change.frame.frameID)],
+                        metrics:["local":Double(change.scores.local),"broad":Double(change.scores.broad),
+                                 "noise":Double(change.scores.noise)]))
+                }
+                suppress("verified_dot_changed")
+            }
         case let .verify(kind,capturedAt,now):
             switch kind {
             case .empty:verifyEmptyTarget(capturedAt:capturedAt,now:now)
@@ -313,6 +327,13 @@ final class PhysicalGuidanceCoordinator {
     }}
     private var captureWireSupported:Bool?
     private var driver: DriverStatus?
+    var dotScope:VerifiedDotMonitor.Scope? {
+        guard phase.action=="point",let target,target.source=="ai",target.purpose==nil,
+              let cameraContext else {return nil}
+        return .init(target:target,sequence:sequence,epoch:streamEpoch,context:cameraContext)
+    }
+    private(set) var dotProof:VerifiedDotMonitor.Proof?
+    private static let placementInterruptions=["hand_entered_board","verified_dot_changed"]
     private var calibrationCompletion: (Target, String?, UUID, PhysicalGuidanceContract.CalibrationResult)?
 
     var adaptiveCalibrationAvailable: Bool {
@@ -421,7 +442,7 @@ final class PhysicalGuidanceCoordinator {
             resetHandRecoveryEvidence();sequence+=1;requestReconcile();return
         }
         if suppressed,let old=target,
-           !(["hand_entered_board","stone_seen_at_target","capture_evidence_changed"]+Self.transientReasons).contains(reason) {
+           !(Self.placementInterruptions+["stone_seen_at_target","capture_evidence_changed"]+Self.transientReasons).contains(reason) {
             blockedMove=(old.session,old.moveNumber,reason)
         }
         if let value,let blocked=blockedMove,(value.session != blocked.session || value.moveNumber != blocked.number) {blockedMove=nil}
@@ -604,7 +625,7 @@ final class PhysicalGuidanceCoordinator {
             finishTransientRecovery(effect)
             targetEmptyAt=capturedAt;requestReconcile();return
         }
-        let recovering=suppressed && (["hand_entered_board","camera_frame_stale","request_lease_expired"].contains(reason) || (target?.purpose=="capture" && reason=="capture_evidence_changed"))
+        let recovering=suppressed && ((Self.placementInterruptions+["camera_frame_stale","request_lease_expired"]).contains(reason) || (target?.purpose=="capture" && reason=="capture_evidence_changed"))
         guard enabled,target != nil,(!suppressed || recovering),capturedAt>=emptyEvidenceAfter,
               (0..<1.5).contains(now-capturedAt),matchingClearAt != nil,
               acceptsObservation(capturedAt:capturedAt,now:now,requireDarkEvidence:recovering) else {resetHandRecoveryEvidence();return}
@@ -621,7 +642,7 @@ final class PhysicalGuidanceCoordinator {
             handEmptyLast=capturedAt;handEmptyCount+=1
             guard handEmptyCount>=3,capturedAt-handEmptyFirst!>=0.45 else {return}
             let recovered=reason=="request_lease_expired" ? "fresh_after_lease_expiry":reason=="camera_frame_stale" ? "fresh_after_camera_delay":target?.purpose=="centering" ? "centering_after_hand":"empty_after_hand"
-            suppressed=false;reason=recovered;sequence+=1
+            suppressed=false;reason=reason=="verified_dot_changed" ? "empty_after_dot_change":recovered;sequence+=1
             resetHandRecoveryEvidence()
         }
         targetEmptyAt=capturedAt;requestReconcile()
@@ -660,13 +681,13 @@ final class PhysicalGuidanceCoordinator {
     }
     private func suppress(_ why: String) {
         guard target != nil else {return}
-        if why=="hand_entered_board",target?.source=="ai",target?.purpose==nil {
+        if Self.placementInterruptions.contains(why),target?.source=="ai",target?.purpose==nil {
             handReturnNeedsVacancy=true
         }
         resetHandRecoveryEvidence()
         // Recoverable hand/capture observations must not downgrade an existing
         // different latch, including camera/lease faults with stricter recovery.
-        if ["hand_entered_board","capture_evidence_changed"].contains(why),suppressed,reason != why {return}
+        if (Self.placementInterruptions+["capture_evidence_changed"]).contains(why),suppressed,reason != why {return}
         // Stone/capture sightings inhibit light without invalidating camera
         // clearance needed to accept that same observation after confirmed OFF.
         if why != "stone_seen_at_target" && why != "capture_evidence_changed" {
@@ -883,7 +904,7 @@ final class PhysicalGuidanceCoordinator {
               let code=d.reasonCode,let cause=Recovery.Cause(rawValue:code),
               cameraContext != nil,blockedMove==nil,
               standbyFault==nil || standbyFault=="driver_link_lost",
-              !suppressed || (["hand_entered_board","capture_evidence_changed","driver_link_lost"]+Self.transientReasons).contains(reason) else {return}
+              !suppressed || (Self.placementInterruptions+["capture_evidence_changed","driver_link_lost"]+Self.transientReasons).contains(reason) else {return}
         if wireSchema==2 {guard currentHardFaultScope(d,wall:wall) != nil else {return}}
         let hostCameraStop=cause == .camera && wireSchema==2 && lastAction=="point" &&
             ["transitioning","holding","cooling","off"].contains(d.state)
@@ -1160,7 +1181,7 @@ final class PhysicalGuidanceCoordinator {
         if target != nil,currentFault {
             let code=driver?.reasonCode ?? ""
             let transient=["camera_frame_stale","request_lease_expired"].contains(code) &&
-                (!suppressed || ["hand_entered_board","camera_frame_stale","request_lease_expired","driver_link_lost"].contains(reason))
+                (!suppressed || (Self.placementInterruptions+["camera_frame_stale","request_lease_expired","driver_link_lost"]).contains(reason))
             suppressed=true;reason=transient ? code:"driver_interrupted"
             resetHandRecoveryEvidence()
             // A lease can expire during an existing OFF/recovery request. With
@@ -1284,6 +1305,7 @@ final class PhysicalGuidanceCoordinator {
                 lastAdmissionTraceKey=key
             }
         }
+        dotProof=nil
         // Announce the first optically accepted illuminated indication. Initial
         // acquisition flashes and refinement must not consume this move's cue.
         // laserOn alone can mean unknown output, so retain positive confirmation.
@@ -1295,6 +1317,9 @@ final class PhysicalGuidanceCoordinator {
                target:target,context:cameraContext,epoch:streamEpoch,thermal:driver.thermal,schema:wireSchema)==true {
             if indicatedSession != target.session {indicatedSession=target.session;indicatedMoves=[]}
             phase = .indicating(target)
+            if dotScope != nil,let optical=driver.opticalEvidence {
+                dotProof = .init(id:optical.frameID,capturedAt:optical.capturedAtUptime)
+            }
             if !indicatedMoves.contains(target.id) {effects.append(.indicated(target))}
         }
         let requestReason:String
@@ -1303,7 +1328,7 @@ final class PhysicalGuidanceCoordinator {
         let request=Request(schemaVersion:wireSchema,producer:producer,sequence:sequence,sentAtUnix:wall,expiresAtUnix:wall+0.6,
                             action:action,reason:requestReason,
                             target:(wireSchema==2 && action=="off") || action=="standby" || target?.purpose=="capture" && !capable ? nil:target,cameraContext:cameraContext,streamEpoch:streamEpoch,
-                            alignmentPreparation:enabled && !(wireSchema==2 && action=="off") ? alignmentPreparation:nil,
+                            alignmentPreparation:enabled && reason != "verified_dot_changed" && !(wireSchema==2 && action=="off") ? alignmentPreparation:nil,
                             playSession:wireSchema==2 ? playSession:nil,retainOnly:retainOnly,
                             cameraRecovery:recoveryTarget != nil ? true:nil,cameraRecoveryTarget:recoveryTarget,
                             completedTarget:action=="standby" ? acceptedCompletion?.cameraRecoveryIdentity:nil)

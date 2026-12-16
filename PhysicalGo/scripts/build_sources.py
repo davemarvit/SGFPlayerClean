@@ -2,6 +2,7 @@
 from pathlib import Path
 
 DEPENDENCIES = {
+    'Sources/PhysicalGuidanceCoordinator.swift': ('Sources/VerifiedDotMonitor.swift',),
     'Sources/AutoGridDetector.swift': ('Sources/PrintedGridPrecision.swift', 'Sources/PrintedGridJunctions.swift'),
     'Sources/HandMotionTiming.swift': ('Sources/HandBoardBoundary.swift',),
     'Sources/WoodenBoardPerimeter.swift': ('Sources/HandBoardBoundary.swift','Sources/BoardVision.swift'),
