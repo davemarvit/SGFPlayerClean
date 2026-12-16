@@ -1,3 +1,15 @@
+## December 16 — Lightweight camera heartbeat and dark detector wait
+
+Native 68544b2 and host a844746 passed offline tests. Installation and attended validation are pending. Physical Go 0.334 build 335 (2fdc691), host 2a3c1e2 and AimControl v44 remain installed.
+
+The direct camera queue can now report fresh clearance before stone recognition. It still checks exposure, alignment, the wood perimeter, hand pose and outline, and the required printed grid. It checks reference lighting using the same wood samples as full recognition. Four current movement anchors, a possible solid rim crossing, an active hand track or a lighting change requiring grid confirmation retain full analysis. Unknown and obstructed results still inhibit guidance. The check works during approach and hold, independently of the local dot comparison. No heartbeat supplies occupancy or updates game history.
+
+Trace camera_direct_safety_ready.lightweightHeartbeat and heartbeatWallSeconds, then the live handoff and first host read. Compare that receipt with the preceding capture plus 460 ms. The 600 ms image lifetime, 140 ms standby reserve and independent 400 ms communications heartbeat are unchanged. For a one-launch comparison, use `-DisableLightweightCameraHeartbeat YES`. The separate `-DisableVerifiedDotMonitor YES` switch only controls local change detection.
+
+The ordinary AI detector may wait up to 500 ms after acknowledged dark PREPARE at a stationary pose, including the single fresh retry. The 350 ms default still applies before movement and on scheduled refresh. Cancellation, current camera clearance, frame identity, target vacancy, pose, image age and the original work deadline remain required. An exit first observed after the deadline cannot authorize light. Inspect process_wait and cleanup separately.
+
+All 19 camera timing windows passed three times, including the four C7 stops. All 300 updates arrived in time during continuous replay. C7, D4 and B3 used nearby images at the original interruption timings. Eight exact dark images passed 24 delayed detector calls. C7 frame 1249 is missing. Both original C7 timeout records were exercised in simulation. [C7 offline results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c7-fix/Result.md>)
+
 ## December 16 — Build 335 and repeated withdrawal
 
 Installed Physical Go 0.334 build 335 (2fdc691), host 2a3c1e2 and AimControl v44. The release includes camera scheduling 0f2e5e6 and local comparison 9e9d02e. [Build 335 installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot-change/release335/Install.md>)

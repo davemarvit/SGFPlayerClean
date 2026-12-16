@@ -1,3 +1,13 @@
+## December 16 — Lightweight camera heartbeat and dark detector wait
+
+**White 86 D5 is accepted. Black 87 C7 is saved and unplaced. Leave C7 empty and hold White 88. Three paused views matched all 361 points. The app and driver are closed, clocks paused and full OFF verified. No mismatch or reset.** [C7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/dot-live-1/Result.md>)
+
+Native 68544b2 and host a844746 passed offline tests. Installation and attended validation are pending. Physical Go 0.334 build 335 (2fdc691), host 2a3c1e2 and AimControl v44 remain installed.
+
+All 19 camera timing windows passed three times, including the four C7 stops. All 300 updates arrived in time during continuous replay. C7, D4 and B3 used nearby images at the original interruption timings. Eight exact dark images passed 24 delayed detector calls. C7 frame 1249 is missing. Both original C7 timeout records were exercised in simulation. [C7 offline results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c7-fix/Result.md>)
+
+Next, qualify and install the paired candidate when requested. Wait for fresh attendance. Verify unchanged setup, three matching views through D5 and empty C7 before resuming. Test multiple withdrawals without placement on the saved decision, then cue Black 87 only after renewed C7 verification. Hold White 88 until acceptance. Monitor 10–20 moves, elapsed clocks, interrupted cues, stone recognition and the first controller mismatch. Preserve that mismatch before any reset.
+
 ## December 16 — Build 335 and repeated withdrawal
 
 **White 86 D5 is accepted. Black 87 C7 is saved and unplaced. Leave C7 empty and hold White 88. Three paused views matched all 361 points. The app and driver are closed, clocks paused and full OFF verified. No mismatch or reset.**
