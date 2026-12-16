@@ -30,11 +30,12 @@ final class PhysicalGuidanceCoordinator {
         }
     }
     enum Verification {case empty,move,centering,capture,calibration}
+    typealias StationaryDot=PhysicalLaserFrameBroker.StationaryDot
     enum Event {
         case restoreFault(String),standby(Bool),playSession(PlaySession?),enabled(Bool),target(Target?)
         case prepareAlignment(session:UUID,moveNumber:Int,size:Int),clearAlignment
         case camera(hand:Bool?,valid:Bool,capturedAt:Double,now:Double,context:String)
-        case cameraFrame(PhysicalLaserFrameBroker.Frame,hand:Bool?,valid:Bool,now:Double,context:String)
+        case cameraFrame(PhysicalLaserFrameBroker.Frame,hand:Bool?,valid:Bool,now:Double,context:String,stationaryDot:StationaryDot?=nil)
         case dotChanged(VerifiedDotMonitor.Change)
         case verify(Verification,capturedAt:Double,now:Double)
         case resetHandEvidence,resetSetup,invalidateCamera(String),streamChanged,frame(PhysicalLaserFrameBroker.Frame?)
@@ -115,8 +116,8 @@ final class PhysicalGuidanceCoordinator {
         case let .prepareAlignment(session,move,size):prepareAlignment(session:session,moveNumber:move,size:size)
         case .clearAlignment:clearAlignmentPreparation()
         case let .camera(hand,valid,capturedAt,now,context):observeCamera(hand:hand,valid:valid,capturedAt:capturedAt,now:now,context:context)
-        case let .cameraFrame(frame,hand,valid,now,context):
-            observeCameraFrame(frame,hand:hand,valid:valid,now:now,context:context)
+        case let .cameraFrame(frame,hand,valid,now,context,comparison):
+            observeCameraFrame(frame,hand:hand,valid:valid,now:now,context:context,comparison:comparison)
         case let .dotChanged(change):
             if change.scope==dotScope,change.proof==dotProof,change.frame.streamEpoch==streamEpoch,
                change.frame.frameID>change.proof.id,change.frame.capturedAtUptime>change.proof.capturedAt,
@@ -294,6 +295,23 @@ final class PhysicalGuidanceCoordinator {
     private var lastRetainOnly: Bool?
     private var cameraAt: Double?
     private var cameraHand: Bool?
+    private var heldComparison:StationaryDot?
+    var localCueEligible:Bool {
+        guard case .indicating(let point)=phase,point==ordinaryAIPlacement,
+              dotProof != nil,!suppressed,lastAction=="point" else {return false}
+        return true
+    }
+    private func matchesStationaryCue(_ comparison:StationaryDot,now:Double)->Bool {
+        guard localCueEligible,comparison.sequence==sequence,let proof=dotProof,
+              proof.id==comparison.referenceFrame,proof.capturedAt==comparison.referenceUptime,
+              let driver,matchedStandby(driver),driver.producer==producer,driver.sequence==sequence,
+              driver.mode=="hardware",driver.state=="adequate",driver.laserOn,
+              driver.illuminationConfirmed==true,driver.requiresNewRevision != true,
+              let point=target,let source=driver.opticalEvidence,source.frameID==proof.id,
+              source.capturedAtUptime==proof.capturedAt else {return false}
+        return source.current(now:now,wall:clockWall,producer:producer,sequence:sequence,
+            target:point,context:cameraContext,epoch:streamEpoch,thermal:driver.thermal,schema:wireSchema)
+    }
     var recoveringCamera:Bool {enabled && (transientRecovery.isPending || target != nil && suppressed && ["camera_frame_stale","request_lease_expired"].contains(reason))}
     var interrupted:Bool {enabled && target != nil && suppressed && ["driver_interrupted","driver_link_lost"].contains(reason)}
     private(set) var target: Target?
@@ -483,9 +501,11 @@ final class PhysicalGuidanceCoordinator {
         guard alignmentPreparation != nil else {return}
         alignmentPreparation=nil;sequence+=1;requestReconcile()
     }
-    /// A hand means "stop illuminating", never "stone accepted". Unknown hands
-    /// or alignment loss inhibit output too, but only actual hand entry latches.
-    private func observeCamera(hand: Bool?, valid: Bool, capturedAt: Double, now: Double, context: String) {
+    /// A steady crop can preserve only an existing cue. Never enter it into
+    /// the clear-frame history or use it to arm, move or accept a stone.
+    private func observeCamera(hand: Bool?, valid: Bool, capturedAt: Double, now: Double, context: String,
+                               comparison:StationaryDot?=nil) {
+        heldComparison=comparison
         guard capturedAt.isFinite,now>=capturedAt,now-capturedAt<1.5 else {
             clearSafetyFrames.removeAll(keepingCapacity:true)
             cameraAt=nil;cameraHand=nil;clearAt=nil;resetHandRecoveryEvidence();requestReconcile();return
@@ -505,15 +525,25 @@ final class PhysicalGuidanceCoordinator {
             clearSafetyFrames.removeAll(keepingCapacity:true)
             resetHandRecoveryEvidence()
         }
-        if hand == true {suppress("hand_entered_board")}
+        if hand == true && comparison == nil {suppress("hand_entered_board")}
         requestReconcile()
     }
-    private func observeCameraFrame(_ frame:PhysicalLaserFrameBroker.Frame,hand:Bool?,valid:Bool,now:Double,context:String) {
+    private func observeCameraFrame(_ frame:PhysicalLaserFrameBroker.Frame,hand:Bool?,valid:Bool,now:Double,context:String,
+                                    comparison:StationaryDot?) {
         let stamp=frame.capturedAtUptime
         guard frame.streamEpoch==streamEpoch,stamp>=cameraScopeBeganAt,(0..<1.5).contains(now-stamp) else {return}
         let clear=valid && hand==false
+        let steady=comparison.flatMap { receipt -> StationaryDot? in
+            guard hand==true,valid,context==cameraContext,frame.timestampSource=="cameraPresentation",
+                  frame.frameID>receipt.referenceFrame,stamp>receipt.referenceUptime,
+                  (0..<0.2).contains(now-stamp),matchesStationaryCue(receipt,now:now) else {return nil}
+            return receipt
+        }
         if let recent=currentFrame,recent.streamEpoch==streamEpoch,
            (frame.frameID<=recent.frameID || stamp<=recent.capturedAtUptime) {
+            // An older verdict with its own matching steady crop cannot
+            // advance the current frame or renew a hold.
+            if steady != nil {return}
             if clear {
                 // A full result may supply the only safety verdict for its
                 // capture after the pending slot replaced it. Join it behind
@@ -531,6 +561,7 @@ final class PhysicalGuidanceCoordinator {
             let covered=hand==true ? lastPositiveHandFrameID:lastHazardFrameID
             guard context==cameraContext,covered.map({frame.frameID>$0}) ?? true else {return}
             noteHazard(frame,hand:hand)
+            heldComparison=nil
             currentFrameFencedByLateHazard=true
             clearSafetyFrames.removeAll(keepingCapacity:true)
             cameraAt=nil;cameraHand=hand;clearAt=nil;resetHandRecoveryEvidence()
@@ -542,13 +573,14 @@ final class PhysicalGuidanceCoordinator {
         currentFrame=frame
         currentFrameFencedByLateHazard=false
         if let clearAt,stamp-clearAt>=0.7 {clearSafetyFrames.removeAll(keepingCapacity:true)}
-        observeCamera(hand:hand,valid:valid,capturedAt:stamp,now:now,context:context)
+        observeCamera(hand:hand,valid:valid,capturedAt:stamp,now:now,context:context,comparison:steady)
         if clear {rememberClearFrame(frame,now:now)}
         else {noteHazard(frame,hand:hand)}
         if input.tracing {
             effects.append(.trace("camera_safety_applied",fields:[
                 "producer":producer.uuidString,"sequence":String(sequence),
                 "streamEpoch":frame.streamEpoch.uuidString,"frameID":String(frame.frameID),
+                "stationaryDot":String(steady != nil),
                 "handObstructed":hand.map {String($0)} ?? "unknown","valid":String(valid)],
                 metrics:["captureUptime":stamp,"captureAgeSeconds":now-stamp]))
         }
@@ -565,6 +597,7 @@ final class PhysicalGuidanceCoordinator {
         if hand==true {lastPositiveHandFrameID=frame.frameID}
     }
     private func resetSafetyFrameScope() {
+        heldComparison=nil
         clearSafetyFrames.removeAll(keepingCapacity:true)
         cameraScopeBeganAt=clockNow
         lastHazardFrameID=nil;lastPositiveHandFrameID=nil
@@ -1279,7 +1312,15 @@ final class PhysicalGuidanceCoordinator {
         if target?.purpose=="capture" {
             if captureWireSupported != capable {sequence+=1;captureWireSupported=capable}
         } else {captureWireSupported=nil}
-        let canPoint=enabled && !transientRecovery.isPending && connected && capable && !gameFaultNeedsRecheck && !controllerResetRequired && standbyFault==nil && target != nil && !suppressed && clear && empty
+        let stationary = heldComparison.map { receipt in
+            cameraHand==true && cameraAt.map{(0..<0.6).contains(now-$0)}==true &&
+                matchesStationaryCue(receipt,now:now)
+        } ?? false
+        if heldComparison != nil && !stationary {
+            heldComparison=nil
+            if !suppressed && cameraHand==true {suppress("hand_entered_board")}
+        }
+        let canPoint=enabled && !transientRecovery.isPending && connected && capable && !gameFaultNeedsRecheck && !controllerResetRequired && standbyFault==nil && target != nil && !suppressed && (clear || stationary) && empty
         let negotiating=wireSchema==1 && wantsStandby && standbyAvailable
         if negotiating,standbyFault==nil,let d=driver,fullOff(d,wall:wall) {
             motors = .negotiating(setup:nil);sequence+=1
@@ -1376,7 +1417,8 @@ final class PhysicalGuidanceCoordinator {
         }
         let requestReason:String
         if action=="standby",acceptedCompletion != nil {requestReason="point_accepted"}
-        else {requestReason = !clear && enabled ? "camera_unverified":enabled && target==nil && alignmentPreparation != nil ? "ai_thinking":reason}
+        else if action=="standby",reason=="verified_dot_changed" {requestReason=reason}
+        else {requestReason = !clear && !stationary && enabled ? "camera_unverified":enabled && target==nil && alignmentPreparation != nil ? "ai_thinking":reason}
         let request=Request(schemaVersion:wireSchema,producer:producer,sequence:sequence,sentAtUnix:wall,expiresAtUnix:wall+0.6,
                             action:action,reason:requestReason,
                             target:(wireSchema==2 && action=="off") || action=="standby" || target?.purpose=="capture" && !capable ? nil:target,cameraContext:cameraContext,streamEpoch:streamEpoch,

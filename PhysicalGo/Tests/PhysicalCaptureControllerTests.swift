@@ -26,6 +26,101 @@ import Foundation
     o.capturedAt=now;o.handObstructed=hand;ai.consume(o,now:now)
    }
   }
+  func openClockGame(_ name:String,humanBlack:Bool=true) -> PhysicalAI {
+   let folder=root.appendingPathComponent(name)
+   let laser=PhysicalLaserGuidance(directory:folder.appendingPathComponent("bridge"),automatic:false,wallTime:{wall},uptime:{now})
+   let ai=PhysicalAI(directory:folder,generate:{_,_ in now+=2;wall+=2;return "E5"},laser:laser,uptime:{now},wallTime:{wall})
+   ai.draft.size=9;ai.draft.humanBlack=humanBlack
+   check(ai.start(),"Clock test game starts")
+   feed(ai,ai.cells)
+   return ai
+  }
+  for disturbance in ["motion","hand","vacancy","gap","stream change","pause","no hand","two reaches","unknown"] {
+   let game=openClockGame("clock-"+disturbance)
+   var placed=game.cells;placed[40]="black"
+   let startingAnchor=game.timing.anchor!
+   check(game.phase == .human && game.timing.blackToPlay,"Verified board starts Black's clock")
+   func safety(_ hand:Bool?,_ estimate:ClockPressEstimate?=nil) {
+    now+=0.125;wall+=0.125
+    game.handClock.observe(hand,at:now,now:now,epoch:game.laser.frames.streamEpoch,
+        context:game.laser.cameraContext,estimate:estimate)
+   }
+   var exit:Double?
+   if disturbance != "no hand" {
+    safety(true)
+    if disturbance=="unknown" {safety(nil)}
+    if disturbance=="motion" {
+     exit=now+0.0625
+     safety(false,.init(time:exit!,method:.handMotion,observedLower:now,observedUpper:now+0.125))
+    } else {
+     safety(false)
+     if disturbance=="hand" {exit=now}
+    }
+   }
+   check(game.snapshot!.moves.isEmpty && game.timing.anchor==startingAnchor,"Hand timing alone cannot switch the clock")
+   switch disturbance {
+   case "vacancy":feed(game,game.cells)
+   case "gap":now+=1;wall+=1
+   case "stream change":
+    let epoch=game.laser.frames.streamEpoch
+    _=game.laser.frames.frame(capturedAt:now,timestamp:nil,now:now,wall:wall)
+    game.laser.invalidateCamera()
+    check(game.laser.frames.streamEpoch != epoch,"Stream control changes camera epoch")
+   case "pause":
+    game.pause();now+=10;wall+=10;game.resume();feed(game,game.cells)
+   case "two reaches":
+    feed(game,placed,count:1)
+    feed(game,placed,hand:true,count:1)
+    safety(false);exit=now
+   case "hand","motion":
+    // The hand already left. The stone cannot be located yet. Neither
+    // waiting for the reader nor changing its guess should move the press.
+    game.interruptObservation(reason:"camera_waiting_for_dark_evidence")
+    var wrong=placed;wrong[40]="white";feed(game,wrong,count:1)
+    safety(false)
+   default:break
+   }
+   check(game.snapshot!.moves.isEmpty && game.timing.blackToPlay,"No premature switch: "+disturbance)
+   let press=exit ?? (now+0.75)
+   let expectedBlack=game.timing.elapsed(black:true,at:press)
+   feed(game,placed)
+   check(game.snapshot!.moves.count==1 && game.timing.anchor==press,"Use measured exit or acceptance when absent: "+disturbance)
+   check(game.timing.blackSeconds==expectedBlack && !game.timing.blackToPlay && game.timing.elapsed(black:false,at:now)==now-press,
+     "Confirmation delay is charged to the new side only with a measured exit: "+disturbance)
+   check(game.snapshot!.timing?.blackSeconds==expectedBlack && game.snapshot!.timing?.whiteSeconds==now-press,
+     "The saved clocks use the same press boundary: "+disturbance)
+   game.pause()
+  }
+  let aiReceipt=openClockGame("receipt-clock",humanBlack:false)
+  for _ in 0..<20 where aiReceipt.phase != .placing {await Task.yield()}
+  let decisionReceipt=now
+  check(aiReceipt.phase == .placing && aiReceipt.timing.anchor==decisionReceipt && aiReceipt.timing.blackSeconds==2,
+    "AI decision stops AI thinking time and starts the human clock")
+  let awaiting=aiReceipt.referenceCells
+  feed(aiReceipt,awaiting,hand:true)
+  check(aiReceipt.timing.elapsed(black:false,at:now)==0.75 && aiReceipt.snapshot!.pendingPlacement,
+    "Human time includes placing the AI stone")
+  aiReceipt.pause()
+  let receiptFolder=root.appendingPathComponent("receipt-clock")
+  let restoredReceipt=PhysicalAI(directory:receiptFolder,generate:{_,_ in "pass"},
+    laser:PhysicalLaserGuidance(directory:receiptFolder.appendingPathComponent("restore"),automatic:false,wallTime:{wall},uptime:{now}),
+    uptime:{now},wallTime:{wall})
+  now+=30;wall+=30
+  restoredReceipt.resume()
+  let resumedAnchor=now
+  check(restoredReceipt.snapshot!.pendingPlacement && restoredReceipt.timing.elapsed(black:false,at:now)==0.75,
+    "Pending placement reload preserves prior time and excludes downtime")
+  feed(restoredReceipt,restoredReceipt.cells)
+  check(restoredReceipt.phase == .human && restoredReceipt.timing.anchor==resumedAnchor &&
+    restoredReceipt.timing.elapsed(black:false,at:now)==1.5,"Placement retains the resumed human clock")
+  restoredReceipt.pause()
+  aiReceipt.pause()
+  let passing=openClockGame("pass-clock")
+  now+=0.25;wall+=0.25
+  passing.pass(now:now)
+  check(passing.snapshot!.moves.count==1 && passing.snapshot!.moves.last!.point==nil && passing.timing.anchor==now,
+    "Pass uses its explicit time")
+  passing.pause()
   let single=try fixture("single",multi:false)
   var before=single.cells;before[0]="white";before[1]="empty"
   feed(single,before);check(single.laser.target?.purpose==nil && single.guidanceTarget?.col==1,"AI placement precedes prisoners")
@@ -104,10 +199,13 @@ import Foundation
    let whiteBefore=combined.timing.whiteSeconds
    var reply=combined.cells;reply[40]="white"
    now+=20;wall+=20
+   let replyPress=now+0.75
    if bound {feed(combined,reply)} else {feedWithoutLaser(combined,reply)}
    check(combined.snapshot!.moves.count==6 && combined.snapshot!.moves.last!.point==40,"Complete cleanup plus legal reply must remain supported")
    check(!combined.snapshot!.pendingPlacement && !combined.captureCleanupPending,"Combined reply clears original placement/cleanup hold")
    check(combined.timing.whiteSeconds==whiteBefore,"Combined reply cannot charge the capture-cleanup interval")
+   check(combined.timing.anchor==replyPress && combined.timing.elapsed(black:true,at:now)==0,
+     "Combined cleanup and reply without an observed exit uses acceptance")
    if !bound {check(combined.laser.cameraContext==nil && !combined.laser.enabled,"Board-only cleanup never invents a laser camera binding")}
    combined.pause()
   }

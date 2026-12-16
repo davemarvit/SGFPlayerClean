@@ -1,8 +1,9 @@
 import Foundation
 import CoreGraphics
 
-/// An additional stop during an ordinary AI placement. Captures can never issue
-/// clearance, renew a heartbeat, decide what covered the spot or accept a move.
+/// Compare each ordinary AI placement with the host's exact verified image.
+/// A steady result only supports waiting at the current stationary cue. It
+/// cannot authorize movement, illumination, a new proof or a move.
 final class VerifiedDotMonitor: @unchecked Sendable {
     typealias Frame = PhysicalLaserFrameBroker.Frame
     typealias Target = PhysicalGuidanceContract.Target
@@ -32,9 +33,14 @@ final class VerifiedDotMonitor: @unchecked Sendable {
     private var grid:BoardCalibration?
     private var samples=[Sample]()
     private var reference:Sample?
+    typealias Receipt=PhysicalLaserFrameBroker.StationaryDot
+    private var steady=[Frame]()
+    private let localHold:Bool
     let enabled:Bool
-    init(enabled:Bool = !UserDefaults.standard.bool(forKey:"DisableVerifiedDotMonitor")) {
+    init(enabled:Bool = !UserDefaults.standard.bool(forKey:"DisableVerifiedDotMonitor"),
+         localHold:Bool = !UserDefaults.standard.bool(forKey:"DisableStationaryDotHold")) {
         self.enabled=enabled
+        self.localHold=localHold
     }
 
     // Only the serialized control owner can nominate the driver's exact optical
@@ -42,6 +48,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
     func configure(_ next:Scope?,proof verified:Proof?) {
         guard enabled else {return}
         lock.lock();defer {lock.unlock()}
+        if scope != next || verified != proof {steady.removeAll(keepingCapacity:true)}
         if scope != next {
             scope=next
             samples.removeAll(keepingCapacity:true)
@@ -82,8 +89,36 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             "referenceFrame":String(verified.id),"frameID":String(frame.frameID),
             "changed":String(scores.changed)],metrics:["captureUptime":frame.capturedAtUptime,
             "local":Double(scores.local),"broad":Double(scores.broad),"noise":Double(scores.noise)])
+        if localHold {
+            lock.lock()
+            if scope==current,proof==verified {
+                if scores.changed {steady.removeAll(keepingCapacity:true)}
+                else if frame.timestampSource=="cameraPresentation" {
+                    steady.append(frame)
+                    if steady.count>16 {steady.removeFirst()}
+                }
+            }
+            lock.unlock()
+        }
         guard scores.changed else {return nil}
         return Change(scope:current,proof:verified,frame:frame,scores:scores)
+    }
+
+    // A missing reference, failed crop, retired request or stale comparison
+    // must never look like a steady measurement. Match original camera time.
+    func receipt(frame:Frame,context:String,now:Double)->Receipt? {
+        lock.lock();defer {lock.unlock()}
+        guard let scope,scope.context==context,scope.epoch==frame.streamEpoch,
+              let proof,reference != nil,frame.frameID>proof.id,
+              frame.capturedAtUptime>proof.capturedAt,(0..<0.2).contains(now-frame.capturedAtUptime),
+              steady.contains(frame) else {return nil}
+        return .init(sequence:scope.sequence,referenceFrame:proof.id,referenceUptime:proof.capturedAt)
+    }
+
+    func matches(capturedAt:Double,scope expected:Scope?,proof verified:Proof?)->Bool {
+        lock.lock();defer {lock.unlock()}
+        return expected != nil && scope==expected && verified != nil && verified==proof &&
+            steady.contains {$0.capturedAtUptime==capturedAt}
     }
 
     /// A fixed sampling density in local grid units makes the comparison

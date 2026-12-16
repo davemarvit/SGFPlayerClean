@@ -37,10 +37,15 @@ import CoreGraphics
                 if stage=="pixels" && url.pathExtension=="png" {block()}
                 try EphemeralAtomicFile.write(data,to:url)
             })
-            let first=frame(broker);offer(broker,first)
+            let first=frame(broker)
+            let receipt=PhysicalLaserFrameBroker.StationaryDot(sequence:15,referenceFrame:first.frameID,
+                referenceUptime:first.capturedAtUptime)
+            broker.setDotLookup { _,_ in receipt }
+            offer(broker,first)
             check(blocked.wait(timeout:.now()+5) == .success,"missing image stall")
             broker.flushSafetyForTesting()
             check(try safety(folder).frame==first,"safety waits for image")
+            check(try safety(folder).stationaryDot==nil,"Clear frames must not carry a wait exception")
             check(!FileManager.default.fileExists(atPath:folder.appendingPathComponent("latest.json").path),"image published without pixels")
             Thread.sleep(forTimeInterval:0.7) // Image stall outlasts gameplay's 600 ms budget.
             let hand=frame(broker);offer(broker,hand,hand:true);broker.flushSafetyForTesting()
@@ -50,6 +55,13 @@ import CoreGraphics
             release.signal();broker.flushForTesting()
             let optical=try JSONDecoder().decode(PhysicalLaserFrameBroker.Manifest.self,from:Data(contentsOf:folder.appendingPathComponent("latest.json")))
             check(optical.frame==hand && optical.handObstructed==true,"optical verdict borrowed from another frame")
+            check(current.stationaryDot==receipt && optical.stationaryDot==receipt,"Same scoped wait in both manifests")
+            for verdict in [true,nil] as [Bool?] {
+                offer(broker,frame(broker),hand:verdict,aligned:verdict==nil)
+                broker.flushSafetyForTesting()
+                check(try safety(folder).stationaryDot==nil,"Invalid alignment or hand unknown cannot enter wait")
+            }
+            broker.flushForTesting()
         }
         // A blocked safety write permits only one newest pending message. A
         // reset fences queued observations; it does not wait on the filesystem.
@@ -118,9 +130,15 @@ import CoreGraphics
         if let path=ProcessInfo.processInfo.environment["PHYSICAL_GO_SAFETY_FIXTURES"] {
             let exports=URL(fileURLWithPath:path,isDirectory:true)
             for (name,hand,aligned) in [("clear",false as Bool?,true),("hand",true as Bool?,true),
-                                       ("unknown",nil as Bool?,true),("misaligned",false as Bool?,false)] {
+                                       ("unknown",nil as Bool?,true),("misaligned",false as Bool?,false),
+                                       ("stationary",true as Bool?,true)] {
                 let folder=exports.appendingPathComponent(name)
                 let exporting=PhysicalLaserFrameBroker(directory:folder)
+                if name=="stationary" {
+                    let prior=frame(exporting)
+                    exporting.setDotLookup { _,_ in .init(sequence:17,referenceFrame:prior.frameID,
+                                                         referenceUptime:prior.capturedAtUptime) }
+                }
                 let f=frame(exporting);offer(exporting,f,hand:hand,aligned:aligned);exporting.flushForTesting()
                 let m=try safety(folder)
                 check(m.frame==f && m.schemaVersion==2 && m.kind=="cameraSafety","bad production wire export")

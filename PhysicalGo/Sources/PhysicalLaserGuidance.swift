@@ -163,6 +163,9 @@ import CoreGraphics
     }
     func setTarget(_ value:Target?) {send(.target(value))}
     func confirmAcceptedPoint(_ value:Target) {send(.acceptedPoint(value))}
+    func hasSteadyPlacementCue(at stamp:Double)->Bool {
+        control.hasSteadyPlacementCue(at:stamp)
+    }
     func belongsToCurrentTarget(_ stamp:Double)->Bool {control.inspect {$0.belongsToCurrentTarget(stamp)}}
     func prepareAlignment(session:UUID,moveNumber:Int,size:Int) {send(.prepareAlignment(session:session,moveNumber:moveNumber,size:size))}
     func clearAlignmentPreparation() {send(.clearAlignment)}
@@ -284,6 +287,11 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
         self.directory=directory;self.frames=frames;self.producer=producer
         self.automatic=automatic;self.wallTime=wallTime;self.uptime=uptime
         coordinator=Coordinator(producer:producer,streamEpoch:frames.streamEpoch,automatic:automatic)
+        if automatic {
+            frames.setDotLookup { [dotMonitor] frame,context in
+                dotMonitor.receipt(frame:frame,context:context,now:uptime())
+            }
+        }
     }
 
     deinit {
@@ -311,13 +319,20 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
         queue.async { [self] in send([.dotChanged(change)]) }
     }
 
+    func hasSteadyPlacementCue(at stamp:Double)->Bool {
+        inspect { state in
+            state.localCueEligible && dotMonitor.matches(capturedAt:stamp,scope:state.dotScope,proof:state.dotProof)
+        }
+    }
+
     func receiveSafety(frame:PhysicalLaserFrameBroker.Frame,hand:Bool?,valid:Bool,context:String) {
         guard automatic else {return}
         queue.async { [self] in
             let now=uptime()
             guard frame.streamEpoch==coordinator.streamEpoch,frame.streamEpoch==frames.streamEpoch,
                   (0..<1.5).contains(now-frame.capturedAtUptime) else {return}
-            send([.cameraFrame(frame,hand:hand,valid:valid,now:now,context:context)])
+            let held=hand==true && valid ? dotMonitor.receipt(frame:frame,context:context,now:now):nil
+            send([.cameraFrame(frame,hand:hand,valid:valid,now:now,context:context,stationaryDot:held)])
         }
     }
 

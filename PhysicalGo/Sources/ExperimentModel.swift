@@ -589,11 +589,12 @@ enum PhysicalPlayMode: String, CaseIterable {
     private var emptyLighting=KnownEmptyLighting()
     private var processingBusy = false
     private lazy var cameraSafetyLane:CameraSafetyLane = {
-        let guidance=ai.laser
+        let guidance=ai.laser,handClock=ai.handClock
         let incidentMailbox=incidentRecording?.mailbox
         return CameraSafetyLane(pipeline:cameraAnalysis,broker:guidance.frames,
             publish:{frame,evidence,context,recovery in
                 guidance.receiveSafety(frame:frame,evidence:evidence,context:context,alignmentNeedsRecovery:recovery)
+                handClock.observe(evidence,frame:frame,context:context,recovering:recovery)
             },observe:{image,ticket,evidence in
                 incidentMailbox?.offer(.init(image:image,frame:ticket.frame,cameraID:ticket.cameraID,
                     cameraContext:ticket.context,evidence:evidence,alignmentNeedsRecovery:ticket.alignmentNeedsRecovery))
@@ -1822,13 +1823,15 @@ enum PhysicalPlayMode: String, CaseIterable {
         if let safetyTicket {
             cameraSafetyLane.install(.init(input:analysisInput,revision:token,ticket:safetyTicket))
         }
-        let safetyGuidance=ai.laser
+        let safetyGuidance=ai.laser,handClock=ai.handClock
         cameraAnalysis.submit(analysisInput,safetyScope:safetyScope,safetyCurrent:{
                 safetyTicket.map{safetyBroker.workerTicketIsCurrent($0)} ?? false
             },workerSafety:{ evidence in
                 if let safetyTicket {
                     safetyGuidance.receiveSafety(frame:safetyTicket.frame,evidence:evidence,
                         context:safetyTicket.context,alignmentNeedsRecovery:safetyTicket.alignmentNeedsRecovery)
+                    handClock.observe(evidence,frame:safetyTicket.frame,context:safetyTicket.context,
+                        recovering:safetyTicket.alignmentNeedsRecovery)
                     safetyBroker.offerWorker(target,ticket:safetyTicket,evidence:evidence,
                         inputCalibration:calibration,caller:"analyze.workerSafety")
                 }
@@ -1935,6 +1938,11 @@ enum PhysicalPlayMode: String, CaseIterable {
             if self.playMode == .ai {
                 // Geometry is canonical camera-grid order; display rotation is unrelated.
                 let valid=freshView && aligned != nil && !exposureFailure && !self.alignmentNeedsRecovery && result?.lightingBlocked == false
+                if safetyTicket == nil,freshView,let captureUptime {
+                    handClock.observe(!exposureFailure && !recovering ? analysis.handObstructed:nil,
+                        at:captureUptime,now:ProcessInfo.processInfo.systemUptime,epoch:safetyBroker.streamEpoch,
+                        context:context,estimate:analysis.handOutline?.estimate)
+                }
                 // The worker already published this immutable frame. Main applies
                 // game/UI state only; it cannot revive a revoked or duplicate result.
                 if safetyTicket == nil || !safetyGuidance.usesAutomaticControl {
@@ -1996,7 +2004,7 @@ enum PhysicalPlayMode: String, CaseIterable {
                 } else if analysis.handOutline?.clearanceDelayed == true {
                     self.aiCameraNotice="Hand clearance is taking longer than expected. If the board is clear, use Camera & setup → Restart camera."
                 } else {
-                    self.aiCameraNotice=analysis.handObstructed == true ? "Camera clearance: possible hand in view. Laser paused until the board is clear.":nil
+                    self.aiCameraNotice=analysis.handObstructed == true ? "Hand in view. Waiting for a clear board to confirm placement.":nil
                 }
                 if self.playMode == .ai,let evidence=analysis.handTracking.stallEvidence {
                     self.ai.noteHandClearanceStall(evidence,calibration:aligned ?? calibration)
@@ -2440,5 +2448,14 @@ enum PhysicalPlayMode: String, CaseIterable {
     }
     static func timestamp() -> String {
         let formatter = DateFormatter(); formatter.dateFormat = "yyyy-MM-dd HH-mm-ss"; return formatter.string(from: Date())
+    }
+}
+
+private extension AIHandClock {
+    func observe(_ safety:CameraAnalysisPipeline.CameraSafety,frame:PhysicalLaserFrameBroker.Frame,
+                 context:String,recovering:Bool) {
+        let valid = !recovering && !safety.possibleBoardShift && !safety.exposureFailure
+        observe(valid ? safety.handObstructed:nil,at:frame.capturedAtUptime,now:ProcessInfo.processInfo.systemUptime,
+                epoch:frame.streamEpoch,context:context,estimate:safety.handExit)
     }
 }

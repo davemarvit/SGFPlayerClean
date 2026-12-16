@@ -42,7 +42,7 @@ import CoreGraphics
                         provider:provider,decode:nil,shouldInterpolate:false,intent:.defaultIntent)!
                 }
                 let baseline=picture(light),covered=picture(nil)
-                let watch=M(enabled:true)
+                let watch=M(enabled:true,localHold:true)
                 func sample(_ image:CGImage,_ id:UInt64,_ ctx:String="board")->M.Change? {
                     watch.observe(image,frame:frame(id),context:ctx,calibration:grid)
                 }
@@ -52,7 +52,23 @@ import CoreGraphics
                 check(sample(baseline,3)==nil,"Steady")
                 check(sample(picture(light,ambient:22),4)==nil,"Room light")
                 check(sample(picture(light,distant:true),5)==nil,"Unrelated motion")
+                let t=frame(5).capturedAtUptime
+                let steady=watch.receipt(frame:frame(5),context:"board",now:t+0.1)
+                check(steady?.referenceFrame==1 && steady?.sequence==7 &&
+                      steady?.referenceUptime==proof.capturedAt,"Same-frame independent steady signal")
+                check(watch.receipt(frame:frame(5),context:"board",now:t+0.21)==nil,"Expired comparison")
+                check(watch.receipt(frame:frame(5),context:"other",now:t)==nil,"Wrong context")
+                check(watch.receipt(frame:frame(5,UUID()),context:"board",now:t)==nil,"Wrong camera epoch")
+                check(watch.receipt(frame:frame(6),context:"board",now:t+0.05)==nil,"No result for next frame")
                 check(sample(covered,6) != nil,"Spot covered")
+                check(watch.receipt(frame:frame(5),context:"board",now:t+0.1)==nil,"Change revokes earlier crops")
+                let legacy=M(enabled:true,localHold:false)
+                legacy.configure(scope,proof:nil)
+                _=legacy.observe(baseline,frame:frame(1),context:"board",calibration:grid)
+                legacy.configure(scope,proof:proof)
+                _=legacy.observe(baseline,frame:frame(5),context:"board",calibration:grid)
+                check(legacy.receipt(frame:frame(5),context:"board",now:t)==nil,"Rollback preserves independent hand stop")
+                check(legacy.observe(covered,frame:frame(6),context:"board",calibration:grid) != nil,"Rollback retains dot stops")
                 check(sample(picture(light,shift:offset>0 ? -10:10),7) != nil,"Spot displaced")
                 for color in [Color(13,16,19),Color(237,236,231)] {
                     check(sample(picture(light,surface:color),color.x==13 ? 8:9) != nil,

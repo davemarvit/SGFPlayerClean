@@ -15,6 +15,13 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         let timestampSource: String
         let presentationSeconds: Double?
     }
+    /// A same-frame comparison can support a passive wait on this point only.
+    /// Both manifests retain the actual board-wide hand verdict.
+    struct StationaryDot: Codable, Equatable {
+        let sequence:Int
+        let referenceFrame:UInt64
+        let referenceUptime:Double
+    }
     struct Manifest: Codable {
         let schemaVersion: Int
         let frame: Frame
@@ -29,6 +36,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         let currentCalibration: BoardCalibration?
         let handObstructed: Bool?
         let alignmentValid: Bool
+        var stationaryDot:StationaryDot? = nil
     }
     /// Clearance supervision only. No image locator: consumers must continue
     /// to read the independently timestamped PNG manifest for optical evidence.
@@ -45,6 +53,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         let currentCalibration: BoardCalibration?
         let handObstructed: Bool?
         let alignmentValid: Bool
+        var stationaryDot:StationaryDot? = nil
     }
     /// Main-owner permission snapshot. The stream epoch is also the consumer's
     /// authority fence: an old write may finish after revocation, but cannot be
@@ -104,6 +113,11 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     }
     var streamEpoch: UUID {lock.lock();defer {lock.unlock()};return epoch}
     var hasRevocableFrames:Bool {lock.lock();defer {lock.unlock()};return workerAuthorityIssued || nextID>0}
+    typealias DotLookup = (Frame,String)->StationaryDot?
+    private var lookup:DotLookup?
+    func setDotLookup(_ value:@escaping DotLookup) {
+        lock.lock();lookup=value;lock.unlock()
+    }
     func setLiveSafetyPublisher(_ publish:@escaping (Data)->Void) {
         lock.lock();publishLiveSafety=publish;lock.unlock()
     }
@@ -213,10 +227,12 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     func offer(_ image: CGImage, frame: Frame, cameraID: String, context: String,
                reference: BoardCalibration?, current: BoardCalibration?, hand: Bool?, aligned: Bool,
                qualification:QualificationLossCapture.Observation?=nil) {
+        lock.lock();let provider=lookup;lock.unlock()
+        let comparison = aligned && hand==true ? provider?(frame,context):nil
         let manifest=Manifest(schemaVersion:1,frame:frame,publishedAtUnix:0,
                               imageFile:"\(frame.streamEpoch)-\(frame.frameID).png",encoding:"PNG",
                               width:image.width,height:image.height,cameraID:cameraID,cameraContext:context,
-                              referenceCalibration:reference,currentCalibration:current,handObstructed:hand,alignmentValid:aligned)
+                              referenceCalibration:reference,currentCalibration:current,handObstructed:hand,alignmentValid:aligned,stationaryDot:comparison)
         lock.lock()
         guard frame.streamEpoch==epoch else {lock.unlock();return}
         if let old=lastOffered,old.streamEpoch==frame.streamEpoch,old.frameID>=frame.frameID {
@@ -227,7 +243,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         pending=Item(image:image,manifest:manifest)
         safetyPending=SafetyManifest(schemaVersion:2,kind:"cameraSafety",frame:frame,publishedAtUnix:0,
             width:image.width,height:image.height,cameraID:cameraID,cameraContext:context,
-            referenceCalibration:reference,currentCalibration:current,handObstructed:hand,alignmentValid:aligned)
+            referenceCalibration:reference,currentCalibration:current,handObstructed:hand,alignmentValid:aligned,stationaryDot:comparison)
         let start = !working,safetyStart = !safetyWorking
         working=true;safetyWorking=true;lock.unlock()
         if safetyStart {safetyQueue.async {[self] in drainSafety()}}
@@ -365,7 +381,8 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
             let published=Manifest(schemaVersion:1,frame:m.frame,publishedAtUnix:Date().timeIntervalSince1970,
                                    imageFile:m.imageFile,encoding:m.encoding,width:m.width,height:m.height,
                                    cameraID:m.cameraID,cameraContext:m.cameraContext,referenceCalibration:m.referenceCalibration,
-                                   currentCalibration:m.currentCalibration,handObstructed:m.handObstructed,alignmentValid:m.alignmentValid)
+                                   currentCalibration:m.currentCalibration,handObstructed:m.handObstructed,alignmentValid:m.alignmentValid,
+                                   stationaryDot:m.stationaryDot)
             stage="manifest"
             try writeFile(JSONEncoder().encode(published),directory.appendingPathComponent("latest.json"))
             let finished=ProcessInfo.processInfo.systemUptime

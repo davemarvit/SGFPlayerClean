@@ -57,6 +57,7 @@ final class CameraAnalysisPipeline {
         var printedGrid: BoardCalibration? = nil
         var requiresPrintedGrid = false
         var lightweightHeartbeat = false
+        var handExit:ClockPressEstimate?
         var handReason:String?
         var handEdge:Int?
         var handDepth:Double?
@@ -532,7 +533,7 @@ final class CameraAnalysisPipeline {
                       alignmentRejection:alignmentReport["rejectionReason"] as? String,
                       possibleBoardShift:possibleBoardShift,printedGrid:printedGrid?.calibration,
                       requiresPrintedGrid:input.printedGridCheck == .required,
-                      lightweightHeartbeat:heartbeat,handReason:handOutline?.reason,
+                      lightweightHeartbeat:heartbeat,handExit:handOutline?.estimate,handReason:handOutline?.reason,
                       handEdge:handOutline?.edge,handDepth:handOutline?.depth,
                       detectedHands:handPose?.hands.count,poseReliable:handPose?.reliable))
         timing?.mark("safetyDispatch");timing?.finish()

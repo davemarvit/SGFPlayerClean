@@ -60,7 +60,7 @@ struct PhysicalAIClockPanel:View {
                     HStack {Spacer();Button("Close large clock") {expanded=false}.keyboardShortcut(.cancelAction)}
                         .padding([.top,.horizontal])
                     PhysicalAIClockPanel(ai:ai,large:true)
-                    Text("Elapsed time counts up. Your clock starts when the AI move arrives, including aiming and placement.")
+                    Text("Your clock starts when the AI reply arrives and includes placing its stone. When your move is confirmed, your time ends when your hand left the board. If the camera missed the exit, confirmation time is used.")
                         .foregroundStyle(.secondary).padding([.horizontal,.bottom])
                 }.frame(minWidth:960,minHeight:540)
             }
@@ -99,6 +99,6 @@ struct PhysicalAIClockPanel:View {
         }.buttonStyle(.borderedProminent)
             .disabled(!pausing && ai.phase != .paused && ai.phase != .failed)
             .accessibilityLabel(pausing ? "Pause AI game and elapsed clocks":"\(title) AI game and elapsed clocks")
-            .help("Recognized moves and AI decision receipt switch players automatically. This control pauses or resumes the game.")
+            .help("AI replies, confirmed human moves, and passes switch the active clock. This control pauses or resumes the game.")
     }
 }

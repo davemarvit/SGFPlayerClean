@@ -292,6 +292,54 @@ import Foundation
             rig.camera(hand:true)
             check(rig.request.action != "point","Hand still stops independently")
         }
+        for mode in ["steady","changed","expired","wrong point","wrong proof","misaligned","unknown","no crop","stale","manual"] {
+            let rig=try Rig(),initial=rig.request!
+            let began=rig.now,reference=rig.frameID
+            let scope=try require(rig.coordinator.dotScope)
+            var lit=try rig.driver("adequate")
+            lit.opticalEvidence = .init(policy:"captured_optical_result_v1",producer:rig.coordinator.producer,
+                requestSequence:initial.sequence,target:rig.target,cameraContext:rig.context,streamEpoch:scope.epoch,
+                frameID:reference,capturedAtUptime:began,arrivedAtUptime:began,capturedAtUnix:rig.wall,
+                publishedAtUnix:rig.wall,expiresAtUptime:began+1,expiresAtUnix:rig.wall+1,
+                controllerSession:"ABCDEF01",controllerGeneration:1)
+            rig.status=lit;rig.send(.tick)
+            let proof=try require(rig.coordinator.dotProof)
+            let matching=C.StationaryDot(sequence:initial.sequence+(mode=="wrong point" ? 1:0),
+                referenceFrame:reference,referenceUptime:began+(mode=="wrong proof" ? 0.01:0))
+            func frame(_ id:UInt64)->PhysicalLaserFrameBroker.Frame {
+                let stamp=rig.now-(mode=="stale" ? 0.21:0)
+                return .init(streamEpoch:scope.epoch,frameID:id,capturedAtUptime:stamp,arrivedAtUptime:stamp,
+                    capturedAtUnix:rig.wall,timestampSource:"cameraPresentation",presentationSeconds:stamp)
+            }
+            rig.now+=0.25
+            if mode=="manual" {rig.camera(hand:true)}
+            else {
+                rig.send(.cameraFrame(frame(reference+1),hand:mode=="unknown" ? nil:true,
+                    valid:mode != "misaligned",now:rig.now,context:rig.context,stationaryDot:mode=="no crop" ? nil:matching))
+            }
+            if ["steady","changed","expired"].contains(mode) {
+                check(rig.request.action=="point" && rig.request.sequence==initial.sequence,"Maintain exact verified point")
+                check(!rig.coordinator.acceptsObservation(capturedAt:rig.now,now:rig.now,requireDarkEvidence:true),
+                      "An unchanged dot cannot admit recognition")
+                rig.now+=0.15
+                rig.send(.cameraFrame(frame(reference+2),hand:true,valid:true,now:rig.now,
+                                      context:rig.context,stationaryDot:matching))
+                check(rig.request.sequence==initial.sequence && rig.request.action=="point","Repeated distant hand")
+                if mode=="changed" {
+                    rig.now+=0.05
+                    rig.send(.dotChanged(.init(scope:scope,proof:proof,frame:frame(reference+3),
+                               scores:.init(local:84,broad:4,noise:3))))
+                    check(rig.request.action=="standby" && rig.request.reason=="verified_dot_changed","Local change wins")
+                } else if mode=="expired" {
+                    rig.now=began+1.01;rig.send(.tick)
+                    check(rig.request.action != "point","The same camera check cannot extend source lifetime")
+                } else {
+                    rig.now+=0.1
+                    rig.send(.cameraFrame(frame(reference+3),hand:false,valid:true,now:rig.now,context:rig.context))
+                    check(rig.request.action=="point" && rig.request.sequence==initial.sequence,"Empty withdrawal, no new point")
+                }
+            } else {check(rig.request.action != "point","No hold exception for "+mode)}
+        }
         if CommandLine.arguments.contains("--wire-json") {
             print(String(decoding:try JSONSerialization.data(withJSONObject:wire,options:.sortedKeys),as:UTF8.self))
         }

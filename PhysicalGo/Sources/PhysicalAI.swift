@@ -44,6 +44,48 @@ struct PhysicalAIGuidanceTarget: Equatable {
     func prepareForIdle() async throws {try await prepare()}
 }
 
+/// Hand timing can arrive before the stone reader has any usable result.
+/// Both camera lanes publish in capture time. Only a committed human move
+/// may consume an exit, and a later reach replaces the provisional one.
+final class AIHandClock: @unchecked Sendable {
+    private let lock=NSLock()
+    private var epoch:UUID?
+    private var context:String?
+    private var latest = -Double.infinity
+    private var inside:Double?
+    private var exit:ClockPressEstimate?
+
+    func observe(_ hand:Bool?,at stamp:Double,now:Double,epoch:UUID,context:String?,
+                 estimate:ClockPressEstimate?=nil) {
+        guard (0..<1.5).contains(now-stamp) else {return}
+        lock.lock();defer {lock.unlock()}
+        guard stamp>latest else {return}
+        if epoch != self.epoch || context != self.context || stamp-latest>0.65 {
+            inside=nil;exit=nil
+        }
+        self.epoch=epoch;self.context=context;latest=stamp
+        guard let hand else {inside=nil;return}
+        if hand {inside=stamp;exit=nil;return}
+        guard let last=inside else {return}
+        inside=nil
+        // The visual tracker can confirm clearance a frame after it happened.
+        if let estimate,estimate.valid,let lower=estimate.observedLower,let upper=estimate.observedUpper,
+           lower<upper,upper<=stamp,stamp-lower<=0.65,upper>=last || last-upper<=0.25,
+           estimate.method == .handMotion || estimate.method == .handBracket {
+            exit=estimate
+        } else {
+            exit=ClockPressEstimate(time:stamp,method:.handBracket,observedLower:last,observedUpper:stamp)
+        }
+    }
+
+    func withdrawal(since start:Double,through stamp:Double,epoch:UUID,context:String?)->ClockPressEstimate? {
+        lock.lock();defer {lock.unlock()}
+        guard epoch==self.epoch,context==self.context,let exit,let lower=exit.observedLower,lower>=start,
+              let upper=exit.observedUpper,upper<=stamp else {return nil}
+        return exit
+    }
+}
+
 @MainActor final class PhysicalAI: ObservableObject {
     enum Phase: String {case idle, checking, human, thinking, placing, paused, finished, failed}
     struct Failure: LocalizedError {let message: String; var errorDescription: String? {message}}
@@ -177,6 +219,10 @@ struct PhysicalAIGuidanceTarget: Equatable {
     private var witnesses = 0
     private var lastFrame: Double?
     private var lastMatch: Double?
+    // Camera frames buffered before Start, Resume or the previous move
+    // cannot supply the new turn's clock press.
+    private var clockEvidenceSince = 0.0
+    let handClock = AIHandClock()
     @Published private(set) var checkingHelp:PhysicalAICheckingProgress.Help?
     private var checkingProgress=PhysicalAICheckingProgress()
     private var verifiedCells: [String]?
@@ -331,14 +377,15 @@ struct PhysicalAIGuidanceTarget: Equatable {
         let nodes=[SGFNode(props:props)]+g.moves.map {SGFNode(props:[$0.0 == .black ? "B":"W":[$0.1.map{SGFCoordinates.toSGF(x:$0.0,y:$0.1)} ?? ""]])}
         return SGFWriter.serialize(SGFTree(branches:[.init(sequence:nodes)]))
     }
-    private func save(_ value: Snapshot)throws {
-        var s=value;s.timing=timing.saved(at:uptime())
+    private func save(_ value: Snapshot,clock: PhysicalAITiming? = nil)throws {
+        var s=value;s.timing=(clock ?? timing).saved(at:uptime())
         s.laserRecheckReason=laser.gameFaultRecheckReason
         s.verifiedPosition=verifiedCells.flatMap {cells in verifiedCameraContext.map {VerifiedPosition(cells:cells,cameraContext:$0,manualOrigins:verifiedManualOrigins.isEmpty ? nil:verifiedManualOrigins,historyReason:verifiedHistoryReason)}}
         try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
         // current.json is authoritative. SGF is a derived export and can be retried.
         let data=try JSONEncoder().encode(s)
         try data.write(to:directory.appendingPathComponent("current.json"),options:.atomic)
+        if let clock {timing=clock}
         currentSnapshotData=data;snapshot=s;refreshBoard()
         try Self.sgf(s).write(to:directory.appendingPathComponent(s.id.uuidString+".sgf"),atomically:true,encoding:.utf8)
     }
@@ -437,6 +484,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
         if startPaused {phase = .paused}
         let wantsCalibration = !startPaused && draft.size == 19 && laser.enabled && laser.standbyEnabled
         cancel();timing=PhysicalAITiming();verifiedCells=nil;verifiedCameraContext=nil;verifiedSource="none";verifiedManualOrigins=[];verifiedHistoryReason=nil;appearanceAnchor=nil;verifiedAtUptime=nil;observationChallenges.removeAll();observationWeakWhiteChallenges.removeAll();error=nil
+        clockEvidenceSince=uptime()
         do {
             try save(Snapshot(id:UUID(),settings:draft))
             calibrateAtStart=wantsCalibration
@@ -924,7 +972,10 @@ struct PhysicalAIGuidanceTarget: Equatable {
         cancel(preserveIdleTestWorker:preserveIdle,preserveAppearance:true);error=nil
         if s.moves.count>=2,s.moves.suffix(2).allSatisfy({$0.point == nil}) {s.ended=true}
         if s.pendingCaptureCleanup == true,lastCapturePoints.count<2 {s.pendingCaptureCleanup=false}
-        if !s.ended,s.pendingPlacement,!captureCleanupPending,resumeAfterRecalibration?() != true {timing.resume(at:uptime())}
+        clockEvidenceSince=uptime()
+        if !s.ended,s.pendingPlacement,!captureCleanupPending,resumeAfterRecalibration?() != true {
+            timing.resume(at:clockEvidenceSince)
+        }
         do {
             try save(s);phase=s.ended ? .finished:s.pendingPlacement ? .placing:.checking
             status=s.ended ? "Both players passed. Game saved; no score has been agreed.":"Match the physical board to the saved position."
@@ -1132,9 +1183,11 @@ struct PhysicalAIGuidanceTarget: Equatable {
     func observeForInhibition(_ observation:BoardObservation,now:Double) {
         guard active else {return}
         let stamp=observation.capturedAt ?? now
+        // During a verified hold an unchanged same-frame crop outranks a
+        // raw lit stone guess. Dark recognition and capture cues are separate.
+        if laser.hasSteadyPlacementCue(at:stamp) {return}
         if observation.handObstructed == true {laser.suppress("hand_entered_board")}
-        // Late recognition from a previous turn cannot latch a stone on the
-        // new target. Hand inhibition remains unconditional.
+        // Late recognition cannot latch a stone on the new target.
         guard laser.belongsToCurrentTarget(stamp) else {return}
         if calibrationTarget != nil, now>=stamp,now-stamp<1.5,observation.size==size,
            !observation.lightingBlocked, observation.readings.contains(where: {
@@ -1164,6 +1217,10 @@ struct PhysicalAIGuidanceTarget: Equatable {
         }
         reviewManualPlacement(observation,now:now,appearance:appearance)
         guard active else {return}
+        if let captured=observation.capturedAt {
+            handClock.observe(observation.handObstructed,at:captured,now:now,
+                epoch:laser.frames.streamEpoch,context:laser.cameraContext)
+        }
         let observationGeneration=generation
         if let context=illegalMoveContext,context != currentIllegalMoveContext {clearIllegalMoveWarning()}
         let stamp=observation.capturedAt ?? now
@@ -1631,6 +1688,9 @@ struct PhysicalAIGuidanceTarget: Equatable {
         detail["stableSeconds"]=stamp-witnessStart
         guard witnesses>=3,stamp-witnessStart>=0.45 else {outcome="waiting_for_stable_position";return}
         if values == cells {
+            // An unchanged board retires an empty withdrawal or the hand
+            // used to mirror the AI stone, even if the turn stays the same.
+            clockEvidenceSince=max(clockEvidenceSince,stamp)
             outcome="board_confirmed"
             mismatch=nil;lastMatch=now;verifiedCells=cells;verifiedCameraContext=laser.cameraContext
             if naturalWhite != nil,let image {
@@ -1708,7 +1768,12 @@ struct PhysicalAIGuidanceTarget: Equatable {
             observationChallenges.removeAll();observationWeakWhiteChallenges.removeAll()
             outcome="human_move_accepted";detail["point"]=p;detail["combinedAIPlacement"]=pendingAIPlaced
             let countBefore=snapshot?.moves.count
-            commit(p,ai:false,at:now,acceptedPlacementTarget:pendingAIPlaced ? acceptedPendingPointTarget():nil)
+            let exit=handClock.withdrawal(since:max(clockEvidenceSince,timing.anchor ?? 0),through:stamp,
+                epoch:laser.frames.streamEpoch,context:laser.cameraContext)
+            let press=exit?.time ?? now
+            detail["clockPressSource"]=exit?.method.rawValue ?? "acceptance"
+            detail["clockPressUptime"]=press
+            commit(p,ai:false,at:now,press:press,acceptedPlacementTarget:pendingAIPlaced ? acceptedPendingPointTarget():nil)
             if let image,let countBefore,snapshot?.moves.count==countBefore+1,snapshot?.moves.last?.point==p,
                phase == .checking,cells==values,verifiedCells==values,image.epoch==laser.frames.streamEpoch {
                 bindAppearance(image,reason:verifiedHistoryReason ?? "camera_verified_transition")
@@ -1722,6 +1787,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
     }
     func pass(now: Double = ProcessInfo.processInfo.systemUptime) {guard canPass(at:now) else {return};commit(nil,ai:false,at:now)}
     private func commit(_ point: Int?, ai: Bool, at now: Double, receivedAt: Double? = nil,
+                        press: Double? = nil,
                         acceptedPlacementTarget:PhysicalGuidanceContract.Target?=nil) {
         defer {syncGuidance()}
         clearCentering()
@@ -1731,16 +1797,17 @@ struct PhysicalAIGuidanceTarget: Equatable {
         if let rejection=p.tryPlayMove(color:p.turn,x:point.map{$0%size} ?? -1,y:point.map{$0/size} ?? -1) {fail(rejection.rawValue);return}
         let after=p.board.grid.flatMap{$0}.map{$0?.rawValue ?? "empty"}
         let capturedCount=cells.indices.filter {cells[$0] != "empty" && after[$0] == "empty"}.count
-        timing.move(black:turn == .black,at:now)
+        let boundary=press ?? now
+        var clock=timing
+        clock.move(black:turn == .black,at:boundary)
         s.moves.append(.init(point:point,decisionReceivedAtUnix:receivedAt));s.pendingPlacement=ai && point != nil;s.ended=p.lastTwoMovesWerePasses
-        // Switch at decision receipt as usual, but exclude the whole physical
-        // update for captures of two or more stones. A single capture keeps
-        // the next player's clock running. Board confirmation in advance() restarts
-        // the next player's clock; hand/laser acknowledgements never do.
+        // Multi-stone cleanup stops both clocks. The acceptance boundary can
+        // precede processing, so pause at that same boundary too.
         s.pendingCaptureCleanup=capturedCount>=2
         s.captureIndication=capturedCount>0 ? .init(moveNumber:s.moves.count,acceptedAtUnix:receivedAt ?? wallTime()):nil
-        if s.ended || capturedCount>=2 {timing.pause(at:now)}
-        do {try save(s)} catch {fail(error.localizedDescription);return}
+        if s.ended || capturedCount>=2 {clock.pause(at:boundary)}
+        do {try save(s,clock:clock)} catch {fail(error.localizedDescription);return}
+        clockEvidenceSince=now
         if let acceptedPlacementTarget {laser.confirmAcceptedPoint(acceptedPlacementTarget)}
         interruptObservation()
         if s.ended {testWorker.stop();phase = .finished;status="Both players passed. Game saved; no score has been agreed."}
