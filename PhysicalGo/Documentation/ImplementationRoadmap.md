@@ -1,6 +1,6 @@
 # Physical Go implementation roadmap
 
-**Physical Go 0.333 (build 334) is installed and closed. Black 83 is physically on B4. The saved game is verified through White 82 F2 with the original Black B4 decision pending. Leave every stone in place and hold White 84. Clocks are paused.** Native 472d0ad includes the recognition fix in 7c05ce8. Host d772d77 and firmware v44 are unchanged. Physical validation is pending. [Build 334 installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b4-fix/release334/Install.md>)
+**Build 334 confirmed Black 83 B4 and White 84 C5. Black 85 D4 is saved and unplaced. Keep D4 empty and hold White 86. The game is paused, the app is closed and full OFF and port release are verified.** [Attended B4, C5 and D4 evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/b4-continue-1/Result.md>)
 
 ## Ordered active work
 
@@ -8,9 +8,9 @@
 
 | Order / ID | Status and next bounded step | Exit evidence |
 | --- | --- | --- |
-| 1a.xxiii — PG-W05 / PLAY-02 / REC-02, B4 acceptance | Build 334 installed. Waiting for fresh attendance. [Build 334 installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b4-fix/release334/Install.md>) | Check the verified position plus B4, A3 empty. Observe the pending flag clear once at move 83 before White 84. No new indication at occupied B4. |
-| 1a.xvii — PG-W05 / HOLD-01 / REC-02, sustained play | G1 returned to adequate after empty-hand signal. Exact trigger images unavailable. [Attended G1 and B4 evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/g1-live-1/Result.md>) | After 1a.xxiii monitor 10–20 moves, retain brief hand transitions and compare lighting with actual entry. Track geometry interruptions, recognition, elapsed clocks and first controller mismatch. |
-| 1a.xxii — PG-W05 / CAM-01 / ARCH-02, dark occupancy timeout | Frame 163 exceeded 350 ms. Retry succeeded in 245 ms. [Closure audit](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/b2-continue-1/audit.json>) | Isolate detector work and scheduling costs offline. Verify fresh evidence and bounded recovery without accepting an expired result. Separate from G1 margin handling. |
+| 1a.xxiv — PG-W05 / GEO-03 / REC-02, uncertain target before first light | [D4 frame 173 and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/b4-continue-1/D4.md>). A single bright sample vetoed frame 173. Replay of frame 191 also crossed a separate area limit. | Replay D4 and D3 separately. Check isolated outliers against real occupied crossings, broader glare, missing grid and ambiguous neighboring stones. Preserve the separate final optical checks. |
+| 1a.xxii — PG-W05 / CAM-01 / ARCH-02, dark occupancy timeout | G1 frame 163 exceeded 350 ms. Retry succeeded in 245 ms. [D4 frame 191](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/b4-continue-1/Result.md>) repeated the timeout before light. [Closure audit](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/b2-continue-1/audit.json>) | Isolate detector work and scheduling costs offline. Verify fresh evidence and bounded recovery without accepting an expired result. Separate from G1 margin handling. |
+| 1a.xvii — PG-W05 / HOLD-01 / REC-02, sustained play | G1 returned to adequate after empty-hand signal. Exact trigger images unavailable. [Attended G1 and B4 evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/g1-live-1/Result.md>) | B4 passed. Monitor 10–20 moves, retain brief hand transitions and compare lighting with actual entry. Track geometry interruptions, recognition, elapsed clocks and first controller mismatch. |
 | 1a.xiv — PG-W05 / PLAY-02 / TEST-01, hidden edge with uncertain target | B5 lacked a strong reading and outline in all three views. B12 lacked them once. Exterior evidence identified the projection only. [B3 edge change and far-edge study](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b3-edge/Result.md>) | Test independent target evidence against edge-only, paired, mixed colors, halfway and clipped alternatives. Validate other orientations and cameras before broadening the rule. |
 | 1a.xx — PG-W05 / CAM-02 / PLAY-02, second positive label | Separate from C11. C12 includes E7/F6 and A12/H6 in D710D336. [Previous games and other modes](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b2-fix/Scope.md>) | Compare actual corroborating imagery with genuine second stones, captures and early replies. Check the displaced fit in local and online modes before sharing a new policy. No broad change based on a synthetic low score. |
 | 1a.xii — PG-W05 / ARCH-02, primary fault reporting | A renewal warning followed motor 1 P by 9.475 ms. [Preserved startup failure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/c3-settle-1/Result.md>) | Reproduce the ordering offline. Keep the primary controller fault visible with secondary renewal evidence. |
@@ -74,6 +74,8 @@ Dave accepted the simplified closed-loop direction and asked root to execute wit
 | 19a — PG-W15 / TEST-01, offline replay worker timing | Variable worker startup in combined suites, passed isolated and reordered runs. [Tests, replay limits and installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/white48/Result.md>) | Before the next broad learning regression run, compare worker lifecycle and startup time in both suite orders. Keep the same time bounds and verify cleanup between tests. |
 
 ## Completed or removed from the active queue
+
+**December 16, 1a.xxiii / PLAY-02 / REC-02.** Build 334 confirmed the original Black 83 decision at B4 on Resume. Only B4 changed, A3 remained empty and the driver received only OFF requests through confirmation. One weak view interrupted the first attempt. Four subsequent readings confirmed the stone without a prior photograph, 1.89 seconds after Resume. [B4 physical confirmation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/b4-continue-1/B4.md>)
 
 **December 16, 1a.xxiii / REL-01 / TEST-01, installation.** Native 472d0ad includes the recognition fix in 7c05ce8. Host d772d77 and firmware v44 are unchanged. Physical validation is pending. [Build 334 installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b4-fix/release334/Install.md>)
 
@@ -460,6 +462,10 @@ R53 planned-expiry recovery implementation/install subtask (TIME-01, ARCH-02, RE
 6. **Control scope:** use TEST-01 targeted tests and unchanged result/build reuse. Documentation-only maintenance needs link/status checks, not app rebuilds. Root owns hardware; fresh physical pins and applicable attendance/setup checks remain required. No recurring automation or background hardware work is created by this maintenance contract.
 
 ## Priority changes
+
+- **December 16, D4 interrupted guidance.** Track prelight vacancy under 1a.xxiv, separately from the accepted B4 placement and the G1 detector timeout.
+
+- **December 16, B4 confirmed.** Resume sustained observation under 1a.xvii. Keep recognition progress separate from hand and guidance interruptions.
 
 - **December 16, after installation.** Fresh attended recognition of the existing B4 stone comes first. Dave requested a pause overnight. Resume sustained observation only after the pending decision clears.
 

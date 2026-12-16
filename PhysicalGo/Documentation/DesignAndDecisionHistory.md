@@ -1,3 +1,13 @@
+## December 16 — Black B4 and White C5 accepted, Black 85 D4 pending (GEO-03 / REC-02 / PLAY-02 / TEST-01)
+
+Before the first D4 cue, both motors reached their goals. The native reading was uncertain. One bright sample in the center of D4 measured 201 against a limit of 200. Three subsequent views passed the local grid check. The replay matched the original occupancy evidence ID. The retry timed out after 350 ms on frame 191, as at G1. Offline, a separate brightness check also rejected that frame. Neither attempt enabled the light. No controller mismatch was recorded. Keep this separate from B4 placement recognition and D3 frame 107. Neither the vacancy rule nor the optical acceptance criteria changed. [Attended B4, C5 and D4 evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/b4-continue-1/Result.md>)
+
+## December 16 — Black 83 B4 accepted at the board (PLAY-02 / REC-02 / TEST-01)
+
+Build 334 confirmed the original Black 83 decision at B4 on Resume. Only B4 changed, A3 remained empty and the driver received only OFF requests through confirmation. One weak view interrupted the first attempt. Four subsequent readings confirmed the stone without a prior photograph, 1.89 seconds after Resume. [B4 physical confirmation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/b4-continue-1/B4.md>)
+
+White 84 C5 was accepted in the same trial. This trial is closed.
+
 ## December 16 — Build 334 installed for the pending B4 placement (PLAY-02 / REC-02 / TEST-01 / REL-01)
 
 Native 472d0ad includes the recognition fix in 7c05ce8. Host d772d77 and firmware v44 are unchanged. Physical validation is pending. [Build 334 installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b4-fix/release334/Install.md>)

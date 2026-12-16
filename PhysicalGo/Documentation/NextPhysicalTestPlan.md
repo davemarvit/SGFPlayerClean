@@ -1,5 +1,19 @@
 # Next attended Physical Go test
 
+## December 16 — Black B4 and White C5 accepted, Black 85 D4 pending
+
+**Build 334 confirmed Black 83 B4 and White 84 C5. Black 85 D4 is saved and unplaced. Keep D4 empty and hold White 86. The game is paused, the app is closed and full OFF and port release are verified.** [Attended B4, C5 and D4 evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/b4-continue-1/Result.md>)
+
+Before the first D4 cue, both motors reached their goals. The native reading was uncertain. One bright sample in the center of D4 measured 201 against a limit of 200. Three subsequent views passed the local grid check. The replay matched the original occupancy evidence ID. The retry timed out after 350 ms on frame 191, as at G1. Offline, a separate brightness check also rejected that frame. Neither attempt enabled the light. No controller mismatch was recorded.
+
+Investigate the two brightness checks and the detector timeout offline. Use fresh attendance and a new trial directory for any continuation. Verify through White C5, including Black B4, E3 and empty A3 and D4. Reuse the saved decision. Only cue Black 85 after verified sustained D4 guidance. Confirm placement and the White turn before White 86. Monitor recognition, dot continuity and clocks for 10–20 moves. Preserve any first controller mismatch before reset.
+
+## December 16 — Black 83 B4 accepted at the board
+
+Build 334 confirmed the original Black 83 decision at B4 on Resume. Only B4 changed, A3 remained empty and the driver received only OFF requests through confirmation. One weak view interrupted the first attempt. Four subsequent readings confirmed the stone without a prior photograph, 1.89 seconds after Resume. [B4 physical confirmation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/b4-continue-1/B4.md>)
+
+White 84 C5 was accepted in the same trial. This trial is closed.
+
 ## December 16 — Build 334 installed for the pending B4 placement
 
 **Physical Go 0.333 (build 334) is installed and closed. Black 83 is physically on B4. The saved game is verified through White 82 F2 with the original Black B4 decision pending. Leave every stone in place and hold White 84. Clocks are paused.**
