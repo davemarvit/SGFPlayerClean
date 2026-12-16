@@ -1,10 +1,10 @@
 # Physical Go implementation roadmap
 
-**Black 85 D4 is on the board and saved. White 86 is next and unplayed. Leave D4 in place and hold White 86. The game is paused, the app is closed and full OFF is verified. No controller mismatch or reset.** [D4 interruptions and acceptance](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/d4-live-1/Result.md>)
+**Black 85 D4 is saved and on the board. Leave it in place and hold White 86. The game is paused, the app is closed and the controller is fully OFF. No reset is due.**
 
-Host 2a3c1e2 installed with Physical Go 0.333 build 334 (472d0ad) and AimControl v44. All 143 packaged tests passed. D4 passed prelight at the board. The detector timeout retry passed in simulation and did not occur live. [Host installation and packaged tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d4-live/Install.md>)
+Native 0f2e5e6 passed offline tests. Installation and attended verification are pending. Physical Go 0.333 build 334 (472d0ad), host 2a3c1e2 and AimControl v44 remain installed. [Camera interruption replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d4-hold/Result.md>)
 
-The verified D4 cue went dark twice for about 6.9 and 4.5 seconds while the camera reported clear hands. Fresh evidence reached the host 31 and 79 ms after precautionary standby began. Same-position recovery worked both times. Continuous indication failed. An earlier possible placement also suppressed guidance through 135 empty D4 readings. Both issues remain open.
+In 59 traces, 10 pre-expiry stops interrupted usable cues and five occurred during acquisition. All 15 timing windows passed three times with nearby saved views and injected stalls. Exact D4 and B3 trigger images were unavailable. One B3 case had only 11.5 ms to spare against the recorded decision and could miss the earliest possible poll. Six continuous simulations stayed below 395 ms. All 23 native suites, 13 host scheduler tests, 30 image comparisons and 243 hand observations passed. [Timing by case](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d4-hold/Timing.md>)
 
 ## Ordered active work
 
@@ -12,7 +12,7 @@ The verified D4 cue went dark twice for about 6.9 and 4.5 seconds while the came
 
 | Order / ID | Status and next bounded step | Exit evidence |
 | --- | --- | --- |
-| 1a.ii — PG-W05 / CAM-03 / HOLD-01 / TIME-01, interruptions during a verified cue | Promoted after D4. The next clear verdict waited behind publication once and arrived late before publication once. B3 also shows late verdicts. [D4 interruptions and acceptance](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/d4-live-1/Result.md>) | Replay both delays. Test independent bounded disk writes and instrument direct safety queue time. Preserve hand stops and clock limits. Verify uninterrupted indication until placement or genuine obstruction. |
+| 1a.ii — PG-W05 / CAM-03 / HOLD-01 / TIME-01, validate cue continuity | Native 0f2e5e6 qualified offline. Installation pending. [Camera interruption replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d4-hold/Result.md>) | Verify paired installation, then monitor verified holds during ordinary attended play. Compare direct analysis, live handoff and first host read, especially the narrow B3 window. Preserve real hand response and shutdown timing. |
 | 1a.xxv — PG-W05 / PLAY-02 / REC-02, possible placement prevents return | First D4 attempt stayed dark through 135 explicit empty readings. [D4 interruptions and acceptance](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/d4-live-1/Result.md>) | Replay the initial inhibition and distinguish a false placement from a stone, hand or uncertain target. Verify return only on fresh clear evidence for the same move. |
 | 1a.xvii — PG-W05 / HOLD-01 / REC-02, sustained play | G1 returned to adequate after empty-hand signal. Exact trigger images unavailable. [Attended G1 and B4 evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/g1-live-1/Result.md>) | B4 passed. Monitor 10–20 moves, retain brief hand transitions and compare lighting with actual entry. Track geometry interruptions, recognition, elapsed clocks and first controller mismatch. |
 | 1a.xiv — PG-W05 / PLAY-02 / TEST-01, hidden edge with uncertain target | B5 lacked a strong reading and outline in all three views. B12 lacked them once. Exterior evidence identified the projection only. [B3 edge change and far-edge study](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b3-edge/Result.md>) | Test independent target evidence against edge-only, paired, mixed colors, halfway and clipped alternatives. Validate other orientations and cameras before broadening the rule. |
@@ -77,6 +77,8 @@ Dave accepted the simplified closed-loop direction and asked root to execute wit
 | 19a — PG-W15 / TEST-01, offline replay worker timing | Variable worker startup in combined suites, passed isolated and reordered runs. [Tests, replay limits and installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/white48/Result.md>) | Before the next broad learning regression run, compare worker lifecycle and startup time in both suite orders. Keep the same time bounds and verify cleanup between tests. |
 
 ## Completed or removed from the active queue
+
+**December 16, 1a.ii offline implementation.** Direct camera checks can finish while full recognition is busy or a safety.json write is stalled. Live reports and disk copies share the same original timestamps. Hand pose and stone analysis overlap and both must finish. Crowded-board fits and independent appearance rows merge in the original order. In 59 traces, 10 pre-expiry stops interrupted usable cues and five occurred during acquisition. All 15 timing windows passed three times with nearby saved views and injected stalls. Exact D4 and B3 trigger images were unavailable. One B3 case had only 11.5 ms to spare against the recorded decision and could miss the earliest possible poll. Six continuous simulations stayed below 395 ms. All 23 native suites, 13 host scheduler tests, 30 image comparisons and 243 hand observations passed. [Camera interruption replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d4-hold/Result.md>)
 
 **December 16, 1a.xxiv and 1a.xxii installation.** Host 2a3c1e2 installed with Physical Go 0.333 build 334 (472d0ad) and AimControl v44. All 143 packaged tests passed. D4 passed prelight at the board. The detector timeout retry passed in simulation and did not occur live. Preserve the first natural timeout during 1a.xvii. [Host installation and packaged tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d4-live/Install.md>) · [D4 interruptions and acceptance](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/d4-live-1/Result.md>)
 
@@ -469,6 +471,8 @@ R53 planned-expiry recovery implementation/install subtask (TIME-01, ARCH-02, RE
 6. **Control scope:** use TEST-01 targeted tests and unchanged result/build reuse. Documentation-only maintenance needs link/status checks, not app rebuilds. Root owns hardware; fresh physical pins and applicable attendance/setup checks remain required. No recurring automation or background hardware work is created by this maintenance contract.
 
 ## Priority changes
+
+- **December 16, cue interruptions.** Move 1a.ii from implementation to release and attended validation. The earlier false placement L17 remains independent. [Earlier interruptions](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d4-hold/history/Result.md>)
 
 - **December 16, D4 accepted.** Promote 1a.ii above sustained play. Two visible interruptions occurred despite successful automatic recovery. Track the earlier suppressed cue separately as 1a.xxv. [D4 interruptions and acceptance](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/d4-live-1/Result.md>)
 

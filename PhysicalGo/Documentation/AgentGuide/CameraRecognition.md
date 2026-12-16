@@ -90,20 +90,15 @@ explicit measured flush bound. See [Laser control](LaserControlCalibration.md).
 
 ## Freshness and optional difference analysis
 
-Installed 0.261 publishes `safety.json` separately from the image-backed manifest.
-The paired host uses it only for clearance supervision; optical reads still need
-their own matching fresh pixels. [The contract and tests](../CameraSafetyDelivery.md)
-cover unknown/stale/malformed metadata, unsafe fallback and stalled image writes. Background execution and latest-only work do not
-guarantee a fresh frame within 600 ms. [Current timing evidence and next steps](../CameraFreshnessReliability.md)
-separate analysis, IO and handoff failures. Regional/frame-difference work remains
-an offline optimization candidate; unchanged appearance cannot create fresh hand
-clearance, new stone witnesses or optical target measurements.
+Native 0f2e5e6 passed offline tests. Installation and attended verification are pending. Physical Go 0.333 build 334 (472d0ad), host 2a3c1e2 and AimControl v44 remain installed. [Camera interruption replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d4-hold/Result.md>)
 
-The [worker publication candidate](../../Experiments/WorkerSafetyPublication/README.md)
-removes the main callback from same-frame safety publication. Its transition table
-and real-host late-write tests describe revocation. Capture delivery, latest-slot
-draining and request heartbeat remain main-owned; this does not guarantee 600 ms
-freshness during a sustained main stall. Check the integration register for release status.
+Direct camera checks can finish while full recognition is busy or a safety.json write is stalled. Live reports and disk copies share the same original timestamps. Hand pose and stone analysis overlap and both must finish. Crowded-board fits and independent appearance rows merge in the original order. An explicit hand stop remains immediate. A stalled camera can leave the host and controller communicating normally. Keep the 600 ms camera limit and 140 ms shutdown reserve alongside the independent 400 ms heartbeat and USB disconnect check. No host or firmware change.
+
+Look for camera_direct_safety_ready, laser_safety_live_handoff, laser_safety_published and the first host camera_metadata_read by epoch and frame. The live handoff records callback return. The host read establishes receipt. The pose timing stage now measures any wait remaining after detection. Keep the original capture age when comparing traces.
+
+[CameraAnalysisPipeline](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/native/PhysicalGo/Sources/CameraAnalysisPipeline.swift>) · [PhysicalLaserFrameBroker](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/native/PhysicalGo/Sources/PhysicalLaserFrameBroker.swift>) · [BoardAppearanceDetector](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/native/PhysicalGo/Sources/BoardAppearanceDetector.swift>) · [StoneGeometry](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/native/PhysicalGo/Sources/StoneGeometry.swift>)
+
+The [camera delivery contract](../CameraSafetyDelivery.md) distinguishes safety metadata from optical evidence. A clear report cannot renew an older image. Compare [camera timing](../CameraFreshnessReliability.md) and [prior incidents](Troubleshooting.md) when a verified cue goes dark.
 
 ## Optional native stage profiling
 

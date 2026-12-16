@@ -1,5 +1,15 @@
 # Resume Physical Go
 
+## December 16 — D4 and B3 cue continuity tested offline
+
+**Black 85 D4 is saved and on the board. Leave it in place and hold White 86. The game is paused, the app is closed and the controller is fully OFF. No reset is due.**
+
+Native 0f2e5e6 passed offline tests. Installation and attended verification are pending. Physical Go 0.333 build 334 (472d0ad), host 2a3c1e2 and AimControl v44 remain installed. [Camera interruption replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d4-hold/Result.md>)
+
+In 59 traces, 10 pre-expiry stops interrupted usable cues and five occurred during acquisition. All 15 timing windows passed three times with nearby saved views and injected stalls. Exact D4 and B3 trigger images were unavailable. One B3 case had only 11.5 ms to spare against the recorded decision and could miss the earliest possible poll. Six continuous simulations stayed below 395 ms. All 23 native suites, 13 host scheduler tests, 30 image comparisons and 243 hand observations passed. [Timing by case](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d4-hold/Timing.md>)
+
+Qualify and install the native candidate with the paired host before another physical test. Wait for fresh attendance, verify the unchanged mount and all 361 points through D4, then confirm the White turn before cueing White 86. Monitor 10–20 moves. Record every interruption separately from arrival and return, preserve both trace generations, and preserve the first controller mismatch before any reset. The initial D4 possible-placement inhibition remains separate under L17.
+
 ## December 16 — Black 85 D4 accepted after two interruptions
 
 **Black 85 D4 is on the board and saved. White 86 is next and unplayed. Leave D4 in place and hold White 86. The game is paused, the app is closed and full OFF is verified. No controller mismatch or reset.** [D4 interruptions and acceptance](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/d4-live-1/Result.md>)

@@ -1,5 +1,15 @@
 # Independent camera safety delivery and offline follow-up
 
+## December 16 — D4 and B3 cue continuity tested offline
+
+Native 0f2e5e6 passed offline tests. Installation and attended verification are pending. Physical Go 0.333 build 334 (472d0ad), host 2a3c1e2 and AimControl v44 remain installed. [Camera interruption replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d4-hold/Result.md>)
+
+Direct camera checks can finish while full recognition is busy or a safety.json write is stalled. Live reports and disk copies share the same original timestamps. Hand pose and stone analysis overlap and both must finish. Crowded-board fits and independent appearance rows merge in the original order. An explicit hand stop remains immediate. A stalled camera can leave the host and controller communicating normally. Keep the 600 ms camera limit and 140 ms shutdown reserve alongside the independent 400 ms heartbeat and USB disconnect check. No host or firmware change.
+
+Look for camera_direct_safety_ready, laser_safety_live_handoff, laser_safety_published and the first host camera_metadata_read by epoch and frame. The live handoff records callback return. The host read establishes receipt. The pose timing stage now measures any wait remaining after detection. Keep the original capture age when comparing traces.
+
+## Earlier evidence
+
 November 24, 2026. Implemented on app `codex/camera-safety-delivery` at `9c516f1`
 and host branch of the same name at `04b76c7`. See the
 [current checklist](IntegrationChecklist.md) for installation status. No physical
