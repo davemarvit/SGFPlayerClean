@@ -12,9 +12,17 @@ are unaffected.
 
 The clocks explicitly show **elapsed practice time**, counting up. Their values
 and highlighted side come directly from `PhysicalAITiming`; they do not infer a
-turn from the screen marker or pending physical placement. Human move acceptance
-and AI decision receipt remain the only player-switching events. The existing
-capture-cleanup pause policy and all saved time values remain unchanged.
+turn from the screen marker or pending physical placement.
+
+**Offline candidate.** AI reply receipt starts human time, including aiming and
+placing the AI stone. The camera can measure a human hand leaving the board
+before it can identify the stone. On confirmation, apply that exit time. Use
+the observed transition from hand present to clear when there is no motion
+estimate, and use acceptance time if the camera missed the exit. An empty
+withdrawal keeps the same turn. No provisional press is saved.
+
+Passes and the practice pause for two or more captures are unchanged.
+The online server remains authoritative for online clocks. [Dot and clock test report](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot-only/Result.md>)
 
 Placement and capture instructions remain visible. Connection/laser status and
 camera warnings remain in the primary play view. Timing explanations, laser

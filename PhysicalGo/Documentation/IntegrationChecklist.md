@@ -1,3 +1,15 @@
+## December 16 — Stationary AI cue and hand exit tested offline
+
+**Black 91 B7 is saved and physically present. White 92 is next. No pending placement, captures or reset. Game and clocks paused, app and driver closed. Full OFF was verified at the end of the trial.**
+
+Native `67ad75f` and host `9fac109` were tested together offline. Neither is installed or physically validated. Physical Go 0.335 build 336 (`dd81621`), installed host `0882a0c`, AimControl v44 and calibration are unchanged.
+
+During ordinary verified stationary AI placement, a fresh unchanged dot on the same frame can keep the existing cue on through a hand elsewhere. A local change requests standby. No permission to aim, engage or relight comes from an obstructed view. Missing evidence, expiry, geometry loss and controller faults can still interrupt. Use `-DisableStationaryDotHold YES` at launch to restore the earlier board-wide hand stop. Seven measured hand events kept their cue in coordinator replay. The recordings end too early to prove continuous illumination. [Dot and clock test report](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot-only/Result.md>)
+
+AI practice follows online turn timing. The AI reply starts human elapsed time, including aiming and placing its stone. For a confirmed human move use the measured hand exit from the board, independently of when the stone becomes readable. Fall back to the observed hand-to-clear transition and then acceptance if no exit was observed. Empty withdrawals and mirroring alone never change turns. Passes and the practice pause for two or more captures are unchanged. Online, the server owns the clock.
+
+Leave B7 in place. The next step is paired installation, then an attended position check before White 92. On the following AI cue, log the hand signal and local comparison independently. Check remote movement, an empty withdrawal and a real placement, then verify the elapsed times. Preserve the first controller mismatch before reset.
+
 ## December 16 — D6 and B7 recovery tested offline
 
 **Black 91 B7 is saved and physically present. White 92 is next. No pending placement, captures or reset. Game and clocks paused, app and driver closed, full OFF verified at the end of the trial.**

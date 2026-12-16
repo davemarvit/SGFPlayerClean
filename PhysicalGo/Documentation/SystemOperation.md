@@ -1,3 +1,11 @@
+## December 16 — Stationary AI cue and hand exit tested offline
+
+Native `67ad75f` and host `9fac109` were tested together offline. Neither is installed or physically validated. Physical Go 0.335 build 336 (`dd81621`), installed host `0882a0c`, AimControl v44 and calibration are unchanged.
+
+During ordinary verified stationary AI placement, a fresh unchanged dot on the same frame can keep the existing cue on through a hand elsewhere. A local change requests standby. No permission to aim, engage or relight comes from an obstructed view. Missing evidence, expiry, geometry loss and controller faults can still interrupt. Use `-DisableStationaryDotHold YES` at launch to restore the earlier board-wide hand stop. Seven measured hand events kept their cue in coordinator replay. The recordings end too early to prove continuous illumination. [Dot and clock test report](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot-only/Result.md>)
+
+AI practice follows online turn timing. The AI reply starts human elapsed time, including aiming and placing its stone. For a confirmed human move use the measured hand exit from the board, independently of when the stone becomes readable. Fall back to the observed hand-to-clear transition and then acceptance if no exit was observed. Empty withdrawals and mirroring alone never change turns. Passes and the practice pause for two or more captures are unchanged. Online, the server owns the clock.
+
 ## December 16 — D6 and B7 recovery tested offline
 
 Native d315a0a and host 3475460 passed focused offline checks. No installation or physical validation. Physical Go 0.335 build 336 (dd81621), installed host 0882a0c, AimControl v44 and calibration are unchanged.
@@ -2768,6 +2776,8 @@ The read-only SGF Player adapter uses strict reads for Continue. The intended ga
 The app starts from the verified board, legal history and side to play. A fresh, aligned, unobstructed camera observation must resolve the actual intersection, color and any credible competing change. It verifies capture removals and keeps unresolved observations pending. Previously verified intersections can remain known through weak readings. A credible contradiction needs fresh evidence or the native review path. Similar-looking frames, a visible preview and new file timestamps cannot refresh old evidence. Frame identity, actual capture time and camera epoch travel with the observation. [Recognition guide][recognition] · [Camera processing][camera]
 
 An AI decision can be saved while its physical stone remains pending. The guidance point tells the player where to place it. Native play confirms the stone and any capture cleanup before treating the board as reconciled. A laser observation establishes where the dot landed. The game owner decides legality, placement acceptance and timing from its own evidence. Local review can require the players to resolve chronology or clock state. Online submission requires a verified on-turn candidate matching the current server revision. Preserve genuine move and clock progression when resuming or stopping a test. [AI target and move handling][ai] · [Clock accounting][ai-timing] · [Local review][local] · [Online move checks][companion]
+
+**Offline AI timing update.** AI practice follows online turn timing. The AI reply starts human elapsed time, including aiming and placing its stone. For a confirmed human move use the measured hand exit from the board, independently of when the stone becomes readable. Fall back to the observed hand-to-clear transition and then acceptance if no exit was observed. Empty withdrawals and mirroring alone never change turns. Passes and the practice pause for two or more captures are unchanged. Online, the server owns the clock. [Dot and clock test report](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot-only/Result.md>)
 
 ## How the laser finds and holds the point
 

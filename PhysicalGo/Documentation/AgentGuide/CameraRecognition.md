@@ -12,6 +12,14 @@ Dave because confidential information may be visible.
 
 Build 335 compares an exact verified reference with the current crop. A substantial change can request darkness. Only a fresh direct camera verdict can renew camera clearance. That queue bypasses move recognition and disk writes but still runs board-wide detection for stone footprints and hand assessment. At C7 the image reached the comparison at a median age of 54 ms. Median age at direct readiness was 211 ms. The 400 ms communications heartbeat and 600 ms image lifetime are independent. With the 140 ms standby reserve, compare each new handoff against the previous capture plus 460 ms. A later standby trace can follow the next handoff because it is logged after initiation. [Host guard timing](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot-live/host-analysis/Result.md>)
 
+## December 16 — Stationary AI cue and hand exit tested offline
+
+Native `67ad75f` and host `9fac109` were tested together offline. Neither is installed or physically validated. Physical Go 0.335 build 336 (`dd81621`), installed host `0882a0c`, AimControl v44 and calibration are unchanged.
+
+During ordinary verified stationary AI placement, a fresh unchanged dot on the same frame can keep the existing cue on through a hand elsewhere. A local change requests standby. No permission to aim, engage or relight comes from an obstructed view. Missing evidence, expiry, geometry loss and controller faults can still interrupt. Use `-DisableStationaryDotHold YES` at launch to restore the earlier board-wide hand stop. Seven measured hand events kept their cue in coordinator replay. The recordings end too early to prove continuous illumination. [Dot and clock test report](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot-only/Result.md>)
+
+AI practice follows online turn timing. The AI reply starts human elapsed time, including aiming and placing its stone. For a confirmed human move use the measured hand exit from the board, independently of when the stone becomes readable. Fall back to the observed hand-to-clear transition and then acceptance if no exit was observed. Empty withdrawals and mirroring alone never change turns. Passes and the practice pause for two or more captures are unchanged. Online, the server owns the clock.
+
 ## December 16 — D6 and B7 recovery tested offline
 
 Native d315a0a and host 3475460 passed focused offline checks. No installation or physical validation. Physical Go 0.335 build 336 (dd81621), installed host 0882a0c, AimControl v44 and calibration are unchanged.
