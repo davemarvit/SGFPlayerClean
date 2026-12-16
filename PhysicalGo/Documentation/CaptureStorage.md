@@ -1,3 +1,7 @@
+## December 16 — Build 336 at C7
+
+Installed build 336 matches the registry and prior internal ActiveCaptures volume. No recording moved. [Build 336 verification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c7-fix/release336/Install.md>)
+
 ## December 16 — Build 335 and repeated withdrawal
 
 The shared registry, prior app, signed candidate and installed app agree on the internal ActiveCaptures root and volume. No recording moved. [Build 335 installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot-change/release335/Install.md>)

@@ -1,5 +1,13 @@
 # Resume Physical Go
 
+## December 16 — Build 336 at C7
+
+**Black 87 C7 and White 88 D7 were accepted. Black 89 D6 is saved and unplaced. Leave D6 empty and hold White 90. The app and driver are closed, clocks paused and full OFF verified. No reset needed. All three withdrawals restored C7 automatically without accepting a move. Neither a camera age stop nor a detector timeout recurred. A separate scheduled dark grid refresh interrupted the second hold for 3.19 seconds. D6 frame 196 measured a dot on wood 0.374 cells from target. Replaying the installed planner against dark frame 180 reproduced 18 improving steps. Every predicted sweep overlapped the full E5 cell marked uncertain. E5 was empty in the verified game and all three paused checks.**
+
+Physical Go 0.335 build 336 (dd81621) and host b5ec75a are installed together. AimControl v44, calibration and effective runtime settings are unchanged. [Installation and checks](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c7-fix/release336/Install.md>) · [C7 evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c7-live/Trial.md>)
+
+Preserve the D6 decision. Next, assess the E5 uncertainty on the exact dark frame before another attended trial. Verify D7 and empty D6 in three fresh views before resuming. Wait for verified light before Black 89. Monitor clocks, recognition and interruptions. Preserve the first controller mismatch before any reset.
+
 ## December 16 — Lightweight camera heartbeat and dark detector wait
 
 **White 86 D5 is accepted. Black 87 C7 is saved and unplaced. Leave C7 empty and hold White 88. Three paused views matched all 361 points. The app and driver are closed, clocks paused and full OFF verified. No mismatch or reset.** [C7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/dot-live-1/Result.md>)

@@ -12,6 +12,12 @@ Dave because confidential information may be visible.
 
 Build 335 compares an exact verified reference with the current crop. A substantial change can request darkness. Only a fresh direct camera verdict can renew camera clearance. That queue bypasses move recognition and disk writes but still runs board-wide detection for stone footprints and hand assessment. At C7 the image reached the comparison at a median age of 54 ms. Median age at direct readiness was 211 ms. The 400 ms communications heartbeat and 600 ms image lifetime are independent. With the 140 ms standby reserve, compare each new handoff against the previous capture plus 460 ms. A later standby trace can follow the next handoff because it is logged after initiation. [Host guard timing](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot-live/host-analysis/Result.md>)
 
+## December 16 — Build 336 at C7
+
+Physical Go 0.335 build 336 (dd81621) and host b5ec75a are installed together. AimControl v44, calibration and effective runtime settings are unchanged. The camera can report fresh clearance before stone recognition finishes. The detector can wait up to 500 ms for the stationary vacancy check after acknowledged dark PREPARE. The original deadline and single fresh retry remain in force. [Installation and checks](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c7-fix/release336/Install.md>) · [C7 evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c7-live/Trial.md>)
+
+Black 87 C7 and White 88 D7 were accepted. Black 89 D6 is saved and unplaced. Leave D6 empty and hold White 90. The app and driver are closed, clocks paused and full OFF verified. No reset needed. All three withdrawals restored C7 automatically without accepting a move. Neither a camera age stop nor a detector timeout recurred. A separate scheduled dark grid refresh interrupted the second hold for 3.19 seconds. D6 frame 196 measured a dot on wood 0.374 cells from target. Replaying the installed planner against dark frame 180 reproduced 18 improving steps. Every predicted sweep overlapped the full E5 cell marked uncertain. E5 was empty in the verified game and all three paused checks.
+
 ## December 16 — Lightweight camera heartbeat and dark detector wait
 
 Native 68544b2 and host a844746 passed offline tests. Installation and attended validation are pending. Physical Go 0.334 build 335 (2fdc691), host 2a3c1e2 and AimControl v44 remain installed.
