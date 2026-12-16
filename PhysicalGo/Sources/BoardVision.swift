@@ -756,11 +756,15 @@ enum BoardDetector {
         return ExposedWood(confidence:min(shadowAgreement,shadowRails.min()!),lighting:lighting+correction)
     }
 
-    static func detect(frame: GrayFrame, reference: GrayFrame, calibration: BoardCalibration, threshold: Double, referenceCalibration: BoardCalibration? = nil, adaptLighting: Bool = true, capturedAt:Double?=nil) -> BoardObservation? {
-        guard frame.width == reference.width, frame.height == reference.height else { return nil }
-        let referenceCalibration=referenceCalibration ?? calibration
-        guard referenceCalibration.size==calibration.size else { return nil }
-        let threshold = max(0.04, min(0.5, threshold))
+    // The direct camera heartbeat needs the same lighting decision as
+    // recognition. Only the changed-light branch needs stone/grid readings.
+    private struct ReferenceLight {
+        let gapDeltas:[Double], woodGains:[Double], lightingSamples:[LightingCompensation.Sample]
+        let gaps:[Double?], gapColors:[BoardChroma?]
+        let exposureDelta:Double, uniformExposure:Bool, changed:Bool
+    }
+    private static func referenceLight(_ frame:GrayFrame,_ reference:GrayFrame,
+            _ calibration:BoardCalibration,_ referenceCalibration:BoardCalibration)->ReferenceLight {
         // Estimate modest uniform exposure drift from the wood between intersections.
         // Sampling cell centers keeps a crowded board's stones out of this estimate.
         let gapSide = calibration.size-1
@@ -797,7 +801,30 @@ enum BoardDetector {
             totals[$0] >= 4 && shifted[$0]*4 >= totals[$0]*3
         }
         let regionalShift=gapDeltas.filter {abs($0)>0.10}.count*2>gapDeltas.count
-        if widespreadShift || (uniformExposure && abs(exposureDelta) > 0.08) || regionalShift {
+        return ReferenceLight(gapDeltas:gapDeltas,woodGains:woodGains,lightingSamples:lightingSamples,
+            gaps:gaps,gapColors:gapColors,exposureDelta:exposureDelta,uniformExposure:uniformExposure,
+            changed:widespreadShift || (uniformExposure && abs(exposureDelta) > 0.08) || regionalShift)
+    }
+
+    static func stableReferenceLight(frame:GrayFrame,reference:GrayFrame,calibration:BoardCalibration,
+                                     referenceCalibration:BoardCalibration)->Bool {
+        guard frame.width==reference.width,frame.height==reference.height,
+              calibration.size==referenceCalibration.size else {return false}
+        let light=referenceLight(frame,reference,calibration,referenceCalibration)
+        return light.gapDeltas.count==light.gaps.count && !light.changed
+    }
+
+    static func detect(frame: GrayFrame, reference: GrayFrame, calibration: BoardCalibration, threshold: Double, referenceCalibration: BoardCalibration? = nil, adaptLighting: Bool = true, capturedAt:Double?=nil) -> BoardObservation? {
+        guard frame.width == reference.width, frame.height == reference.height else { return nil }
+        let referenceCalibration=referenceCalibration ?? calibration
+        guard referenceCalibration.size==calibration.size else { return nil }
+        let threshold = max(0.04, min(0.5, threshold))
+        let gapSide=calibration.size-1
+        let light=referenceLight(frame,reference,calibration,referenceCalibration)
+        let woodGains=light.woodGains, lightingSamples=light.lightingSamples
+        let gaps=light.gaps, gapColors=light.gapColors
+        let exposureDelta=light.exposureDelta, uniformExposure=light.uniformExposure
+        if light.changed {
             var current = BoardAppearanceDetector.detect(frame:frame,calibration:calibration,threshold:threshold,changedLighting:true)
             let empty = current.readings.filter { $0.occupancy == .empty }.count
             let uncertain = current.readings.filter { $0.occupancy == .uncertain }.count

@@ -90,9 +90,15 @@ import Foundation
         // The safety lane carries movement timing, never new stone tracks.
         var anchor=EstablishedStoneTracker()
         for n in 0..<3 {_=anchor.observe(view(group),expected:expectedGroup,context:"guard",now:Double(n)*0.51)}
+        check(anchor.needsSafetyFits(at:3.02),"Four eligible motion anchors lost their safety check at the boundary")
+        check(!anchor.needsSafetyFits(at:3.021),"Expired anchors retained stone analysis on the heartbeat")
         var guardState=anchor
         check(!guardState.observeSafetyMovement(shifted,anchor:anchor,expected:expectedGroup,
             context:"guard",now:1.53,valid:true),"Safety movement skipped the existing observation interval")
+        var interrupted=guardState
+        interrupted.observeWithoutSafetyFits(context:"guard",now:1.8)
+        check(!interrupted.observeSafetyMovement(shifted,anchor:anchor,expected:expectedGroup,
+            context:"guard",now:2.04,valid:true),"Motion streak crossed a gap without eligible anchors")
         check(guardState.observeSafetyMovement(shifted,anchor:anchor,expected:expectedGroup,
             context:"guard",now:2.04,valid:true),"Safety movement streak waited for Main application")
         check(guardState.tracks[20]!.shape.center==anchor.tracks[20]!.shape.center &&

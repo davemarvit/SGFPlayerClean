@@ -134,6 +134,24 @@ struct HandOutlineTracker {
     private var clearTimes=[Double]()
     private var timing=HandOutlineTiming()
     private var initialization=0
+    // For an inactive track only a visually clear pose can consult stone
+    // masks, and only for a solid change across the physical rim. Masking
+    // can only remove pixels from the unmasked core. If any component spans
+    // that rim, let the full detector resolve it before even testing texture:
+    // removing part of a component can change its texture verdict.
+    // This predicts a need for fits only. The caller must still join Vision
+    // and run observe, including all unavailable and positive pose handling.
+    func canOmitStoneMasks(_ frame:HandOutlineFrame)->Bool {
+        guard !active,let boundary=frame.boundary,boundary.size==frame.cells else {return false}
+        guard let background=baseline else {return true}
+        guard background.width==frame.width,background.boundary==boundary,
+              background.pixels.count==frame.pixels.count else {return false}
+        let unmasked=foreground(frame,background:background,direction:nil,whiteStones:[])
+        return !components(unmasked.core,core:unmasked.core,frame:frame).contains { component in
+            component.coreInside && (0..<4).contains {hasSolidExteriorCore(component,frame:frame,edge:$0)}
+        }
+    }
+
     mutating func reset() {self=Self()}
     mutating func observe(_ frame:HandOutlineFrame,pose:HandMotionPose?,at time:Double,source:String,emptyReference:EmptyReference?=nil)->Result {
         stallEvidence=nil

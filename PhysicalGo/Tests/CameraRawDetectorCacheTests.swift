@@ -1,8 +1,9 @@
 import Foundation
 import CoreGraphics
+import ImageIO
 
-/// Synthetic queue-pair tests for pending-safety raw pixel reuse. No camera,
-/// application window, capture file, or controller is opened.
+/// Synthetic queue pairs and one checked-in board fixture. No camera,
+/// application window or controller is opened.
 @main struct CameraRawDetectorCacheTests {
     @MainActor static func main() async throws {
         setbuf(stdout,nil)
@@ -42,6 +43,54 @@ import CoreGraphics
                     continuation.resume(returning:$0)
                 }
             }
+        }
+        // A fast clear report is live safety evidence only. Full recognition
+        // of those same pixels still has to detect every intersection.
+        do {
+            let folder=URL(fileURLWithPath:"PhysicalGo/Tests/Fixtures/EdgeStones")
+            struct Meta:Decodable {let calibration:BoardCalibration}
+            let grid=try JSONDecoder().decode(Meta.self,from:Data(contentsOf:folder.appendingPathComponent("sample.json"))).calibration
+            let source=CGImageSourceCreateWithURL(folder.appendingPathComponent("empty-reference.png") as CFURL,nil)!
+            let target=CGImageSourceCreateImageAtIndex(source,0,nil)!
+            let ref=GrayFrame(image:target)!
+            let anchor=AutoGridDetector.trackingAnchor(frame:ref,calibration:grid)!
+            let rim=HandBoardBoundary(size:19,vertices:[.init(x:-0.3,y:-0.3),.init(x:18.3,y:-0.3),
+                .init(x:18.3,y:18.3),.init(x:-0.3,y:18.3)])!
+            let expected=Array(repeating:Occupancy.empty,count:361)
+            var joints:HandMotionPose? = .init(hands:[])
+            let pipeline=CameraAnalysisPipeline(handPose:{_,_ in joints})
+            func direct(_ source:String="cameraPresentation")->(CameraAnalysisPipeline.Input,CameraAnalysisPipeline.CameraSafety) {
+                let t=ProcessInfo.processInfo.systemUptime
+                let value=CameraAnalysisPipeline.Input(target:target,calibration:grid,threshold:0.13,reference:ref,
+                    referenceCalibration:grid,straighten:false,longAxisRows:false,checkStoneAspect:false,previousStoneCount:0,
+                    pendingAxis:nil,trackingAnchor:anchor,alignmentExpected:expected,checkAlignment:true,
+                    trackingState:EstablishedStoneTracker(),trackingExpected:expected,trackingContext:"heartbeat",
+                    trackingManualPoints:[],trackingFresh:true,trackingTime:t,checkHands:true,
+                    handTimestampSource:source,perimeter:.verified(rim),originalCaptureUptime:t)
+                let sem=DispatchSemaphore(value:0)
+                var verdict:CameraAnalysisPipeline.CameraSafety?
+                pipeline.submitPendingSafety(value,scope:"heartbeat",current:{true}) {verdict=$0;sem.signal()}
+                check(waitSignal(sem,seconds:5),"Missing direct camera report")
+                return (value,verdict!)
+            }
+            check(direct().1.handObstructed==nil,"Fast check skipped initial visual reference")
+            _=direct();_=direct()
+            let (capture,verdict)=direct()
+            check(verdict.lightweightHeartbeat && verdict.brokerCalibration != nil &&
+                verdict.handObstructed==false && verdict.lightingBlocked==false,"Clear current view missed heartbeat")
+            check(pipeline.rawDetectorCacheSnapshotForTesting().entries==0,"Heartbeat supplied synthetic occupancy")
+            let full=await fullOutput(pipeline,capture,scope:"heartbeat")
+            check(full.rawResult?.readings.count==361,"Heartbeat replaced full recognition")
+            joints=nil
+            let unknown=direct().1
+            check(unknown.lightweightHeartbeat && unknown.handObstructed==nil,"Absent pose granted clearance")
+            joints = .init(hands:[],reliable:false)
+            check(direct().1.handObstructed==nil,"Unreliable pose granted clearance")
+            joints = .init(hands:[Array(repeating:.init(id:"wrist",x:9,y:9,confidence:1),count:8)])
+            check(direct().1.handObstructed==true,"Visible hand bypassed the fast check")
+            joints = .init(hands:[])
+            check(!direct().1.lightweightHeartbeat,"Active hand skipped visual exit checks")
+            check(!direct("callback").1.lightweightHeartbeat,"Fallback timestamp used a lightweight check")
         }
         func pair(_ pendingInput:CameraAnalysisPipeline.Input,_ fullInput:CameraAnalysisPipeline.Input,
                   pendingScope:String="same-scope",fullScope:String?=nil,unscopedFull:Bool=false)

@@ -30,6 +30,22 @@ struct EstablishedStoneTracker {
     private(set) var report=Report()
     static let scanInterval=0.5
 
+    // Keep the eligibility test and the motion test on the same limits.
+    private static let minimumMotionTracks=4
+    private static let anchorLifetime=2.0
+    func needsSafetyFits(at now:Double)->Bool {
+        tracks.values.lazy.filter {now-$0.lastSeen<=Self.anchorLifetime}.prefix(Self.minimumMotionTracks).count
+            == Self.minimumMotionTracks
+    }
+
+    // A displacement streak cannot continue without enough independent
+    // anchors. Do not let an old streak bridge a heartbeat without fits.
+    mutating func observeWithoutSafetyFits(context:String,now:Double) {
+        reset()
+        self.context=context
+        lastFrame=now
+    }
+
     /// Safety-only continuation: reuse dark-approved anchors with their
     /// original lastSeen limits and carry only the coherent-motion streak.
     /// Never transfer safety-derived tracks/proposals into game recognition.
@@ -83,7 +99,7 @@ struct EstablishedStoneTracker {
                     guard expected[p]==disk.color else {continue}
                     let logical=ImagePoint(x:Double(c),y:Double(r))
                     guard distance(logical,disk.shape.center)<=0.65 else {continue}
-                    if let track=tracks[p],now-track.lastSeen<=2 {
+                    if let track=tracks[p],now-track.lastSeen<=Self.anchorLifetime {
                         guard distance(track.shape.center,disk.shape.center)<=0.40 else {continue}
                     } else {
                         guard disk.sources.contains(p),disk.shape.contains(logical,padding:-0.04) else {continue}
@@ -117,13 +133,13 @@ struct EstablishedStoneTracker {
         let visible=disks(raw),matches=associations(visible,expected:expected,size:raw.size,now:now)
         var displacements=[ImagePoint]()
         for (p,d) in matches {
-            if let track=tracks[p],now-track.lastSeen<=2 {
+            if let track=tracks[p],now-track.lastSeen<=Self.anchorLifetime {
                 let next=visible[d].shape.center
                 displacements.append(.init(x:next.x-track.shape.center.x,y:next.y-track.shape.center.y))
             }
         }
         var coherentShift=false
-        if displacements.count>=4 {
+        if displacements.count>=Self.minimumMotionTracks {
             let dx=displacements.map(\.x).sorted()[displacements.count/2]
             let dy=displacements.map(\.y).sorted()[displacements.count/2]
             coherentShift=hypot(dx,dy)>0.18 &&
@@ -160,7 +176,7 @@ struct EstablishedStoneTracker {
         // Stored shapes alone never supply occupancy or hide a captured stone.
         var readings=raw.readings,remapped=[Int:Int]()
         for (p,d) in matches {
-            guard let track=tracks[p],now-track.lastSeen<=2,
+            guard let track=tracks[p],now-track.lastSeen<=Self.anchorLifetime,
                   // Quarantine a duplicate immediately during a supported nudge;
                   // do not let it become a move while geometry earns three views.
                   distance(track.shape.center,visible[d].shape.center)<=0.40,

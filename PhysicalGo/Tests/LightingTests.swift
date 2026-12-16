@@ -20,6 +20,8 @@ import CoreImage
             let anchor=AutoGridDetector.trackingAnchor(frame:reference,calibration:base)!
             let cal=AutoGridDetector.track(frame:frame,from:meta.calibration,anchor:anchor)!
             let original=BoardDetector.detect(frame:frame,reference:reference,calibration:cal,threshold:meta.threshold,referenceCalibration:base)!
+            check(BoardDetector.stableReferenceLight(frame:reference,reference:reference,calibration:base,
+                referenceCalibration:base),"The original reference did not qualify")
             let expected=original.snapshot.stones
             check(expected.count == (name=="EdgeStones" ? 2:name=="ReferenceOffset" ? 20:16),"Baseline lost a known stone")
             let source=CGImageSourceCreateWithURL(folder.appendingPathComponent("frame.png") as CFURL,nil)!
@@ -40,6 +42,10 @@ import CoreImage
                 }
                 let changed=GrayFrame(width:frame.width,height:frame.height,pixels:pixels,colorBytes:shiftedColors)
                 let result=BoardDetector.detect(frame:changed,reference:reference,calibration:cal,threshold:meta.threshold,referenceCalibration:base)!
+                if result.lightingAdjusted || result.lightingBlocked {
+                    check(!BoardDetector.stableReferenceLight(frame:changed,reference:reference,calibration:cal,
+                        referenceCalibration:base),"Changed lighting skipped independent grid confirmation")
+                }
                 let missing=expected.filter {result.snapshot.stones[$0.key] != $0.value}.count
                 let falseStones=result.snapshot.stones.filter {expected[$0.key] != $0.value}.count
                 print("\(name) / \(label): \(missing) missing, \(falseStones) added, \(result.signature.filter{$0 == .uncertain}.count) uncertain; \(result.notice ?? "normal")")

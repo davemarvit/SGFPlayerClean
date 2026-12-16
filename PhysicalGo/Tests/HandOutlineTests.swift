@@ -381,6 +381,12 @@ import Foundation
                 return .init(width:n,cells:size,pixels:pixels,boundary:boundary)
             }
             let wood=view("wood"),prior=view("old")
+            var direct=HandOutlineTracker()
+            for i in 0...3 {_=direct.observe(wood,pose:clear,at:Double(i)*0.1,source:"cameraPresentation")}
+            check(direct.canOmitStoneMasks(wood),"Unchanged clear rim requested stone fits")
+            check(!direct.canOmitStoneMasks(view("sleeve")),"Sleeve crossing bypassed stone fits")
+            _=direct.observe(view("sleeve"),pose:pose(edge:edge),at:0.5,source:"cameraPresentation")
+            check(!direct.canOmitStoneMasks(wood),"Active hand bypassed withdrawal checks")
             func reference()->HandOutlineTracker.EmptyReference {
                 .init(id:UUID()) {x,y in wood.index(x:x,y:y).map {wood.pixels[$0]}}
             }

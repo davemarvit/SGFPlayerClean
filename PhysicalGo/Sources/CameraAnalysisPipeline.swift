@@ -7,6 +7,7 @@ import CoreGraphics
 final class CameraAnalysisPipeline {
     enum PrintedGridCheck { case disabled, optional, required }
 
+    private static let heartbeatEnabled = !UserDefaults.standard.bool(forKey:"DisableLightweightCameraHeartbeat")
     private let handPose: (CGImage, BoardCalibration) -> HandMotionPose?
 
     init(handPose: @escaping (CGImage, BoardCalibration) -> HandMotionPose? = BoardHandDetector.pose) {
@@ -55,6 +56,7 @@ final class CameraAnalysisPipeline {
         var possibleBoardShift=false
         var printedGrid: BoardCalibration? = nil
         var requiresPrintedGrid = false
+        var lightweightHeartbeat = false
 
         var brokerCalibration: BoardCalibration? {
             guard aligned != nil else { return nil }
@@ -211,7 +213,8 @@ final class CameraAnalysisPipeline {
                 }
                 let ready=ProcessInfo.processInfo.systemUptime
                 job.publish(evidence)
-                PhysicalLatencyTrace.shared?.record("camera_direct_safety_ready",fields:input.traceFields,metrics:[
+                PhysicalLatencyTrace.shared?.record("camera_direct_safety_ready",fields:input.traceFields.merging(
+                    ["lightweightHeartbeat":String(evidence.lightweightHeartbeat)],uniquingKeysWith:{$1}),metrics:[
                     "queueSeconds":began-submitted,"analysisSeconds":ready-began,
                     "captureAgeSeconds":ready-captured,"handoffSeconds":ProcessInfo.processInfo.systemUptime-ready])
                 self.traceJob(input,route:"pending",outcome:"publication_offered",submitted:submitted)
@@ -377,7 +380,22 @@ final class CameraAnalysisPipeline {
         var pose:HandMotionPose?
         let poseWork=DispatchWorkItem {pose=detectHandPose(target,aligned ?? calibration)}
         if concurrentPose {DispatchQueue.global(qos:.userInitiated).async(execute:poseWork)}
-        var result:BoardObservation? = exposureFailure
+        // Only direct, fresh camera input may take this route. Never reuse
+        // a prior verdict, a dot crop or an occupancy label for clearance.
+        // Keep pose work in parallel with lighting and outline sampling.
+        var heartbeatSample:HandOutlineFrame?
+        if concurrentPose,heartbeatEnabled,trackingFresh,checkAlignment,!exposureFailure,
+           input.originalCaptureUptime==trackingTime,input.handTimestampSource=="cameraPresentation",
+           input.perimeter.failure==nil,let boundary=input.perimeter.boundary,
+           let frame,let aligned,let reference,let referenceCalibration,
+           !trackingState.needsSafetyFits(at:trackingTime),
+           BoardDetector.stableReferenceLight(frame:frame,reference:reference,calibration:aligned,
+                                              referenceCalibration:referenceCalibration) {
+            let sample=HandOutlineSampling.sample(frame,calibration:aligned,boundary:boundary)
+            if input.handTracking.canOmitStoneMasks(sample) {heartbeatSample=sample}
+        }
+        let heartbeat=heartbeatSample != nil
+        var result:BoardObservation? = heartbeat ? nil : exposureFailure
             ? BoardObservation(readings:(0..<calibration.size*calibration.size).map {
                 .init(row:$0/calibration.size,col:$0%calibration.size,occupancy:.uncertain,confidence:0,delta:0)
             },size:calibration.size,notice:"The board is too dark or overexposed to read.",lightingBlocked:true)
@@ -410,8 +428,11 @@ final class CameraAnalysisPipeline {
                 return raw
             }
         }
-        timing?.mark("detect")
+        timing?.mark(heartbeat ? "heartbeat":"detect")
+        // Fast evidence never enters the occupancy cache or game tracker.
+        if heartbeat {cacheOutcome="heartbeat"}
         let rawResult=result
+        let lightingBlocked:Bool? = heartbeat ? false : rawResult?.lightingBlocked
         if concurrentPose {poseWork.wait()}
         else if input.checkHands {pose=detectHandPose(target,aligned ?? calibration)}
         let handPose=pose
@@ -423,12 +444,12 @@ final class CameraAnalysisPipeline {
         } else if input.checkHands,input.trackingFresh,let frame,!exposureFailure,
            aligned != nil || BoardAlignmentGate.likelyObstruction(alignmentReport) {
             let emptyReference:HandOutlineTracker.EmptyReference?
-            if aligned != nil,rawResult?.lightingBlocked==false,input.originalCaptureUptime==trackingTime,
+            if aligned != nil,lightingBlocked==false,input.originalCaptureUptime==trackingTime,
                input.handTimestampSource=="cameraPresentation",let reference,let grid=referenceCalibration,
                grid.size==calibration.size,reference.width==frame.width,reference.height==frame.height {
                 emptyReference=HandOutlineSampling.emptyReference(reference,grid:grid)
             } else {emptyReference=nil}
-            handOutline=handTracking.observe(HandOutlineSampling.sample(frame,calibration:aligned ?? calibration,observation:rawResult,boundary:input.perimeter.boundary),
+            handOutline=handTracking.observe(heartbeatSample ?? HandOutlineSampling.sample(frame,calibration:aligned ?? calibration,observation:rawResult,boundary:input.perimeter.boundary),
                 pose:handPose,at:trackingTime,source:input.handTimestampSource,emptyReference:emptyReference)
         } else {handTracking.reset();handOutline=nil}
         let handObstructed=handOutline != nil ? handOutline!.obstructed:handPose?.obstructed(size:calibration.size,boundary:input.perimeter.boundary)
@@ -446,7 +467,10 @@ final class CameraAnalysisPipeline {
         // train the game tracker or become recognition/placement evidence.
         var movement=input.safetyMovement ?? trackingState
         let movementHazard:Bool
-        if scope != nil,input.checkAlignment,var raw=result {
+        if heartbeat {
+            movement.observeWithoutSafetyFits(context:trackingContext,now:trackingTime)
+            movementHazard=false
+        } else if scope != nil,input.checkAlignment,var raw=result {
             raw.manualPoints.formUnion(trackingManualPoints)
             movementHazard=movement.observeSafetyMovement(raw,anchor:trackingState,
                 expected:trackingExpected,context:trackingContext,now:trackingTime,
@@ -469,7 +493,7 @@ final class CameraAnalysisPipeline {
             // correspondence. Only the broker gets a same-frame printed fit.
             if let frame, let aligned, input.checkAlignment, input.trackingFresh,
                input.originalCaptureUptime != nil, input.handTimestampSource == "cameraPresentation",
-               handObstructed == false, !exposureFailure, result?.lightingBlocked == false, !possibleBoardShift {
+               handObstructed == false, !exposureFailure, lightingBlocked == false, !possibleBoardShift {
                 printedGridChecked = true
                 printedGrid = PrintedGridJunctions.refine(frame: frame, prior: aligned, expected: alignmentExpected)
             }
@@ -488,11 +512,12 @@ final class CameraAnalysisPipeline {
         // Game recognition keeps its own Main-approved tracking snapshot.
         history?(handTracking,movement)
         safety?(.init(aligned:aligned,handObstructed:handObstructed,
-                      exposureFailure:exposureFailure,lightingBlocked:result?.lightingBlocked,
+                      exposureFailure:exposureFailure,lightingBlocked:lightingBlocked,
                       alignmentOutcome:alignmentReport["outcome"] as? String,
                       alignmentRejection:alignmentReport["rejectionReason"] as? String,
                       possibleBoardShift:possibleBoardShift,printedGrid:printedGrid?.calibration,
-                      requiresPrintedGrid:input.printedGridCheck == .required))
+                      requiresPrintedGrid:input.printedGridCheck == .required,
+                      lightweightHeartbeat:heartbeat))
         timing?.mark("safetyDispatch");timing?.finish()
         // A pending safety job does no presentation work.
         if safetyOnly {
