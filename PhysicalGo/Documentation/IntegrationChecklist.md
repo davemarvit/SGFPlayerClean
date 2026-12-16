@@ -1,3 +1,27 @@
+## December 16 — White 92 saved, Black 93 D8 paused after two interruptions
+
+**Leave the game paused.** White 92 E6 is saved, White D5 remains and Black D6 was captured. Black 93 D8 is saved but unplaced. Three final views matched all 361 points. Leave D8 empty and hold White 94. App and driver closed, full OFF confirmed, no controller mismatch or reset required.
+
+Physical Go 0.336 build 337 (`091bee9`) and host `c36c3c5` were installed and tested together. AimControl v44, settings and calibration are unchanged.
+
+On the remote reach, frame 425 accepted a hand with a steady dot. The host then finished frame 424. Two similar apparent shifts over Q2 and R2 triggered the local deformation check despite a stable rim. Priority standby preceded the app’s request. Empty D8 regained a verified cue automatically.
+
+Before the second approach, a merged component in the middle of the five-frame batch ending at 697 let a weak patch win toward White D7. The measured pose stayed fixed. The host lost center and surface proof. Two OFF writes preceded capture of the first changed frame, 702. The local withdrawal and placement triggers remain untested.
+
+After hand clearance, 209 readings located E6 and the D6 removal but challenged existing White D5 before Go inference. Six briefly cleared D5. Resume discarded the appearance anchor and accepted E6 once. Rules replay confirms D6 alone was captured. The raw D5 confidence is unavailable.
+
+White accrued 57.205 s before the first pause, including roughly 27 s after clearance. Resume used acceptance because the original exit was lost. Black accrued 1.108 s until the reply. AI receipt started White’s next 70.119 s through the D8 pause. No clock correction was made.
+
+Dave requested offline investigation only. Both refusals reproduced. No follow-up repair is installed. Before another attended attempt, review independent geometry and center checks, D5 recognition and clock continuity across pause. Resume only on a fresh request after verifying the saved position. Reuse the pending decision.
+
+[D8 trial and offline evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/w92-live/Trial.md>)
+
+## December 16 — Build 337 installed before White 92
+
+Physical Go 0.336 build 337 (`091bee9`) and host `c36c3c5` installed together. AimControl v44, effective settings and calibration unchanged. Signed rollback and all 37 packaged tests passed. [Build 337 installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot-only/release337/Install.md>)
+
+At installation, game and clocks were unchanged through Black 91 B7 with White 92 next. The attended trial starts with three clear views before Resume. Check the hand-exit estimate independently of stone recognition and compare the saved elapsed totals with AI receipt. During a verified hold distinguish a steady dot with a hand elsewhere from local change and from independent expiry.
+
 ## December 16 — Stationary AI cue and hand exit tested offline
 
 **Black 91 B7 is saved and physically present. White 92 is next. No pending placement, captures or reset. Game and clocks paused, app and driver closed. Full OFF was verified at the end of the trial.**

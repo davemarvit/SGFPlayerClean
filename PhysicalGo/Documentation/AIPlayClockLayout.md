@@ -1,5 +1,13 @@
 # AI play clock layout
 
+## December 16 — White 92 saved, Black 93 D8 paused after two interruptions
+
+White accrued 57.205 s before the first pause, including roughly 27 s after clearance. Resume used acceptance because the original exit was lost. Black accrued 1.108 s until the reply. AI receipt started White’s next 70.119 s through the D8 pause. No clock correction was made.
+
+Hand withdrawal remains the intended human clock press. The interrupted White 92 trial exercised the fallback. Online server clocks remain authoritative.
+
+[D8 trial and offline evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/w92-live/Trial.md>)
+
 The AI play view follows the local two-player layout: two large clock cards,
 move totals below them and a prominent central Pause/Resume button. Each card
 names the stone color and You or KataGo. Clock options can switch display sides

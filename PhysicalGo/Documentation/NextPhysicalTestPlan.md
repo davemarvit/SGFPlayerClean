@@ -1,5 +1,21 @@
 # Next attended Physical Go test
 
+## December 16 — White 92 saved, Black 93 D8 paused after two interruptions
+
+**Leave the game paused.** White 92 E6 is saved, White D5 remains and Black D6 was captured. Black 93 D8 is saved but unplaced. Three final views matched all 361 points. Leave D8 empty and hold White 94. App and driver closed, full OFF confirmed, no controller mismatch or reset required.
+
+Dave requested offline investigation only. Both refusals reproduced. No follow-up repair is installed. Before another attended attempt, review independent geometry and center checks, D5 recognition and clock continuity across pause. Resume only on a fresh request after verifying the saved position. Reuse the pending decision.
+
+For a future attended test, check three clear views through E6 first. Separate remote reach, withdrawal and physical placement. Compare the first standby or OFF write with frame capture, comparison and application times. Check saved turns before White 94. A new human move is needed to validate hand exit. Preserve any first mismatch before reset.
+
+[D8 trial and offline evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/w92-live/Trial.md>)
+
+## December 16 — Build 337 installed before White 92
+
+Physical Go 0.336 build 337 (`091bee9`) and host `c36c3c5` installed together. AimControl v44, effective settings and calibration unchanged. Signed rollback and all 37 packaged tests passed. [Build 337 installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot-only/release337/Install.md>)
+
+At installation, game and clocks were unchanged through Black 91 B7 with White 92 next. The attended trial starts with three clear views before Resume. Check the hand-exit estimate independently of stone recognition and compare the saved elapsed totals with AI receipt. During a verified hold distinguish a steady dot with a hand elsewhere from local change and from independent expiry.
+
 ## December 16 — Stationary AI cue and hand exit tested offline
 
 **Black 91 B7 is saved and physically present. White 92 is next. No pending placement, captures or reset. Game and clocks paused, app and driver closed. Full OFF was verified at the end of the trial.**

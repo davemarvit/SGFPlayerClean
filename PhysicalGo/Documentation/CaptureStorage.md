@@ -1,3 +1,7 @@
+## December 16 — Build 337 installed before White 92
+
+The registry, build 336, the signed candidate and the installed build match the internal ActiveCaptures root and volume. No recordings moved. [Build 337 installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot-only/release337/Install.md>)
+
 ## December 16 — Build 336 at C7
 
 Installed build 336 matches the registry and prior internal ActiveCaptures volume. No recording moved. [Build 336 verification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c7-fix/release336/Install.md>)

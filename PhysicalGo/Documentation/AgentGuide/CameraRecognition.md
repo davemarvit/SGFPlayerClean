@@ -1,5 +1,13 @@
 # Camera, hand clearance and stone recognition
 
+## December 16 — White 92 saved, Black 93 D8 paused after two interruptions
+
+After hand clearance, 209 readings located E6 and the D6 removal but challenged existing White D5 before Go inference. Six briefly cleared D5. Resume discarded the appearance anchor and accepted E6 once. Rules replay confirms D6 alone was captured. The raw D5 confidence is unavailable.
+
+White accrued 57.205 s before the first pause, including roughly 27 s after clearance. Resume used acceptance because the original exit was lost. Black accrued 1.108 s until the reply. AI receipt started White’s next 70.119 s through the D8 pause. No clock correction was made.
+
+[D8 trial and offline evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/w92-live/Trial.md>)
+
 [Start here](README.md) · [Current status](../IntegrationChecklist.md)
 
 The app owns the selected AVFoundation camera. The pointer consumes app-published

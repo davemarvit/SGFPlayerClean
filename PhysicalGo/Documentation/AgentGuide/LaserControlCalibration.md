@@ -1,5 +1,15 @@
 # Laser control, calibration and thermal holding
 
+## December 16 — White 92 saved, Black 93 D8 paused after two interruptions
+
+Physical Go 0.336 build 337 (`091bee9`) and host `c36c3c5` were installed and tested together. AimControl v44, settings and calibration are unchanged.
+
+On the remote reach, frame 425 accepted a hand with a steady dot. The host then finished frame 424. Two similar apparent shifts over Q2 and R2 triggered the local deformation check despite a stable rim. Priority standby preceded the app’s request. Empty D8 regained a verified cue automatically.
+
+Before the second approach, a merged component in the middle of the five-frame batch ending at 697 let a weak patch win toward White D7. The measured pose stayed fixed. The host lost center and surface proof. Two OFF writes preceded capture of the first changed frame, 702. The local withdrawal and placement triggers remain untested.
+
+[D8 trial and offline evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/w92-live/Trial.md>)
+
 ## December 16 — Stationary AI cue and hand exit tested offline
 
 Native `67ad75f` and host `9fac109` were tested together offline. Neither is installed or physically validated. Physical Go 0.335 build 336 (`dd81621`), installed host `0882a0c`, AimControl v44 and calibration are unchanged.
