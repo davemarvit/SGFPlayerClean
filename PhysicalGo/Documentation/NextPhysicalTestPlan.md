@@ -1,5 +1,15 @@
 # Next attended Physical Go test
 
+## December 16 — Black 85 D4 accepted after two interruptions
+
+**Black 85 D4 is on the board and saved. White 86 is next and unplayed. Leave D4 in place and hold White 86. The game is paused, the app is closed and full OFF is verified. No controller mismatch or reset.** [D4 interruptions and acceptance](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/d4-live-1/Result.md>)
+
+Host 2a3c1e2 installed with Physical Go 0.333 build 334 (472d0ad) and AimControl v44. All 143 packaged tests passed. D4 passed prelight at the board. The detector timeout retry passed in simulation and did not occur live. [Host installation and packaged tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d4-live/Install.md>)
+
+The verified D4 cue went dark twice for about 6.9 and 4.5 seconds while the camera reported clear hands. Fresh evidence reached the host 31 and 79 ms after precautionary standby began. Same-position recovery worked both times. Continuous indication failed. An earlier possible placement also suppressed guidance through 135 empty D4 readings. Both issues remain open.
+
+Before further play, wait for fresh attendance, verify the unchanged mount and all 361 points including Black D4, B4, B3, E3 and empty A3, and use a fresh trial directory. Resume only when ready for elapsed clocks. Confirm the White turn before cueing White 86. Monitor 10–20 moves for cue interruptions, hands, recognition, clocks and controller faults. Preserve the first mismatch before any reset.
+
 ## December 16 — Black 85 D4 recovery tested offline
 
 **Black 83 B4 and White 84 C5 are camera accepted. Black 85 D4 is saved and unplaced. Keep D4 empty and hold White 86. The game is paused, the app is closed and the controller is fully OFF. No reset is due.** [Attended move and shutdown record](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/b4-continue-1/Result.md>)

@@ -1,3 +1,15 @@
+## December 16 — Black 85 D4 accepted after two interruptions
+
+**Black 85 D4 is on the board and saved. White 86 is next and unplayed. Leave D4 in place and hold White 86. The game is paused, the app is closed and full OFF is verified. No controller mismatch or reset.** [D4 interruptions and acceptance](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/d4-live-1/Result.md>)
+
+Host 2a3c1e2 installed with Physical Go 0.333 build 334 (472d0ad) and AimControl v44. All 143 packaged tests passed. D4 passed prelight at the board. The detector timeout retry passed in simulation and did not occur live. [Host installation and packaged tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d4-live/Install.md>)
+
+The verified D4 cue went dark twice for about 6.9 and 4.5 seconds while the camera reported clear hands. Fresh evidence reached the host 31 and 79 ms after precautionary standby began. Same-position recovery worked both times. Continuous indication failed. An earlier possible placement also suppressed guidance through 135 empty D4 readings. Both issues remain open.
+
+The host can start standby at 460 ms of original frame age to reserve 140 ms for shutdown within 600 ms. camera_frame_stale covers this proactive path. D4 requests 36 and 41 had clear aligned frames aged 490 and 469 ms. In the first case the next verdict waited behind prior publication including the disk copy. In the second case native analysis delivered after standby, as at B3. Time to renewed verified status was 11.1 and 8.3 seconds. The controller stayed at the held position throughout both recoveries.
+
+[Host standby](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/bridge_gameplay.py>) · [Native publication](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/native/PhysicalGo/Sources/PhysicalLaserFrameBroker.swift>) · [Analysis queue](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/native/PhysicalGo/Sources/CameraAnalysisPipeline.swift>)
+
 ## December 16 — Black 85 D4 recovery tested offline
 
 **Black 83 B4 and White 84 C5 are camera accepted. Black 85 D4 is saved and unplaced. Keep D4 empty and hold White 86. The game is paused, the app is closed and the controller is fully OFF. No reset is due.** [Attended move and shutdown record](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/b4-continue-1/Result.md>)
