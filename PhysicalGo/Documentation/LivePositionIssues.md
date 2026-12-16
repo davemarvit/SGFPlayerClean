@@ -20,6 +20,8 @@ preferences and jade-board evidence backed up outside .build. Safe to pack up.
 Physical acceptance remains 16/27; darker jade A1 remains open. Next session:
 calibrate the new empty board and start a separate test recording.
 
+See the [bug and fix history](AgentGuide/Troubleshooting.md#bug-and-fix-history) for recurring failures and recent trial evidence.
+
 ## Purpose and scope
 
 Resolve discrepancies automatically whenever the evidence supports doing so.

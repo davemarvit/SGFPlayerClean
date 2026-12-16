@@ -1,12 +1,138 @@
 # Laser control, calibration and thermal holding
 
+## December 14 — C3 and C2 accepted, Black B3 placed and awaiting recognition
+
+**Paused after White 78 C2. Black 79 B3 is on the board and saved, with camera acceptance pending. Leave all stones in place and hold White 80.** [White C2 and Black B3](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/c2-continue-1/Result.md>) · [B3 edge investigation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c2-continue/Result.md>)
+
+Installed host 379ac2b with the split dot fix. Native 329 and controller 8b3fa36 v44 unchanged. Both sessions closed with verified full OFF, released ports and no new controller fault. No reset due. Neither split-center nor powered one-count recovery was observed. [Installation and Black C3](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/c3-core-1/Result.md>)
+
+C3 recovered from a stale camera request. B3 recovered three times at the held position with no additional axis commands. All 245 blocked observations identified B3 alone and named A3 as the unresolved neighbor. The interior D3 proof excludes the edge. In a reconstructed replay changing only A3 to confidently empty allowed acceptance on observation three. No live override.
+
+## December 14 — Split dot recovered during C3 approach and F7 hold offline
+
+**Paused after White 76 D2. Black 77 C3 saved and unplaced. Keep C3 empty, D3 and E3 in place and hold White 78.** Host 9a91e9f tested offline only. Installed host and controller 8b3fa36 and native 329 unchanged. [C3 and F7 split dot fix and replays](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c3-core/Result.md>)
+
+After competing five- and seven-frame measurements, calibrated AI gameplay can join red pieces touching one stationary bright center. C3 measured 0.120 cell and F7 0.140. Both passed vacancy and gameplay checks with simulated telemetry. Existing N6 and O6 results unchanged. Independent sources, weak red alone and a moving center still stop this recovery.
+
+## December 14 — Motor startup succeeded, camera reported competing spots at C3
+
+**Paused after White 76 D2. Black 77 C3 saved and unplaced. Keep C3 empty, D3 and E3 in place and hold White 78.** Host and controller 8b3fa36 installed. Native 329 unchanged. Healthy full OFF verified. No reset due. [C3 and F7 camera replay and motor installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/c3-powered-1/Result.md>)
+
+After the confirmed reset, motor 1 recovered from one position retry before engagement. No retries dropped or new controller fault. The new powered recovery and nudge remain physically untested. The previous ten retries and first fault are preserved.
+
+Four corrections reached a board-wide search that split one apparent spot around a stable bright center. Three of seven frames contributed the same red pixels to both candidates. Offline replay reproduced the stop at five and seven frames. No cue. Three fresh views after the attempt matched all 361 cells. White elapsed increased 33.036 s. Black, decision and calibration unchanged. [C3 and F7 pixel comparison](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c3-powered/SpotEvidence.svg>)
+
+## December 14 — One-count recovery after ordinary engagement passed offline
+
+**Paused after White 76 D2. Black 77 C3 saved and unplaced. Keep C3 empty, D3 and E3 in place and hold White 78.** Candidate 8b3fa36 built and tested offline only. Installed host and controller a2eb9d3 and native 329 unchanged. [Ordinary engagement, sensitivity history and offline tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c3-powered/Result.md>)
+
+The [motor 1 E stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/c3-window-1/Result.md>) remains latched after verified full OFF. No reset. After ordinary engagement and exhausted settling, 8b3fa36 requires three fresh, identical powered goal readings within the same measured adjacent pair. An adjacent goal needs direct position support. If the verified hold still fails to settle, one measured correction within that pair is allowed. Log J, H, N and Q and preserve the first refusal. Require the exact final hold.
+
+## December 14 — One-count recovery installed, motor 1 stopped after ordinary engagement
+
+**Paused after White 76 D2. Black 77 C3 saved and unplaced. Keep C3 empty, D3 and E3 in place and hold White 78.** Host and controller a2eb9d3 installed. Native build 329 unchanged. Full OFF verified. Motor 1 fault latched. [Installed one-count fix and post-engagement replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/c3-window-1/Result.md>)
+
+Four P retries followed by ordinary engagement. Motor 1 then read 1691 for 1692 at E. Five extra T checks ended with settle_p, position 1691, speed zero. Only one powered goal read. The new one-count path and nudge did not run. All ten retries, first fault and refusal preserved. No further reset.
+
+## December 14 — Controlled one-count engagement and automatic correction passed offline
+
+**Paused after White 76 D2. Black 77 C3 saved and unplaced. Keep C3 empty, D3 and E3 in place and hold White 78.** Candidate a2eb9d3 built and tested offline only. Installed host and controller 75ae752 and native 329 unchanged. [One-count engagement and correction tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c3-window/Result.md>)
+
+The [motor 1 stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/c3-settle-1/Result.md>) remains latched after verified full OFF. No reset. The released goal of 1691 returned 1692 after five goal and two position retries. The candidate checks three fresh observations inside a fixed pair before dark engagement. After engagement it verifies the powered goal and allows one automatic correction to the other endpoint only if four observations fail to show two consecutive matching positions. Exact final goal and recovered position required. The later obsolete renewal warning is separate.
+
+## December 14 — Paired 75ae752 installed, motor 1 exhausted released retries at C3
+
+**Paused after White 76 D2. Black 77 C3 saved and unplaced. Keep C3 empty, D3 and E3 in place and hold White 78.** Host and controller v44 75ae752 installed, native build 329 unchanged. Full OFF verified, fault latched. Dave chose offline investigation. [Motor 1 released retry limit and offline replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/c3-settle-1/Result.md>)
+
+Motor 1 stopped before torque at P on a goal of 1691 with 1692 returned. All seven retries retained. Five P or V goal retries spent the shared allowance, two S position changes restarted separately. REFUSE reported budget. Earlier E recovery remains physically untested. The obsolete renewal warning followed the raw P fault by 9.475 ms. No reset since this stop.
+
+## December 14 — Fresh motor settling checks and refusal evidence passed offline
+
+**Paused after White 76 D2. Black 77 C3 saved and unplaced. Keep C3 empty, D3 and E3 in place and hold White 78.** Paired candidate 75ae752 built and tested offline only. Installed host b14fb7e, v44 controller 969abc8 and native build 329 unchanged. [Motor 1 settling tests and refusal records](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c3-settle/Result.md>)
+
+The [motor 1 stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/c3-resume-2/Result.md>) remains latched after verified full OFF. No reset. For a small post-engagement goal discrepancy, the candidate allows up to five extra direct two-motor checks per motor under the existing deadline. A transient must return to the original position with two consecutive quiet samples. Exact goal verification remains required. Ordered RETRY rows include settling checks. REFUSE preserves the direct readings and reason alongside the original fault.
+
+## December 14 — Motor 1 stopped again before the C3 cue
+
+**Paused after White 76 D2. Black 77 C3 saved and unplaced. Leave C3 empty, D3 and E3 in place and hold White 78.** Host b14fb7e including 7d2f387 installed with native build 329 and v44 firmware 969abc8 unchanged. Full OFF verified with the first fault preserved and latched. Dave chose offline investigation. [Motor 1 recurrence and offline reproduction](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/c3-resume-2/Result.md>)
+
+First attempt stopped on dark frame 114 before travel. Six subsequent frames passed the same check. After one attended retry the controller stopped during startup. Neither reached light, restart or recognition. Calibration unchanged. [Host installation and dark grid check](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/c3-resume-1/Result.md>)
+
+## December 14 — C3 camera restart and measured stone steering verified offline
+
+**Paused after White 76 D2. Black 77 C3 saved and unplaced. Keep C3 empty, D3 and E3 in place and hold White 78.** Host 7d2f387 passed offline. Installed host and v44 firmware remain 969abc8 with native build 329. [C3 restart fix and pixel replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c3-resume/Result.md>)
+
+After camera standby on the same target, verify the stationary encoders and check the dot there before travel. Fresh alignment, vacancy, hands, light and motor evidence remain mandatory. Use reliable stone direction and remeasure while progressing within the original work limits. The recorded C3 return chose 1705/2358 with no travel. Independent replay of the five lit frames ending at 537 recovered D3 and passed a simulated correction check. No new physical hold or placement.
+
+## December 14 — Motor 2 recovered and the C3 cue was interrupted
+
+**Paused after White 76 D2. Black 77 C3 is saved and unplaced. Keep C3 empty, D3 and E3 in place and hold White 78.** Host and v44 firmware 969abc8 installed with native build 329 unchanged. Healthy full OFF confirmed, both ports released. [Attended C3 and restart replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/c3-prime-1/Result.md>)
+
+C3 reached a verified cue. A camera freshness check darkened the dot 5.597 s after click playback. The encoders still matched the C3 position. The restart moved to its initial estimate and hit Black D3 again. Offline replay reproduced the stop because the previous stone encounter still counted and the new aim had lost its visible progress history. All six subsequent views showed C3 empty. White elapsed increased 54.717 s. Black was unchanged.
+
+## December 14 — Released motor retries and ordered diagnostics verified offline
+
+**Paused after White 76 D2. Black 77 C3 is saved and unplaced. Keep C3 empty and D3 and E3 in place. Wait on White 78.** Host and v44 controller 6778258 remain installed with native build 329. Paired candidate 969abc8 is compiled and tested offline only. [Motor 2 retry design and evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c3-prime/Result.md>)
+
+At cold startup the [candidate firmware](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/AimControl/AimControl.ino>) can remeasure and retry either released goal check up to five times for one to three counts in either direction. A verified release after engagement starts a fresh budget with the original position fixed. Require two exact goal reads, a matching final position and acceptable speed before engagement. Preserve the original deadline, quiet hold and exact checks after engagement. [Host evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/bridge_serial_evidence.py>) retains ordered RETRY records alongside the first refusal. All five simulated paths matching the old packet recovered with fresh exact replies. Persistence still stopped. Physical recovery and C3 guidance remain unverified.
+
+## December 14 — Paired 6778258 installed, C3 paused on a motor 2 goal mismatch
+
+**Paused for offline investigation at Dave’s request. White 76 D2 is verified. Black 77 C3 remains saved and unplaced. Keep C3 empty, D3 and E3 in place and hold White 78.** Host and controller v44 6778258 are installed with native build 329. No placement cue. [Motor 2 evidence and offline investigation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/c3-engage-1/Result.md>)
+
+All 361 intersections agreed in both comparisons. Resume needed a fresh alignment retry. No first light or click. The installed post-engagement recovery and C3 steering remain unverified physically. Motor 2 reported torque off in all six final samples. A successful prior start had the same one-count position variation. Eighteen offline cases favor exhaustion of the two shared released retries. A failed prime after release for recapture can produce the same packet. Earlier attempts were not logged. The physical cause is open.
+
+## December 14 — Small goal discrepancies after engagement recover offline
+
+**White 76 D2 verified. Black 77 C3 is saved and unplaced. Keep C3 empty and D3 and E3 in place. Hold White 78.** Paired candidate 6778258 is compiled and tested offline. Installation and physical validation are pending. Installed host 60eb83e, native build 329 and v44 f9d2dba remain selected. [C3 startup recovery and tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c3-engage/Result.md>)
+
+The [candidate controller](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/AimControl/AimControl.ino>) rechecks a first goal discrepancy of one to three counts during dark cold startup when position is unchanged and velocity is quiet. If the same difference repeats, release and verify that axis, recapture the unchanged position once and confirm exact agreement after re-engagement and dwell. No goal write under torque. Movement, larger or changing differences and failed retries still stop. The optional GOALCHECK line is diagnostic only. Preserve first_goal_check separately from any terminal readback_context. The C3 replay recovered with synthetic later reads. Actual hardware response remains unknown.
+
+## December 14 — First captured motor 1 goal mismatch on the fifteenth cold start
+
+The [first packet](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/c3-contrast-1/first-readback.json>) identifies motor 1, goal register 116, expected 1692 and observed 1691 at the first check after engagement. Last complete pair 33 and partial 34 both show present position 1692. No hardware error reported. The energized discrepancy remains terminal. [Original shutdown](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/c3-contrast-1/original-shutdown.json>), [serial evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/c3-contrast-1/first-fault/serial-diagnostics.json>) and [verified hashes](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/c3-contrast-1/first-fault/SHA256SUMS>) were preserved before reset. [Full OFF and ports released](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/c3-contrast-1/closed.json>). Native requires Recheck after a physical reset. [C3 startup fault and evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/c3-contrast-1/Result.md>)
+
+## December 14 — Pale spot tracking and black stone overlap installed
+
+Loss of red contrast can prompt an independent check for a bright core. [Other surfaces](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c3-contrast/surface/Findings.md>) show that color alone cannot identify Black. The [reflection check](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/feedback_black_stone.py>) found dark pixels connecting frames 236 and 161 to D3, preventing a wood classification. After a confirmed unsent correction the [host](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/bridge_feedback.py>) can recheck a previous red spot on the same black stone. Both weak groups yielded the same proposed step with simulated stationary evidence. Inspect black_stone_overlap and black_stone_reflection_reobserved. These are coarse observations only. The 0.30-cell cue threshold and learning rules remain separate. [C3 reflection and steering results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c3-contrast/Result.md>)
+
+**December 14, C3 optical diagnosis.** Sequence 29 retained a compact bright return over the image of Black D3 in 42/42 frames from 149 through 208. The installed red contrast test yielded 5/7, 4/7 and 2/7. Gameplay labeled the first spot wood despite the dark stone pixels, as it also did at sequence 15 frame 236. These surface labels describe the host decision. The camera evidence points to stone overlap. No new software or physical test. [C3 brightness and surface evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c3-progress/contrast/Findings.md>)
+
+## December 14 — C3 correction across stones and wood installed
+
+The 0.30-cell cue limit is unchanged. After a qualified return to wood, [the host](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/bridge_feedback.py>) can continue onto another stone when [measured progress](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/feedback_correction_progress.py>) exceeds the noise allowance from both the current wood source and the best prior stone. Check calibrated_stone_visible_continuation. The same light, geometry, fresh frame, pose, target, work and hand checks still apply. Sequence 15 continued to a plan at 0.352 cells offline. Sequence 29 still stopped after support fell from 4/7 to 2/7 without a current spot. A new landing and cue remain unverified. [C3 offline results and installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c3-progress/Result.md>)
+
+**December 13, 2026.** Installed OpenRB-150 firmware and host `5b1cb25` for J3 startup recovery. Previous v44 firmware `d6a929a` is preserved at [Preserved v44 binary](</Users/Dave/Library/Application Support/Physical Go/Firmware Backups/2026-12-13-v44-d6a929a/AimControl.ino.bin>). [Firmware history and restoration](</Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/ControllerFirmwareHistory.md>)
+
+For a prelight refusal at an uncertain AI target, inspect [feedback_play_vacancy.py](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/feedback_play_vacancy.py>) and the original dark frame. A missing fitted outline can coexist with a native Black reading and a full cell mask. The recovery checks the verified neighborhood, the two visible centers and the exposed grid. It keeps every other obstacle, including the Black mask. Derived vacancy cannot demonstrate a measured indication or support learning.
+
 [Start here](README.md) · [Current status](../IntegrationChecklist.md)
+
+December 12 offline host 69673f0 uses same-request continuity to choose the first landing fit order. Check `continuity_frame_id` and `initial_orb_first` in the landing registration. A new median and fresh verification frame remain required. [Landing alignment replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/prelight-continuity/Result.md>)
 
 The app requests a physical indication; the Python bridge independently admits
 the target and owns the controller; firmware enforces local motion/beam guards.
 Only the root integration chat operates hardware unless ownership is explicitly
 transferred. Read the laser [AGENTS.md](</Users/dave/Personal/Fab Files/DYNAMIXEL Go Pointer/AGENTS.md>)
 and shared handoff before any serial operation.
+
+## December 12 — Cold standby alignment and fixed reference reuse
+
+Host `9cb5d70` adds fast initial validation in `GameplayHardware.standby` and exact reference feature reuse in `dark_geometry_registration._reference_features`. Check cold admission separately from warm resume and the final landing check. [O7 decision to first light](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/standby-alignment/Result.md>)
+
+## December 12 — Reducing the wait for first light and centering
+
+Host `f0c4711` includes the previous recovery branch. For initial alignment latency inspect `initial_dark_geometry_accepted.initial_orb_first` and `initial_orb_refusal`. For an optional correction that ended without a move look for `single_count_below_effect_deadband` followed by a fresh adequate publication. See [Visible wait measurements](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/visible-wait/Result.md>).
+
+## Ordinary AI turns after an unlit placement
+
+The December 12 source candidate on `codex/turn-continuity-20261212` checks the board in full OFF before cold startup. A monitored, beam-off hold can span turns in the same game. Check `PhysicalGuidanceCoordinator.continuesDarkStandby` and the `ordinary_turn_standby_retained` trace when investigating delays. Each target still needs its own camera evidence. In `bridge_feedback.point_feedback`, look for `unmeasured_turn_reacquisition` or `warm_turn_reacquisition` if no usable center survived. Those events begin a new measurement. They do not confirm that the dot landed. See the [shared installation checklist](/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/IntegrationChecklist.md) and [Offline turn recovery report](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/turn-continuity/Result.md>).
+
+## L12 · Return after an empty-hand withdrawal
+
+For a pending AI move the hand interrupts the cue. Preserve the pending target. The native coordinator waits for matching fresh camera evidence after dark confirmation. A target that is still uncertain, assigned to another stone or contradicted by a fresh board change cannot prove that the hand withdrew empty. A stone seen at the target uses the placement path. An unrelated weak intersection alone need not block the return.
+
+When the same calibrated target resumes from verified powered standby, the host carries the original work budget forward. Look for `hand_resume_reobserve` if a fresh stationary encoder pair matches the previous measurement. Check for a new dark scene, a vacant target and a new optical measurement before counting a return. With no measured pose or a changed pose, `hand_resume_reacquire` requires a newly qualified dark route. A missing or stale receipt grants no right to reuse the pose. See the [offline withdrawal tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot-hand-return/Result.md>).
 
 ## Source map
 
@@ -19,7 +145,8 @@ not an arbitrary similarly named `laser_bridge.py`.
 |---|---|
 | [PhysicalLaserGuidance.swift](../../Sources/PhysicalLaserGuidance.swift) / [PhysicalGuidanceCoordinator.swift](../../Sources/PhysicalGuidanceCoordinator.swift) | App transport/schema facade and coordinator-owned intent, recovery, request identity, settled indication and dark-frame admission. |
 | [PhysicalLaserFrameBroker.swift](../../Sources/PhysicalLaserFrameBroker.swift) | Actual stream epoch and immutable camera metadata; Resume/manual-dark admission must follow the live broker epoch. |
-| [LatestFileExchange.swift](/Users/Dave/SGFPlayerClean-worktrees/camera-safety-delivery/PhysicalGo/Sources/LatestFileExchange.swift) | Live app background status reads and latest-only request writes; original request deadlines and status timestamps stay authoritative. |
+| [LaserLiveExchange.swift](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/native-live-exchange-20261205/PhysicalGo/Sources/LaserLiveExchange.swift>) / [live_bridge_exchange.py](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/host/Firmware/live_bridge_exchange.py>) | Bounded local delivery of original request, safety and status JSON; source clocks and consumer guards remain authoritative. |
+| [LatestFileExchange.swift](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/native-live-exchange-20261205/PhysicalGo/Sources/LatestFileExchange.swift>) | File mirrors, initial legacy fallback and unchanged manual protocol fixtures. Established live channels do not fall back to stale files. |
 | [bridge_lease.py](</Users/dave/Personal/Fab Files/DYNAMIXEL Go Pointer/Firmware/bridge_lease.py>) | Strict request parsing, immutable revisions, expiry, cancellation and worker generation gate. |
 | [bridge_runtime.py](</Users/dave/Personal/Fab Files/DYNAMIXEL Go Pointer/Firmware/bridge_runtime.py>) | Request/status file loop, independent supervision, worker lifecycle, OFF/standby barriers. |
 | [bridge_hardware.py](</Users/dave/Personal/Fab Files/DYNAMIXEL Go Pointer/Firmware/bridge_hardware.py>) | Actual backend, calibration admission, bounded coarse travel, optical correction, cue dispatch and logging. |
@@ -36,6 +163,16 @@ uses a private request directory. Importability and a private directory do not
 make a tool harmless to run. The bridge and serial port each have an exclusive
 lock; do not start a competing diagnostic controller.
 
+## Measured-center data and future-origin boundaries
+
+The current host source separates reliable center qualification from historical origin and command authority. [feedback_center_retention.py](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/host/Firmware/feedback_center_retention.py>) retains a typed independently qualified source and original camera/encoder brackets under the actual gate/session/telemetry/holder fences. Public retained data is not an issued historical-origin proof. [feedback_temporal_center.py](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/host/Firmware/feedback_temporal_center.py>) preserves full original geometry families when projecting into a later DARK chart. [feedback_center_source_envelope.py](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/host/Firmware/feedback_center_source_envelope.py>) adds outward detector localization and separate source/landing pose uncertainty under an explicitly conditional response hypothesis. Its single-source calculations grant no permission; batch support requires every original selected geometry, not a substituted newest frame.
+
+[feedback_response_capture.py](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/host/Firmware/feedback_response_capture.py>) passively retains bounded complete original inputs and exports only after full OFF and producer shutdown. [feedback_response_replay.py](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/host/Firmware/feedback_response_replay.py>) reconstructs those inputs with external release/native/profile provenance and original clocks. Exact replay of a stationary endpoint does not identify a motor response. Checked warm transitions, accepted native-game linkage, supported response evidence and fresh current DARK/occupancy/geometry/pose authority remain distinct prerequisites before successor movement. See the [current checklist](../IntegrationChecklist.md) for implemented, installed and physical status; offline helper availability is not a live consumer.
+
+[feedback_supervised_runtime.py](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/host/Firmware/feedback_supervised_runtime.py>) connects the real retention producer, common sender, scoped Gated/Barrier reply matches, passive session GS consumption and validated thermal pair observer to [feedback_supervised_center.py](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/host/Firmware/feedback_supervised_center.py>). This separate diagnostic ledger follows exact DARK/SB/RS edges using original dispatch/receipt/ACK clocks. Direct SB completion is distinct from a QG state answer. It retains one source interval, excludes old callbacks after replacement, and invalidates on stale/context/terminal evidence without changing ordinary control or OFF. Its snapshot is historical diagnostic data; no departure consumer or authority follows. See the checklist for the95/19 offline qualification and unchanged installed release.
+
+The installed1520c29 repair also carries independently qualified measured-center correspondences through actual completed motion. In `SparseFeedbackSession`, the private accepted-correspondence marker is captured before DARK clears current optical state; `FeedbackOperation.move` records only successfully completed nonzero travel from the exact measured start through the existing model origin/scope/generation checks. Fresh landing qualification and independent model validation remain necessary. This does not depend on optional historical center retention, enable learned steering during provisional indication, or admit legacy margin-only observations. The same-operation calibration pair is distinct from a successor origin, off-target diagnostic purpose or generic continuation authority. See [measured-center-motion-installed-base-qualification.md](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/validation/measured-center-motion-installed-base-qualification.md>) and the current checklist for the isolated installed-base qualification.
+
 ## Request, acknowledgement and observation
 
 Files live under `~/Library/Application Support/Physical Go/LaserBridge/`:
@@ -44,16 +181,30 @@ request about every 200 ms with a 600 ms lease. Heartbeats change lease times,
 not the immutable operation. Host expiry is supervised independently of a motor
 worker continuing to send firmware heartbeats.
 
-Live request/status file IO runs on two independent background queues. There is
-at most one read and one write in flight, plus one replaceable pending request.
-The main-thread consumer checks the cached status's original timestamp; a slow
-read cannot extend freshness. Queued requests retain their original lease expiry,
-and OFF replaces pending pointing work. An in-flight write can finish first;
-OFF submission is never treated as an OFF acknowledgement. Manual (`automatic:
-false`) test instances keep synchronous IO for deterministic protocol fixtures;
-`bridge-io-test` and the async cases in `ai-laser-test` cover the live exchange.
-Optional bounded latency tracing includes camera queue, analysis and main-thread
-delivery timings, plus background bridge IO duration.
+The installed0.307/build308 pair uses local AF_UNIX datagrams for live request,
+camera-safety and status JSON. It retains one latest message per channel, caps a
+packet at8192bytes, and preserves original payload timestamps and scope. File
+copies remain diagnostic mirrors and initial fallback. Once a live channel has
+been selected, stale or invalid input fails its existing checks; an older file
+cannot renew it. Optical PNGs remain a separate path.
+
+Both socket peers must spell the directory exactly
+`/Users/dave/Library/Application Support/Physical Go/LaserBridge`. Case-insensitive
+filesystem aliases do not make socket sender pathname comparisons case-insensitive.
+The verified launcher pins this spelling. No directory was moved.
+
+Mirror IO remains outside ordinary command control, on bounded background
+owners. Original request deadlines remain fixed, OFF supersedes queued pointing
+work, and submission is never an OFF acknowledgement. A stalled file read or
+write does not grant extended authority. Retained original file behavior and
+manual (`automatic:false`) fixtures still have their separate tests.
+
+For observer timing, read the messages first and then sample the comparison
+clock. A pre-read clock sample falsely rejected newer statuses as future-dated
+in the December5 trial. The selected corrected helper and eight regression
+tests are pinned in [the regression policy](../RegressionTestingPolicy.md#december-5-regression-anchors).
+Never widen the freshness limits or rewrite a capture/publication timestamp to
+hide this race. Historical admission helpers are evidence, not current templates.
 
 An OFF request does not prove darkness. A new producer requires an OFF handshake.
 The host invalidates old worker commands, waits for quiescence and obtains a

@@ -1,5 +1,9 @@
 # Temporal requirements audit — November 25, 2026
 
+**Historical snapshot.** Current values, reasons, removed/relaxed rules and newly
+included timers are maintained in [Timing limits and checks](</Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/TimingLimits.md>), updated December9,2026. The original text below is retained
+for provenance and is not the current installed-value authority.
+
 Several timing requirements are more restrictive than their purpose demands. The best first change is to separate **current permission to illuminate or move** from **how old a still-valid spatial estimate may be**. Increasing every timeout would mix those two questions and leave the underlying failure loops intact.
 
 This is an offline source/evidence audit requested by Dave. It changes no runtime, threshold, installed app, firmware, camera, controller, game or calibration. Root owns physical validation. The root subsequently integrated dark-fit-only repair `511131b`; that separate spatial-policy change does not change the timing inventory. Native source is `fb4697c4ef314d83a253bd0aa219de1bb6b3d61f` (installed 0.268/build269); host source is `bd5a26c4ed20089ccdc7fe2a11c4fb91145fe4fc`; firmware is the existing AimControl v44/PG08 installation, not newly flashed here. Later dark-fit changes are outside this snapshot. The [canonical checklist](/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/IntegrationChecklist.md) owns current installation and closure.

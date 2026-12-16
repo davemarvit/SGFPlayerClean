@@ -1,13 +1,27 @@
 # Physical Go documentation index and November 24 review
 
-Start with [current status](IntegrationChecklist.md), [continuation handoff](NextConversationHandoff.md)
-and [next attended session](NextPhysicalTestPlan.md). The [nine-page project guide](AgentGuide/README.md)
+**December 13, 2026.** Installed OpenRB-150 firmware and host `5b1cb25` for J3 startup recovery. Previous v44 firmware `d6a929a` is preserved at [Preserved v44 binary](</Users/Dave/Library/Application Support/Physical Go/Firmware Backups/2026-12-13-v44-d6a929a/AimControl.ino.bin>). [Firmware history and restoration](</Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/ControllerFirmwareHistory.md>)
+
+Start with [design principles](DesignPrinciples.md), [current status](IntegrationChecklist.md), [continuation handoff](NextConversationHandoff.md)
+and [next attended session](NextPhysicalTestPlan.md). The [paste-ready calibration prompt](CalibrationHandoffPrompt.md) carries the current PG-W07 handoff to a new chat. The [nine-page project guide](AgentGuide/README.md)
 owns architecture and task routes. This review covers Physical Go and its pointer
 integration; unrelated SGF Player/iPad development history is not a new product audit.
 
+[Simultaneous pan and tilt plan](SimultaneousPanTilt.md) covers the proposed visible correction experiment and links the offline evidence.
+
+Consult [Design and decision history](DesignAndDecisionHistory.md) before proposing design changes. It indexes problems, selected solutions, prior attempts and reasons; update the relevant stable topic ID when a decision changes.
+
+[How Physical Go works](SystemOperation.md) explains normal operation across the three game modes, component responsibilities, and the human-readable impact review required before functional or interface changes. Maintain it with each affected change.
+
+Check the [bug and fix history](AgentGuide/Troubleshooting.md#bug-and-fix-history) by symptom and failing step before changing behavior. The entries link the incident, earlier fixes, regression checks and validation limits.
+
+## Current implementation priorities
+
+[ImplementationRoadmap.md](ImplementationRoadmap.md) is the maintained execution queue for technologies, capabilities and features. Consult it before choosing new work; add emerging tasks, reorder dependencies and retire completed/superseded work with evidence. Dated plans below provide supporting history, not a competing current queue.
+
 ## Reading and maintenance rules
 
-- **Current:** app 0.261/build 262, firmware v44, paired host `04b76c7`; app/driver
+- **Historical November 24 checkpoint:** app 0.261/build 262, firmware v44, paired host `04b76c7`; app/driver
   stopped, moved setup unqualified, 600 ms camera expiry open. Exact provenance
   and completed versus pending validation belong in the checklist.
 - **Source versus installation:** canonical repositories contain updated guides
@@ -33,13 +47,15 @@ integration; unrelated SGF Player/iPad development history is not a new product 
 | [AutomaticHoldAccounting.txt](AutomaticHoldAccounting.txt) | Dated study/design/incident evidence |
 | [BuildProvenance.md](BuildProvenance.md) | Current guide/status |
 | [CalibrationAccuracyPolicyReview.md](CalibrationAccuracyPolicyReview.md) | Dated study/design/incident evidence |
-| [CalibrationAndTiming.md](CalibrationAndTiming.md) | Current guide/status |
+| [CalibrationAndTiming.md](CalibrationAndTiming.md) | Current measured sparse timing and historical calibration limits |
+| [CalibrationHandoffPrompt.md](CalibrationHandoffPrompt.md) | Paste-ready current calibration and gameplay handoff |
 | [CalibrationProgressUI.md](CalibrationProgressUI.md) | Current guide/status |
 | [CalibrationSpeedProposal.md](CalibrationSpeedProposal.md) | Dated study/design/incident evidence |
 | [CameraSafetyDelivery.md](CameraSafetyDelivery.md) | Current independent-delivery contract, test evidence and regional-change follow-up |
 | [CameraFreshnessReliability.md](CameraFreshnessReliability.md) | Current guide/status |
 | [CandidateHistories.txt](CandidateHistories.txt) | Dated study/design/incident evidence |
 | [CaptureOnStart.txt](CaptureOnStart.txt) | Dated study/design/incident evidence |
+| [DesignAndDecisionHistory.md](DesignAndDecisionHistory.md) | Maintained problem, solution and decision history; reviewed first edition December 4 |
 | [DeferredCleanupDeployment.txt](DeferredCleanupDeployment.txt) | Dated study/design/incident evidence |
 | [DeferredLocationsLive.txt](DeferredLocationsLive.txt) | Dated study/design/incident evidence |
 | [FastTestIdleReuse.md](FastTestIdleReuse.md) | Design origin; integration status updated |

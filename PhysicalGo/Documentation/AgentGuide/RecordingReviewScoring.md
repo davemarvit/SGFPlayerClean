@@ -13,6 +13,14 @@ This page covers the local two-player recorder. AI practice and online play use
 different controllers; see [GameAIClocks.md](GameAIClocks.md) before transferring
 an acceptance or timing policy between modes.
 
+## Storage of camera exposures
+
+December 7: selected older media now lives in the verified T9 archive. For a missing historical original, use [Historical capture access](../HistoricalCaptureAccess.md) to resolve the archive path or restore exact original paths for legacy simulation. Preserve original receipts and provenance; do not substitute symlinks.
+
+Preserve full-rate exposure identities and timestamps around hand entries, placements, captures, rapid corrections and stalls. In the December 1 native replay, dropping two of every three frames in the same time window reduced successful Q19 commits from 42/49 to 9/49. For idle tail trimming, record the last meaningful event and retain the final image plus the documented 30-second margin. Verify every remaining frame reference.
+
+Old test worktrees may contain independent copies of identical tracked fixtures. Check APFS private bytes and clone IDs before deduplicating. Report the free-space measurement window, the number of paths and their logical sizes separately. The segmented FFV1 prototype reproduced the Q19 camera pixels and controller decisions in half the original bytes. It remains an offline archive prototype. [Retention tests and cleanup receipts](</Users/Dave/Documents/SGF PLayer/work/overnight-recognition-20261201/MorningReport.md>)
+
 ## Recording and unresolved observations
 
 [GameRecorder.swift](../../Sources/GameRecorder.swift) owns the accepted game,

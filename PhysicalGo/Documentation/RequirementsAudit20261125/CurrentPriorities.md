@@ -1,3 +1,8 @@
+<!-- current-roadmap-routing-20261205 -->
+**Current work ordering (December 5, 2026):** use [implementation roadmap](</Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/ImplementationRoadmap.md>) and the [current integration checkpoint](</Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/IntegrationChecklist.md>). The dated plan below remains technical/evidence history; its older “next” instructions and preserved-state pins do not authorize a current test.
+
+---
+
 # Requirements audit: current follow-through
 
 Source audits are now retained canonically: [76 spatial requirement groups](SpatialRequirementsAudit.md) (38 source files; original commit54548df) and [63 temporal groups](../TemporalRequirementsAudit20261125/README.md) (277-file/1,025-hit census; original commit23163e8). They are source-pinned analyses, not automatic permission to relax a limit. Historical candidate/install descriptions inside them refer to their audit cutoff; the [issue register](../IntegrationChecklist.md) owns current status.

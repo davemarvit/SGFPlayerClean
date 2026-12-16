@@ -1,0 +1,21 @@
+# Resume Physical Go
+
+## December 16 — Build 334 installed for the pending B4 placement
+
+**Physical Go 0.333 (build 334) is installed and closed. Black 83 is physically on B4. The saved game is verified through White 82 F2 with the original Black B4 decision pending. Leave every stone in place and hold White 84. Clocks are paused.**
+
+Native 472d0ad includes the recognition fix in 7c05ce8. Host d772d77 and firmware v44 are unchanged. Physical validation is pending. [Build 334 installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b4-fix/release334/Install.md>) · [B4 offline results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b4-fix/Result.md>)
+
+Wait for Dave to return to the board and confirm attendance. Use a fresh trial directory and fresh registered views to check the position through F2 plus Black B4, with A3 empty. Do not aim at B4 or request another Black stone. Confirm that the existing decision clears once at move 83 and White is next before cueing White 84. Monitor recognition, the disappearing dot and clocks for the next 10–20 moves. Preserve the first controller mismatch before any reset.
+
+Follow the [integration checklist](IntegrationChecklist.md) and [next physical test plan](NextPhysicalTestPlan.md).
+
+## Historical Q7 notes · superseded
+
+Host `c1d8d3c883b2339a4e830c826fb32f045ed1b21b` is installed and read back under manifest `801845140429c1ac1cd3a10737bf641532e900f377f719d50cb3b098b1005a23`. Native 0.323/build 324 and v44 firmware were retained. All 27 focused tests passed. [Install receipt](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/q7-stone-id/release/transaction/install-receipt.json>) · [Focused tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/q7-stone-id/qualification/root-tests.json>)
+
+In visible gameplay steering, the host associates outlines when fresh native evidence identifies a unique same-index Black or White intersection and neither uncertainty-expanded contour can cover another grid point. It uses that identity in place of the contour-area cutoff. Actual optical and motion confirmation, independent vacancy and strict learning remain required. Frame 169 replay selected tilt-only `TSW2085` and predicted a decrease from 0.457 to 0.16798 cells. Replays using actual DARK frames 155 and 159 selected the same step. [Recorded-frame replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/q7-stone-id/replay/README.md>)
+
+Dave confirmed power cycling after `q7-prewrite-3`. The reset and preceding closure are preserved with the prepared trial. Installed app readback verified the game paused at 12 accepted stones, Black 13 at Q7 empty, and both serial endpoints free. No native Recheck or new hardware run has occurred for this trial. Dave requested handover. [Operator reset](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/q7-stone-id-1/operator-reset.json>) · [Prior closure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/q7-stone-id-1/previous-child-shutdown.json>) · [Prepared paused state](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/q7-stone-id-1/prepared-paused.json>)
+
+Use prepared `q7-stone-id-1` and the [trial launcher](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/q7-stone-id/qualification/start_trial.py>). Follow the [CaptureStorage contract](</Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/CaptureStorage.md>), including the configured root query and installed-app check before capture access. First run the launcher with `--camera-only` and inspect a fresh board frame. Then run the regular guarded start, including native Recheck and matching healthy OFF. The operator reset is already recorded. Record first light, first qualified and native adequate times, visible hold and any interruptions. Verify full OFF and both serial ports free at shutdown.

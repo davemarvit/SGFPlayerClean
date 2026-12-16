@@ -1,5 +1,7 @@
 # Physical Go: start here
 
+**Start every session with the [design principles](../DesignPrinciples.md).** Read the current [checklist](../IntegrationChecklist.md) and [roadmap](../ImplementationRoadmap.md) next.
+
 This guide explains the project for a new chat or a human reader. Read only the
 pages relevant to the task; the source links are entry points, not an exhaustive
 file inventory. Updated November 24, 2026 from inspected code, repository
@@ -13,6 +15,12 @@ acting.** It owns current implementation, validation, installation and hardware
 state. This guide owns architecture and reading routes. A source change, passing
 offline test, installed binary and successful physical test are four different
 facts.
+
+Before redesigning a subsystem, read its entries in the [design and decision history](../DesignAndDecisionHistory.md). It records prior attempts, rejection reasons and evidence gaps. Update the relevant entry when a decision changes.
+
+Read the [implementation roadmap](../ImplementationRoadmap.md) when choosing work. Keep its order, dependencies and completion ledger current as tasks emerge or finish; update matching decision IDs and reconcile it before handoff. The checklist still owns installation and physical state.
+
+For normal game operation and the impact review before changing behavior or interfaces, read [How Physical Go works](../SystemOperation.md). Update it with the same change; the checklist and roadmap keep their separate authorities.
 
 ## Resume in five minutes
 
@@ -33,6 +41,8 @@ facts.
 5. Before physical work, establish the current hardware owner and verify the
    moved setup/calibration. The root integration chat is the sole hardware owner
    unless ownership is explicitly transferred. Other agents work offline.
+
+For capture paths or future cloud storage, first read [Capture storage contract](../CaptureStorage.md). Query the shared registry; do not infer the data location from a worktree. Use that contract for current owner acknowledgements, active storage and historical access; this architecture guide does not set migration status.
 
 | Immediate concern | Read |
 |---|---|
@@ -84,6 +94,8 @@ authorization or old camera/laser photograph is not evidence that equipment has
 remained in the same place.
 
 ## Maintaining this guide
+
+For a recurring symptom, start with the [bug and fix history](Troubleshooting.md#bug-and-fix-history). At incident and release checkpoints, use a lower-cost agent when available to compare similar failures and draft updates. The integration owner verifies the evidence and records the outcome.
 
 Update the relevant page when responsibility, a contract or a source entry point
 changes. Put current task status in the checklist and incident evidence in

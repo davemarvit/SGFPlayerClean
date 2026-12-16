@@ -1,5 +1,17 @@
 # Calibration, ongoing checks and timing limits
 
+## December 10 measured sparse startup and regional validation
+
+The three separately timed standalone sparse stages totaled 110.650 seconds across camera preflight (4.409 s), stationary admission (24.168 s) and the sparse wrapper (82.073 s). Optical acquisitions totaled 44.426 s and 11 recorded moves totaled 19.033 s within that wrapper. Offline fit and scoring reproduced in 19 ms. This estimates clean standalone startup after camera/board setup. In-app guided startup and first-aim transfer still need a timed trial. [Clean sparse timing and held-out scores](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/calibration-after-grid-recovery-20261210/sparse-ray-plane-20261210/attended-20261210/skip-ambiguous/recenter/Result.json>)
+
+The later coverage campaign was a separate check. Its final four regional targets took 90.268 s, including 80.884 s in the runner. The exact-pose stationary repeat after reconnect took 21.170 s. Use the original interval and its evidence boundary when comparing runs. [Nine-region, pan and closure receipt](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/calibration-after-grid-recovery-20261210/sparse-ray-plane-20261210/attended-20261210/skip-ambiguous/recenter/boardwide/east-and-north/reconnected/pan-stability/after-reset/PanRecoveryAndCoverage.json>)
+
+## Historical snapshot
+
+Current values, reasons, removed/relaxed rules and newly
+included timers are maintained in [Timing limits and checks](</Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/TimingLimits.md>), updated December9,2026. The original text below is retained
+for provenance and is not the current installed-value authority.
+
 Updated November 24, 2026. Installed app 0.261 and firmware v44; driver stopped.
 The prior full calibration passed five fit targets and nine independent checks
 (max final error 2.990 px), then the setup moved. Requalification is required;
