@@ -1,3 +1,17 @@
+## December 16 — Black 85 D4 recovery tested offline
+
+**Black 83 B4 and White 84 C5 are camera accepted. Black 85 D4 is saved and unplaced. Keep D4 empty and hold White 86. The game is paused, the app is closed and the controller is fully OFF. No reset is due.** [Attended move and shutdown record](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/b4-continue-1/Result.md>)
+
+Host 3c26657 includes the brightness change in c0390fe and the detector retry. 588 host tests passed offline. Installation and physical validation are pending. Host d772d77, Physical Go 0.333 build 334 (472d0ad) and firmware v44 remain installed. [D4 offline evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d4-fix/Result.md>)
+
+D4 frame 173 and earlier C3 frame 96 each had one bright wood sample. D4 frame 191 also exceeded the area limit in replay. The host now compares limited highlights with the color and level of exposed wood, retaining the saved-position, outline and three-arm grid checks. Both D4 images passed the calibrated scene check. All 43 C3 views passed. E3 glare and D3 zero-confidence controls remained unresolved.
+
+G1 and D4 each timed out once while waiting for a 350 ms native occupancy subprocess. Ordinary AI guidance can retry a confirmed timeout once in the same work episode after cleanup while dark. The host requires fresh registered views, current permission, an unchanged stationary pose, clear hands and current target evidence. It keeps the original deadline. The two recorded timeouts recovered in simulation. A repeat stayed dark.
+
+[Vacancy check](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/feedback_play_vacancy.py>) · [Dark frame recovery](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/bridge_feedback.py>) · [Detector retirement](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/feedback_sparse_occupancy.py>)
+
+Before light, the host requests a new three-frame geometry fit and a distinct verification frame. Pre-movement checks use a newer registered scene. Both share the same retry allowance. Look for dark_occupancy_timeout_retry and dark_occupancy_reacquired in the worker report. A verified vacancy does not authorize a placement cue. Confirm the measured dot independently.
+
 ## December 16 — Black B4 and White C5 accepted, Black 85 D4 pending
 
 **Build 334 confirmed Black 83 B4 and White 84 C5. Black 85 D4 is saved and unplaced. Keep D4 empty and hold White 86. The game is paused, the app is closed and full OFF and port release are verified.** [Attended B4, C5 and D4 evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/b4-continue-1/Result.md>)

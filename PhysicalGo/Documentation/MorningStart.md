@@ -1,5 +1,13 @@
 # Resume Physical Go
 
+## December 16 — Black 85 D4 recovery tested offline
+
+**Black 83 B4 and White 84 C5 are camera accepted. Black 85 D4 is saved and unplaced. Keep D4 empty and hold White 86. The game is paused, the app is closed and the controller is fully OFF. No reset is due.** [Attended move and shutdown record](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/b4-continue-1/Result.md>)
+
+Host 3c26657 includes the brightness change in c0390fe and the detector retry. 588 host tests passed offline. Installation and physical validation are pending. Host d772d77, Physical Go 0.333 build 334 (472d0ad) and firmware v44 remain installed. [D4 offline evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d4-fix/Result.md>)
+
+Install and verify the host candidate before the next board trial. Wait for fresh attendance and use a new trial directory. Confirm the unchanged board through C5 including B4, E3 and empty A3 and D4. Reuse the saved decision. Cue Black 85 only after sustained verified D4 guidance, then verify acceptance and the White turn before White 86. Monitor the dot, hands, recognition, clocks and controller for 10–20 moves. Preserve the first controller mismatch before any reset.
+
 ## December 16 — Black B4 and White C5 accepted, Black 85 D4 pending
 
 **Build 334 confirmed Black 83 B4 and White 84 C5. Black 85 D4 is saved and unplaced. Keep D4 empty and hold White 86. The game is paused, the app is closed and full OFF and port release are verified.** [Attended B4, C5 and D4 evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/b4-continue-1/Result.md>)
