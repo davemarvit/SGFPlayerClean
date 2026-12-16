@@ -691,18 +691,24 @@ struct PhysicalAIGuidanceTarget: Equatable {
             guard let before=HistoryAppearancePatch.sample(anchor.image.frame,anchor.image.calibration,point),
                   let after=HistoryAppearancePatch.sample(image.frame,image.calibration,point) else {continue}
             let matches=before.matches(after)
-            func hasLocalChange() -> Bool {
-                guard !matches, before.hasCoherentChange(to:after) else {return false}
+            func hasLocalChange(toward color:Occupancy?=nil) -> Bool {
+                guard !matches, before.hasCoherentChange(to:after,toward:color) else {return false}
                 let shift=HistoryAppearancePatch.surroundingBrightnessShift(previous:anchor.image.frame,
                     previousGrid:anchor.image.calibration,current:image.frame,currentGrid:image.calibration,point:point)
-                return before.hasCoherentChange(to:after,surroundingShift:shift)
+                return before.hasCoherentChange(to:after,surroundingShift:shift,toward:color)
             }
             if prior=="empty" {
                 if !matches && reading.occupancy.stone != nil && reading.confidence>=0.94 {
                     result.changedTargets.insert(point)
                 }
-                guard cells[point]=="empty" else {continue}
+                // The predicted board already contains a pending AI move.
+                // Compare it against the last *physical* position as well.
                 if matches {result.matchedEmpty.insert(point)}
+                else if reading.occupancy.stone != nil,reading.confidence>=0.8,
+                        anchor.image.capturedAt<image.capturedAt,hasLocalChange(toward:reading.occupancy) {
+                    result.stoneChanges.insert(point)
+                }
+                guard cells[point]=="empty" else {continue}
                 if matches || exposed.contains(point) {
                     result.supportedEmpty.insert(point)
                 } else if reading.occupancy == .uncertain || reading.confidence<0.8 {
@@ -1412,6 +1418,10 @@ struct PhysicalAIGuidanceTarget: Equatable {
             !captureCleanupPending && capturePoints.isEmpty && verifiedCameraContext != nil &&
             verifiedCameraContext==laser.cameraContext
             ? image.map { (frame:$0.frame,grid:$0.calibration) } : nil
+        // Only compare pixels from the same qualified physical position.
+        // A restored save can supply labels without supplying an earlier photo.
+        let placementReference = anchoredComparison != nil && appearanceAnchor?.cells==verifiedCells
+            ? appearanceAnchor.map { (frame:$0.image.frame,grid:$0.image.calibration) } : nil
         func reconcile(restoredEmpty:Set<Int>=[]) -> PhysicalBoardTransitionEvidence.Result {
             PhysicalBoardTransitionEvidence.reconcile(observation:observation,
                 expected:cells,accepted:useExpectedBaseline ? cells:verifiedCells,pendingPoint:pendingPoint,
@@ -1420,6 +1430,7 @@ struct PhysicalAIGuidanceTarget: Equatable {
                 independentlyVerifiedPendingWhite:naturalWhite != nil,
                 independentlyOccupied:independentlyOccupied,
                 appearance:comparison,opticalWhiteTarget:opticalTarget,placementImage:placementImage,
+                placementReference:placementReference,
                 prisonerPoints:capturePoints,
                 capturedEdgeEmptyProof:capturedEdgeEmptyProof,
                 stabilizedEmptyRestorations:restoredEmpty,markedWhiteFits:proof?.marked ?? [],
@@ -1507,6 +1518,17 @@ struct PhysicalAIGuidanceTarget: Equatable {
         detail["ambiguousPoints"]=ambiguous.sorted()
         if !unresolvedNeighbors.isEmpty {
             detail["unresolvedPlacementNeighbors"]=unresolvedNeighbors.map { ["point":$0.key,"neighbors":$0.value] as [String:Any] }
+        }
+        if let support=transition.placementSupport {
+            var evidence:[String:Any]=["point":support.point,"inner":support.inner,"extent":support.extent,
+                "boundaries":support.boundaries,"oppositePairs":support.oppositePairs,
+                "changed":support.changed,"score":support.score,"sufficient":support.sufficient]
+            if let change=support.change {
+                evidence["signedTarget"]=change.signedTarget
+                evidence["strongestOther"]=change.strongestOther
+                evidence["dominantChange"]=support.dominantChange
+            }
+            detail["placementSupport"]=evidence
         }
         if !transition.edgeProfiles.isEmpty {
             detail["edgeProfiles"]=transition.edgeProfiles.map {["point":$0.key,"profile":$0.value.rawValue] as [String:Any]}

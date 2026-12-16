@@ -27,7 +27,7 @@ struct HistoryAppearancePatch: Codable, Equatable {
 
     /// A lost stone changes the level across its body. Small displacements of
     /// highlights or printed lines can change individual pixels in both directions.
-    func hasCoherentChange(to current: Self, surroundingShift: Int = 0) -> Bool {
+    func hasCoherentChange(to current: Self, surroundingShift: Int = 0, toward color: Occupancy? = nil) -> Bool {
         guard samples.count == Self.side * Self.side, current.samples.count == samples.count else { return false }
         var brighter = 0
         var darker = 0
@@ -36,6 +36,10 @@ struct HistoryAppearancePatch: Codable, Equatable {
             if difference > 7 { brighter += 1 }
             if difference < -7 { darker += 1 }
         }
+        // A new stone must change a formerly empty patch in the direction
+        // of its observed color. Other callers also detect removals.
+        if color == .black { return darker * 2 > samples.count }
+        if color == .white { return brighter * 2 > samples.count }
         return max(brighter, darker) * 2 > samples.count
     }
 
@@ -55,6 +59,51 @@ struct HistoryAppearancePatch: Codable, Equatable {
         guard shifts.count >= 8 else { return 0 }
         shifts.sort()
         return shifts[shifts.count / 2]
+    }
+
+    struct LocalChange {
+        let signedTarget:Double, strongestOther:Double
+        // A clear lead of half the minimum stone contrast, in addition to
+        // the signed surface change. Never use rank to discard another move.
+        var dominant:Bool {signedTarget>=0.15 && signedTarget-strongestOther>=0.075}
+    }
+
+    // Compare each crossing to itself, then subtract the median shift of
+    // its neighbors. Median sampling limits the effect of moving grid lines,
+    // highlights and the edges of adjacent stones. Only run on a doubtful
+    // assignment with a matching, verified image of the previous position.
+    static func localChange(previous:GrayFrame,previousGrid:BoardCalibration,
+                            current:GrayFrame,currentGrid:BoardCalibration,
+                            point:Int,color:Occupancy)->LocalChange? {
+        let n=currentGrid.size
+        guard n>=3,previousGrid.size==n,(0..<n*n).contains(point),color.stone != nil else {return nil}
+        var shifts=[Double]()
+        for p in 0..<(n*n) {
+            var samples=[Double]()
+            for dy in [-0.20,0,0.20] {
+                for dx in [-0.20,0,0.20] {
+                    let x=Double(p%n)+dx,y=Double(p/n)+dy
+                    guard let before=previous.patchMean(previousGrid.point(col:x,row:y)),
+                          let after=current.patchMean(currentGrid.point(col:x,row:y)) else {return nil}
+                    samples.append(after-before)
+                }
+            }
+            shifts.append(samples.sorted()[4])
+        }
+        var target=0.0,other=0.0
+        for p in shifts.indices {
+            let x=p%n,y=p/n
+            var neighbors=[Double]()
+            for row in max(0,y-1)...min(n-1,y+1) {
+                for col in max(0,x-1)...min(n-1,x+1) where row*n+col != p {
+                    neighbors.append(shifts[row*n+col])
+                }
+            }
+            let residual=shifts[p]-neighbors.sorted()[neighbors.count/2]
+            if p==point {target=color == .black ? -residual:residual}
+            else {other=max(other,abs(residual))}
+        }
+        return LocalChange(signedTarget:target,strongestOther:other)
     }
 
     /// Conservative agreement with the fixed, user-reviewed appearance.

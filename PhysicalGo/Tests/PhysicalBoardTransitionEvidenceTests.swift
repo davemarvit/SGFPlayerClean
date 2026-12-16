@@ -24,6 +24,22 @@ import Foundation
                 .init(x:0.9,y:0.9),.init(x:0.1,y:0.9)])!
             let clipped=BoardCalibration(size:9,corners:[.init(x:0,y:0),.init(x:1,y:0),
                 .init(x:1,y:1),.init(x:0,y:1)])!
+            func uniform(_ value:UInt8)->GrayFrame {
+                GrayFrame(width:401,height:401,pixels:Array(repeating:value,count:401*401))
+            }
+            let wood=HistoryAppearancePatch.sample(uniform(165),grid,40)!
+            for color:Occupancy in [.black,.white] {
+                let current=uniform(color == .black ? 30:240)
+                let after=HistoryAppearancePatch.sample(current,grid,40)!
+                check(wood.hasCoherentChange(to:after,toward:color),"Signed stone change")
+                check(!wood.hasCoherentChange(to:after,toward:color == .white ? .black:.white),"Wrong turn")
+                let shift=HistoryAppearancePatch.surroundingBrightnessShift(previous:uniform(165),previousGrid:grid,
+                    current:current,currentGrid:grid,point:40)
+                check(!wood.hasCoherentChange(to:after,surroundingShift:shift,toward:color),"Shared illumination")
+                let delta=HistoryAppearancePatch.localChange(previous:uniform(165),previousGrid:grid,
+                    current:current,currentGrid:grid,point:40,color:color)
+                check(delta?.dominant==false,"Whole-board change cannot nominate a move")
+            }
             // B2 beside the weak A3 crossing. Rotate the edge normal independently
             // of the move. Also test both directions along the same diagonal.
             for (q,p) in [(4,12),(4,14),(76,66),(76,68),(36,28),(36,46),(44,34),(44,52),
@@ -42,15 +58,22 @@ import Foundation
                                      "booked","contradiction","rival","opposite","obscured","missingInk",
                                      "weakLabel","weakContrast","blankTarget","missingFit","poorFit",
                                      "halfway","otherWeak","otherChange","duplicate","overlap","moved",
-                                     "matchedEmpty","coveredTarget","wrongBody","changedTarget","exterior"]
+                                     "matchedEmpty","coveredTarget","wrongBody","changedTarget","exterior",
+                                     "disk","diskWeakFit","diskLowConfidence","diskWrongTurn","diskWrongBody",
+                                     "diskSplit","diskShadow","diskStrip","diskHalfway","diskSmall","diskMatched",
+                                     "diskSecond","diskHand","diskAlias","diskHidden","diskRival","diskOtherWeak",
+                                     "diskDominant","diskTie","diskNoAnchor","diskNoChange","diskUnchanged"]
                         for kind in cases {
                             var expected=prior
                             if pending {expected[p]=color.rawValue}
                             var o=frame(expected)
                             let other:Occupancy=color == .white ? .black:.white
+                            let bodyCase=kind.hasPrefix("disk")
+                            let useHistory=["diskDominant","diskTie","diskNoAnchor","diskNoChange",
+                                            "diskUnchanged","diskStrip"].contains(kind)
                             let delta:Double=kind=="weakContrast" ? 0.04:0.22
                             o.readings[p] = .init(row:p/9,col:p%9,occupancy:kind=="wrongColor" ? other:color,
-                                confidence:kind=="weakLabel" ? 0.88:0.9375,delta:color == .white ? delta : -delta)
+                                confidence:kind=="weakLabel" || kind=="diskLowConfidence" ? 0.88:0.9375,delta:color == .white ? delta : -delta)
                             o.readings[q] = .init(row:y,col:x,occupancy:.uncertain,confidence:0.63,
                                 delta:kind=="moved" ? 0.25 : -0.012)
                             let shift=kind=="halfway" ? 0.50:0.32
@@ -59,7 +82,18 @@ import Foundation
                             var changes=Policy.AppearanceComparison()
                             var occupied:Set<Int>=color == .white && !pending ? [p]:[]
                             var baseline=prior
+                            if bodyCase {o.footprints=[]}
+                            if useHistory && kind != "diskNoChange" {changes.stoneChanges=[p]}
                             switch kind {
+                            case "diskWeakFit":o.footprints=[shape(p,quality:0.81)]
+                            case "diskSplit":o.footprints=[shape(p,dx:0.5)]
+                            case "diskMatched":changes.matchedEmpty=[p]
+                            case "diskSecond":reading(&o,0,color,1)
+                            case "diskHand":o.handObstructed=true
+                            case "diskAlias":o.trackedAssignments=[p:q]
+                            case "diskRival":reading(&o,q,other,1)
+                            case "diskOtherWeak":reading(&o,p+1 == q ? p-1:p+1,.uncertain,0)
+
                             case "hand":o.handObstructed=true
                             case "light":o.lightingBlocked=true
                             case "manual":o.manualPoints=[q]
@@ -87,24 +121,53 @@ import Foundation
                                     let ink = i==0 || j==0
                                     let k=((y+1)*40+j)*401+(x+1)*40+i
                                     if ink && kind != "missingInk" && (!edge || i*nx+j*ny>=0) {pixels[k]=132}
-                                    if kind=="obscured" {pixels[k]=color == .black ? 238:23}
+                                    if kind=="obscured" || kind=="diskHidden" {pixels[k]=color == .black ? 238:23}
                                     if kind=="exterior" && (!edge || i*nx+j*ny < -6) {pixels[k]=29}
-                                    if kind != "blankTarget" {
+                                    if kind != "blankTarget" && !bodyCase {
                                         pixels[k+dy*40*401+dx*40]=(kind=="wrongBody" ? other:color) == .white ? 240:30
+                                    }
+                                }
+                            }
+                            let before=GrayFrame(width:401,height:401,pixels:pixels)
+                            if bodyCase {
+                                // A complete camera disk with no outline metadata. For
+                                // history cases obscure the rim on both sides of one
+                                // axis. Only a distinct change can then locate it.
+                                let target=(p/9+1)*40*401+(p%9+1)*40
+                                let tone:UInt8=(kind=="diskWrongBody" ? other:color) == .white ? 240:30
+                                for j in -29...29 {
+                                    for i in -29...29 {
+                                        let x=i-(kind=="diskHalfway" ? 18:0)
+                                        let r2=x*x+j*j
+                                        let radius=kind=="diskSmall" ? 10:20
+                                        let paint=kind=="diskStrip" ? abs(j)<=10 :
+                                            (kind=="diskShadow" || r2<=radius*radius ||
+                                             (useHistory && abs(j)<=20 && abs(i)>=14))
+                                        if paint {
+                                            pixels[target+j*401+i]=tone
+                                            if kind=="diskTie" {pixels[40*401+40+j*401+i]=tone}
+                                        }
                                     }
                                 }
                             }
                             let image=GrayFrame(width:401,height:401,pixels:pixels)
                             let result=Policy.reconcile(observation:o,expected:expected,
                                 accepted:kind=="unknownPrior" ? nil:baseline,pendingPoint:pending ? p:nil,
-                                expectedPlacementColor:color,quarantined:kind=="quarantine" ? [q]:[],
+                                expectedPlacementColor:kind=="diskWrongTurn" ? other:color,
+                                quarantined:kind=="quarantine" ? [q]:[],
                                 independentlyOccupied:occupied,appearance:changes,
                                 placementImage:kind=="noImage" ? nil:(image,grid),
+                                placementReference:useHistory && kind != "diskNoAnchor"
+                                    ? (kind=="diskUnchanged" ? image:before,grid):nil,
                                 prisonerPoints:kind=="capture" ? [q]:[])
                             let resolved=result.values[p]==color.rawValue && result.values[q]=="empty" &&
                                 result.freshPoints.contains(p) && result.freshEmptyPlacementNeighbors[p]==[q] &&
                                 result.uniquelyLocatedPoints.contains(p) && result.unresolvedPlacementNeighbors[p]==nil
-                            check(resolved == (kind=="visible"),
+                            let positive=["visible","disk","diskWeakFit","diskLowConfidence","diskDominant"].contains(kind)
+                            if kind=="diskDominant" {
+                                check(result.placementSupport?.dominantChange==true,"Clear localized change at the target")
+                            }
+                            check(resolved == positive,
                                   "Neighbor \(q), target \(p), \(color), pending \(pending), \(kind)")
                         }
                     }

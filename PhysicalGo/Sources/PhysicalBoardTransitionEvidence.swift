@@ -11,6 +11,7 @@ enum PhysicalBoardTransitionEvidence {
     }
     struct AppearanceComparison {
         var changedTargets=Set<Int>()
+        var stoneChanges=Set<Int>()
         var supportedEmpty=Set<Int>()
         var matchedEmpty=Set<Int>()
         var matchedWhiteSurface=Set<Int>()
@@ -20,6 +21,7 @@ enum PhysicalBoardTransitionEvidence {
     }
     struct Result {
         var valid=false
+        var placementSupport:PlacementSupport?
         var values:[String?]
         var freshPoints=Set<Int>()
         var freshOpticalTargetPoints=Set<Int>()
@@ -48,6 +50,53 @@ enum PhysicalBoardTransitionEvidence {
         var edgeProfiles=[Int:EdgeProfile]()
         var projectedEmptyNeighbors=Set<Int>()
         var reusedPlacementNeighbors=[Int:[Int]]()
+    }
+
+    // A fit can fail where adjacent stones hide part of the rim. Sample the
+    // current frame in board units instead of promoting a rejected fit. The
+    // score ranks support for the sole observed addition, never rival stones.
+    struct PlacementSupport {
+        let point:Int,changed:Bool
+        var inner=0,extent=0,boundaries=0,oppositePairs=0
+        var change:HistoryAppearancePatch.LocalChange?
+        var dominantChange:Bool {changed && change?.dominant==true}
+        // Each family contributes at most 16. Opposite edges help distinguish
+        // a disk from a shadow boundary. A signed change since the verified
+        // position can make up for four hidden samples. This is not a probability.
+        var score:Int {inner + extent + boundaries + 2*oppositePairs + (changed ? 4:0)}
+        var sufficient:Bool {
+            // A clear local change in the right direction plus a broad
+            // matching center can identify a stone even with its rim hidden.
+            guard inner>=12,extent>=8 else {return false}
+            if let change,change.strongestOther>=0.15 && !change.dominant {return false}
+            return dominantChange || (boundaries>=8 && oppositePairs>=2 && score>=40)
+        }
+    }
+
+    private static func placementSupport(_ frame:GrayFrame,grid:BoardCalibration,point:Int,
+                                         color:Occupancy,changed:Bool)->PlacementSupport? {
+        let x=Double(point%grid.size),y=Double(point/grid.size)
+        var result=PlacementSupport(point:point,changed:changed)
+        var edges=Set<Int>()
+        func body(_ v:Double)->Bool {color == .black ? v<0.35 : v>0.80}
+        for i in 0..<16 {
+            let angle=Double(i)*Double.pi/8,dx=cos(angle),dy=sin(angle)
+            func sample(_ radius:Double)->Double? {
+                frame.patchMean(grid.point(col:x+dx*radius,row:y+dy*radius))
+            }
+            // Halfway to the nominal rim, just inside it, and beyond it.
+            guard let inside=sample(0.22),let rim=sample(0.44),let outside=sample(0.68) else {return nil}
+            guard body(inside) else {continue}
+            result.inner+=1
+            if body(rim) {result.extent+=1}
+            let contrast=color == .black ? outside-inside : inside-outside
+            if !body(outside),contrast>=0.15 {
+                edges.insert(i)
+                if edges.contains(i-8) {result.oppositePairs+=1}
+            }
+        }
+        result.boundaries=edges.count
+        return result
     }
 
     static func supportsCenteredOutline(_ shape:StoneFootprint,at crossing:ImagePoint)->Bool {
@@ -196,6 +245,7 @@ enum PhysicalBoardTransitionEvidence {
                           appearance:AppearanceComparison?=nil,
                           opticalWhiteTarget:KnownPendingWhiteEvidence.OpticalTargetWitness?=nil,
                           placementImage:(frame:GrayFrame,grid:BoardCalibration)?=nil,
+                          placementReference:(frame:GrayFrame,grid:BoardCalibration)?=nil,
                           prisonerPoints:Set<Int>=[],capturedEdgeEmptyProof:Set<Int>=[],
                           stabilizedEmptyRestorations:Set<Int>=[],
                           markedWhiteFits:Set<Int>=[],earlyReplyColor:Occupancy?=nil,
@@ -382,9 +432,9 @@ enum PhysicalBoardTransitionEvidence {
                     (0.36...0.65).contains($0.radiusCol) && (0.36...0.65).contains($0.radiusRow)}) else {continue}
             result.uniquelyLocatedPoints.insert(p)
         }
-        func separatedOutline(_ disk:StoneFootprint,at p:Int)->Bool {
+        func separatedOutline(_ disk:StoneFootprint,at p:Int,minimumQuality:Double=0.86)->Bool {
             let row=p/size,col=p%size,center=ImagePoint(x:Double(col),y:Double(row))
-            guard disk.quality>=0.86,(0.36...0.65).contains(disk.radiusCol),
+            guard disk.quality>=minimumQuality,(0.36...0.65).contains(disk.radiusCol),
                   (0.36...0.65).contains(disk.radiusRow),disk.contains(center,padding:-0.08) else {return false}
             let distance=hypot(disk.center.x-center.x,disk.center.y-center.y)
             for r in max(0,row-1)...min(size-1,row+1) {
@@ -532,10 +582,10 @@ enum PhysicalBoardTransitionEvidence {
         result.challengePoints.formUnion(geometricChallenges)
         result.weakWhiteChallengePoints=result.weakWhiteChallengePoints.intersection(result.challengePoints)
             .subtracting(Set(expected.indices.filter {hasObject($0)})).subtracting(geometricChallenges)
-        // A current, separated outline plus the printed crossing can resolve
-        // a displaced stone. Defer assignment until ALL weak neighbors pass.
+        // Locate the stone independently of the visible neighboring grid.
+        // Defer assignment until ALL weak neighbors pass.
         // The older hidden-edge proof stays limited to an inward Black move.
-        var outlinedPlacement:Int?
+        var locatedPlacement:Int?
         func exposedNeighbor(_ q:Int,beside p:Int,profile:EdgeProfile?)->Bool {
             guard pendingPoint==nil || pendingPoint==p,let image=placementImage,image.grid.size==size,
                   pendingPoint==nil ? expected[p]=="empty" : expected[p]==expectedPlacementColor?.rawValue,
@@ -559,15 +609,31 @@ enum PhysicalBoardTransitionEvidence {
             }) else {return false}
             let orthogonal=abs(crossing.x-other.x)+abs(crossing.y-other.y)==1
             // Preserve the direct dark-center proof for strong pending Black
-            // moves, including cases with no fitted rim. All other placements
-            // need their own separated outline and a matching observed body.
+            // moves, including cases with no fitted rim. For either color or
+            // turn an independent body measurement can replace a missing fit.
             let directBlack=pendingPoint==p && target.occupancy == .black && orthogonal &&
                 target.confidence>=0.95
+            guard appearance?.matchedEmpty.contains(p) != true else {return false}
             if !directBlack {
-                guard target.confidence>=0.90,let disk=own.first,separatedOutline(disk,at:p),
-                      !observation.coveredGridPoints.contains(p),
-                      result.changedPoints.isSubset(of:[p]),!geometricChallenges.contains(q),
-                      appearance?.matchedEmpty.contains(p) != true else {return false}
+                guard !observation.coveredGridPoints.contains(p),
+                      result.changedPoints.isSubset(of:[p]),!geometricChallenges.contains(q) else {return false}
+                if !(target.confidence>=0.90 && own.first.map({separatedOutline($0,at:p)})==true) {
+                    // An existing shape must still unambiguously own this
+                    // crossing. Never overrule a split assignment with pixels.
+                    guard !result.ambiguousPoints.contains(p),
+                          own.allSatisfy({separatedOutline($0,at:p,minimumQuality:0.78)}),
+                          result.edgeProfiles[q] != .inwardBlack else {return false}
+                    if result.placementSupport==nil {
+                        result.placementSupport=placementSupport(image.frame,grid:image.grid,point:p,
+                            color:target.occupancy,changed:appearance?.stoneChanges.contains(p)==true)
+                        if result.placementSupport?.changed==true,let prior=placementReference {
+                            result.placementSupport?.change=HistoryAppearancePatch.localChange(
+                                previous:prior.frame,previousGrid:prior.grid,current:image.frame,
+                                currentGrid:image.grid,point:p,color:target.occupancy)
+                        }
+                    }
+                    guard result.placementSupport?.sufficient==true else {return false}
+                }
             }
             if let disk=own.first {
                 let distance=hypot(disk.center.x-crossing.x,disk.center.y-crossing.y)
@@ -601,7 +667,7 @@ enum PhysicalBoardTransitionEvidence {
             }
             guard exposedBesideStone(image.frame,grid:image.grid,empty:q,stone:p,
                                      color:target.occupancy,requireCompleteEdge:weak) else {return false}
-            if !directBlack {outlinedPlacement=p}
+            if !directBlack {locatedPlacement=p}
             return true
         }
         // Keep the original neighbor rule for every new stone, including wrong
@@ -651,10 +717,10 @@ enum PhysicalBoardTransitionEvidence {
                 }
             }
         }
-        if let p=outlinedPlacement,result.unresolvedPlacementNeighbors[p]==nil {
+        if let p=locatedPlacement,result.unresolvedPlacementNeighbors[p]==nil {
             result.ambiguousPoints.remove(p)
             result.uniquelyLocatedPoints.insert(p)
-            // The new White disk itself can trigger the optical object check
+            // The new White stone itself can trigger the optical object check
             // at the formerly empty target. Never release another crossing.
             if pendingPoint==nil,byPoint[p]?.occupancy == .white,directOpticalObjects.contains(p) {
                 geometricChallenges.remove(p)
