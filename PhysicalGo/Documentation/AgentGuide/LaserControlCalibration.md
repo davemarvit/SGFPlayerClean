@@ -1,5 +1,15 @@
 # Laser control, calibration and thermal holding
 
+## December 16 — Build 341 installed, second D6 preflight stopped after READY
+
+**Leave Black 99 D6 empty, leave White D7 in place and hold White 100.** White 98 E8 remains the last accepted move. Build 341 (e8e217f) and unchanged host 6885296 are installed and verified. The game remains paused, the app is closed and both ports are free. The last controller status was OFF. This trial opened no controller and obtained no new hardware readback. [Installed receipt](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-anchor/release341/installed-receipt.json>)
+
+Paused camera views 125, 135 and 145 matched all 361 points. Launcher checks passed on frames 254, 271 and 286. The owner sent READY. The second camera preflight at launcher line 393 failed before controller identity. There was no controller child, shutdown receipt or Resume. The closure pins the unchanged game and clocks. [Build 341 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-anchor/Trial.md>) [Closure before controller](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/d6-anchor-1/closed-before-controller.json>)
+
+The live window recorded 101 lightweight checks in 170 callbacks, 143 clears, 14 timeouts and 13 busy results. Median capture age was 90.315 ms. Frame 332 took the lightweight path, frames 333–336 fell back, frame 336 expired and frame 337 was busy. The exact refused read and the reason for fallback remain unknown. [Preflight timing](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-anchor/preflight-summary.json>)
+
+Keep the 200 ms capture lifetime. Investigate fallback and startup reader timing offline against the saved trace before a fresh authorization decision. The trial did not reach physical verification of the optical recovery or D6 placement and capture.
+
 ## December 16 — Build 341 anchored preflight recovery verified in inactive staging
 
 **Leave Black 99 D6 empty, leave White D7 in place and hold White 100.** White 98 E8 is the last accepted move. Build 340 (ca9f152) and host 6885296 remain installed. The saved game and clocks remain unchanged, the game is paused, the app is closed and both serial ports are free. The build 340 preflight never opened the controller.

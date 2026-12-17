@@ -66,6 +66,16 @@ Build 340 used full stone detection under the 200 ms direct-camera lifetime when
 
 The build 341 runner separates launcher startup from the paused board comparison. After bridge startup, it requires three new complete views and a fresh clear frame with matching OFF before one Resume. Wait for fresh authorization before installation or live work. Verify only Black 99 D6 with White D7 removed and White D5 retained, then pause with White 100 on hold. [Build 341 attended procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-anchor/Attended.md>)
 
+## December 16 — Build 341 installed, second D6 preflight stopped after READY
+
+**Leave Black 99 D6 empty, leave White D7 in place and hold White 100.** White 98 E8 remains the last accepted move. Build 341 (e8e217f) and unchanged host 6885296 are installed and verified. The game remains paused, the app is closed and both ports are free. The last controller status was OFF. This trial opened no controller and obtained no new hardware readback. [Installed receipt](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-anchor/release341/installed-receipt.json>)
+
+Paused camera views 125, 135 and 145 matched all 361 points. Launcher checks passed on frames 254, 271 and 286. The owner sent READY. The second camera preflight at launcher line 393 failed before controller identity. There was no controller child, shutdown receipt or Resume. The closure pins the unchanged game and clocks. [Build 341 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-anchor/Trial.md>) [Closure before controller](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/d6-anchor-1/closed-before-controller.json>)
+
+The live window recorded 101 lightweight checks in 170 callbacks, 143 clears, 14 timeouts and 13 busy results. Median capture age was 90.315 ms. Frame 332 took the lightweight path, frames 333–336 fell back, frame 336 expired and frame 337 was busy. The exact refused read and the reason for fallback remain unknown. [Preflight timing](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-anchor/preflight-summary.json>)
+
+Keep the 200 ms capture lifetime. Investigate fallback and startup reader timing offline against the saved trace before a fresh authorization decision. The trial did not reach physical verification of the optical recovery or D6 placement and capture.
+
 ## Bug and fix history
 
 **Start with what the player saw.** Find the closest symptom below, then match the failing step, motor or camera evidence and deployed version. A different step with the same symptom is a possible variant. Call it a regression when an earlier passing case fails again under comparable conditions. A clean restart alone cannot establish a fix. Each linked report gives the original observations and the checks available at that checkpoint.
