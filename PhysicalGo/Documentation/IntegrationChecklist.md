@@ -1,3 +1,11 @@
+## December 17 — Stationary hold implementation tested offline
+
+**December 17 · Host 346ec5f passed offline.** On a verified stationary AI hold, any adjacent wooden pair can now settle the movement check before interior tracking. All four pairs passed synthetic tests. The recorded right and bottom sides worked on all 42 D6 images including 482. All 27 adverse controls refused. Source and an isolated runtime each passed 205 tests and matched both replay reports. [D6 edge-first qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-edge-first/Result.md>)
+
+Signed native 342 and host c36a692 remain installed and closed after the single interrupted trial. No successor staged or installed. White 98 E8, pending Black 99 D6, clocks and SGF match the closed evidence. Leave D6 empty and White D7 and D5 in place. Hold White 100. Setup grid and perimeter match the installation receipt. The reference cache saved during prior shutdown is bound to that grid. Preserve the [post-trial files](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-edge-first/closed-state.json>) for successor checks. Keep the 200 ms limit.
+
+The retired runner cannot be reused. Verify available space before staging or recording. Require a fresh attended confirmation of unchanged equipment, unchanged board and clear hands before installation, launch or hardware access. Verify the position and OFF again before Resume.
+
 ## December 17 — Stationary edge check measured offline
 
 On all 42 retained images after the signal, the right and bottom wooden sides agreed. Frame 482 implied 0.21 px of movement at D6. The existing edge check took 2.38–2.74 ms median across two offline passes on decoded images. The host still checks interior tracks first. No new installation or trial. Native 342 and c36a692 remain closed after verified full OFF. D6 stays empty, D7 and D5 white, White 100 on hold. [D6 edge measurements](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/RimHold.md>)

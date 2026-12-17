@@ -2,7 +2,7 @@
 
 Use this map to find the first check that stopped a turn and to see where the same decision is repeated. Follow the **question** across components. A board position, an image-to-board map, a motor position and a measured laser landing can each be correct while another is wrong.
 
-**Scope** · December 17, 2026. Native 342, feedback-first AI play, AimControl v44. Host `c36a692` installed. [D6 physical trial][rim] · [Point timing][cost]. [Installation and live evidence](IntegrationChecklist.md) · [Priorities](ImplementationRoadmap.md) · [Decision history](DesignAndDecisionHistory.md) · [Source and package tests][qualification]
+**Scope** · December 17, 2026. Native 342, feedback-first AI play, AimControl v44. Host `c36a692` installed. Stationary P5 changes in `346ec5f` tested offline. [D6 physical trial][rim] · [Point timing][cost]. [Installation and live evidence](IntegrationChecklist.md) · [Priorities](ImplementationRoadmap.md) · [Decision history](DesignAndDecisionHistory.md) · [Source and package tests][qualification]
 
 ## Start here
 
@@ -89,7 +89,11 @@ A clean run of R3a and R3b requests six fresh image checks. For that path the ch
 
 **Installed P5.** Interior feature tracking can reject a frame before the host examines the wood. This happened on frame 482.
 
-**Intended P5.** Compare adjacent wooden sides first using the original verified reference. Adequate agreement with fixed camera geometry should finish the movement check. Use detailed registration only if support is weak or observations conflict. Keep independent cue and safety checks. On all 42 retained images after the signal, the right and bottom wooden sides agreed. Frame 482 implied 0.21 px of movement at D6. The existing edge check took 2.38–2.74 ms median across two offline passes on decoded images. [D6 edge measurements](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/RimHold.md>)
+**P5 in 346ec5f, offline.** After an adequate AI observation, an unchanged target, map and light plus a fresh exact motor pose permit the stationary check. Confirm the frame identity, age, alignment and clear view. Compare all visible wooden sides with the original DARK view. Any adjacent pair can supply the two directions. Extra strong sides must agree.
+
+* When apparent motion is small, check fixed patches one row in and sample for broad coverage loss. These fixed comparisons guard against perspective changes and covers without searching for moving crossings. With adequate evidence, check the native grid and continue to actual dot verification.
+* Missing adjacent support, possible motion or uncertain detail calls the detailed tracker on the same image. Retain changed patches as suspects for the local check. A contradictory fit or definite movement still interrupts guidance.
+* This branch neither changes the map nor refreshes it. Initial acquisition, board-wide retry, renewal and the independent 200 ms limit keep their existing checks. The right and bottom sides worked on all 42 retained D6 views. The other pairs passed synthetic tests. [D6 edge-first qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-edge-first/Result.md>)
 
 ### Review after the monitored D6 trial
 
@@ -128,6 +132,8 @@ Values below describe different operations. Durations are limits, not expected d
 | Safety and light | [Native safety][safety] 200 ms from capture. Host camera age 600 ms. Optical publication age 5 s. Host light lifetime 55 s. | Independent clocks. A screen update, a reusable alignment or a fresh optical result cannot extend light or safety authority. Record which one expired first. |
 
 ## Preventing a repeat
+
+The [held-operation test](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/Host tests/test_alignment_contract.py>) fails if interior tracking runs before adequate edges settle the question. The [offline qualifier](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-edge-first/qualify.py>) requires it and the seven stationary cases by name, then compares the exact recorded reports on source and an isolated runtime. Repeat on the actual release before activation.
 
 1. **Trace one decision across every entry.** Check R3a, R3b, P3 standby and point, P4 travel and landing, P5 lit acquisition and hold, then P6 recovery. Record bypasses. The [feedback-first runtime][runtime] uses standby preparation for diagnostics where enabled. The separate legacy alignment worker does not establish a reusable point mapping on this route.
 2. **Make the failure executable.** Add the failing behavior and the nearest case where continuing would be wrong to the [alignment regression suite][contract]. Run it against the previous host to establish that the test distinguishes the behavior. Preserve the exact failure, original reference, frame identities and setup for replay.

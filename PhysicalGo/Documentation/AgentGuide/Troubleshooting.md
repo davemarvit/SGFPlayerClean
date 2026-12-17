@@ -8,6 +8,10 @@ The linked trial reports preserve recent evidence.
 Do not turn a plausible explanation into a diagnosed cause without reproducing
 or measuring it.
 
+## December 17 — Any adjacent pair first on verified AI holds · 346ec5f offline
+
+Check the host identity first. On 346ec5f, inspect the original frame, request role, held pose, `stationary_edges`, and any `edge_fallback`. The ordinary stationary path has no interior p95. Look for an unsupported pair, apparent motion, lost detail or coverage before treating a tracking call as a regression. For adequate stationary evidence, replay with optical flow forbidden. Keep frame 482 and the perspective and center-cover controls together. [D6 edge-first qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-edge-first/Result.md>)
+
 ## December 17 — Host c36a692 installed, D6 hold interrupted on frame 482
 
 When an adequate dot disappears and never returns, compare the original host rejection with the first obstructed frame and the first OFF request. In d6-rim-1 the hand observer missed a short fault. Light transitions and the native trace retained the original reason. The later replacement/OFF text came from cleanup. The two retained failure bundles describe one frame. Host patch matching rejected a reverse competitor, then native paused before hand obstruction. Keep the saved D6 pending. [D6 hold and offline replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/Trial.md>)
