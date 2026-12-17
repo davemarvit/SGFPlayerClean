@@ -396,20 +396,25 @@ import ImageIO
         check(revokedPipeline.rawDetectorCacheSnapshotForTesting().entries==0,
             "Revoked pending input seeded/reused a detector-cache entry")
 
-        let midflightPipeline=CameraAnalysisPipeline(),midflightTarget=image()
-        var midflightInput=input(midflightTarget,ProcessInfo.processInfo.systemUptime,reference:reference)
-        let midflightCapture=ProcessInfo.processInfo.systemUptime-0.01
-        midflightInput.originalCaptureUptime=midflightCapture;midflightInput.trackingTime=midflightCapture
-        let midflightLock=NSLock()
-        var currentCalls=0
-        let midflightPublished=DispatchSemaphore(value:0)
-        midflightPipeline.submitPendingSafety(midflightInput,scope:"midflight-revoke",current:{
-            midflightLock.lock();defer {midflightLock.unlock()};currentCalls+=1;return currentCalls==1
-        },publish:{_ in midflightPublished.signal()})
-        _=midflightPipeline.rawDetectorCacheSnapshotForTesting()
-        check(currentCalls>=3 && !waitSignal(midflightPublished,seconds:0) &&
-              midflightPipeline.rawDetectorCacheSnapshotForTesting().entries==0,
-            "Midflight-revoked pending work published or retained raw cache authority")
+        // Revocation before publication short-circuits the cache path.
+        // Separately revoke after delivery to exercise the cache fence.
+        for revokeAt in [2,3] {
+            let pipeline=CameraAnalysisPipeline(),target=image()
+            let capture=ProcessInfo.processInfo.systemUptime-0.01
+            let work=input(target,capture,reference:reference)
+            let lock=NSLock()
+            var currentCalls=0
+            let published=DispatchSemaphore(value:0)
+            pipeline.submitPendingSafety(work,scope:"midflight-revoke",current:{
+                lock.lock();defer {lock.unlock()}
+                currentCalls+=1
+                return currentCalls<revokeAt
+            },publish:{_ in published.signal()})
+            let snapshot=pipeline.rawDetectorCacheSnapshotForTesting()
+            check(currentCalls>=revokeAt,"Revocation point was never reached")
+            check(waitSignal(published,seconds:0)==(revokeAt==3),"Publication crossed the revocation fence")
+            check(snapshot.entries==0,"Revoked work retained cache authority")
+        }
 
         print("PASS \(checks) raw detector cache checks")
     }
