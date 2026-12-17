@@ -1,3 +1,13 @@
+## December 17 — Host fc79c2a installed, D6 stopped after a visible correction
+
+**Keep D6 empty, White D7 and D5 in place and hold White 100.** Build 342 and host fc79c2a are installed and verified. White 98 E8 is accepted. Black 99 D6 remains saved and unplaced. White advanced 22.015 s. The app is closed, full OFF confirmed and both ports released. The original fault and two image batches are preserved. No reset.
+
+Six full-board comparisons passed before Resume. The motors took the ordinary approach, leaving the short motor test unexercised. Reuse declined twice on app-grid differences. Both independent fits succeeded. First light appeared at +19.070 s. One tilt correction preceded the frame 217 app-grid refusal. No sustained placement cue followed.
+
+Frame 217 shifted one estimated corner 2.980 px from the dark reference against a 2 px gate. Median tracked motion was 0.059 px across 160 features and the largest wood motion was 0.116 px. In the installed fixed-map replay frames 216, 218 and 219 passed. Frame 218 was captured 93 ms after 217. The evidence favors transient estimator variation. The 200 ms safety check did not trigger this stop.
+
+Investigate the illuminated grid check offline before another attended trial. Test fresh independent confirmation for a transient discrepancy and controls for persistent movement, stale evidence, hands and loss of authority. Keep the 200 ms safety limit and independent illumination deadlines. Mac free space 81.42 GB. The incident remains protected locally. [D6 attended result and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-align/Trial.md>)
+
 ## December 17 — D6 board alignment reuse verified offline
 
 **Keep D6 empty, White D7 and D5 in place and hold White 100.** The installed system remains build 342 with host b480200. The app is closed. The last recorded shutdown verified full OFF. White 98 E8 is accepted and the original Black 99 D6 decision is saved and unplaced. Neither clock advanced during offline work.

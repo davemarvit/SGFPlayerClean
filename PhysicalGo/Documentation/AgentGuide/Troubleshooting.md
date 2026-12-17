@@ -8,6 +8,10 @@ The linked trial reports preserve recent evidence.
 Do not turn a plausible explanation into a diagnosed cause without reproducing
 or measuring it.
 
+## December 17 — Host fc79c2a installed, D6 stopped after a visible correction
+
+Six full-board comparisons passed before Resume. The motors took the ordinary approach, leaving the short motor test unexercised. Reuse declined twice on app-grid differences. Both independent fits succeeded. First light appeared at +19.070 s. One tilt correction preceded the frame 217 app-grid refusal. No sustained placement cue followed. Frame 217 shifted one estimated corner 2.980 px from the dark reference against a 2 px gate. Median tracked motion was 0.059 px across 160 features and the largest wood motion was 0.116 px. In the installed fixed-map replay frames 216, 218 and 219 passed. Frame 218 was captured 93 ms after 217. The evidence favors transient estimator variation. The 200 ms safety check did not trigger this stop. [D6 attended result and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-align/Trial.md>)
+
 ## December 17 — D6 board alignment reuse verified offline
 
 A dark GOTO followed by a registration refusal can be the outward leg of a short encoder test. Check the original command and current_encoder_start event. For each calibrated_dark_scene_refreshed record inspect stage, frame and alignment_reused. A refusal of reuse can lead to a new fit. Check the actual fit outcome, occupancy and first light separately. [D6 alignment results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-align/Result.md>)
