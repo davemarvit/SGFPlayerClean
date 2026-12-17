@@ -1,3 +1,9 @@
+## Following a turn across the app, host and controller
+
+[Interactive component map](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/architecture-map/Map.html>) · [Source guide and fault isolation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/architecture-map/Architecture.md>) · [E7 evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-aperture/Result.md>)
+
+The native app owns game state, clocks and recognition. The guidance host owns optical qualification. AimControl owns equipment state. Trace the last confirmed milestone across these boundaries. Keep the original request and first refusal alongside later OFF receipts.
+
 ## December 16 — E7 geometry passed and first stationary hold refused
 
 **White 96 F8 accepted. Leave Black 97 E7 empty and hold White 98.** Physical Go 0.338 build 339 (590ffe2) and host 4b2499c are installed and verified. The game is paused, the app is closed, the driver exited 0, AimControl v44 confirmed full OFF and both serial ports are free.
