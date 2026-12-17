@@ -6,6 +6,10 @@ in [IntegrationChecklist.md](IntegrationChecklist.md), with the November 24 came
 and handoff findings in [CameraFreshnessReliability.md](CameraFreshnessReliability.md).
 Do not operate from an older running-driver or READY entry.
 
+## December 17 — Host 656e335 installed, D6 stopped before controller startup
+
+Three paused views matched every crossing. Launcher frames 217 and 222 passed. The third independent alignment failed on frame 225 and again on 228. One quadrant supplied only one and then zero independent grid tracks for the fallback fit from the wooden edges. The 200 ms safety check did not expire. No lit playability check or cue occurred. The installed replay reproduced both failures. Both frames passed fixed-map pixel checks against all three earlier paused images. Each reference exceeded the 10 s reuse age. The two newer successful launcher images were not retained. [D6 startup trial and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-playable/Trial.md>)
+
 ## December 17 — D6 alignment by intersection, qualified offline
 
 Frame 217 moved the estimated corner by 2.980 px but the median image track moved only 0.059 px. The installed host invalidated its optical reference, so even the recovered frame 218 could not continue. In staged host 656e335, inspect `grid_playability` for the distance left to a neighboring cell. Nonpositive margin anywhere, invalid projections or excessive setup error still withhold reuse. A centering hint between intersections cannot borrow this proof. Check measured motion, exposure deadlines, freshness and controller logs separately before diagnosing a pause. [D6 evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-playable/Result.md>)

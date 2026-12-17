@@ -4,6 +4,10 @@
 
 The native app owns game state, clocks and recognition. The guidance host owns optical qualification. AimControl owns equipment state. Trace the last confirmed milestone across these boundaries. Keep the original request and first refusal alongside later OFF receipts.
 
+## December 17 — Host 656e335 installed, D6 stopped before controller startup
+
+Three paused views matched every crossing. Launcher frames 217 and 222 passed. The third independent alignment failed on frame 225 and again on 228. One quadrant supplied only one and then zero independent grid tracks for the fallback fit from the wooden edges. The 200 ms safety check did not expire. No lit playability check or cue occurred. The installed replay reproduced both failures. Both frames passed fixed-map pixel checks against all three earlier paused images. Each reference exceeded the 10 s reuse age. The two newer successful launcher images were not retained. [D6 startup trial and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-playable/Trial.md>) The launcher currently fits each frame independently in [camera_preflight](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/Tools/launch_reviewed_feedback.py>). The fixed-map check runs later in the guidance host.
+
 ## December 17 — D6 alignment by intersection, qualified offline
 
 Host 656e335 keeps the original verified map when image motion and edges support it. A native corner change above 2 px now triggers a comparison of two maps. At every crossing, the full 0.30-cell indication allowance must stay inside that crossing’s half-cell boundaries. This check runs only on that discrepancy and can repeat if it persists. It uses the current corners without requesting another image. The commissioned spacing and 8 px caps still apply. No new capture age, light or motor authority follows from agreement. Keep the 200 ms native safety limit.

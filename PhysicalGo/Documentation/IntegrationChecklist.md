@@ -1,3 +1,13 @@
+## December 17 — Host 656e335 installed, D6 stopped before controller startup
+
+**Keep D6 empty, White D7 and D5 in place and hold White 100.** Build 342 and host 656e335 are installed and verified. White 98 E8 is accepted. Black 99 D6 is saved and unplaced. The app closed before READY, controller access or Resume. Both serial ports are free. Prior full OFF remains the last hardware observation. The game, SGF and clocks are unchanged.
+
+Three paused views matched every crossing. Launcher frames 217 and 222 passed. The third independent alignment failed on frame 225 and again on 228. One quadrant supplied only one and then zero independent grid tracks for the fallback fit from the wooden edges. The 200 ms safety check did not expire. No lit playability check or cue occurred.
+
+The installed replay reproduced both failures. Both frames passed fixed-map pixel checks against all three earlier paused images. Each reference exceeded the 10 s reuse age. The two newer successful launcher images were not retained. [D6 startup trial and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-playable/Trial.md>)
+
+Next, test retaining the first verified alignment within the same launcher sequence and validating each fresh view against it. Preserve the reference alongside any failure. Keep the 200 ms safety limit, normal age, independent motion, hand, setup and controller checks. Fresh attendance is required before another installation or hardware attempt. The d6-playable-1 runner is spent.
+
 ## December 17 — D6 alignment by intersection, qualified offline
 
 **Keep D6 empty, White D7 and D5 in place and hold White 100.** White 98 E8 is accepted and Black 99 D6 is saved and unplaced. Build 342 and host fc79c2a remain installed. Host 656e335 is staged and inactive. The app remains closed. Last shutdown confirmed full OFF and both ports released. The save, elapsed clocks, SGF, calibration and first fault are preserved.
