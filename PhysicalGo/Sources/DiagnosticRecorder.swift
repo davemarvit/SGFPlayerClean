@@ -65,6 +65,7 @@ enum DiagnosticRecordingProfile: String {
     private var writingGap:(first:Double,last:Double,count:Int)?
     private var operations=[Int:Operation]()
     private var finishing=false
+    private var closeFailed=false
     private var endReason="Stopped by user"
     private var lastReference:CGImage?
     private var referencePath:String?
@@ -78,6 +79,7 @@ enum DiagnosticRecordingProfile: String {
     private let writeJournal:(FileHandle,Data)throws->Void
     private let encodeOriginal:((CGImage)throws->Data)?
     private let volumeRequirement:CaptureFolders.VolumeRequirement?
+    var onClosed:(@Sendable (URL)->Void)?
     init(root:URL=CaptureFolders.diagnostics,maximumPendingFrames:Int=12,archiveStorage:DiagnosticArchiveStorage?=nil,
          capacityProbe:@escaping(URL,Bool)throws->DiagnosticStorageCapacity = {try DiagnosticStorageCapacity.read($0,includeImportant:$1)},
          writeFile:@escaping(Data,URL)throws->Void = {try $0.write(to:$1,options:.atomic)},
@@ -124,14 +126,14 @@ enum DiagnosticRecordingProfile: String {
             handOutlineCheckpoint:handOutlineCheckpoint,startEvent:startEvent,
             archiveStorage:archiveStorage,minimumPayload:byteLimit==nil ? 64_000_000:nil,writeFile:writeFile,
             synchronizeJournal:synchronizeJournal,profile:profile,encodeOriginal:encodeOriginal,volumeRequirement:volumeRequirement,
-            writeJournal:writeJournal)
+            writeJournal:writeJournal,onClosed:onClosed)
         requestedRecordingBytes=requested;grantedRecordingBytes=nil
         writer.onAllocation={ [weak self] granted,capacity in
             guard let self,self.sessionID==id else {return}
             self.grantedRecordingBytes=granted;self.storageCapacity=capacity;self.storageCheckError=nil
         }
         worker=writer;sessionID=id;folder=url;nextFrame=0;nextOperation=0;nextAsset=0;writingGap=nil
-        operations=[:];finishing=false;endReason="Stopped by user";lastReference=nil;referencePath=nil;lastAnchorRevision=nil;anchorPath=nil;anchorInfo=nil
+        operations=[:];finishing=false;closeFailed=false;endReason="Stopped by user";lastReference=nil;referencePath=nil;lastAnchorRevision=nil;anchorPath=nil;anchorInfo=nil
         savedFrames=0;savedBytes=0;omittedImages=0;state = .capturing;status="Saving camera recording · game recording is separate."
         writer.onFailure={ [weak self] message,frames,bytes in
             guard let self,self.sessionID==id else {return}
@@ -214,6 +216,7 @@ enum DiagnosticRecordingProfile: String {
         startWithNextGame=false
         guard worker != nil,!finishing else {return}
         flushWritingGap()
+        closeFailed = closeFailed || failure
         endReason=reason
         event("capture stopping",details:["reason":reason,"pendingOperations":operations.count])
         state = .finishing;status=failure ? "Camera recording stopped: \(reason). Finishing saved files…" : "Finishing diagnostic files…"
@@ -221,11 +224,11 @@ enum DiagnosticRecordingProfile: String {
             for op in operations.values {event("operation canceled",details:["operationID":op.id,"reason":reason])}
             operations=[:]
         }
-        finishIfReady(failure:failure)
+        finishIfReady()
     }
-    private func finishIfReady(failure:Bool=false) {
+    private func finishIfReady() {
         guard state == .finishing,operations.isEmpty,!finishing,let writer=worker else {return}
-        finishing=true;let id=sessionID,reason=endReason
+        finishing=true;let id=sessionID,reason=endReason,failure=closeFailed
         writer.finish(reason:reason,status:failure ? "failed" : "complete") { [weak self] in
             guard let self,self.sessionID==id,self.worker != nil else {return}
             self.worker=nil;self.lastReference=nil;self.finishing=false
@@ -245,7 +248,7 @@ enum DiagnosticRecordingProfile: String {
         flushWritingGap()
         for op in operations.values {event("operation canceled",details:["operationID":op.id,"reason":"Application closing"])}
         operations=[:];state = .finishing
-        writer.finishSynchronously(reason:"Application closing")
+        writer.finishSynchronously(reason:"Application closing",status:closeFailed ? "failed" : "complete")
         worker=nil;lastReference=nil;state = .stopped;status="Camera recording saved."
     }
 }
@@ -305,6 +308,7 @@ private final class DiagnosticWriter {
     private let profile:DiagnosticRecordingProfile?
     private let encodeOriginal:((CGImage)throws->Data)?
     private let volumeRequirement:CaptureFolders.VolumeRequirement?
+    private let onClosed:(@Sendable (URL)->Void)?
     var onFailure:((String,Int,Int64)->Void)?
     var onAllocation:((Int64,DiagnosticStorageCapacity)->Void)?
     init(folder:URL,limit:Int64,requested:Int64,reserve:Int64,context:[String:Any],capacityProbe:@escaping(URL,Bool)throws->DiagnosticStorageCapacity,
@@ -312,11 +316,12 @@ private final class DiagnosticWriter {
          archiveStorage:DiagnosticArchiveStorage?,minimumPayload:Int64?,
          writeFile:@escaping(Data,URL)throws->Void,synchronizeJournal:@escaping(FileHandle)throws->Void,
          profile:DiagnosticRecordingProfile?,encodeOriginal:((CGImage)throws->Data)?,volumeRequirement:CaptureFolders.VolumeRequirement?,
-         writeJournal:@escaping(FileHandle,Data)throws->Void) {
+         writeJournal:@escaping(FileHandle,Data)throws->Void,onClosed:(@Sendable (URL)->Void)?) {
         self.folder=folder;self.limit=limit;self.requested=requested;self.reserve=reserve;self.context=context;self.writeFile=writeFile;self.capacityProbe=capacityProbe
         self.synchronizeJournal=synchronizeJournal;self.profile=profile;self.encodeOriginal=encodeOriginal
         self.volumeRequirement=volumeRequirement
         self.writeJournal=writeJournal
+        self.onClosed=onClosed
         if profile != nil {
             let encoders=OperationQueue()
             encoders.name="PhysicalGo.incidentPNGEncoding"
@@ -660,12 +665,13 @@ private final class DiagnosticWriter {
             try manifest(status:status,reason:reason);try synchronize()
             try progress(status:status,reason:reason)
             try handle?.close();handle=nil;closed=true;lease=nil
+            if status=="complete" {onClosed?(folder)}
         }catch {abort(error)}
     }
     func finish(reason:String,status:String="complete",completion:@escaping()->Void) {
         enqueue {self.complete(reason,status:status);DispatchQueue.main.async {completion()}}
     }
-    func finishSynchronously(reason:String) {queue.sync {complete(reason)}}
+    func finishSynchronously(reason:String,status:String) {queue.sync {complete(reason,status:status)}}
 }
 
 @MainActor extension DiagnosticArchiveStorage {

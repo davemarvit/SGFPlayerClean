@@ -13,3 +13,7 @@ __pycache__/
 
 # Official HumanSL weights are fetched and verified by prepare_human_model.py.
 /PhysicalGo/Resources/AI/*.bin.gz
+
+# Optional staging for reproducible exports when an out-of-tree destination is unavailable.
+# Put unique recordings, receipts, manifests and source outside this directory.
+/.checkpoint-output/

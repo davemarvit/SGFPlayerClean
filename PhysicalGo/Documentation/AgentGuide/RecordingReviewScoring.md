@@ -44,6 +44,25 @@ The numbered cases, intended reconciliation behavior and acceptance criteria are
 maintained in [LivePositionIssues.md](../LivePositionIssues.md). Read the specific
 case and latest follow-up before generalizing from an older incident.
 
+## Camera archive handoff and storage status
+
+[CaptureArchiveStatus.swift](../../Sources/CaptureArchiveStatus.swift) owns the local
+archive inbox and storage indicator. The app refreshes the display at launch,
+after volume changes, and when the user opens or refreshes the storage details.
+The banner shows low recording-disk space and T9 identity or transfer issues
+without blocking the game. Transfer figures in the details come from the latest
+archive tool report. Opening or refreshing the details also counts unread local
+closure tickets by filename.
+
+The [diagnostic recorder](../../Sources/DiagnosticRecorder.swift) submits a ticket
+after its journal and writer lease close successfully. An
+[incident recording](../../Sources/IncidentCameraRecording.swift) submits after
+publishing its stopped receipt with zero omitted originals. Both tickets reference
+the finished recording and its final `session.json`. The inbox is under
+`~/Library/Application Support/Physical Go Storage`. The app's handoff consists
+of this local ticket. Existing rotation can still retire an unpinned diagnostic
+archive. Use the recording's Keep control for evidence that must stay local.
+
 ## Scoring is an explicit agreement
 
 [PhysicalScoring.swift](../../Sources/PhysicalScoring.swift) reuses KataGo transport,

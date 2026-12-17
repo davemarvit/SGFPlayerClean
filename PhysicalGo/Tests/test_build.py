@@ -37,6 +37,11 @@ class BuildTests(unittest.TestCase):
             # The recorder probe reads stdin and its checkpoint tool requires an explicit work directory.
             'RecorderOrderProbe.swift', 'RecorderOrderCheckpointTests.swift',
         }
+        # This decoder probe consumes a saved rejection snapshot. It cannot
+        # be launched as a no-argument suite by --all-tests.
+        probe = ROOT / 'Tests/TimingStatusContractTests.swift'
+        self.assertIn('CommandLine.arguments[1]', probe.read_text())
+        tools.add(probe.name)
         for path in (ROOT / 'Tests').glob('*.swift'):
             if re.search(r'@main\b', path.read_text()) and path.name not in tools:
                 self.assertIn(path, registered, f'Unregistered regression: {path.name}')

@@ -56,6 +56,11 @@ if args.all_tests or len(selected) > 1:
         print('Failed: ' + ', '.join(failures))
     raise SystemExit(1 if failures else 0)
 selected_suite = SUITES[selected[0]] if selected else None
+from scripts.storage_policy import admit, signed_build
+# Account for the compiler, staged resources and coexisting jobs. Large
+# custom replays supply their own worst-case output estimate in addition.
+admit(root, 4_000_000_000 + int(os.environ.get('PHYSICAL_GO_EXTRA_OUTPUT_BYTES','0')),
+      int(os.environ.get('PHYSICAL_GO_CONCURRENT_WRITE_BYTES','0')))
 build = root / '.build'
 build.mkdir(exist_ok=True)
 shared = [root.parent / 'SGFPlayerClean/Models' / f for f in ['OGSModels.swift', 'OGSScoringState.swift']]
@@ -179,4 +184,8 @@ else:
         print('Warning: explicit ad-hoc build; camera permission may be requested again after updates.')
     subprocess.run(['codesign','--force','--sign',identity,'--timestamp=none','--identifier','com.davemarvit.PhysicalGo',str(app)],check=True)
     subprocess.run(['codesign','--verify','--deep','--strict',str(app)],check=True)
+    try:
+        signed_build(app, plistlib.loads((app/'Contents/Info.plist').read_bytes()))
+    except (OSError, ValueError, KeyError) as error:
+        print(f'Storage warning. Signed output needs manual indexing. {error}', file=sys.stderr)
     print(app)

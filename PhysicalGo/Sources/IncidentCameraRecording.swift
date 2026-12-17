@@ -235,6 +235,7 @@ import Darwin
     private let clock: Clock
     private let readQueue=DispatchQueue(label:"PhysicalGo.incidentRecordingInput",qos:.utility)
     private let makeRecorder: @MainActor (URL)->DiagnosticRecorder
+    var onClosed: (@Sendable (URL)->Void)?
     private var recorder: DiagnosticRecorder?
     private var owner: Request?
     private var monitor: Task<Void,Never>?
@@ -249,8 +250,13 @@ import Darwin
     private var exitCompletion: (() -> Void)?
     private var terminalPublished=false
     private lazy var statusWriter: LatestFileExchange<Status> = {
-        let paths=self.paths
-        return LatestFileExchange(read:{nil},write:{try paths.write($0)},completed:{ [weak self] status,error in
+        let paths=self.paths,onClosed=self.onClosed
+        return LatestFileExchange(read:{nil},write:{ status in
+            try paths.write(status)
+            if status.state == .stopped,status.omittedImages==0,let folder=status.recordingFolder {
+                onClosed?(URL(fileURLWithPath:folder,isDirectory:true))
+            }
+        },completed:{ [weak self] status,error in
             DispatchQueue.main.async { self?.statusWritten(status,error:error) }
         })
     }()
