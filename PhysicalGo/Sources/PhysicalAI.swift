@@ -1984,13 +1984,15 @@ final class AIHandClock: @unchecked Sendable {
                 row:target.row,col:target.col,black:target.black,decisionReceivedAtUnix:received));return
         }
         if captureGuidance.pending {
-            laser.clearAlignmentPreparation()
+            // Switch on the dark receipt that confirmed placement. Retiring
+            // preparation first would advance the revision and orphan it.
             if let s=snapshot,let saved=s.captureIndication,let point=captureGuidance.selected,
                captureGuidance.placementConfirmed,let color=captureGuidance.prisoners[point] {
                 laser.setTarget(.init(source:"ai",session:s.id,moveNumber:s.moves.count,size:size,
                     row:point/size,col:point%size,black:color=="black",decisionReceivedAtUnix:saved.acceptedAtUnix,purpose:"capture"))
                 if active {status="Remove captured stones · \(captureGuidance.remainingCount) remaining."}
             } else {laser.setTarget(nil)}
+            laser.clearAlignmentPreparation()
             return
         }
         laser.setTarget(centeringEnabled && laser.enabled && [.human,.checking].contains(phase) ? centeringTarget:nil)

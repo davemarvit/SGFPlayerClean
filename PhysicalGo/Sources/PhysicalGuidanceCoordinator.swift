@@ -452,22 +452,28 @@ final class PhysicalGuidanceCoordinator {
         if !timerActive,automatic {timerActive=true;effects.append(.timer(true))}
         requestReconcile()
     }
-    // An ordinary AI turn can share the dark motor session, never the
-    // preceding target's placements, optical measurements or clear frames.
-    private var ordinaryBoardPlay:Bool {
+    // The camera and stationary motors belong to the game. Every new
+    // placement or prisoner still needs its own post-transition observation.
+    private func belongsToBoardPlay(_ point:Target?)->Bool {
+        guard let session=playSession,session.source=="ai" else {return false}
+        guard let point else {return true}
+        return point.source==session.source && point.session==session.session &&
+            point.size==session.size && (point.purpose==nil || point.purpose=="capture")
+    }
+    private var monitoredBoardPlay:Bool {
         enabled && standbyEnabled && standbyReady && hasPairedCameraEvidence &&
-        playSession?.source=="ai" && target?.purpose==nil &&
-        !transientRecovery.isPending && !gameFaultNeedsRecheck &&
+        belongsToBoardPlay(target) && !transientRecovery.isPending && !gameFaultNeedsRecheck &&
         !controllerResetRequired && standbyFault==nil
     }
-    private func continuesDarkStandby(_ next:Target?)->Bool {
-        guard ordinaryBoardPlay,lastAction=="standby",let session=playSession,
-              [target,next].compactMap({$0}).allSatisfy({
-                  $0.source==session.source && $0.session==session.session &&
-                  $0.size==session.size && $0.purpose==nil
-              }),let driver,driver.state=="holding",matchedStandby(driver),
+    private func continuesDarkObservation(_ next:Target?)->Bool {
+        guard monitoredBoardPlay,belongsToBoardPlay(next),let driver,matchedStandby(driver),
               let stamp=clearAt else {return false}
-        return acceptsObservation(capturedAt:stamp,now:clockNow,requireDarkEvidence:true)
+        let held=lastAction=="standby" && driver.state=="holding"
+        // A prisoner can also be discovered before the first motor start.
+        // Keep the camera identity there without granting motor authority.
+        let coldCapture=(target?.purpose=="capture" || next?.purpose=="capture") &&
+            lastAction=="off" && fullOff(driver,wall:clockWall)
+        return (held || coldCapture) && acceptsObservation(capturedAt:stamp,now:clockNow,requireDarkEvidence:true)
     }
     private func setTarget(_ value: Target?, accepting:Target?=nil) {
         guard target != value else {return}
@@ -477,13 +483,14 @@ final class PhysicalGuidanceCoordinator {
         let completionChanged=acceptedCompletion != accepting
         acceptedCompletion=accepting
         let previousScope=recoveryScope
-        let retainStandby=continuesDarkStandby(value)
+        let sameObservation=continuesDarkObservation(value)
         resetSafetyFrameScope()
         // The capture-time floor rejects queued pre-turn results. Only a
         // verified dark, same-session transition keeps the broker epoch.
-        if mayPublishFrames && !retainStandby {revokeWorkerPublication()}
-        if retainStandby && input.tracing {
-            effects.append(.trace("ordinary_turn_standby_retained",
+        if mayPublishFrames && !sameObservation {revokeWorkerPublication()}
+        if sameObservation && input.tracing {
+            let capture=target?.purpose=="capture" || value?.purpose=="capture"
+            effects.append(.trace(capture ? "capture_dark_observation_retained":"ordinary_turn_standby_retained",
                 fields:["streamEpoch":streamEpoch.uuidString,"move":String(value?.moveNumber ?? 0)],
                 metrics:["captureFloor":cameraScopeBeganAt]))
         }
@@ -936,7 +943,7 @@ final class PhysicalGuidanceCoordinator {
                 observationFrame=exact
             }
         }
-        guard mayHaveIlluminated || mayHaveMotorSession || requireDarkEvidence || ordinaryBoardPlay else {return true}
+        guard mayHaveIlluminated || mayHaveMotorSession || requireDarkEvidence || monitoredBoardPlay else {return true}
         let wall=wall ?? clockWall
         guard let driver,driver.producer==producer,driver.sequence==sequence,
               driver.schemaVersion==wireSchema,(0..<PhysicalGuidanceContract.driverStatusMaxAgeSeconds).contains(wall-driver.updatedAtUnix),
@@ -1047,10 +1054,12 @@ final class PhysicalGuidanceCoordinator {
               ["approaching","adequate","refining","spot_not_found","holding"].contains(d.state) else {return}
         let stale=cameraHand==false && cameraAt.map {now-$0>=0.7}==true
         // An explicit unknown/invalid verdict revokes clearance immediately.
-        // Join the existing dark recovery handoff for an already verified
-        // ordinary AI cue. The host still has to prove the stationary pose.
-        let lostStationaryCue=ordinaryAIPlacement.map { point in
-            cameraAt==nil && localCueEligible && d.state=="adequate" && d.laserOn &&
+        // A verified prisoner cue can enter dark recovery. It never gets
+        // the ordinary placement exception for a hand outside the dot.
+        let lostStationaryCue=target.map { point in
+            let capture=point.purpose=="capture" && belongsToBoardPlay(point) &&
+                d.capabilities?.contains("capturedStoneIndication")==true
+            return cameraAt==nil && (localCueEligible || capture) && d.state=="adequate" && d.laserOn &&
                 d.illuminationConfirmed==true &&
                 d.opticalEvidence?.current(now:now,wall:wall,producer:producer,sequence:sequence,
                     target:point,context:cameraContext,epoch:streamEpoch,thermal:d.thermal,schema:wireSchema)==true
@@ -1361,7 +1370,10 @@ final class PhysicalGuidanceCoordinator {
         let empty=(lastAction=="point" && targetEmptyAt != nil) || targetEmptyAt.map {(0..<1.5).contains(now-$0)} == true
         let capability=target?.purpose=="centering" ? "stoneCenteringWiggle":target?.purpose=="capture" ? "capturedStoneIndication":target?.purpose=="adaptiveCalibration" ? "adaptiveStartupCalibrationV1":nil
         let capable=capability.map {driver?.capabilities?.contains($0)==true} ?? true
-        if target?.purpose=="capture" {
+        // Only schema 1 includes the capture target while off. Schema 2
+        // changes revision on entry to or exit from point, never just
+        // because a targetless standby acquired a new prisoner.
+        if wireSchema==1 && target?.purpose=="capture" {
             if captureWireSupported != capable {sequence+=1;captureWireSupported=capable}
         } else {captureWireSupported=nil}
         let stationary = heldComparison.map { receipt in
@@ -1407,13 +1419,13 @@ final class PhysicalGuidanceCoordinator {
         else if retainDarkStandbyForGap {phase = .standby(retainOnly:true)}
         else if negotiating || (wireSchema==2 && admissionBlocker != nil) {
             phase = .waitingForOFF(admissionBlocker?.code ?? "schema_negotiation")
-        } else if ordinaryBoardPlay && !mayHaveMotorSession {
+        } else if monitoredBoardPlay && !mayHaveMotorSession {
             // Start with a camera observation under full OFF. A stone already
             // in place, or a human turn, needs no motor admission at all.
-            // Standby consumes the first vacancy proof. Require another
+            // Standby consumes the vacancy or prisoner proof. Require another
             // current observation after the controller confirms darkness.
             phase = canPoint ? .standby(retainOnly:false):.waitingForEvidence("checking_board_before_arming")
-        } else if ordinaryBoardPlay && motorAdmission.armingStartedAt != nil &&
+        } else if monitoredBoardPlay && motorAdmission.armingStartedAt != nil &&
                     (cameraHand == true || suppressed || lastAction=="off") {
             // A hand or placement overtook cold startup. Get real OFF evidence
             // even if the hand clears before the OFF receipt arrives.

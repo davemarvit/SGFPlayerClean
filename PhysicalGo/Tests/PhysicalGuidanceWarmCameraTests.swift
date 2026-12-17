@@ -20,12 +20,12 @@ import Foundation
         var tracing=false
         private(set) var effects=[C.Effect]()
 
-        init(centering:Bool=false,source:String="ai") throws {
+        init(centering:Bool=false,capture:Bool=false,source:String="ai") throws {
             session = .init(source:source,session:UUID(),size:19)
             target = .init(source:session.source,session:session.session,moveNumber:6,size:19,
                            row:centering ? 0:2,col:centering ? 0:16,black:false,
                            decisionReceivedAtUnix:1796338957.703370,
-                           purpose:centering ? "centering":nil,stoneCenter:centering ? .init(x:0.1,y:-0.0):nil)
+                           purpose:centering ? "centering":capture ? "capture":nil,stoneCenter:centering ? .init(x:0.1,y:-0.0):nil)
             send(.playSession(session))
             send(.standby(true))
             send(.enabled(true))
@@ -59,7 +59,7 @@ import Foundation
                 sequence:sequence ?? request.sequence,updatedAtUnix:updatedAt,mode:"hardware",state:state,
                 laserOn:lit || transitioning,offSinceUnix:off ? wall-1:nil,detail:"Offline host status",
                 evidenceAfter:off ? mark:nil,setupId:setup ?? self.setup,reasonCode:reason,requiresNewRevision:false,
-                illuminationConfirmed:lit,capabilities:["darkMotorStandbyV1","stoneCenteringWiggle"],
+                illuminationConfirmed:lit,capabilities:["darkMotorStandbyV1","stoneCenteringWiggle","capturedStoneIndication"],
                 playSession:request.playSession,cameraContext:request.cameraContext,streamEpoch:request.streamEpoch,
                 motorsHeld:held ? true:off ? false:nil,motorBusPowered:!off,
                 beamOffSinceUnix:held ? offSince ?? wall-1:nil,darkEvidenceAfter:held ? mark:nil,
@@ -86,7 +86,7 @@ import Foundation
         }
 
         @discardableResult func verify(_ capture:Double,asOf:Double?=nil) -> R? {
-            send(.verify(target.purpose=="centering" ? .centering:.move,capturedAt:capture,now:asOf ?? now))
+            send(.verify(target.purpose=="centering" ? .centering:target.purpose=="capture" ? .capture:.move,capturedAt:capture,now:asOf ?? now))
         }
 
         func interrupt(_ entry:String) throws -> (point:R,standby:R,began:Double) {
@@ -292,6 +292,32 @@ import Foundation
             check(rig.request.action=="point","Prior episode cannot inhibit the restart")
             rig.camera(hand:true)
             check(rig.request.action != "point","Hand still stops independently")
+        }
+        for mode in ["unknown","wrong revision","expired","hand"] {
+            let rig=try Rig(capture:true),initial=rig.request!
+            var lit=try rig.driver("adequate")
+            lit.opticalEvidence = .init(policy:"captured_optical_result_v1",producer:rig.coordinator.producer,
+                requestSequence:initial.sequence+(mode=="wrong revision" ? 1:0),target:rig.target,
+                cameraContext:rig.context,streamEpoch:rig.coordinator.streamEpoch,frameID:rig.frameID,
+                capturedAtUptime:rig.now,arrivedAtUptime:rig.now,capturedAtUnix:rig.wall,
+                publishedAtUnix:rig.wall,expiresAtUptime:rig.now+1,expiresAtUnix:rig.wall+1,
+                controllerSession:"ABCDEF01",controllerGeneration:1)
+            rig.status=lit
+            rig.send(.tick)
+            check(!rig.coordinator.localCueEligible,"Prisoner cues never earn the distant-hand exception")
+            rig.now+=mode=="expired" ? 1.05:0.15
+            rig.camera(hand:mode=="hand" ? true:nil,valid:mode=="hand")
+            let dark=rig.request!
+            if mode=="hand" {
+                check(dark.action=="standby" && dark.retainOnly==true && dark.cameraRecovery != true,
+                      "A hand blanks the prisoner cue into stationary standby")
+            } else if mode=="unknown" {
+                check(dark.action=="standby" && dark.retainOnly==true && dark.cameraRecovery==true &&
+                      dark.target==nil && dark.cameraRecoveryTarget==rig.target.cameraRecoveryIdentity,
+                      "Only the verified prisoner can enter dark camera recovery")
+            } else {
+                check(dark.action=="off","Expired or mismatched prisoner proof cannot authorize powered recovery")
+            }
         }
         for mode in ["steady","changed","expired","wrong point","wrong proof","misaligned",
                      "unknown","unknown-invalid","unknown-unverified","unknown-expired","unknown-thermal",

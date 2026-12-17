@@ -343,6 +343,225 @@ import Foundation
    check(!turnRequests.isEmpty && turnRequests.allSatisfy {$0.action != "off" && $0.playSession==parked.playSession && $0.streamEpoch==parked.streamEpoch},
     "Every request across ordinary turns remains in the same active game and camera stream")
   }
+  // Reproduce the B6 target handoffs with the production coordinator and a
+  // scoped schema-2 thermal/holding receipt. These are synthetic camera verdicts.
+  do {
+   let ai = try fixture("warm-capture-handoffs", pending:true)
+   let laser = ai.laser
+   let session = ai.snapshot!.id
+   func target(_ name:String, capture:Bool = false) -> PhysicalLaserGuidance.Target {
+    let point = PhysicalAI.point(name,size:9)!
+    return .init(source:"ai",session:session,moveNumber:101,size:9,row:point/9,col:point%9,
+                 black:!capture,decisionReceivedAtUnix:wall,purpose:capture ? "capture":nil)
+   }
+   func receipt(_ state:String = "off") throws {
+    try v2status(laser,state:state) {$0.capabilities = ["darkMotorStandbyV1","capturedStoneIndication"]}
+   }
+   func clearHoldingFrame() throws {
+    camera(laser,paired:true)
+    try receipt("holding")
+   }
+   func expectDark(_ message:String) throws {
+    let current = try request(laser)
+    check(current.action=="standby" && current.target==nil,message)
+   }
+
+   let placement = target("B6")
+   let firstPrisoner = target("C4",capture:true)
+   let secondPrisoner = target("C5",capture:true)
+   laser.setTarget(placement)
+   laser.setStandbyEnabled(true)
+   laser.setEnabled(true)
+   camera(laser,paired:true)
+   try receipt()
+   try receipt()
+   camera(laser,paired:true)
+   try receipt()
+   laser.verifyMoveTarget(capturedAt:now,now:now)
+   try expectDark("Fresh B6 vacancy permits cold standby")
+   try clearHoldingFrame()
+   laser.verifyMoveTarget(capturedAt:now,now:now)
+   check(try request(laser).target==placement,"Fresh held B6 evidence permits pointing")
+
+   camera(laser,hand:true,paired:true)
+   let handoff = try request(laser)
+   check(handoff.action=="standby" && handoff.retainOnly==true,"Hand blanks B6 into retain-only standby")
+   try receipt("holding")
+   try clearHoldingFrame()
+   check(laser.acceptsObservation(capturedAt:now,now:now,requireDarkEvidence:true),"B6 handoff has current confirmed darkness")
+
+   let epoch = laser.frames.streamEpoch
+   let frame = laser.diagnosticFrame(capturedAt:now)!
+   let ticket = laser.frames.workerTicket(frame:frame,cameraID:"synthetic",context:"grid",reference:nil,
+                                           alignmentNeedsRecovery:false)!
+   var requests = [PhysicalLaserGuidance.Request]()
+   laser.onRequestPublished = {requests.append($0)}
+   defer {laser.onRequestPublished=nil}
+   let placementFrame = now
+   laser.setTarget(firstPrisoner)
+   try expectDark("B6 to C4 retains the verified motor hold")
+   laser.verifyCaptureTarget(capturedAt:placementFrame,now:now)
+   try expectDark("The B6 decision frame cannot authorize a C4 point")
+   try clearHoldingFrame()
+   laser.verifyMoveTarget(capturedAt:now,now:now)
+   try expectDark("Fresh vacancy verification cannot authorize C4")
+   laser.verifyCaptureTarget(capturedAt:now,now:now)
+   check(try request(laser).target==firstPrisoner,"A fresh positive C4 observation permits its capture point")
+
+   camera(laser,hand:true,paired:true)
+   check(try request(laser).retainOnly==true,"Hand blanks C4 into retain-only standby")
+   laser.verifyCaptureTarget(capturedAt:now,now:now)
+   try expectDark("Hand-covered frames cannot authorize a capture point")
+   try receipt("holding")
+   try clearHoldingFrame()
+   let priorPrisonerFrame = now
+   laser.setTarget(secondPrisoner)
+   laser.verifyCaptureTarget(capturedAt:priorPrisonerFrame,now:now)
+   try expectDark("C4 to C5 holds dark and discards C4 evidence")
+   try clearHoldingFrame()
+   laser.verifyCaptureTarget(capturedAt:now,now:now)
+   check(try request(laser).target==secondPrisoner,"C5 requires its own positive evidence")
+
+   camera(laser,hand:true,paired:true)
+   try receipt("holding")
+   try clearHoldingFrame()
+   laser.setTarget(nil)
+   try expectDark("Final cleanup retains targetless standby")
+   check(laser.frames.workerTicketIsCurrent(ticket) && laser.frames.streamEpoch==epoch && !requests.isEmpty &&
+         requests.allSatisfy {$0.action != "off" && $0.streamEpoch==epoch && $0.playSession==handoff.playSession},
+         "Capture handoffs preserve one camera epoch and motor session without an intermediate OFF")
+  }
+
+  // Replay the December 17 B6 move history through the game's recognition and cleanup
+  // paths, including the alignment-preparation revision at first selection.
+  for removedOnReach in [0,3,7] {
+   let folder = root.appendingPathComponent("recognized-b6-capture-\(removedOnReach)")
+   try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+   var settings = PhysicalAISettings()
+   settings.size=19
+   settings.humanBlack=false
+   let history = [72,288,300,41,306,287,307,289,309,290,310,173,291,66,253,317,231,232,251,250,
+                  233,213,249,269,230,305,193,324,326,194,267,286,174,212,211,192,154,191,210,153,
+                  190,172,176,175,155,156,134,51,255,314,137,138,118,196,332,119,99,97,100,121,
+                  318,136,135,117,101,140,78,115,152,79,98,116,171,77,59,58,40,39,21,20,
+                  114,96,22,42,60,61,44,63,62,43,25,81,64,80,23,102,82,83,62,271,
+                  24]
+   let moves = history.map {PhysicalAI.SavedMove(point:$0,decisionReceivedAtUnix:wall-1)}
+   let saved = PhysicalAI.Snapshot(id:UUID(),settings:settings,moves:moves,pendingPlacement:true,
+                                   pendingCaptureCleanup:true,captureIndication:.init(moveNumber:moves.count,acceptedAtUnix:wall-1),
+                                   timing:PhysicalAITiming(blackToPlay:false))
+   try JSONEncoder().encode(saved).write(to:folder.appendingPathComponent("current.json"))
+   let laser = PhysicalLaserGuidance(directory:folder.appendingPathComponent("bridge"),automatic:false,wallTime:{wall},uptime:{now})
+   let ai = PhysicalAI(directory:folder,generate:{_,_ in fatalError("Unexpected AI turn during B6 cleanup")},
+                       laser:laser,uptime:{now},wallTime:{wall})
+   ai.resume()
+   let b6 = moves.last!.point!
+   // The physical labels are rotated relative to the stored board indices.
+   let prisoners = [41,42,43,61,79,80,81] // C4 C5 C6 D5 E4 E5 E6
+   var board = ai.referenceCells
+   check(board[b6]=="empty" && prisoners.allSatisfy {board[$0]=="white" && ai.cells[$0]=="empty"},
+         "B6 takes the seven White prisoners")
+   func receipt(_ state:String) throws {
+    try v2status(laser,state:state) {$0.capabilities = ["darkMotorStandbyV1","capturedStoneIndication"]}
+   }
+   func observeBoard() throws {
+    camera(laser,paired:true)
+    let current = try request(laser)
+    if current.action=="standby" {try receipt("holding")}
+    if current.action=="off" {try receipt("off")}
+    consume(ai,board)
+   }
+   func observeUntilPoint(_ point:Int) throws {
+    for _ in 0..<10 {
+     if try request(laser).action=="point" {break}
+     try observeBoard()
+    }
+    let aimed = try request(laser)
+    check(aimed.action=="point" && aimed.target.map {$0.row*19+$0.col}==point,
+          "Recognized prisoner at index \(point) receives a point request")
+   }
+   func blankForRemoval() throws {
+    camera(laser,hand:true,paired:true)
+    let current = try request(laser)
+    check(current.action=="standby" && current.retainOnly==true,"A hand blanks the current cue without releasing torque")
+    try receipt("holding")
+    ai.interruptObservation(reason:"camera_hand_obstruction")
+   }
+
+   laser.prepareAlignment(session:saved.id,moveNumber:moves.count,size:19)
+   laser.setStandbyEnabled(true)
+   laser.setEnabled(true)
+   camera(laser,paired:true)
+   try receipt("off")
+   try receipt("off")
+   try observeUntilPoint(b6)
+   let epoch = laser.frames.streamEpoch
+   let frame = laser.diagnosticFrame(capturedAt:now)!
+   let ticket = laser.frames.workerTicket(frame:frame,cameraID:"synthetic",context:"grid",reference:nil,
+                                           alignmentNeedsRecovery:false)!
+   var requests = [PhysicalLaserGuidance.Request]()
+   laser.onRequestPublished = {requests.append($0)}
+   defer {laser.onRequestPublished=nil}
+   try blankForRemoval()
+   board[b6]="black"
+   for point in prisoners.prefix(removedOnReach) {board[point]="empty"}
+   for (index,prisoner) in prisoners.enumerated().dropFirst(removedOnReach) {
+    try observeUntilPoint(prisoner)
+    check(ai.captureCleanupPending && ai.timing.anchor==nil &&
+          ai.snapshot?.captureIndication?.removed==Array(prisoners.prefix(index)),
+          "Each verified prisoner selection preserves the paused cleanup and removal ledger")
+    try blankForRemoval()
+    board[prisoner]="empty"
+   }
+   for _ in 0..<10 {try observeBoard()}
+   check(ai.phase == .human && ai.cells==board && ai.snapshot?.pendingPlacement==false &&
+         ai.snapshot?.moves.map(\.point)==moves.map(\.point) && ai.snapshot?.captureIndication==nil &&
+         ai.snapshot?.moves.last?.decisionReceivedAtUnix==moves.last?.decisionReceivedAtUnix,
+         "Final clear accepts the original B6 decision once and returns to White")
+   let parked = try request(laser)
+   let indicated = requests.filter {$0.action=="point"}.compactMap {$0.target.map {$0.row*19+$0.col}}
+   check(Set(indicated)==Set(prisoners.dropFirst(removedOnReach)),
+         "Never point back at B6 or at prisoners already cleared on the first reach")
+   check(parked.action=="standby" && parked.target==nil && laser.frames.workerTicketIsCurrent(ticket) &&
+         requests.allSatisfy {$0.action != "off" && $0.streamEpoch==epoch && $0.playSession==parked.playSession},
+         "Recognized B6 capture and cleanup preserve the verified motor and camera session")
+  }
+
+  do {
+   let ai = try fixture("cold-unverified-prisoner",pending:true,capture:2)
+   let laser = ai.laser
+   laser.setTarget(.init(source:"ai",session:ai.snapshot!.id,moveNumber:5,size:9,row:2,col:0,black:true,
+                         decisionReceivedAtUnix:wall))
+   laser.setStandbyEnabled(true)
+   laser.setEnabled(true)
+   var requests = [PhysicalLaserGuidance.Request]()
+   laser.onRequestPublished = {requests.append($0)}
+   defer {laser.onRequestPublished=nil}
+   for _ in 0..<4 {
+    camera(laser,paired:true)
+    try v2status(laser) {$0.capabilities = ["darkMotorStandbyV1","capturedStoneIndication"]}
+   }
+   let epoch = laser.frames.streamEpoch
+   laser.setTarget(.init(source:"ai",session:ai.snapshot!.id,moveNumber:5,size:9,row:0,col:0,black:false,
+                         decisionReceivedAtUnix:wall,purpose:"capture"))
+   laser.verifyCaptureTarget(capturedAt:now,now:now)
+   check(try request(laser).action=="off" && laser.frames.streamEpoch==epoch,
+         "Cold capture keeps the verified camera identity and rejects the placement frame")
+   for _ in 0..<3 {
+    camera(laser,paired:true)
+    try v2status(laser) {$0.capabilities = ["darkMotorStandbyV1","capturedStoneIndication"]}
+   }
+   check(try request(laser).action=="off" && requests.allSatisfy {$0.action=="off"},
+         "Clear camera and healthy OFF alone cannot start motors for an unverified prisoner")
+   laser.verifyCaptureTarget(capturedAt:now,now:now)
+   check(try request(laser).action=="standby","A verified prisoner permits a cold start while the point remains dark")
+   camera(laser,paired:true)
+   try v2status(laser,state:"holding") {$0.capabilities = ["darkMotorStandbyV1","capturedStoneIndication"]}
+   check(try request(laser).action=="standby","Cold admission cannot reuse the pre-start prisoner frame to illuminate")
+   laser.verifyCaptureTarget(capturedAt:now,now:now)
+   check(try request(laser).action=="point","A fresh post-admission prisoner frame permits pointing")
+  }
+
   for field in ["current","session","context","epoch","setup"] {
    let ai=try fixture("v2-"+field,pending:true),l=ai.laser;l.setStandbyEnabled(true);l.setEnabled(true);camera(l)
    try v2status(l);try v2status(l);try v2status(l,state:"holding")
