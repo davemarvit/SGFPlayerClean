@@ -8,6 +8,10 @@ December 17, 2026 · Signed build 342, installed host 346ec5f, offline host 6ddf
 
 ## What delayed D7
 
+**Keep motors ready was enabled.** The aim was to point out White D7 once Black D6 was confirmed. After the first reach the light went out and the motors stayed ready at +39.36 s. At +41.38 the hand state became unknown, the app requested full OFF and the driver reported missing camera evidence. The ready setting stayed enabled. The coordinator allows a verified dark session to carry across ordinary AI placements. Its continuity check excludes a capture target and its ordinary observe-before-arming rule also excludes captures. See `ordinaryBoardPlay`, `continuesDarkStandby`, `setTarget` and action selection in [PhysicalGuidanceCoordinator](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/native/PhysicalGo/Sources/PhysicalGuidanceCoordinator.swift>).
+
+From the first capture standby request at +53.479 s to native confirmation, the command trace shows five arm attempts, three matching replies and zero point requests. Around +86.06 s a hand overtook startup. Retain-only standby could preserve an existing hold but could not finish starting one. The driver confirmed OFF at +86.16. On clearance at +89.26 the coordinator permitted a new cold start before recognizing the removal. The independent view came after the worker started and before the arm command went out. It would be incorrect to say the app knowingly armed after accepting cleanup.
+
 The following times are seconds from the one D6 Resume. The [timing script](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-edges/review_timing.py>) joins the [recognition record](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/d6-edges-1/cleanup-readback-recognition.json>), controller events and the independent full-board comparison recorded during cleanup. [Measured intervals](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-edges/timing.json>)
 
 | Time | Observed event |
