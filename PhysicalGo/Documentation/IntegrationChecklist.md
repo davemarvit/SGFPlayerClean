@@ -1,3 +1,9 @@
+## December 17 — Thermal acknowledgment repaired offline in 73edfcf
+
+Signed 343 and a6cf73a remain installed, closed with verified full OFF. White 100 P6 accepted. B6 empty, Black 101 decision saved and all seven White stones present. Hold White 102. Keep 200 ms. The acknowledgment replay passed on source and the staged package. Host 73edfcf is qualified and staged. Source and package each passed 794 tests and three replays. Five release checks, 39 runner checks and the final audit passed. Physical validation is pending. [Qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ack/host343/offline.json>) [B6 acknowledgment replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ack/Result.md>)
+
+Before activation, require qualification, fresh attended authorization and operator confirmation of the physical controller reset requested by the app. Native recheck verifies healthy OFF and does not reset the hardware. Confirm calibration and all intersections before Resume. No reset or installation performed in this offline step.
+
 ## December 17 — Installed a6cf73a, b6-refresh-1 interrupted and closed
 
 Signed 0.342 build 343, host a6cf73a and AimControl v44 installed. b6-refresh-1 closed with verified full OFF and both ports released. No reset. [B6 thermal interruption](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-refresh/Trial.md>)

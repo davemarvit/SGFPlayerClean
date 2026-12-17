@@ -1,5 +1,7 @@
 # Physical Go · Restart and play
 
+**Standby to aiming.** After a complete thermal write, a new request or camera snapshot could interrupt validation before the host stored the dispatch time. Both 808f0b7 and a6cf73a reproduce the failure. In 73edfcf the same active session retains one completed receipt and propagates the interruption. A newly authorized supervisor checks the original telemetry before committing that timestamp and reading another report. No second write, no new timestamp and no extension of the 200 ms camera limit. OFF discards the pending receipt. [Acknowledgment replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ack/Result.md>) Thermal freshness still matters. The failure came from losing proof across a request change in replay. The live trace lacks the rejected header.
+
 **Latest B6 trial.** The host could not verify the previous temperature acknowledgment during the standby-to-point transition. The trial stopped before a verified dot. Scheduled renewal passed offline and remains untested on hardware. [B6 thermal interruption](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-refresh/Trial.md>)
 
 Use this map to find the first check that stopped a turn and to see where the same decision is repeated. Follow the **question** across components. A board position, an image-to-board map, a motor position and a measured laser landing can each be correct while another is wrong.
