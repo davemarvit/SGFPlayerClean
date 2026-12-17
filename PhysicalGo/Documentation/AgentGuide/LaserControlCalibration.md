@@ -1,5 +1,9 @@
 # Laser control, calibration and thermal holding
 
+## December 16 — E7 acquisition accepted, stationary hold refused
+
+Sequence 16 first lit at +19.159 s. Initial frames 193–197 refused competing clusters. Adding 199 and 200 produced an accepted optical result 0.09125 cells from E7. Optional tilt was skipped. Same-light hold refused five frames ending at 218 for insufficient consistent members. Its seven-frame extension through 220 refused because the newest member differed from the median. No sustained placement cue or stone placement occurred. The acquisition qualified for gameplay while learning remained excluded. [Eleventh E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-core/Trial.md>) · [Original sequence 16](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/e7-core-1/original-event-16.json>)
+
 ## December 16 — E7 steering check staged
 
 Host dcb4d91 staged offline for native 339. All 334 tests passed in source and package. The original five images now block midpoint steering. Adding two archived pre-correction frames in simulation measures 0.103 cells from E7. Both later refusals independently recover E7. Full clearance footprint retained, learning excluded. Live acquisition and hold still pending. [Joined-return evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-core/Result.md>)

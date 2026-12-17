@@ -1,3 +1,11 @@
+## December 16 — E7 acquisition accepted, stationary hold refused
+
+**White 96 F8 accepted. Leave Black 97 E7 empty and hold White 98.** Native 339 (590ffe2) and host dcb4d91 are installed and verified. The game is paused, Physical Go is closed, the driver exited 0, AimControl v44 confirmed full OFF and both ports were released. [Eleventh E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-core/Trial.md>)
+
+Sequence 16 first lit at +19.159 s. Initial frames 193–197 refused competing clusters. Adding 199 and 200 produced an accepted optical result 0.09125 cells from E7. Optional tilt was skipped. Same-light hold refused five frames ending at 218 for insufficient consistent members. Its seven-frame extension through 220 refused because the newest member differed from the median. No sustained placement cue or stone placement occurred. Acquisition qualified for gameplay while its footprint remained ineligible for learning. Keep independent hold verification. [Original sequence 16](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/e7-core-1/original-event-16.json>)
+
+**Storage recovery comes first under PG-W17 / DATA-01 / TEST-01.** The internal Data volume reports about 11 GB free. Keep storage-heavy tests, builds and hardware trials on hold while implementing the storage plan. Further activation, app launch or hardware use requires fresh authorization. [T9 storage and recovery plan](</Users/Dave/Documents/ChatGPT/IT Support/SGF Player - T9 storage and recovery plan.md>)
+
 ## December 16 — E7 steering check staged
 
 Host dcb4d91 staged offline for native 339. All 334 tests passed in source and package. The original five images now block midpoint steering. Adding two archived pre-correction frames in simulation measures 0.103 cells from E7. Both later refusals independently recover E7. Full clearance footprint retained, learning excluded. Live acquisition and hold still pending. [Joined-return evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-core/Result.md>)
