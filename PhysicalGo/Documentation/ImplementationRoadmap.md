@@ -10,7 +10,7 @@ Internal free space recovered from 10.4222 GB to 102.7786 GB after Dave authoriz
 
 | Order / ID | Status and next bounded step | Exit evidence |
 | --- | --- | --- |
-| PG-W05 / LAS-03 / TEST-01, Black 103 A2 | [A2 correction and motor standby](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/a2-ready/Result.md>) · Qualify build 345 and host 1d359e1, then perform the attended recheck of saved A2. | Verify actual approach, sustained cue and camera acceptance. Continue into the next human turn while attended. Preserve first mismatch. |
+| PG-W05 / LAS-03 / TEST-01, Black 103 A2 | [A2 correction and motor standby](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/a2-ready/Result.md>) · Build 345 and host 1d359e1 qualified offline. Install with fresh attendance and recheck saved A2. | Verify actual approach, sustained cue and camera acceptance. Continue into the next human turn while attended. Preserve first mismatch. |
 | PG-W05 / HOLD-01 / THERM-01, first human turn | Cold standby implemented in 345. Pending A2 uses placement admission. | Measure continuous torque into White 104 and later replies. Verify cold admission separately at a natural human-turn restart with fresh clear evidence. |
 | PG-W15 / PLAY-02 / TEST-01, restart from history | The external comparator flagged A3 despite all 361 matching labels. Carry the accepted reference into future trial checks. | Replay unchanged and changed edge positions including actual B3 overlap. Preserve real disagreements. |
 | PG-W05 / PLAY-02 / TEST-01, natural captures | Validate the first natural cleanup after the A2 retry. It may occur on this turn or later. | Record each remaining prisoner and dark handoff, clock behavior, admission attempts and time available for cleanup. A capture-free turn leaves this item open. |
@@ -90,7 +90,7 @@ Dave accepted the simplified closed-loop direction and asked root to execute wit
 
 ## Completed or removed from the active queue
 
-**December 17 · PG-W05 / PG-W15 / LAS-03 / HOLD-01 / TEST-01.** Retire the initial A2 diagnosis, source implementation and move-count stop. [A2 correction and motor standby](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/a2-ready/Result.md>) preserves the first projected refusal. Live acceptance and cold-start timing remain open.
+**December 17 · PG-W05 / PG-W15 / LAS-03 / HOLD-01 / TEST-01.** Retire A2 source and package qualification and the move-count stop. Both copies passed 891 focused tests, 209 deployed-profile repeats, the independent safety boundary and seven replays. [A2 correction and motor standby](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/a2-ready/Result.md>) preserves the first projected refusal. Live acceptance and cold-start timing remain open.
 
 **December 17 · PG-W05 / PG-W15 / TEST-01.** Retire build 344 installation and the White 102 attempt. [White 102 trial and A2 replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/w102-ready/Trial.md>). O6 accepted. A2 decision preserved after optical interruption. The capture test remains open.
 
