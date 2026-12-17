@@ -1,3 +1,9 @@
+## December 16 — Internal writer replay cleanup
+
+Dave then authorized removal of redundant local copies. Removed 4,199 generated December 7 replay PNGs (9.554 GB) after complete T9 comparison and independent APFS reconstruction from 29 retained inputs. All camera originals remain local. The immediate free-space reading stayed at 102.2 GB with a pre-cleanup snapshot present. [Replay cleanup](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/local-cleanup/Result.md>)
+
+Use the catalog ID `2e3a4438-d80f-4663-8388-4067363bef6b` for the complete recording on T9. The local journal remains for timing and offline reconstruction. Preserve its 29 inputs and recorded frame map. Retain unique recordings while independent backup coverage remains unresolved. [Operator guide](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/Guide.md>)
+
 ## December 16 — Shared lookup and verified R15 and R20 copies
 
 Use the local catalog in `~/Library/Application Support/Physical Go Storage` to search by original path, session, move, date or build. Run `python3 -B storage.py find R15` in the operator guide directory. Resolve a specific version with its exact ID. Use `--archive` to verify and read its T9 copy. The catalog also indexes the earlier helpers below. Archived release entries provide restoration instructions. Never use historical evidence as live input.

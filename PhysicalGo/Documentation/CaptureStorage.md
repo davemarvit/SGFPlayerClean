@@ -1,3 +1,9 @@
+## December 16 — Internal writer replay cleanup
+
+Dave then authorized removal of redundant local copies. Removed 4,199 generated December 7 replay PNGs (9.554 GB) after complete T9 comparison and independent APFS reconstruction from 29 retained inputs. All camera originals remain local. The immediate free-space reading stayed at 102.2 GB with a pre-cleanup snapshot present. [Replay cleanup](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/local-cleanup/Result.md>)
+
+Use the catalog ID `2e3a4438-d80f-4663-8388-4067363bef6b` for the complete recording on T9. The local journal remains for timing and offline reconstruction. Preserve its 29 inputs and recorded frame map. Retain unique recordings while independent backup coverage remains unresolved. [Operator guide](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/Guide.md>)
+
 ## December 16 — Build 339 and T9 storage
 
 The installed app and registry share the same internal ActiveCaptures root. Keep active capture, the current game, calibration, unresolved incidents, controller receipts, installation and rollback dependencies on internal APFS. Direct eligible completed work to the verified T9 between sessions. When the disk is missing or wrong, leave bulk transfers queued and notify Dave. Review below 100 GB free and budget projected writes in addition to the 42 GB reserve or stricter recorder minimum.
