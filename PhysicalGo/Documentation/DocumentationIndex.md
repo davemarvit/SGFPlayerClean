@@ -1,5 +1,7 @@
 # Physical Go documentation index and November 24 review
 
+[Restart and play](RestartAndPlay.md) maps the checks from a cold launch or Resume through an ordinary AI turn. Use it to identify duplicated work and follow the decision into its regression tests.
+
 **December 13, 2026.** Installed OpenRB-150 firmware and host `5b1cb25` for J3 startup recovery. Previous v44 firmware `d6a929a` is preserved at [Preserved v44 binary](</Users/Dave/Library/Application Support/Physical Go/Firmware Backups/2026-12-13-v44-d6a929a/AimControl.ino.bin>). [Firmware history and restoration](</Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/ControllerFirmwareHistory.md>)
 
 Start with [design principles](DesignPrinciples.md), [current status](IntegrationChecklist.md), [continuation handoff](NextConversationHandoff.md)

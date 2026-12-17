@@ -1,8 +1,14 @@
 ## Following a turn across the app, host and controller
 
+[Restart and play](RestartAndPlay.md) · Compare the ordinary READY launcher, an in-app Resume, standby, point admission, dark travel, optical hold and capture cleanup. Update the affected rows when a decision changes.
+
 [Interactive component map](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/architecture-map/Map.html>) · [Source guide and fault isolation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/architecture-map/Architecture.md>) · [E7 evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-aperture/Result.md>)
 
 The native app owns game state, clocks and recognition. The guidance host owns optical qualification. AimControl owns equipment state. Trace the last confirmed milestone across these boundaries. Keep the original request and first refusal alongside later OFF receipts.
+
+## December 17 — D6 launcher alignment qualified offline
+
+On the ordinary three-view launcher path, the candidate fits one reference per READY phase and verifies subsequent views against it. A distributed pair of adjacent physical sides supports rigid registration with matched surface details anywhere on the board. No per-quadrant crossing quota applies to that fit. Sparse edge samples still need corroboration. Reuse refusal preserves the reference and failing image. Both startup refusals recovered. Independent controls accepted four valid variants and rejected 52 adverse cases. Both source and package passed 378 tests and identical recorded replays, including the previous illuminated failure. The new regression suite is required by this qualification route. The two original passing launcher images were unavailable. [Startup qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/Result.md>)
 
 ## December 17 — Host 656e335 installed, D6 stopped before controller startup
 

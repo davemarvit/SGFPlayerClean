@@ -1,3 +1,13 @@
+## December 17 — D6 launcher alignment qualified offline
+
+**Keep D6 empty, White D7 and D5 in place and hold White 100.** Native 342 and host 656e335 remain installed. Candidate c36a692 is staged and inactive. The last attempt closed before controller access or Resume. Prior full OFF remains the last hardware observation. White 98 E8 and saved Black 99 D6, clocks, SGF, calibration and first refusal are unchanged.
+
+Both startup refusals recovered. Independent controls accepted four valid variants and rejected 52 adverse cases. Both source and package passed 378 tests and identical recorded replays, including the previous illuminated failure. The new regression suite is required by this qualification route. The two original passing launcher images were unavailable. [Startup qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/Result.md>)
+
+Obtain fresh attendance before installing, opening the app or using hardware. Verify the release and board before Resume. Reuse the saved decision. Monitor the 200 ms safety check, controller, dot, clocks, placement and sole D7 capture. Preserve the first mismatch. Pause before White 100. [Attended procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/Attended.md>)
+
+T9 verified with no pending transfer or failure. Internal free space was 81.18 GB after staging, below the 100 GB review threshold. Check budget again before activation.
+
 ## December 17 — Host 656e335 installed, D6 stopped before controller startup
 
 **Keep D6 empty, White D7 and D5 in place and hold White 100.** Build 342 and host 656e335 are installed and verified. White 98 E8 is accepted. Black 99 D6 is saved and unplaced. The app closed before READY, controller access or Resume. Both serial ports are free. Prior full OFF remains the last hardware observation. The game, SGF and clocks are unchanged.

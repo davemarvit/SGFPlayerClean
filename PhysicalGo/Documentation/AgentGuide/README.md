@@ -2,6 +2,8 @@
 
 **Start every session with the [design principles](../DesignPrinciples.md).** Read the current [checklist](../IntegrationChecklist.md) and [roadmap](../ImplementationRoadmap.md) next.
 
+[Restart and play](../RestartAndPlay.md) maps repeated alignment, recognition and safety checks. Consult the relevant rows before changing any of those paths.
+
 This guide explains the project for a new chat or a human reader. Read only the
 pages relevant to the task; the source links are entry points, not an exhaustive
 file inventory. Updated November 24, 2026 from inspected code, repository

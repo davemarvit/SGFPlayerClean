@@ -1,0 +1,151 @@
+# Physical Go · Restart and play
+
+Use this map to find the first check that stopped a turn and to see where the same decision is repeated. Follow the **question** across components. A board position, an image-to-board map, a motor position and a measured laser landing can each be correct while another is wrong.
+
+**Scope** · December 17, 2026. Native 342, feedback-first AI play, AimControl v44. Compare installed host `656e335` with offline candidate `c36a692`. [Installation and live evidence](IntegrationChecklist.md) · [Priorities](ImplementationRoadmap.md) · [Decision history](DesignAndDecisionHistory.md) · [Source and package tests][qualification]
+
+## Start here
+
+| Where are we? | Enter at | What survives? |
+| --- | --- | --- |
+| Reopening the app and starting the D6 trial driver | R1 | The paused save, recorded clocks, pending decision and calibration. Recheck the physical position. |
+| Pressing Resume with a driver already running | R5 | The same game. An unresolved guidance fault requires a successful recheck. Resume alone does not establish motor readiness. |
+| Waiting for a human move during continuous play | P1 | The live session may have monitored dark standby. The hand leaving can supply the clock time once the move is confirmed. |
+| Restoring with an AI reply already on the board | R5 → P6 | Match the saved reply and any capture cleanup before asking for a new move. Never issue a duplicate reply. |
+| Cue disappears during placement | P5 → P6 or recovery | Keep the pending reply. Check the actual board change, light state and first refusal independently. |
+
+## How the paths join
+
+```mermaid
+flowchart TD
+  subgraph cold["Attended D6 restart"]
+    R1["R1  Verify release and paused save"] --> R2["R2  Match stones in 3 views"]
+    R2 --> R3a["R3a  Check mapping in 3 images"]
+    R3a --> Ready{"READY received?"}
+    Ready -->|Yes| R3b["R3b  Check mapping in 3 new images"]
+    R3b --> R4["R4  Start controller and confirm OFF"]
+    R4 --> R4b["Match stones in 3 new views"]
+  end
+  R4b --> R5["R5  Resume and reconcile physical board"]
+  UI["Resume with running driver"] --> R5
+  R5 -->|Human to play| P1
+  R5 -->|Pending AI reply, point empty| P3
+  R5 -->|Already placed or cleanup due| P6
+  subgraph normal["Ordinary AI practice"]
+    P1["P1  Observe human move and withdrawal"] -->|Legal change| P2["P2  Ask engine and save reply"]
+    P2 -->|Point to place| P3["P3  Admit target and verify pose"]
+    P3 --> P4["P4  Travel dark and verify landing area"]
+    P4 --> P5["P5  Measure dot, correct and hold"]
+    P5 -->|Placement or scene change| P6["P6  Confirm dark and recognize stones"]
+    P6 -->|Capture pending| P6
+    P6 -->|Accepted once| P1
+  end
+  Ready -->|No| Stop["Remain paused, preserve first failure"]
+  R3a -.->|225 and 228 refused| Stop
+  P5 -.->|Unsafe or unresolved| Recover["Darken, verify and recover or pause"]
+  Recover -.->|Same pending reply, requalified| P3
+```
+
+The two sets of three **stone comparisons** belong to the attended trial runner. The two sets of three **geometry checks** belong to the ordinary READY launcher. They answer different questions. They do not run on every move. The supervised READY entry performs its internal camera check after READY. Preflight-only ends after its initial check. The minimal experiment asks for one image per phase. The diagram shows the D6 runner, omits pass and resignation, and draws the usual one-move loop. Native recognition can also reconcile a pending AI placement and the following human move together.
+
+## Restart · where work repeats
+
+| Step and owner | Decision and evidence | If it fails | Review |
+| --- | --- | --- | --- |
+| R1 · [Trial runner][runner] | Does the chosen host match the app, signed release, prior closure, SGF, clocks and saved decision? | Stay closed or paused. Retain identity and failure receipts. | Separate release integrity from board alignment. |
+| R2 · [Trial observer][compare] | Before launching, do three increasing, clear camera views match all 361 saved intersections? | Hold before starting the controller. Preserve every difference. | First of two position comparisons. It can catch a stone moved while the app was closed. |
+| R3a · [Launcher][launch] | With the request still OFF, can the host map the board? Inspect three successive images, then ask for READY. | A visibility or residual refusal can get one newer image under the same deadline. Preserve the first failure. Stop before the controller if unresolved. | **Reproduced duplication.** The installed path fits each image independently. The candidate fits the first and checks the next two against it. |
+| R3b · [Launcher][launch] | After READY, recheck the release and camera before opening the controller. | Record the phase. A failure here still precedes controller access. | **Review boundary.** READY may involve an unbounded wait. The candidate starts a new reference. Measure actual wait and continuity before considering reuse across it. |
+| R4 · [Driver and trial runner][resume] | Verify controller identity, active host and matching full OFF. Repeat the three board comparisons after startup, then confirm a current clear frame and OFF before Resume. | Keep paused. After controller access, require a shutdown receipt and port release. | **Review repetition.** Compare the cost and disagreements of both position checks. One precedes hardware startup, the other protects against intervening changes. |
+| R5 · [Native game][native] | Is play allowed? Does the save call for placement, capture cleanup or checking whose turn it is? | Preserve the pending move. A guidance fault needs its own readiness check. | The game clock and turn belong to the app. For the saved D6 position, Resume advances White’s elapsed time. |
+
+A clean run of R3a and R3b requests six fresh image checks. For that path the change reduces **six full fits to two full fits and four comparisons**. This is a count of work, not a measured sixfold speedup. No reference crosses READY. The third check of R3a stopped the latest D6 run before R3b or Resume. [Original trial][trial] · [Offline comparison][result]
+
+## Continuous play · what needs to stay fresh
+
+| Step and owner | What can carry forward | What must be measured again | Failure behavior |
+| --- | --- | --- | --- |
+| P1 · [Native game][native] | Last accepted board, side to play and clock state | Physical change, legality, hand withdrawal and captures | An empty reach keeps the turn. An ambiguous change remains pending. |
+| P2 · [Native game][native] and KataGo | The accepted position and running engine | A reply for that position. Save the reply and receipt time once. | A saved pending reply bypasses this step on Resume. Human elapsed time includes AI stone placement. |
+| P3 · [Host standby][standby] and [point admission][feedback] | An eligible monitored dark receipt can support warm motor admission. A saved game alone cannot. | Target scope, current map, clear view, occupancy, actual pose and authority | Cold standby checks geometry before motor admission. The point operation checks initial geometry even when warm. **Measure this repeated fit next.** |
+| P4 · [Dark travel][feedback] and [landing][optics] | Reuse a supported initial mapping for the eligible AI route, including the short motor test if selected. | Measure movement and acquire fresh unlit pixels for subtraction. Check occupancy and verify before lighting. | A declined reuse can require an independent fit. A disagreement about actual motion must be resolved before further guidance. |
+| P5 · [Host optics][feedback] and [native guidance][guidance] | The verified map, eligible optical history and recent same-scope hold evidence | Actual dot on the correct intersection, current pose, hand clearance and light authority | A useful direction can support correction before a placement cue is warranted. Withhold or darken if authority or evidence runs out. Requalify locally when possible. |
+| P6 · [Native recognition][native] | Saved pending reply and expected capture set | Confirm darkness and use a newer board observation. Record placement once and resolve remaining captures. | For D6, remove only White D7 and keep White D5. The attended trial pauses before White 100. Continuous play returns to P1. |
+
+**Two meanings of “resume”.** An explicit Pause normally clears the active guidance session and requests full OFF. Native Resume changes the saved game’s phase. The host decides whether motor admission can be warm from a current dark receipt. A new point still calls `check_initial_geometry()` before the branch on `token.dark_receipt`. A full OFF releases power. Monitored dark standby may retain motor power. A standby trace or earlier motor position cannot establish a new optical landing.
+
+## What deserves simplification?
+
+| Finding | Evidence | Decision |
+| --- | --- | --- |
+| **Confirmed repeat at P3** | [FeedbackOperation.check_initial_geometry][feedback] calls [SetupBinding.check][setup], which prepares the current frame and fits it. It prepares the same immutable frame again to construct the alignment reference. Decoded pixels may already be cached. | Measure preparation and copy cost. Test returning the prepared input with its proof. This is one fit and two preparations. No speedup has been measured. |
+| **Separate fits across standby and point** | Cold [standby][standby] can check geometry. The [point worker][feedback] calls its own initial fit before inspecting the standby receipt. | Compare source IDs, binding, age and time spent. Check whether carrying the map would avoid a fit without reusing a clearance decision. |
+| **Two vacancy checks on a cold turn** | The [native coordinator][guidance] uses the first clear observation to authorize standby. A newer view after the controller confirms darkness authorizes the point. | Retain the second observation. A hand or new stone can arrive during arming. This check is independent of the host’s beam footprint. |
+| **Two dark travel legs near a target** | In the calibrated cold approach, travel beyond 9 encoder counts on either axis can demonstrate following. Nearer starts may exercise both axes by 12 counts and return. | Trace the selected branch. Measuring whether the motors follow and locating the grid are different jobs. Same-target recovery can avoid a new trip when the retained pose agrees within 3 counts and evidence permits. |
+| **Two recoveries with different outcomes** | An ordinary first landing can decline reuse and try independent registration. In R3 the candidate stops on a failed fixed-map check. A visibility retry during initial registration has a different owner. | Capture reference, current image and reason. Determine which refusals are genuine contradictions before adding any fallback. |
+
+**Observed costs versus limits.** The earlier D6 trial reached first light 19.070 s after Resume and paused at 22.015 s. Two attempted reuses declined before the illuminated check. The [recorded trial][lit] does not assign all that time to registration. The later [offline benchmark][bench] measured only the additional same-intersection calculation at 0.164 ms median, 0.202 ms p95. Keep those measurements separate from player wait time.
+
+## Four questions behind an alignment stop
+
+| Question | Decision owner | Reuse and limits |
+| --- | --- | --- |
+| Are the stones where the game expects? | Native recognition, with separate attended checks | Stone positions can change without board movement. Use fresh observations to accept a change. |
+| Where are the intersections in this image? | [Dark registration][dark], [wood motion][wood], [fixed-map reuse][align] | Two well-observed adjacent physical edges constrain translation and rotation with calibrated camera geometry. Other matched details can contradict the fit. A crowded quadrant need not expose crossings. Sparse isolated edge patches still need corroboration. |
+| Did the mechanism reach the requested pose? | Host and controller | Verify encoders, settling, thermal state and command authority. A motor step alone supplies no evidence that the board moved. |
+| Where is the visible dot? | [Optical measurement][optics] and [feedback][feedback] | Inspect new light against the unlit image. Check target identity, optical uncertainty and renewed hold. A valid map alone cannot issue a cue. |
+
+## Parameters worth challenging
+
+Values below describe different operations. Durations are limits, not expected delays. Instrument how often each condition causes extra work, a visible interruption or an incorrect placement before changing it.
+
+| Check | Applicable value | What to look for |
+| --- | --- | --- |
+| Trial position comparison | Three full views in under 10 s, last under 30 s old. Final same-stream clear view under 350 ms. | Did the second set catch a change the first set missed? These are attended safeguards. |
+| Launcher | Three images per ordinary phase, 5 s per image, 600 ms frame age, 700 ms OFF-request age | Count independent fits separately from frame checks. A typed wait does not reset the deadline. |
+| Fixed alignment for reuse | 10 s from the original capture | A long delay can require requalification. Never roll the timestamp forward on a successful comparison. The lit fixed-map lifetime has separate image checks. |
+| Strong adjacent wood edges | At least nine accepted samples on each qualifying side, including support near both ends. Rigid residual at most 0.025 cell. | Whole-side support matters. Weak patches, one side and parallel sides cannot supply this proof. Look for changed perspective even when two edge lines match. |
+| Dark fit in a crowded position | 35 retained feature matches for the ordinary feature fit. Candidate strong-edge route has no crossing quota per quadrant. Below 40 grid tracks it checks for at least four distinct matched locations spanning area, including non-grid features. | Interior texture alone can be misleading. Four matches are a minimum plausibility check, not a guarantee against every perspective change. The sparse-edge fallback still asks for two tracks in each quadrant. |
+| Fixed-map motion | 40 retained tracks and 85% retention, median 0.5 px and p95 1 px before any correspondence repair | These tracks can be stone features. The candidate separates a sparse starting quadrant from loss of previously adequate coverage. Check both whole-board occlusion and local warp. |
+| Native corner estimate | Above 2 px change during reuse, check every crossing’s usable indication against the half-cell boundary. Setup limit is the smaller of 8 px and 20% of minimum optical spacing. | No new exposure. The earlier D6 interruption was caused by the old single-corner veto. The conservative whole-board comparison can still refuse a distant ambiguity. |
+| Initial point and landing | Initial geometry allows up to two additional eligible samples within 6 s and the operation budget. The unlit landing normally uses three dark sources plus a later validation frame. | Time new registration separately from capture, target clearance, encoder settling and subtraction. |
+| Optical indication and trial cue | Ordinary indication up to 0.30 cell including uncertainty. The observer requires renewed evidence over at least 1.05 s. | The observer’s instruction is separate from the app’s own click and the first appearance of light. |
+| Safety and light | [Native safety][safety] 200 ms from capture. Host camera age 600 ms. Optical publication age 5 s. Host light lifetime 55 s. | Independent clocks. A screen update, a reusable alignment or a fresh optical result cannot extend light or safety authority. Record which one expired first. |
+
+## Preventing a repeat
+
+1. **Trace one decision across every entry.** Check R3a, R3b, P3 standby and point, P4 travel and landing, P5 lit acquisition and hold, then P6 recovery. Record bypasses. The [feedback-first runtime][runtime] uses standby preparation for diagnostics where enabled. The separate legacy alignment worker does not establish a reusable point mapping on this route.
+2. **Make the failure executable.** Add the failing behavior and the nearest case where continuing would be wrong to the [alignment regression suite][contract]. Run it against the previous host to establish that the test distinguishes the behavior. Preserve the exact failure, original reference, frame identities and setup for replay.
+3. **Check source and the package.** The [D6 qualifier][qualifier] and [release guard][guard] require the suite in the test plan and passing log entries. They also bind the [recorded startup replay][replay]. Carry these checks into successor release tools. A different packaging route can otherwise skip them. This is not a universal repository CI gate.
+4. **Keep the evidence levels distinct.** Code review, replay, staged package, installation and observed play answer different questions. The [independent controls][controls] test hidden perspective changes, obscured quadrants, absent edges and legitimate rigid shifts. No offline result establishes a sustained dot or a recognized move.
+5. **Edit this document in place.** When an owner, threshold, retry or entry path changes, edit its row and the relevant decision ID in the same checkpoint. Update the checklist and roadmap separately. Keep historical failures in [troubleshooting](AgentGuide/Troubleshooting.md).
+
+### Evidence to collect at the next attended retry
+
+Record the camera epoch and original reference ID, fit or reuse result, reason for any refusal, elapsed time and the first affected event. Separate launch-to-READY, READY-to-Resume, Resume-to-first-light, first-light-to-stable-cue and cue-to-recognition. Check the saved move, elapsed clocks, controller, sole capture and final paused position. Preserve the first mismatch before changing state.
+
+[runner]: </Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/Attended.md>
+[compare]: </Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/qualification/board_compare.py>
+[resume]: </Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/trial-tools/e3.py>
+[launch]: </Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/Tools/launch_reviewed_feedback.py>
+[setup]: </Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/bridge_setup.py>
+[lit]: </Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-align/Trial.md>
+[bench]: </Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-playable/bench.json>
+[standby]: </Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/bridge_gameplay.py>
+[feedback]: </Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/bridge_feedback.py>
+[optics]: </Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/bridge_optical_geometry.py>
+[align]: </Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/bridge_alignment.py>
+[dark]: </Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/dark_geometry_registration.py>
+[wood]: </Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/bridge_wood_motion.py>
+[runtime]: </Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/bridge_runtime.py>
+[native]: </Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/native/PhysicalGo/Sources/PhysicalAI.swift>
+[guidance]: </Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/native/PhysicalGo/Sources/PhysicalGuidanceCoordinator.swift>
+[safety]: </Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/native/PhysicalGo/Sources/CameraSafetyLane.swift>
+[contract]: </Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/Host tests/test_alignment_contract.py>
+[trial]: </Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-playable/Trial.md>
+[qualification]: </Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/host342/Result.md>
+[qualifier]: </Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/host342/qualify.py>
+[guard]: </Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/host342/host_update.py>
+[replay]: </Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/replay.py>
+[result]: </Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/Result.md>
+[controls]: </Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/validation/Result.md>

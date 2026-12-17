@@ -6,6 +6,10 @@ in [IntegrationChecklist.md](IntegrationChecklist.md), with the November 24 came
 and handoff findings in [CameraFreshnessReliability.md](CameraFreshnessReliability.md).
 Do not operate from an older running-driver or READY entry.
 
+## December 17 — D6 launcher alignment qualified offline
+
+Both startup refusals recovered. Independent controls accepted four valid variants and rejected 52 adverse cases. Both source and package passed 378 tests and identical recorded replays, including the previous illuminated failure. The new regression suite is required by this qualification route. The two original passing launcher images were unavailable. [Startup qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/Result.md>) Physical startup and the pending placement remain unverified.
+
 ## December 17 — Host 656e335 installed, D6 stopped before controller startup
 
 Three paused views matched every crossing. Launcher frames 217 and 222 passed. The third independent alignment failed on frame 225 and again on 228. One quadrant supplied only one and then zero independent grid tracks for the fallback fit from the wooden edges. The 200 ms safety check did not expire. No lit playability check or cue occurred. The installed replay reproduced both failures. Both frames passed fixed-map pixel checks against all three earlier paused images. Each reference exceeded the 10 s reuse age. The two newer successful launcher images were not retained. [D6 startup trial and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-playable/Trial.md>)
