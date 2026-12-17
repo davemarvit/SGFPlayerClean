@@ -83,9 +83,10 @@ import AppKit
             try verifyReason(missed,"analysis_busy")
             try verifyReason(missed,nil,recovery:true)
             try verifyReason(missed,nil,caller:"full")
-            missed.handObstructed=true
-            try verifyReason(missed,nil)
-            missed.handObstructed=nil;missed.alignmentRejection="grid lost"
+            let obstruction=CameraAnalysisPipeline.CameraSafety(aligned:nil,handObstructed:true,
+                exposureFailure:false,lightingBlocked:nil,analysisUnavailable:.busy)
+            try verifyReason(obstruction,nil)
+            missed.alignmentRejection="grid lost"
             try verifyReason(missed,nil)
         }
         // The main thread is deliberately blocked on a semaphore. The actual
