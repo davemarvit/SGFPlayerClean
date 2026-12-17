@@ -1,3 +1,11 @@
+## December 16 — E7 wood registration refused before first light
+
+**White 96 F8 accepted. Leave Black 97 E7 empty and hold White 98.** Physical Go 0.338 build 339 (590ffe2) and host c50692f are installed and verified. The game is paused, the app is closed, the driver exited 0, AimControl v44 confirmed full OFF and both serial ports are free. [Twelfth E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-firsthold/Trial.md>)
+
+The launcher preflight and the later post-POSE check both refused with `Incomplete independent check of wood registration`. The second launch passed preflight, and sequence 16 accepted initial adjacent-wood registration on frame 94 before the post-POSE refusal. The worker recorded no light acknowledgment, optical sample, verified cue or placement. The first-hold change awaits live exercise.
+
+Replay both dark-geometry refusals offline against nearby passing frames and known invalid geometry. Identify which independent support was incomplete before changing qualification. A later attended trial requires fresh authorization, three clear paused views matching all 361 points, a sustained verified E7 cue and exactly one Black 97 acceptance before White 98.
+
 ## December 16 — Storage capacity restored, E7 first-hold host staged
 
 **White 96 F8 accepted. Leave Black 97 E7 empty and hold White 98.** Physical Go 0.338 build 339 (590ffe2) and host dcb4d91 remain installed. The game is paused, app closed, driver exited 0, AimControl v44 full OFF and ports free. [Eleventh E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-core/Trial.md>)

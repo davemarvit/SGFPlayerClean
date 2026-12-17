@@ -1,5 +1,9 @@
 # Laser control, calibration and thermal holding
 
+## December 16 — E7 wood registration refused before first light
+
+The launcher preflight and the later post-POSE check both refused with `Incomplete independent check of wood registration`. The second launch passed preflight, and sequence 16 accepted initial adjacent-wood registration on frame 94 before the post-POSE refusal. The worker recorded no light acknowledgment, optical sample, verified cue or placement. The first-hold change awaits live exercise. [Twelfth E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-firsthold/Trial.md>)
+
 ## December 16 — Storage capacity restored, E7 first-hold host staged
 
 Host c50692f is staged for build 339. The first stationary hold can use a one-time optical seed from the accepted acquisition to locate both regions in seven fresh frames. The seed carries no placement authority, adequate status or scheduling privileges. Geometry, exact pose, target, light, camera clearance and independent placement checks still govern the hold. All 338 checks passed in each of source and package. The original hold replay accepted frame 220 at 0.09209 cells from E7. Replacing either newest region with dark pixels still refused. The replay has no live timing or authority check. Build 339 still uses dcb4d91. A new trial requires fresh confirmation. [Staged host](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-firsthold/Result.md>) · [First-hold diagnosis](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-core/diagnosis/Result.md>) · [Packaged tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-firsthold/host339/package-tests/proof.json>)

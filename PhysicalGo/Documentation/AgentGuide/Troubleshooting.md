@@ -8,6 +8,10 @@ The linked trial reports preserve recent evidence.
 Do not turn a plausible explanation into a diagnosed cause without reproducing
 or measuring it.
 
+## December 16 — E7 wood registration refused before first light
+
+The launcher preflight and the later post-POSE check both refused with `Incomplete independent check of wood registration`. The second launch passed preflight, and sequence 16 accepted initial adjacent-wood registration on frame 94 before the post-POSE refusal. The worker recorded no light acknowledgment, optical sample, verified cue or placement. The first-hold change awaits live exercise. [Twelfth E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-firsthold/Trial.md>)
+
 ## Bug and fix history
 
 **Start with what the player saw.** Find the closest symptom below, then match the failing step, motor or camera evidence and deployed version. A different step with the same symptom is a possible variant. Call it a regression when an earlier passing case fails again under comparable conditions. A clean restart alone cannot establish a fix. Each linked report gives the original observations and the checks available at that checkpoint.
