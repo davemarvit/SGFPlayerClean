@@ -8,6 +8,12 @@ The linked trial reports preserve recent evidence.
 Do not turn a plausible explanation into a diagnosed cause without reproducing
 or measuring it.
 
+## December 17 — Separate motion, light and capture waits
+
+On installed 346ec5f, preserve the B6 detail failure below. In offline 6ddf360 a good stationary rim must omit the local and thumbnail checks. Look for insufficient sides, borderline motion, a changed grid, lost light or a hand independently. A stationary rim cannot certify spot visibility or allow another move.
+
+The D7 recognition log records 73 observations waiting for dark evidence. The 6.933 s cold arming command overlapped most of the 9.425 s from a complete independent view to native confirmation. Check whether a prisoner still needs guidance before cold arming. This proposal remains for discussion. [Review](../PlayCheckReview.md) · [Edge-only replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-edges/Result.md>)
+
 ## December 17 — B6 vanished before placement
 
 Request 20 measured steady adjacent right and bottom wood on frames 334 and 409. The lit B6 patch and simultaneous brightness changes at P2 and R2 sent both frames to detailed tracking. Only B6 had a valid local displacement over 3 px. The old error overstated the evidence for coherent movement. The first refusal allowed one dark recheck. The second ended guidance. Check the transition history, hand flags and matched windows against the original dark median. The last optical bundle only covers frame 409. Use the primary camera journal for frame 334. Preserve the saved reply and verify the physical position before any retry. [B6 trial and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/w100-live/Trial.md>)

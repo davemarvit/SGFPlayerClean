@@ -1,3 +1,13 @@
+## December 17 — Stationary edges sufficient offline, night shutdown unchanged
+
+**Leave B6 empty, all seven White stones in place and hold White 102.** Signed native 342 and host 346ec5f remain installed. Black 99 D6 and removal of White D7 succeeded. White 100 P6 is accepted. The saved Black 101 B6 reply is unplaced. Three interrupted views matched all 361 intersections through P6. The app closed after automatic pause, full OFF and release of both ports. No reset.
+
+Host 6ddf360 passed 278 tests each on source and an isolated runtime overlay, all 18 B6 and 42 D6 hold images, D6 reach frame 385, 12 rigid-motion refusals and the startup replay. No successor package staged, installed or physically tested. This supersedes 3419ef9. Preserve 200 ms. The new motion decision deliberately ignores 72 local-only changes and admits 16 of 27 old synthetic cover or perspective cases with unchanged edges at this stage. Other safety and dot checks remain separate. [Setup and play review](PlayCheckReview.md) lists twelve other proposals. None changed play.
+
+Prior to new installation, app opening or hardware, obtain fresh permission and unchanged board, equipment and hands-clear confirmation. Require current OFF and full physical position before Resume. B6 must be verified before removing any of White C4 C5 C6 D5 E4 E5 E6. Both clocks pause for this multi-stone cleanup. T9 verified, internal space about 54 GB. Recheck before staging and keep the 42 GB reserve plus worst-case writes.
+
+[Edge-only replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-edges/Result.md>) · [Setup and play review](PlayCheckReview.md) · [D7 intervals](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-edges/timing.json>)
+
 ## December 17 — Accepted White 100 P6, stopped before Black 101 B6
 
 **Leave B6 empty, all seven White stones in place and hold White 102.** Signed native 342 and host 346ec5f remain installed. Black 99 D6 and removal of White D7 succeeded. White 100 P6 is accepted. The saved Black 101 B6 reply is unplaced. Three interrupted views matched all 361 intersections through P6. The app closed after automatic pause, full OFF and release of both ports. No reset.

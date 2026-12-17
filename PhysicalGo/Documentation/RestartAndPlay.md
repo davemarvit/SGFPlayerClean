@@ -2,7 +2,7 @@
 
 Use this map to find the first check that stopped a turn and to see where the same decision is repeated. Follow the **question** across components. A board position, an image-to-board map, a motor position and a measured laser landing can each be correct while another is wrong.
 
-**Scope** · December 17, 2026. Native 342, feedback-first AI play, AimControl v44. Host `346ec5f` installed. Held-target brightness checks in `3419ef9` tested offline. [D6 physical trial][rim] · [Point timing][cost]. [Installation and live evidence](IntegrationChecklist.md) · [Priorities](ImplementationRoadmap.md) · [Decision history](DesignAndDecisionHistory.md) · [Source and package tests][qualification]
+**Scope** · December 17, 2026. Native 342, feedback-first AI play, AimControl v44. Host `346ec5f` installed. Host `6ddf360` tested offline. [Setup and play review](PlayCheckReview.md) covers setup through shutdown. [D6 physical trial][rim] · [Point timing][cost]. [Installation and live evidence](IntegrationChecklist.md) · [Priorities](ImplementationRoadmap.md) · [Decision history](DesignAndDecisionHistory.md) · [Source and package tests][qualification]
 
 ## Start here
 
@@ -58,7 +58,7 @@ The two sets of three **stone comparisons** belong to the attended trial runner.
 | R3a · [Launcher][launch] | With the request still OFF, can the host map the board? Inspect three successive images, then ask for READY. | A visibility or residual refusal can get one newer image under the same deadline. Preserve the first failure. Stop before the controller if unresolved. | **Installed and observed.** Fit 232 and check 250 and 251 against it. |
 | R3b · [Launcher][launch] | After READY, recheck the release and camera before opening the controller. | Record the phase. A failure here still precedes controller access. | **Review boundary.** READY may involve an unbounded wait. Keep a new reference. The automated READY fitted 280 and checked 283 and 284. This does not bound a player’s wait at READY. |
 | R4 · [Driver and trial runner][resume] | Verify controller identity, active host and matching full OFF. Repeat the three board comparisons after startup, then confirm a current clear frame and OFF before Resume. | Keep paused. After controller access, require a shutdown receipt and port release. | **Review repetition.** Compare the cost and disagreements of both position checks. One precedes hardware startup, the other protects against intervening changes. |
-| R5 · [Native game][native] | Is play allowed? Does the save call for placement, capture cleanup or checking whose turn it is? | Preserve the pending move. A guidance fault needs its own readiness check. | The game clock and turn belong to the app. For the pending B6 position the saved clock is on White. |
+| R5 · [Native game][native] | Is play allowed? Does the save call for placement, capture cleanup or checking whose turn it is? | Preserve the pending move. A guidance fault needs its own readiness check. | The game clock and turn belong to the app. For B6 White is selected and multi-stone cleanup pauses both clocks. |
 
 A clean run of R3a and R3b requests six fresh image checks. For that path the change reduces **six full fits to two full fits and four comparisons**. This is a count of work, not a measured sixfold speedup. No reference crosses READY. The [earlier startup][trial] stopped on the third check of R3a. Both phases passed on [D6 Rim][rim]. [Original trial][trial] · [Offline comparison][result]
 
@@ -95,6 +95,8 @@ A clean run of R3a and R3b requests six fresh image checks. For that path the ch
 * Missing adjacent support, possible motion or uncertain detail calls the detailed tracker on the same image. Retain changed patches as suspects for the local check. A contradictory fit or definite movement still interrupts guidance.
 * This branch neither changes the map nor refreshes it. Initial acquisition, board-wide retry, renewal and the independent 200 ms limit keep their existing checks. The right and bottom sides worked on all 42 retained D6 views. The other pairs passed synthetic tests. [D6 edge-first qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-edge-first/Result.md>)
 
+**Offline P5 in 6ddf360.** For a verified stationary AI hold, assume a fixed camera and a rigid board on a flat surface. Any well-supported adjacent wooden pair that agrees with the original unlit view settles movement. Do not add interior brightness, texture or perspective checks to this decision. If support is missing or borderline, use the detailed check on that frame. Respond to measured movement or conflicting strong edges. Keep the independent hand, camera identity, pose, native grid, actual dot and 200 ms checks. [Edge-only replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-edges/Result.md>)
+
 ### Review after the monitored D6 trial
 
 * **Keep both attended position checks.** Image captures spanned 2.101 s before launch and 1.915 s after controller startup. The 26.193 s between those groups allows a hand or stone to enter. Neither group found a change in this trial. These spans exclude processing outside the first and last exposure. Startup geometry can agree even when a stone changes.
@@ -107,11 +109,11 @@ A clean run of R3a and R3b requests six fresh image checks. For that path the ch
 
 ### D6 completion and the B6 interruption
 
-[D6 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-edges/Trial.md>) retained independent preflight and pre-Resume views. Distinguish the local refusal during the reach, later standby camera transitions and successful D7 cleanup. Repeated standby requests and the 9.48 s gap from a matching independent position to the observed save warrant timing at the native recognition and persistence boundaries. Avoid removing a check until its input, validity and owner match.
+[D6 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-edges/Trial.md>) retained independent preflight and pre-Resume views. Distinguish the local refusal during the reach, later standby camera transitions and successful D7 cleanup. The D7 recognition log records 73 observations waiting for dark evidence. The 6.933 s cold arming command overlapped most of the 9.425 s from a complete independent view to native confirmation. Check whether a prisoner still needs guidance before cold arming. This proposal remains for discussion. [D7 intervals](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-edges/timing.json>)
 
 Request 20 measured steady adjacent right and bottom wood on frames 334 and 409. The lit B6 patch and simultaneous brightness changes at P2 and R2 sent both frames to detailed tracking. Only B6 had a valid local displacement over 3 px. The old error overstated the evidence for coherent movement. The first refusal allowed one dark recheck. The second ended guidance. [B6 trial and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/w100-live/Trial.md>)
 
-On verified stationary AI holds only, 3419ef9 checks marginal detail around a lone changed target at a second scale. For two to four changes including the target, require local highlight and brightness consistency, a smooth boundary at remote sites and a bidirectional peak at zero over 45×45 px. Preserve the distributed matches and broad cover check. An unresolved frame follows the existing detailed path. Report unresolved detail separately from a coherent pair. This grants no new map, lifetime or light authority. Hand clearance, camera identity, pose, native grid, actual dot verification and 200 ms remain independent.
+The intermediate 3419ef9 brightness check passed offline and was retired before installation. Dave chose to stop at the wooden edges for this one motion decision. The [current checks](PlayCheckReview.md) distinguish an unnecessary admission from missing proof of darkness.
 
 ## Four questions behind an alignment stop
 
@@ -140,6 +142,8 @@ Values below describe different operations. Durations are limits, not expected d
 | Safety and light | [Native safety][safety] 200 ms from capture. Host camera age 600 ms. Optical publication age 5 s. Host light lifetime 55 s. | Independent clocks. A screen update, a reusable alignment or a fresh optical result cannot extend light or safety authority. Record which one expired first. |
 
 ## Preventing a repeat
+
+For the current held movement rule, use [Edge-only replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-edges/Result.md>) and its updated nine required methods. A geometric pass on an interior-only change is intentional. Test hand, grid, pose and actual dot separately.
 
 The [held-operation test](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/Host tests/test_alignment_contract.py>) fails if interior tracking runs before adequate edges settle the question. The [offline qualifier](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-edge-first/qualify.py>) requires it and the seven stationary cases by name, then compares the exact recorded reports on source and an isolated runtime. Repeat on the actual release before activation.
 
