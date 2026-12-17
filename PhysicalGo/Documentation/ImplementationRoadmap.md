@@ -4,14 +4,15 @@ Internal free space recovered from 10.4222 GB to 102.7786 GB after Dave authoriz
 
 **Leave B6 empty, all seven White stones in place and hold White 102.** Signed build 343 and host 808f0b7 installed. The B6 retry stopped before placement. Dave and three paused 361-point views confirmed B6 empty. Full OFF, both ports released and app closed. No reset. White 100 P6 accepted and Black 101 B6 saved. Keep 200 ms. [B6 trial and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/Trial.md>)
 
+Staged host a6cf73a passed the scheduled renewal checks offline. [B6 renewal qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-refresh/Result.md>)
+
 ## Ordered active work
 
 **PG-W15 / TEST-01 release qualification.** At Dave’s request, default to change-driven qualification. Replay the actual recorded refusal, cover the affected production paths and nearest failure controls, and reuse verified installed evidence for byte-identical components. Explain broader runs when shared protocol impact or uncertain reach calls for them. The E3 follow-up uses focused checks. Delegate suitable independent offline scopes to lower-cost agents. Root owns shared integration, release activation and live hardware.
 
 | Order / ID | Status and next bounded step | Exit evidence |
 | --- | --- | --- |
-| PG-W05 / HOLD-01 / TIME-02 / TEST-01, scheduled dark refresh | At 51.164 s of illumination a scheduled dark refresh deferred a POSE query before any bytes. The lease treated the deferral as a transport failure and revoked the worker. Reproduced offline with the actual gate. No fix yet. [B6 trial and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/Trial.md>) | Verify a clean pre-write scheduling deferral through the real lease and fresh dark cycle. Preserve fail-closed behavior for actual transport faults, uncertain writes, interrupted authority, hand safety and the hard cap. Retain cancelled evidence separately. |
-| PG-W15 / PG-W05 / PLAY-02 / DATA-01, later B6 retry | After a qualified fix, bind the new save, reference cache and closure. Use a fresh runner and permission at the unchanged board. | Recheck storage, OFF and all intersections. Confirm the sustained cue, placement, then seven removals with both clocks held. Preserve the first mismatch and pause before White 102. |
+| PG-W15 / PG-W05 / PLAY-02 / HOLD-01, B6 physical retry | Confirm Dave is ready at the unchanged board with hands clear before host-only activation. Use the new b6-refresh-1 runner. [Attended procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-refresh/Attended.md>) | Check matching OFF, all 361 points and sustained optical evidence. Exercise scheduled renewal if selected. Verify B6 before guiding seven White removals and Pause before White 102. Preserve the first mismatch. |
 | PG-W05 / ARCH-02 / PLAY-02, review before more changes | [Review](PlayCheckReview.md) items 2 and 3 are offline. Item 1 still asks whether an already cold controller should wait for fresh prisoner evidence. D7 had five starts and zero capture cues. | Compare actual registration reuse, extra moves, cue interruptions, dark hold continuity and startups during cleanup. Discuss further changes individually. |
 | PG-W17 / DATA-01, storage and backup | [storage review](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/duplicate-review/Result.md>) found 11.76 GB of verified T9 mirrors. Establish independent backup coverage and private APFS allocation. Keep online data and incident originals local. | No snapshot or recording removal without specific approval. Use Vision for review only. |
 | 1a.xxviii — PG-W05 / CAM-03 / HOLD-01, remote reach | Installed in build 339, currently paired with 5a81570. The ninth attempt reached 7.3 seconds of readiness and the eleventh paused during its first independent hold. The 204.3, 226.0 and 205.2 ms cases were late upstream. Confirmed-hand analysis measured 20.14 ms versus 86.33 ms on an archived proxy. The 200 ms limit remains. [Original cases and controls](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-fix/Result.md>) | Measure actual reach and withdrawal ages during attended play. Verify that remote hands preserve a steady cue and local changes stop it. |
@@ -88,6 +89,8 @@ Dave accepted the simplified closed-loop direction and asked root to execute wit
 | 19a — PG-W15 / TEST-01, offline replay worker timing | Variable worker startup in combined suites, passed isolated and reordered runs. [Tests, replay limits and installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/white48/Result.md>) | Before the next broad learning regression run, compare worker lifecycle and startup time in both suite orders. Keep the same time bounds and verify cleanup between tests. |
 
 ## Completed or removed from the active queue
+
+**December 17 · PG-W05 / TEST-01 / TIME-02 / HOLD-01.** Retire the scheduled refresh implementation and offline package qualification. The real gate now keeps the same operation for a proven unsent query. All 755 checks passed on source and package. [B6 renewal qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-refresh/Result.md>)
 
 **December 17 · PG-W15 / PG-W05 / ARCH-02 / DATA-01.** Retire paired activation and the spent b6-ready-1 trial. Installed pair and fallback verified, exact board agreement, sustained cue, interruption preserved and full closure confirmed. B6 placement and cleanup remain outstanding. [B6 trial and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/Trial.md>)
 
@@ -584,6 +587,8 @@ R53 planned-expiry recovery implementation/install subtask (TIME-01, ARCH-02, RE
 6. **Control scope:** use TEST-01 targeted tests and unchanged result/build reuse. Documentation-only maintenance needs link/status checks, not app rebuilds. Root owns hardware; fresh physical pins and applicable attendance/setup checks remain required. No recurring automation or background hardware work is created by this maintenance contract.
 
 ## Priority changes
+
+**December 17.** The offline renewal fix returns priority to one attended B6 attempt. Preserve the first interruption and review before longer play.
 
 **December 17.** The reproduced scheduled-refresh failure blocks another B6 attempt. Address it ahead of the separate cold-start review or longer play. [B6 trial and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/Trial.md>)
 

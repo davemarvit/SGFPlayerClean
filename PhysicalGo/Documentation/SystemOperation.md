@@ -1,3 +1,7 @@
+## December 17 — Scheduled renewal in a6cf73a
+
+[The held read](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/bridge_feedback.py>) reserves the full POSE reply time before a write. When the reserve no longer fits, the [lease](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/bridge_lease.py>) recognizes only this ordinary AI deferral, in the same current worker, with direct proof of zero attempts and bytes. Discard the old observation and complete the ordinary dark cycle. The normal lease, hardware faults, independent safety checks, hand interlock and 200 ms lifetime stay in force. A dispatched POSE that times out still fails. [Scheduled renewal tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-refresh/Result.md>)
+
 ## December 17 — First B6 hold in build 343
 
 Signed build 343 and host 808f0b7 installed. The B6 retry stopped before placement. Dave and three paused 361-point views confirmed B6 empty. Full OFF, both ports released and app closed. No reset. At 51.164 s of illumination a scheduled dark refresh deferred a POSE query before any bytes. The lease treated the deferral as a transport failure and revoked the worker. Reproduced offline with the actual gate. No fix yet. The scheduled refresh was caught by the feedback loop after the lease had already recorded the failure. Read the shutdown serial diagnostics alongside the cancelled result. [B6 trial and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/Trial.md>)
