@@ -435,6 +435,58 @@ import SwiftUI
         check(combined.snapshot?.moves.count==10 && !combined.captureCleanupPending && combined.snapshot?.pendingPlacement==false,"cleanup and legal reply failed to clear hold")
         check(combined.timing.whiteSeconds==whiteBefore,"combined reply charged cleanup time")
         combined.pause()
+        // An interrupted clock press is provisional until the same move is saved.
+        for scenario in ["same-visit","later-visit","uninterrupted"] {
+            var clockNow=500.0
+            let folder=root.appendingPathComponent("clock-press-\(scenario)")
+            try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+            var settings=PhysicalAISettings();settings.size=9
+            let saved=PhysicalAI.Snapshot(id:UUID(),settings:settings,
+                moves:[.init(point:0),.init(point:8,decisionReceivedAtUnix:1000)],
+                timing:PhysicalAITiming(blackSeconds:20,whiteSeconds:10))
+            try JSONEncoder().encode(saved).write(to:folder.appendingPathComponent("current.json"))
+            let laser=PhysicalLaserGuidance(directory:folder.appendingPathComponent("bridge"),automatic:false,
+                wallTime:{1000+clockNow},uptime:{clockNow})
+            laser.setEnabled(false)
+            let game=PhysicalAI(directory:folder,generate:{_,_ in "pass"},laser:laser,
+                uptime:{clockNow},wallTime:{1000+clockNow})
+            let prior=game.cells
+            var placed=prior;placed[40]="black"
+            func show(_ board:[String],_ stamp:Double,hand:Bool=false,covered:Bool=false) {
+                clockNow=stamp
+                laser.observeCamera(hand:hand,valid:true,capturedAt:stamp,now:stamp,context:"clock-grid")
+                var view=observation(board,stamp:stamp,hand:hand)
+                if board[40]=="black" {
+                    view.footprints=[.init(row:4,col:4,center:.init(x:4,y:4),radiusCol:0.43,radiusRow:0.43,quality:0.99)]
+                }
+                if covered {view.coveredGridPoints=[30]}
+                game.consume(view,now:stamp)
+            }
+            game.resume()
+            for stamp in [500.1,500.4,500.7] {show(prior,stamp)}
+            check(game.phase == .human && game.timing.anchor==500.7,"verified position starts the human clock")
+            show(prior,503.8,hand:true)
+            for stamp in [504.0,504.3,504.6] {show(placed,stamp,covered:scenario != "uninterrupted")}
+            if scenario=="uninterrupted" {
+                check(game.snapshot?.moves.count==3 && abs(game.timing.blackSeconds-23.3)<0.00001 && game.timing.anchor==504,
+                    "ordinary acceptance starts the engine clock at the observed hand exit")
+                game.pause()
+                continue
+            }
+            check(game.snapshot?.moves.count==2,"unresolved crossing delays acceptance while the hand exit is available")
+            clockNow=510;game.pause()
+            check(abs(game.timing.blackSeconds-29.3)<0.00001,"provisional press cannot affect the saved clock on Pause")
+            if scenario=="later-visit" {show(placed,520,hand:true);show(placed,520.2)}
+            clockNow=530;game.resume();show(placed,530.2,covered:true)
+            clockNow=535;game.pause()
+            clockNow=600;game.resume()
+            for stamp in [600.1,600.4,600.7] {show(placed,stamp)}
+            check(game.snapshot?.moves.count==3 && game.snapshot?.moves.last?.point==40,"resume accepts the same placement once")
+            check(abs(game.timing.blackSeconds-(scenario=="same-visit" ? 23.3:29.3))<0.00001,
+                "only a same-visit exit adjusts the accrued clock across pauses")
+            check(game.timing.anchor==600.7 && game.timing.whiteSeconds==10,"paused gap and confirmation delay cannot charge the engine")
+            game.pause()
+        }
         // Engine failures leave resumable history; invalid moves never enter SGF.
         var shouldFail=true
         let retry=PhysicalAI(directory:root.appendingPathComponent("retry"),generate:{_,_ in

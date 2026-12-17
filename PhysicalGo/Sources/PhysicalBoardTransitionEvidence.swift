@@ -41,6 +41,7 @@ enum PhysicalBoardTransitionEvidence {
         var retainedWhiteNoisePoints=Set<Int>()
         var retainedOffTurnNoisePoints=Set<Int>()
         var retainedWhiteSurfacePoints=Set<Int>()
+        var retainedCaptureNeighborPoints=Set<Int>()
         var emptyRestorationCandidates=Set<Int>()
         var restoredEmptyPoints=Set<Int>()
         var retiredWeakWhiteChallenges=Set<Int>()
@@ -74,11 +75,11 @@ enum PhysicalBoardTransitionEvidence {
     }
 
     private static func placementSupport(_ frame:GrayFrame,grid:BoardCalibration,point:Int,
-                                         color:Occupancy,changed:Bool)->PlacementSupport? {
-        let x=Double(point%grid.size),y=Double(point/grid.size)
+                                         color:Occupancy,changed:Bool,
+                                         offset:ImagePoint = .init(x:0,y:0))->PlacementSupport? {
+        let x=Double(point%grid.size)+offset.x,y=Double(point/grid.size)+offset.y
         var result=PlacementSupport(point:point,changed:changed)
         var edges=Set<Int>()
-        func body(_ v:Double)->Bool {color == .black ? v<0.35 : v>0.80}
         for i in 0..<16 {
             let angle=Double(i)*Double.pi/8,dx=cos(angle),dy=sin(angle)
             func sample(_ radius:Double)->Double? {
@@ -86,17 +87,52 @@ enum PhysicalBoardTransitionEvidence {
             }
             // Halfway to the nominal rim, just inside it, and beyond it.
             guard let inside=sample(0.22),let rim=sample(0.44),let outside=sample(0.68) else {return nil}
-            guard body(inside) else {continue}
+            guard supportsStoneLevel(inside,color:color) else {continue}
             result.inner+=1
-            if body(rim) {result.extent+=1}
+            if supportsStoneLevel(rim,color:color) {result.extent+=1}
             let contrast=color == .black ? outside-inside : inside-outside
-            if !body(outside),contrast>=0.15 {
+            if !supportsStoneLevel(outside,color:color),contrast>=0.15 {
                 edges.insert(i)
                 if edges.contains(i-8) {result.oppositePairs+=1}
             }
         }
         result.boundaries=edges.count
         return result
+    }
+
+    private static func supportsStoneLevel(_ level:Double,color:Occupancy)->Bool {
+        color == .black ? level<0.35 : level>0.80
+    }
+
+    private static func supportsRetainedCaptureNeighbor(
+        _ p:Int, color:Occupancy, previous:(frame:GrayFrame,grid:BoardCalibration),
+        current:(frame:GrayFrame,grid:BoardCalibration)
+    )->Bool {
+        let size=current.grid.size,row=p/size,col=p%size
+        let onVerticalEdge=col==0 || col==size-1,onHorizontalEdge=row==0 || row==size-1
+        if onVerticalEdge && onHorizontalEdge {
+            guard !KnownPendingWhiteEvidence.showsExposedCorner(current.frame,current.grid,at:p) else {return false}
+        } else if onVerticalEdge || onHorizontalEdge {
+            guard !KnownPendingWhiteEvidence.showsExposedEdgeCrossing(current.frame,current.grid,at:p) else {return false}
+        } else {
+            guard !KnownPendingWhiteEvidence.showsExposedCrossing(current.frame,current.grid,at:p) else {return false}
+        }
+        // Require the same crossing and a bounded, contrasting body in both
+        // images. A slightly off-center dome can still cover the crossing
+        // when the capture changes the light or the visible rim on one side.
+        let center=ImagePoint(x:Double(col),y:Double(row))
+        guard let before=previous.frame.patchMean(previous.grid.point(col:center.x,row:center.y)),
+              let after=current.frame.patchMean(current.grid.point(col:center.x,row:center.y)),
+              supportsStoneLevel(before,color:color),supportsStoneLevel(after,color:color) else {return false}
+        let offsets=[0.0,-0.12,0.12,-0.24,0.24]
+        for dx in offsets {
+            for dy in offsets where hypot(dx,dy)<=0.28 {
+                let offset=ImagePoint(x:dx,y:dy)
+                if placementSupport(current.frame,grid:current.grid,point:p,color:color,changed:false,offset:offset)?.sufficient==true,
+                   placementSupport(previous.frame,grid:previous.grid,point:p,color:color,changed:false,offset:offset)?.sufficient==true {return true}
+            }
+        }
+        return false
     }
 
     static func supportsCenteredOutline(_ shape:StoneFootprint,at crossing:ImagePoint)->Bool {
@@ -768,6 +804,57 @@ enum PhysicalBoardTransitionEvidence {
             }
             if result.values[p] != nil {result.unresolvedPoints.remove(p)}
         }
+        // Evaluate a completely observed capture before an appearance change
+        // beside it can prevent the Go rules from seeing the transition.
+        // The caller still owns history-dependent legality and stable witnesses.
+        guard !result.unresolvedPoints.isEmpty,pendingPoint==nil,prisonerPoints.isEmpty,
+              accepted==expected,observation.handObstructed==false,!observation.lightingBlocked,
+              manual.isEmpty,observation.centeringEvidence.isEmpty,
+              let appearance,let placementReference,let placementImage,
+              placementReference.grid.size==size,placementImage.grid.size==size,
+              let color=expectedPlacementColor,color.stone != nil,
+              result.candidatePoints.count==1,let move=result.candidatePoints.first,
+              result.uniquelyLocatedPoints.contains(move),result.freshPoints.contains(move),
+              appearance.changedTargets.contains(move),!aliases.contains(move),
+              let predicted=PhysicalMoveInference.position(after:move,board:expected,size:size,color:color.rawValue)
+              else {return result}
+        let changed=Set(expected.indices.filter {expected[$0] != predicted[$0]})
+        let prisoners=changed.subtracting([move])
+        guard !prisoners.isEmpty,result.changedPoints==changed,
+              result.challengePoints.isSubset(of:changed.union(result.unresolvedPoints)),
+              appearance.possibleChanges.isSubset(of:changed.union(result.unresolvedPoints)),
+              prisoners.allSatisfy({p in
+                  guard result.freshPoints.contains(p),result.values[p]=="empty",!hasObject(p),!aliases.contains(p),
+                        let before=HistoryAppearancePatch.sample(placementReference.frame,placementReference.grid,p),
+                        let after=HistoryAppearancePatch.sample(placementImage.frame,placementImage.grid,p)
+                        else {return false}
+                  let shift=HistoryAppearancePatch.surroundingBrightnessShift(previous:placementReference.frame,
+                      previousGrid:placementReference.grid,current:placementImage.frame,currentGrid:placementImage.grid,point:p)
+                  // Removing a Black stone brightens the crossing. Removing
+                  // White darkens it after allowing for surrounding light.
+                  return before.hasCoherentChange(to:after,surroundingShift:shift,toward:color)
+              }) else {return result}
+        let neighbors=result.unresolvedPoints
+        guard neighbors.allSatisfy({p in
+            guard appearance.possibleChanges.contains(p),let prior=Occupancy(rawValue:expected[p]),prior.stone != nil,
+                  !changed.contains(p),!aliases.contains(p),!result.ambiguousPoints.contains(p),
+                  !geometricChallenges.contains(p),!observation.hasFreshEmptyCrossingEvidence(at:p),
+                  byPoint[p]!.occupancy==prior || byPoint[p]!.occupancy == .uncertain,
+                  changed.contains(where:{max(abs($0/size-p/size),abs($0%size-p%size))==1}) else {return false}
+            let center=ImagePoint(x:Double(p%size),y:Double(p/size))
+            guard !contradictionShapes.contains(where:{shape in
+                guard shape.quality>=0.78 else {return false}
+                if shape.row*size+shape.col==p {return !separatedOutline(shape,at:p,minimumQuality:0.78)}
+                return shape.contains(center,padding:0.08)
+            }) else {return false}
+            return supportsRetainedCaptureNeighbor(p,color:prior,previous:placementReference,current:placementImage)
+        }) else {return result}
+        for p in neighbors {result.values[p]=predicted[p]}
+        result.retainedCaptureNeighborPoints=neighbors
+        result.retainedPoints.formUnion(neighbors)
+        result.challengePoints.subtract(neighbors)
+        result.weakWhiteChallengePoints.subtract(neighbors)
+        result.unresolvedPoints.removeAll()
         return result
     }
 }

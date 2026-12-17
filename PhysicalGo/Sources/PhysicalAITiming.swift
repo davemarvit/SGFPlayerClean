@@ -10,9 +10,12 @@ struct PhysicalAITiming: Codable, Equatable {
     private(set) var anchor: Double?
     mutating func resume(at now: Double) {if anchor == nil {anchor=now}}
     mutating func pause(at now: Double) {charge(at:now);anchor=nil}
-    mutating func move(black: Bool, at now: Double) {
+    mutating func move(black: Bool, at now: Double,elapsedAtPress:Double?=nil) {
         guard black == blackToPlay else {return}
-        charge(at:now);blackToPlay.toggle();anchor=now
+        if let elapsedAtPress {
+            if black {blackSeconds=elapsedAtPress} else {whiteSeconds=elapsedAtPress}
+        } else {charge(at:now)}
+        blackToPlay.toggle();anchor=now
     }
     private mutating func charge(at now: Double) {
         guard let anchor,now.isFinite,now>=anchor else {return}

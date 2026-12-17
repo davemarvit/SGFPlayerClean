@@ -48,11 +48,13 @@ struct PhysicalAIGuidanceTarget: Equatable {
 /// Both camera lanes publish in capture time. Only a committed human move
 /// may consume an exit, and a later reach replaces the provisional one.
 final class AIHandClock: @unchecked Sendable {
+    static let maximumEvidenceGap = 0.65
     private let lock=NSLock()
     private var epoch:UUID?
     private var context:String?
     private var latest = -Double.infinity
     private var inside:Double?
+    private var latestEntry = -Double.infinity
     private var exit:ClockPressEstimate?
 
     func observe(_ hand:Bool?,at stamp:Double,now:Double,epoch:UUID,context:String?,
@@ -60,17 +62,17 @@ final class AIHandClock: @unchecked Sendable {
         guard (0..<1.5).contains(now-stamp) else {return}
         lock.lock();defer {lock.unlock()}
         guard stamp>latest else {return}
-        if epoch != self.epoch || context != self.context || stamp-latest>0.65 {
+        if epoch != self.epoch || context != self.context || stamp-latest>Self.maximumEvidenceGap {
             inside=nil;exit=nil
         }
         self.epoch=epoch;self.context=context;latest=stamp
         guard let hand else {inside=nil;return}
-        if hand {inside=stamp;exit=nil;return}
+        if hand {inside=stamp;latestEntry=stamp;exit=nil;return}
         guard let last=inside else {return}
         inside=nil
         // The visual tracker can confirm clearance a frame after it happened.
         if let estimate,estimate.valid,let lower=estimate.observedLower,let upper=estimate.observedUpper,
-           lower<upper,upper<=stamp,stamp-lower<=0.65,upper>=last || last-upper<=0.25,
+           lower<upper,upper<=stamp,stamp-lower<=Self.maximumEvidenceGap,upper>=last || last-upper<=0.25,
            estimate.method == .handMotion || estimate.method == .handBracket {
             exit=estimate
         } else {
@@ -83,6 +85,11 @@ final class AIHandClock: @unchecked Sendable {
         guard epoch==self.epoch,context==self.context,let exit,let lower=exit.observedLower,lower>=start,
               let upper=exit.observedUpper,upper<=stamp else {return nil}
         return exit
+    }
+
+    func entered(after stamp:Double)->Bool {
+        lock.lock();defer {lock.unlock()}
+        return latestEntry>stamp
     }
 }
 
@@ -223,6 +230,22 @@ final class AIHandClock: @unchecked Sendable {
     // cannot supply the new turn's clock press.
     private var clockEvidenceSince = 0.0
     let handClock = AIHandClock()
+    private struct HumanClockPress {
+        let point:Int
+        let captures:Set<Int>
+        let session:UUID
+        let moveCount:Int
+        let context:String
+        var epoch:UUID
+        let estimate:ClockPressEstimate
+        let observedAt:Double
+        let elapsed:Double
+        var crossedPause=false
+        var contradicted=false
+    }
+    private var humanClockPress:HumanClockPress?
+    private var clockPlacementFirstSeen=[Int:Double]()
+    private var clockUnchangedAt = -Double.infinity
     @Published private(set) var checkingHelp:PhysicalAICheckingProgress.Help?
     private var checkingProgress=PhysicalAICheckingProgress()
     private var verifiedCells: [String]?
@@ -503,7 +526,7 @@ final class AIHandClock: @unchecked Sendable {
         // downtime. Phase changes first prevent reentrant laser ticks pausing twice.
         phase = .paused;timing.pause(at:event.detectedAtUptime)
         saved.guidanceInterruption=event.reason
-        cancel()
+        cancel(preserveHumanClockPress:true)
         do {try save(saved)} catch {fail(error.localizedDescription);return}
         status="AI game paused after a laser interruption. History, placement and clocks are preserved. Resolve the issue, recheck the laser, then Resume."
     }
@@ -514,11 +537,11 @@ final class AIHandClock: @unchecked Sendable {
         // cancellation can publish requests or wait for a worker. Freeze first
         // so that work cannot charge the player or reenter an active game.
         phase = .paused;timing.pause(at:uptime())
-        cancel(preserveIdleTestWorker:true,preserveAppearance:true)
+        cancel(preserveIdleTestWorker:true,preserveAppearance:true,preserveHumanClockPress:true)
         if let s=snapshot {do {try save(s)} catch {fail(error.localizedDescription);return}}
         status="AI game paused. Resume when the board is ready."
     }
-    func shutdown() {pause();testWorker.stop()}
+    func shutdown() {pause();humanClockPress=nil;testWorker.stop()}
     private var hasPendingWhiteDecision:Bool {
         guard let s=snapshot,!s.ended,s.settings.humanBlack,s.pendingPlacement,
               !s.moves.isEmpty,s.moves.count%2==0,
@@ -969,7 +992,7 @@ final class AIHandClock: @unchecked Sendable {
         }
         let preserveIdle = phase == .paused && s.guidanceInterruption == nil
         s.guidanceInterruption=nil
-        cancel(preserveIdleTestWorker:preserveIdle,preserveAppearance:true);error=nil
+        cancel(preserveIdleTestWorker:preserveIdle,preserveAppearance:true,preserveHumanClockPress:phase == .paused);error=nil
         if s.moves.count>=2,s.moves.suffix(2).allSatisfy({$0.point == nil}) {s.ended=true}
         if s.pendingCaptureCleanup == true,lastCapturePoints.count<2 {s.pendingCaptureCleanup=false}
         clockEvidenceSince=uptime()
@@ -999,6 +1022,9 @@ final class AIHandClock: @unchecked Sendable {
     }
     private func resetBoardWitness(reason:String,preserveGuidance:Bool) {
         appearanceRecovery=nil
+        if reason=="manual_corrections" {
+            humanClockPress=nil;clockPlacementFirstSeen.removeAll();clockUnchangedAt=uptime()
+        }
         if appearanceAnchor != nil,["camera_alignment_rejected","camera_waiting_for_dark_evidence"].contains(reason) {
             appearanceNeedsRequalification=true
         }
@@ -1058,7 +1084,57 @@ final class AIHandClock: @unchecked Sendable {
         if checkingHelp != help {checkingHelp=help}
     }
     private func clearCentering() {centeringStone=nil;centeringTarget=nil;centeringWitness=nil}
-    private func cancel(preserveIdleTestWorker:Bool=false,preserveAppearance:Bool=false) {
+    private var humanClockPressIsCurrent:Bool {
+        guard let press=humanClockPress,let snapshot,!press.contradicted else {return false}
+        return press.session==snapshot.id && press.moveCount==snapshot.moves.count &&
+            press.context==laser.cameraContext && press.epoch==laser.frames.streamEpoch &&
+            !handClock.entered(after:press.observedAt)
+    }
+    private func observeHumanClockPress(_ transition:PhysicalBoardTransitionEvidence.Result,stamp:Double) {
+        guard let snapshot,turn==human,[.human,.checking,.placing].contains(phase),
+              let context=laser.cameraContext else {return}
+        if transition.changedPoints.isEmpty && transition.unresolvedPoints.isEmpty && !transition.freshPoints.isEmpty {
+            clockUnchangedAt=stamp
+        }
+        let added=transition.candidatePoints.filter {cells[$0]=="empty"}
+        for point in added where transition.uniquelyLocatedPoints.contains(point) && transition.freshPoints.contains(point) {
+            if clockPlacementFirstSeen[point]==nil {clockPlacementFirstSeen[point]=stamp}
+        }
+        if let press=humanClockPress {
+            // A later visit, an observed vacancy or a competing change breaks the
+            // link. Wait for an unchanged board or a new turn before binding again.
+            if !humanClockPressIsCurrent || transition.ambiguousPoints.contains(press.point) ||
+                (transition.freshPoints.contains(press.point) && transition.values[press.point] != human.rawValue) ||
+                !transition.changedPoints.allSatisfy({ $0==press.point ||
+                    (press.captures.contains($0) && transition.values[$0]=="empty") }) {
+                humanClockPress?.contradicted=true
+            }
+            return
+        }
+        guard let anchor=timing.anchor else {return}
+        let epoch=laser.frames.streamEpoch
+        guard let exit=handClock.withdrawal(since:max(clockEvidenceSince,anchor),through:stamp,epoch:epoch,context:context),
+              let upper=exit.observedUpper,upper>clockUnchangedAt,stamp-upper<=AIHandClock.maximumEvidenceGap else {return}
+        guard added.count==1,let point=added.first,transition.uniquelyLocatedPoints.contains(point),
+              transition.freshPoints.contains(point),transition.values[point]==human.rawValue,
+              let firstSeen=clockPlacementFirstSeen[point],firstSeen>=upper else {return}
+        if let pendingPoint {
+            guard transition.earlyReplyPoints.contains(point),transition.freshPoints.contains(pendingPoint),
+                  transition.values[pendingPoint]==cells[pendingPoint],
+                  lastCapturePoints.allSatisfy({transition.freshPoints.contains($0) && transition.values[$0]=="empty"}) else {return}
+        }
+        let trial=player()
+        guard trial.tryPlayMove(color:human,x:point%size,y:point/size)==nil else {return}
+        let after=trial.board.grid.flatMap{$0}
+        let captures=Set(cells.indices.filter {cells[$0] != "empty" && after[$0]==nil})
+        guard transition.changedPoints.allSatisfy({ $0==point ||
+            (captures.contains($0) && transition.values[$0]=="empty") }) else {return}
+        humanClockPress=HumanClockPress(point:point,captures:captures,session:snapshot.id,moveCount:snapshot.moves.count,
+            context:context,epoch:epoch,estimate:exit,observedAt:stamp,elapsed:timing.elapsed(black:human == .black,at:exit.time))
+    }
+    private func cancel(preserveIdleTestWorker:Bool=false,preserveAppearance:Bool=false,preserveHumanClockPress:Bool=false) {
+        if !preserveHumanClockPress || !humanClockPressIsCurrent {humanClockPress=nil}
+        if !preserveHumanClockPress {clockPlacementFirstSeen.removeAll();clockUnchangedAt = -Double.infinity}
         let keep=preserveAppearance && appearanceAnchor?.context==laser.cameraContext && appearanceAnchor?.session==snapshot?.id
         let wasCurrent=keep && appearanceAnchor?.epoch==laser.frames.streamEpoch
         if !keep {appearanceAnchor=nil}
@@ -1074,6 +1150,10 @@ final class AIHandClock: @unchecked Sendable {
         if preserveIdleTestWorker && fastTestMode {testWorker.cancelKeepingIdle()} else {testWorker.stop()}
         laser.setTarget(nil);laser.clearAlignmentPreparation();laser.invalidateCamera();interruptObservation()
         if wasCurrent {appearanceAnchor?.epoch=laser.frames.streamEpoch}
+        if let press=humanClockPress,press.context==laser.cameraContext {
+            humanClockPress?.epoch=laser.frames.streamEpoch
+            humanClockPress?.crossedPause=true
+        }
     }
     private func observeCentering(_ observation:BoardObservation,ambiguous:Set<Int>,stamp:Double,now:Double) {
         guard centeringEnabled,laser.enabled,[.human,.checking].contains(phase),pendingPoint==nil,
@@ -1216,11 +1296,11 @@ final class AIHandClock: @unchecked Sendable {
             appearanceAnchor=nil
         }
         reviewManualPlacement(observation,now:now,appearance:appearance)
-        guard active else {return}
-        if let captured=observation.capturedAt {
+        if (active || phase == .paused),let captured=observation.capturedAt {
             handClock.observe(observation.handObstructed,at:captured,now:now,
                 epoch:laser.frames.streamEpoch,context:laser.cameraContext)
         }
+        guard active else {return}
         let observationGeneration=generation
         if let context=illegalMoveContext,context != currentIllegalMoveContext {clearIllegalMoveWarning()}
         let stamp=observation.capturedAt ?? now
@@ -1542,6 +1622,9 @@ final class AIHandClock: @unchecked Sendable {
         if !transition.retainedWhiteSurfacePoints.isEmpty {
             detail["retainedWhiteSurfacePoints"]=transition.retainedWhiteSurfacePoints.sorted()
         }
+        if !transition.retainedCaptureNeighborPoints.isEmpty {
+            detail["retainedCaptureNeighborPoints"]=transition.retainedCaptureNeighborPoints.sorted()
+        }
         if !transition.restoredEmptyPoints.isEmpty {
             detail["restoredEmptyPoints"]=transition.restoredEmptyPoints.sorted()
         }
@@ -1628,6 +1711,7 @@ final class AIHandClock: @unchecked Sendable {
         }
         observeCentering(observation,ambiguous:ambiguous,stamp:stamp,now:now)
         guard active,generation==observationGeneration else {return}
+        if observation.capturedAt != nil {observeHumanClockPress(transition,stamp:stamp)}
         for r in observation.readings {
             let index=r.row*size+r.col
             if ambiguous.contains(index),r.occupancy.stone != nil,r.confidence>=0.8,
@@ -1691,6 +1775,8 @@ final class AIHandClock: @unchecked Sendable {
             // An unchanged board retires an empty withdrawal or the hand
             // used to mirror the AI stone, even if the turn stays the same.
             clockEvidenceSince=max(clockEvidenceSince,stamp)
+            humanClockPress=nil
+            clockPlacementFirstSeen.removeAll()
             outcome="board_confirmed"
             mismatch=nil;lastMatch=now;verifiedCells=cells;verifiedCameraContext=laser.cameraContext
             if naturalWhite != nil,let image {
@@ -1768,12 +1854,16 @@ final class AIHandClock: @unchecked Sendable {
             observationChallenges.removeAll();observationWeakWhiteChallenges.removeAll()
             outcome="human_move_accepted";detail["point"]=p;detail["combinedAIPlacement"]=pendingAIPlaced
             let countBefore=snapshot?.moves.count
-            let exit=handClock.withdrawal(since:max(clockEvidenceSince,timing.anchor ?? 0),through:stamp,
+            let interrupted=humanClockPressIsCurrent && humanClockPress?.crossedPause == true && humanClockPress?.point==p
+                ? humanClockPress:nil
+            let exit=interrupted?.estimate ?? handClock.withdrawal(since:max(clockEvidenceSince,timing.anchor ?? 0),through:stamp,
                 epoch:laser.frames.streamEpoch,context:laser.cameraContext)
             let press=exit?.time ?? now
             detail["clockPressSource"]=exit?.method.rawValue ?? "acceptance"
             detail["clockPressUptime"]=press
-            commit(p,ai:false,at:now,press:press,acceptedPlacementTarget:pendingAIPlaced ? acceptedPendingPointTarget():nil)
+            if interrupted != nil {detail["clockPressCrossedPause"]=true}
+            commit(p,ai:false,at:now,press:press,elapsedAtInterruptedPress:interrupted?.elapsed,
+                acceptedPlacementTarget:pendingAIPlaced ? acceptedPendingPointTarget():nil)
             if let image,let countBefore,snapshot?.moves.count==countBefore+1,snapshot?.moves.last?.point==p,
                phase == .checking,cells==values,verifiedCells==values,image.epoch==laser.frames.streamEpoch {
                 bindAppearance(image,reason:verifiedHistoryReason ?? "camera_verified_transition")
@@ -1787,7 +1877,7 @@ final class AIHandClock: @unchecked Sendable {
     }
     func pass(now: Double = ProcessInfo.processInfo.systemUptime) {guard canPass(at:now) else {return};commit(nil,ai:false,at:now)}
     private func commit(_ point: Int?, ai: Bool, at now: Double, receivedAt: Double? = nil,
-                        press: Double? = nil,
+                        press: Double? = nil,elapsedAtInterruptedPress:Double?=nil,
                         acceptedPlacementTarget:PhysicalGuidanceContract.Target?=nil) {
         defer {syncGuidance()}
         clearCentering()
@@ -1797,9 +1887,11 @@ final class AIHandClock: @unchecked Sendable {
         if let rejection=p.tryPlayMove(color:p.turn,x:point.map{$0%size} ?? -1,y:point.map{$0/size} ?? -1) {fail(rejection.rawValue);return}
         let after=p.board.grid.flatMap{$0}.map{$0?.rawValue ?? "empty"}
         let capturedCount=cells.indices.filter {cells[$0] != "empty" && after[$0] == "empty"}.count
-        let boundary=press ?? now
+        // Only acceptance starts the engine's side if the practice turn was
+        // suspended. The earlier press yields the human's accrued balance.
+        let boundary=elapsedAtInterruptedPress == nil ? press ?? now:now
         var clock=timing
-        clock.move(black:turn == .black,at:boundary)
+        clock.move(black:turn == .black,at:boundary,elapsedAtPress:elapsedAtInterruptedPress)
         s.moves.append(.init(point:point,decisionReceivedAtUnix:receivedAt));s.pendingPlacement=ai && point != nil;s.ended=p.lastTwoMovesWerePasses
         // Multi-stone cleanup stops both clocks. The acceptance boundary can
         // precede processing, so pause at that same boundary too.
@@ -1808,6 +1900,8 @@ final class AIHandClock: @unchecked Sendable {
         if s.ended || capturedCount>=2 {clock.pause(at:boundary)}
         do {try save(s,clock:clock)} catch {fail(error.localizedDescription);return}
         clockEvidenceSince=now
+        humanClockPress=nil
+        clockPlacementFirstSeen.removeAll()
         if let acceptedPlacementTarget {laser.confirmAcceptedPoint(acceptedPlacementTarget)}
         interruptObservation()
         if s.ended {testWorker.stop();phase = .finished;status="Both players passed. Game saved; no score has been agreed."}

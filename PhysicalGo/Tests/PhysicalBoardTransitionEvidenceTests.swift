@@ -829,6 +829,77 @@ import Foundation
             var hand=frameWithCapture;hand.handObstructed=true
             check(reconcileCapture(hand).freshCapturedEdgeEmptyPoints.isEmpty,"Capture removal requires a clear frame")
         }
+        do {
+            let grid=BoardCalibration(size:9,corners:[.init(x:0.1,y:0.1),.init(x:0.9,y:0.1),
+                .init(x:0.9,y:0.9),.init(x:0.1,y:0.9)])!
+            for color:Occupancy in [.white,.black] {
+                let opponent:Occupancy=color == .white ? .black:.white
+                for (move,captured,retained,otherNeighbors) in [(41,40,31,[39,49]),(31,40,39,[41,49])] {
+                    var prior=empty;prior[captured]=opponent.rawValue
+                    for p in otherNeighbors+[retained] {prior[p]=color.rawValue}
+                    let predicted=PhysicalMoveInference.position(after:move,board:prior,size:9,color:color.rawValue)!
+                    var capture=frame(predicted);capture.footprints=[shape(move),shape(retained,dx:0.16)]
+                    let comparison=Policy.AppearanceComparison(changedTargets:[move],possibleChanges:[retained,captured])
+                    func image(for labels:[String],offset:Double)->GrayFrame {
+                        var pixels=Array(repeating:UInt8(167),count:401*401)
+                        for (point,value) in labels.enumerated() where value != "empty" {
+                            let x=40+40*(point%9)+(point==retained ? Int(40*offset):0)
+                            let y=40+40*(point/9)
+                            for dy in -20...20 {
+                                for dx in -20...20 where dx*dx+dy*dy<=19*19 {
+                                    pixels[(y+dy)*401+x+dx]=value=="white" ? 234:39
+                                }
+                            }
+                        }
+                        return .init(width:401,height:401,pixels:pixels)
+                    }
+                    let anchor=image(for:prior,offset:0)
+                    let current=image(for:predicted,offset:0.16)
+                    func assess(_ observation:BoardObservation,comparison currentAppearance:Policy.AppearanceComparison?=nil,
+                                currentFrame:GrayFrame?=nil,reference:Bool=true)->Policy.Result {
+                        Policy.reconcile(observation:observation,expected:prior,accepted:prior,pendingPoint:nil,
+                            expectedPlacementColor:color,appearance:currentAppearance ?? comparison,
+                            placementImage:(currentFrame ?? current,grid),placementReference:reference ? (anchor,grid):nil)
+                    }
+                    let supported=assess(capture)
+                    check(supported.values==predicted.map(Optional.some) &&
+                          supported.retainedCaptureNeighborPoints==[retained] && supported.freshPoints.contains(captured),
+                          "Unique completed capture with current stone body retains the established neighbor")
+                    var weak=capture;reading(&weak,retained,.uncertain,0.43)
+                    check(assess(weak).retainedCaptureNeighborPoints==[retained],"Independent pixels can resolve a weak retained label")
+                    check(assess(capture,reference:false).retainedCaptureNeighborPoints.isEmpty,"No verified appearance anchor")
+                    var removed=predicted;removed[retained]="empty"
+                    let removedImage=image(for:removed,offset:0)
+                    check(assess(capture,currentFrame:removedImage).unresolvedPoints==[retained],
+                          "A stale positive label cannot hide actual removal")
+                    check(assess(weak,currentFrame:removedImage).unresolvedPoints==[retained],"An uncertain label cannot hide removal")
+                    var contradicted=capture;reading(&contradicted,retained,opponent,1)
+                    check(assess(contradicted).retainedCaptureNeighborPoints.isEmpty,"Positive wrong color remains visible")
+                    var incomplete=capture;reading(&incomplete,captured,opponent,1)
+                    check(assess(incomplete).unresolvedPoints.contains(retained),"Complete removal requires its own evidence")
+                    var uncleared=predicted;uncleared[captured]=opponent.rawValue
+                    check(assess(capture,currentFrame:image(for:uncleared,offset:0.16)).retainedCaptureNeighborPoints.isEmpty,
+                          "A confident empty label cannot hide a prisoner that remains in the image")
+                    var unknownRemoval=capture;reading(&unknownRemoval,captured,.uncertain,0.65)
+                    check(assess(unknownRemoval).retainedCaptureNeighborPoints.isEmpty,"History cannot supply uncertain removal")
+                    var competing=capture;reading(&competing,60,color,1);competing.footprints.append(shape(60))
+                    check(assess(competing).retainedCaptureNeighborPoints.isEmpty,"Competing move cannot be ranked away")
+                    var opposite=capture;reading(&opposite,60,opponent,1)
+                    check(assess(opposite).retainedCaptureNeighborPoints.isEmpty,"A second stone of either color blocks reconciliation")
+                    var unrelated=comparison;unrelated.possibleChanges.insert(27)
+                    check(assess(capture,comparison:unrelated).retainedCaptureNeighborPoints.isEmpty,
+                          "Unrelated possible board change remains unresolved")
+                    var alias=weak;alias.trackedAssignments=[retained:retained-1]
+                    check(assess(alias).retainedCaptureNeighborPoints.isEmpty,"A tracked alias cannot supply retained location")
+                    var displacement=capture;displacement.footprints[1]=shape(retained,dx:0.51)
+                    check(assess(displacement).retainedCaptureNeighborPoints.isEmpty,"Displaced outline remains contrary evidence")
+                    var hand=capture;hand.handObstructed=true
+                    check(assess(hand).retainedCaptureNeighborPoints.isEmpty,"Obstructed image cannot supply retention")
+                    var lighting=capture;lighting.lightingBlocked=true
+                    check(assess(lighting).retainedCaptureNeighborPoints.isEmpty,"Blocked light cannot supply retention")
+                }
+            }
+        }
         for unknownCount in [72,73,100] {
             let prior=Array(repeating:"empty",count:361)
             var o=frame(prior,size:19)
