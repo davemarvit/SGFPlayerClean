@@ -1,3 +1,13 @@
+## December 16 — E7 cue confirmed, then interrupted during stationary verification
+
+**White 96 F8 accepted. Leave Black 97 E7 empty and hold White 98.** Build 339 (590ffe2) and host e656cd5 installed and verified. The first sustained E7 cue lasted about 7.3 seconds before automatic pause. No placement. Three views before and after matched 361/361. App closed, driver exited 0, AimControl v44 full OFF and both ports free. [Ninth E7 stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-wood/Trial.md>)
+
+Frame 317 had one isolated pixel beside the steady 33-pixel core. It gained 36 levels against the geometry median but 34 against the recent dark view, crossing the 35 threshold only once. Neither hand detection nor the light renewal deadline caused this stop.
+
+Host 50b7a15 staged offline, 331 tests passed in source and package. Require both dark comparisons to support light across the single gap at an established core. Reject a second corroborated spot. Replay 315–321 measured 0.0621 cells from E7. Raw dark 183 missing. Used the verified median, with no new geometry fit. D8 still needs live reach and renewal validation. [Held edge checks](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-steady/Result.md>)
+
+Fresh confirmation at unchanged board, hands clear and E7 vacant before activation, app launch or hardware. Compare 361 points before Resume. White elapsed runs on Resume. Require a sustained verified indication and exactly one acceptance before White 98. Preserve the first mismatch before reset.
+
 ## December 16 — E7 pair appeared on extension, no cue
 
 **White 96 F8 accepted. Leave Black 97 E7 empty and hold White 98.** Build 339 (590ffe2) and host d87281d installed and verified. Eighth attempt paused before a sustained cue. Three views before and three after matched all 361. Original decision intact, app closed, driver exited 0, AimControl v44 full OFF and both ports free. [Eighth E7 stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-rim/Trial.md>)
