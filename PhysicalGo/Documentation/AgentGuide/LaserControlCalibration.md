@@ -1,5 +1,9 @@
 # Laser control, calibration and thermal holding
 
+## December 16 — E7 wood-registration recovery staged
+
+Host 4b2499c is staged for native build 339. With a rigid adjacent-wood seed and distributed grid support, a weak quadrant gets a bounded recheck using a smaller window to find a second independent crossing. Both refused launcher frames (231 and 236) and the post-POSE worker frame (105) qualified offline. Nearby frame 92 also recovered and 12 other neighboring outcomes matched the baseline. A fully obscured quadrant still blocked rigid-only registration. The independent ORB route retained its behavior. All 368 checks passed in both source and the staged package. [Package proof](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-grid/host339/package-tests/proof.json>) [Offline replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-grid/Result.md>)
+
 ## December 16 — E7 wood registration refused before first light
 
 The launcher preflight and the later post-POSE check both refused with `Incomplete independent check of wood registration`. The second launch passed preflight, and sequence 16 accepted initial adjacent-wood registration on frame 94 before the post-POSE refusal. The worker recorded no light acknowledgment, optical sample, verified cue or placement. The first-hold change awaits live exercise. [Twelfth E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-firsthold/Trial.md>)

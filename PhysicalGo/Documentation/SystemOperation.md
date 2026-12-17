@@ -1,3 +1,13 @@
+## December 16 — E7 wood-registration recovery staged
+
+**White 96 F8 accepted. Leave Black 97 E7 empty and hold White 98.** Native 339 (590ffe2) and host c50692f remain installed. The game is paused, the app is closed, the driver exited 0, AimControl v44 confirmed full OFF and both serial ports are free.
+
+Host 4b2499c is staged for native build 339. With a rigid adjacent-wood seed and distributed grid support, a weak quadrant gets a bounded recheck using a smaller window to find a second independent crossing. Both refused launcher frames (231 and 236) and the post-POSE worker frame (105) qualified offline. Nearby frame 92 also recovered and 12 other neighboring outcomes matched the baseline. A fully obscured quadrant still blocked rigid-only registration. The independent ORB route retained its behavior. All 368 checks passed in both source and the staged package. [Package proof](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-grid/host339/package-tests/proof.json>) [Offline replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-grid/Result.md>)
+
+The retry runs only when the first pass yields at least 40 tracks and exactly one quadrant needs support. It applies an existing 9×9 window to failed 15×15 probes and keeps accepted tracks. Every quadrant needs two independent crossings. The two launcher images improved from 1/7/6/41 to 2/7/6/41 and from 1/9/6/44 to 3/9/6/44. The worker image improved from 1/18/7/49 to 4/18/7/49. Recovered probes must pass reciprocal tracking and the existing residual limit in the repaired quadrant.
+
+Wait for fresh authorization before activation, app launch or hardware use. Verify the installed pair and all 361 points in three clear paused views. Resume advances White elapsed. Verify the post-POSE geometry check and sustained E7 before placement. Require exactly one Black 97 acceptance before White 98.
+
 ## December 16 — E7 wood registration refused before first light
 
 **White 96 F8 accepted. Leave Black 97 E7 empty and hold White 98.** Physical Go 0.338 build 339 (590ffe2) and host c50692f are installed and verified. The game is paused, the app is closed, the driver exited 0, AimControl v44 confirmed full OFF and both serial ports are free. [Twelfth E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-firsthold/Trial.md>)
