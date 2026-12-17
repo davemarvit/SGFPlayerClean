@@ -8,7 +8,7 @@ import Foundation
 
     final class Rig {
         let coordinator=C(producer:UUID(),streamEpoch:UUID(),automatic:false)
-        let session=C.PlaySession(source:"ai",session:UUID(),size:19)
+        let session:C.PlaySession
         let context="warm-camera"
         let setup="commissioned"
         let target:C.Target
@@ -20,7 +20,8 @@ import Foundation
         var tracing=false
         private(set) var effects=[C.Effect]()
 
-        init(centering:Bool=false) throws {
+        init(centering:Bool=false,source:String="ai") throws {
+            session = .init(source:source,session:UUID(),size:19)
             target = .init(source:session.source,session:session.session,moveNumber:6,size:19,
                            row:centering ? 0:2,col:centering ? 0:16,black:false,
                            decisionReceivedAtUnix:1796338957.703370,
@@ -74,7 +75,7 @@ import Foundation
             send(.tick)
         }
 
-        @discardableResult func camera(hand:Bool=false,valid:Bool=true,id:UInt64?=nil) -> Double {
+        @discardableResult func camera(hand:Bool?=false,valid:Bool=true,id:UInt64?=nil) -> Double {
             frameID+=1
             let capturedAt=now
             send(.frame(.init(streamEpoch:coordinator.streamEpoch,frameID:id ?? frameID,
@@ -292,7 +293,9 @@ import Foundation
             rig.camera(hand:true)
             check(rig.request.action != "point","Hand still stops independently")
         }
-        for mode in ["steady","changed","expired","wrong point","wrong proof","misaligned","unknown","no crop","stale","manual"] {
+        for mode in ["steady","changed","expired","wrong point","wrong proof","misaligned",
+                     "unknown","unknown-invalid","unknown-unverified","unknown-expired","unknown-thermal",
+                     "no crop","stale","manual"] {
             let rig=try Rig(),initial=rig.request!
             let began=rig.now,reference=rig.frameID
             let scope=try require(rig.coordinator.dotScope)
@@ -302,8 +305,12 @@ import Foundation
                 frameID:reference,capturedAtUptime:began,arrivedAtUptime:began,capturedAtUnix:rig.wall,
                 publishedAtUnix:rig.wall,expiresAtUptime:began+1,expiresAtUnix:rig.wall+1,
                 controllerSession:"ABCDEF01",controllerGeneration:1)
-            rig.status=lit;rig.send(.tick)
-            let proof=try require(rig.coordinator.dotProof)
+            rig.status=lit
+            if mode != "unknown-unverified" {
+                rig.send(.tick)
+            }
+            let proof=rig.coordinator.dotProof
+            check((proof != nil)==(mode != "unknown-unverified"),"Establish only a completed optical proof")
             let matching=C.StationaryDot(sequence:initial.sequence+(mode=="wrong point" ? 1:0),
                 referenceFrame:reference,referenceUptime:began+(mode=="wrong proof" ? 0.01:0))
             func frame(_ id:UInt64)->PhysicalLaserFrameBroker.Frame {
@@ -311,11 +318,13 @@ import Foundation
                 return .init(streamEpoch:scope.epoch,frameID:id,capturedAtUptime:stamp,arrivedAtUptime:stamp,
                     capturedAtUnix:rig.wall,timestampSource:"cameraPresentation",presentationSeconds:stamp)
             }
-            rig.now+=0.25
+            rig.now+=mode=="unknown-expired" ? 1.05:0.25
+            if mode=="unknown-thermal" {rig.status?.thermal?.sampleAgeUpperMs=5001}
             if mode=="manual" {rig.camera(hand:true)}
             else {
-                rig.send(.cameraFrame(frame(reference+1),hand:mode=="unknown" ? nil:true,
-                    valid:mode != "misaligned",now:rig.now,context:rig.context,stationaryDot:mode=="no crop" ? nil:matching))
+                rig.send(.cameraFrame(frame(reference+1),hand:mode.hasPrefix("unknown") ? nil:true,
+                    valid:mode != "misaligned" && mode != "unknown-invalid",
+                    now:rig.now,context:rig.context,stationaryDot:mode=="no crop" ? nil:matching))
             }
             if ["steady","changed","expired"].contains(mode) {
                 check(rig.request.action=="point" && rig.request.sequence==initial.sequence,"Maintain exact verified point")
@@ -327,7 +336,7 @@ import Foundation
                 check(rig.request.sequence==initial.sequence && rig.request.action=="point","Repeated distant hand")
                 if mode=="changed" {
                     rig.now+=0.05
-                    rig.send(.dotChanged(.init(scope:scope,proof:proof,frame:frame(reference+3),
+                    rig.send(.dotChanged(.init(scope:scope,proof:try require(proof),frame:frame(reference+3),
                                scores:.init(local:84,broad:4,noise:3))))
                     check(rig.request.action=="standby" && rig.request.reason=="verified_dot_changed","Local change wins")
                 } else if mode=="expired" {
@@ -338,7 +347,33 @@ import Foundation
                     rig.send(.cameraFrame(frame(reference+3),hand:false,valid:true,now:rig.now,context:rig.context))
                     check(rig.request.action=="point" && rig.request.sequence==initial.sequence,"Empty withdrawal, no new point")
                 }
+            } else if ["unknown","unknown-invalid"].contains(mode) {
+                let recovery=rig.request!
+                check(recovery.action=="standby" && recovery.retainOnly==true && recovery.cameraRecovery==true &&
+                      recovery.cameraRecoveryTarget==initial.target?.cameraRecoveryIdentity && recovery.target==nil &&
+                      recovery.sequence>initial.sequence && recovery.streamEpoch==initial.streamEpoch,
+                      "Unknown verdict sends an immediate dark-only recovery for the exact verified point")
+                check(!rig.coordinator.acceptsObservation(capturedAt:rig.now,now:rig.now,requireDarkEvidence:true),
+                      "Unknown cue verdict supplies no clear evidence")
+                rig.now+=0.09
+                rig.send(.cameraFrame(frame(reference+2),hand:nil,valid:false,now:rig.now,context:rig.context))
+                check(rig.request.sequence==recovery.sequence,"Repeated unknown evidence cannot create a new recovery")
+                rig.now+=0.12
+                rig.send(.cameraFrame(frame(reference+3),hand:false,valid:true,now:rig.now,context:rig.context))
+                rig.verify(rig.now)
+                check(rig.request.sequence==recovery.sequence,"Fresh pixels alone cannot relight before the verified dark receipt")
+            } else if mode.hasPrefix("unknown") {
+                check(rig.request.action=="off" && rig.request.cameraRecovery==nil,"No warm recovery with \(mode)")
             } else {check(rig.request.action != "point","No hold exception for "+mode)}
+        }
+        for hostFirst in [false,true] {
+            let rig=try Rig(source:"online")
+            rig.now+=0.1
+            rig.status=try rig.driver(hostFirst ? "transitioning":"adequate",
+                                      reason:hostFirst ? "camera_frame_stale":nil)
+            rig.camera(hand:nil,valid:false)
+            check(rig.request.action=="off" && rig.request.cameraRecovery==nil && rig.coordinator.target==rig.target,
+                  "Online camera uncertainty emits full OFF and retains the pending move")
         }
         // D8 #39. An adequate source advanced while capture 1773 was
         // in flight. Only an exact new comparison may bridge that update.

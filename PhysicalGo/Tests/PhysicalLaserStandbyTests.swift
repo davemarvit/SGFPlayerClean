@@ -34,8 +34,8 @@ import Foundation
    s=try! JSONDecoder().decode(PhysicalLaserGuidance.DriverStatus.self,from:JSONSerialization.data(withJSONObject:object))
   }
   let session=PhysicalLaserGuidance.PlaySession(source:"ai",session:UUID(),size:9)
-  func activate(_ laser:PhysicalLaserGuidance) throws {
-   laser.setPlaySession(session);laser.setStandbyEnabled(true);laser.setEnabled(true);frame(laser)
+  func activate(_ laser:PhysicalLaserGuidance,play:PhysicalLaserGuidance.PlaySession?=nil) throws {
+   laser.setPlaySession(play ?? session);laser.setStandbyEnabled(true);laser.setEnabled(true);frame(laser)
    check(request(laser).schemaVersion==1 && request(laser).action=="off","Initial legacy OFF discovers capability")
    try status(laser)
    check(request(laser).schemaVersion==2 && request(laser).action=="off","Capability requires new schema2 OFF handshake")
@@ -51,10 +51,15 @@ import Foundation
   check(diagnostic.admissionBlocker == .awaitingFullOFF && request(diagnostic).action=="off","Schema2 negotiation explicitly waits for its own full OFF")
   try status(diagnostic);try status(diagnostic,state:"holding")
   check(diagnostic.admissionBlocker==nil,"Current healthy full OFF and camera admit holding")
+  let preGap=clock.now
   clock.now+=0.71;clock.wall+=0.71;try status(diagnostic,state:"holding")
-  check(diagnostic.admissionBlocker == .cameraStale && request(diagnostic).action=="off","Fresh driver with stale camera reports the camera gate")
-  try status(diagnostic);frame(diagnostic);try status(diagnostic,state:"holding")
-  check(diagnostic.admissionBlocker==nil && request(diagnostic).action=="standby","Fresh frame resumes only after the current OFF handshake")
+  check(diagnostic.admissionBlocker == .cameraStale && request(diagnostic).action=="standby" &&
+        request(diagnostic).retainOnly==true,"Stale optics block admission while authenticated stationary darkness can be retained")
+  try status(diagnostic,state:"holding")
+  check(!diagnostic.acceptsObservation(capturedAt:preGap,now:clock.now),"Retained standby cannot revive the stale clear frame")
+  frame(diagnostic);try status(diagnostic,state:"holding")
+  check(diagnostic.admissionBlocker==nil && request(diagnostic).action=="standby" &&
+        request(diagnostic).retainOnly==false,"Fresh clear frame restores ordinary standby permission")
   diagnostic.setTarget(.init(source:"ai",session:UUID(),moveNumber:1,size:9,row:1,col:1,black:true,decisionReceivedAtUnix:clock.wall))
   check(diagnostic.admissionBlocker == .targetScope && request(diagnostic).action=="off","A foreign target reports the scope gate")
   diagnostic.setTarget(nil);try status(diagnostic);frame(diagnostic);try status(diagnostic,state:"holding")
@@ -66,8 +71,70 @@ import Foundation
   check(diagnostic.admissionBlocker==nil && request(diagnostic).action=="standby","Explicit Retry plus newly matched OFF can re-admit the current scope")
   // Replay O15's ordering with expired thermal evidence: native sees the
   // camera timeout first, and recovery must obtain full OFF before rearming.
-  let localDelay=fixture("native-camera-delay");try activate(localDelay)
   let pendingTarget=PhysicalLaserGuidance.Target(source:"ai",session:session.session,moveNumber:14,size:9,row:5,col:4,black:false,decisionReceivedAtUnix:clock.wall)
+  func safetyFrame(_ laser:PhysicalLaserGuidance,id:UInt64,after:Double,age:Double=0,
+                   hand:Bool?,valid:Bool,context:String="camera/grid") {
+   clock.now+=after;clock.wall+=after
+   let capturedAt=clock.now-age
+   let f=PhysicalLaserFrameBroker.Frame(streamEpoch:laser.frames.streamEpoch,frameID:id,capturedAtUptime:capturedAt,
+     arrivedAtUptime:clock.now,capturedAtUnix:clock.wall-age,timestampSource:"cameraPresentation",presentationSeconds:capturedAt)
+   laser.observeCameraFrame(f,hand:hand,valid:valid,now:clock.now,context:context)
+  }
+  // D6 reached dark powered hand standby, then frames 409 and 410 lost the
+  // verdict for 173ms. Replay their capture ages and nearly simultaneous delivery.
+  // Check both receipt orderings across the hand standby revision.
+  for handAcknowledged in [true,false] {
+   let x=fixture("D6-hand-gap-\(handAcknowledged)");try activate(x)
+   x.setTarget(pendingTarget)
+   safetyFrame(x,id:408,after:0.200,age:0.190338,hand:true,valid:true)
+   let handStandby=request(x)
+   check(handStandby.action=="standby" && handStandby.retainOnly==true,"D6 starts with retain-only hand standby")
+   if handAcknowledged {try status(x,state:"holding")}
+   for (id,interval,age) in [(UInt64(409),0.103779,0.201067),(410,0.000084,0.090263)] {
+    safetyFrame(x,id:id,after:interval,age:age,hand:nil,valid:false)
+    let r=request(x)
+    check(x.admissionBlocker == .cameraStale && r.action=="standby" && r.retainOnly==true &&
+          r.sequence==handStandby.sequence && r.streamEpoch==handStandby.streamEpoch &&
+          r.cameraContext==handStandby.cameraContext && r.playSession==handStandby.playSession &&
+          r.target==nil && r.cameraRecovery==nil && x.target==pendingTarget,
+          "Unknown verdict keeps the same dark holding request and pending move")
+    let stamp=clock.now-age
+    x.verifyEmptyTarget(capturedAt:stamp,now:clock.now)
+    check(!x.acceptsObservation(capturedAt:stamp,now:clock.now) && request(x).sequence==r.sequence,
+          "Invalid evidence grants no recognition or point authority")
+   }
+   try status(x,state:"holding")
+   safetyFrame(x,id:411,after:0.173181,age:0.170316,hand:false,valid:true)
+   let clearStandby=request(x)
+   check(clearStandby.action=="standby" && clearStandby.retainOnly==false && clearStandby.sequence>handStandby.sequence,
+         "Fresh withdrawal permits normal standby under a new revision")
+   x.verifyEmptyTarget(capturedAt:clock.now-0.170316,now:clock.now)
+   check(request(x).action=="standby","First clear view cannot use a retained revision's dark receipt to start guidance")
+  }
+  do {
+   let x=fixture("online-dark-gap")
+   let online=PhysicalLaserGuidance.PlaySession(source:"online",session:UUID(),size:9)
+   try activate(x,play:online)
+   safetyFrame(x,id:408,after:0.10,hand:true,valid:true)
+   check(request(x).action=="standby" && request(x).retainOnly==true,"Online play still supports ordinary hand standby")
+   try status(x,state:"holding")
+   safetyFrame(x,id:409,after:0.10,hand:nil,valid:false)
+   check(request(x).action=="off" && x.admissionBlocker == .cameraStale,"Online standby still requests full OFF on unknown camera evidence")
+  }
+  for stop in ["cooling","arming","setup","thermal","context","epoch","session","pause","fault"] {
+   let x=fixture("dark-gap-stop-\(stop)");try activate(x)
+   if stop=="cooling" || stop=="arming" {try status(x,state:stop)}
+   if stop=="setup" {try status(x,state:"holding",mutate:{$0.setupId="different-setup"})}
+   if stop=="thermal" {try status(x,state:"holding",mutate:{$0.thermal?.sampleAgeUpperMs=limit*1000+1})}
+   safetyFrame(x,id:409,after:0.087,hand:nil,valid:false)
+   if stop=="context" {safetyFrame(x,id:410,after:0.087,hand:nil,valid:false,context:"different-camera/grid")}
+   if stop=="epoch" {x.cameraStreamChanged()}
+   if stop=="session" {x.setPlaySession(.init(source:"ai",session:UUID(),size:9))}
+   if stop=="pause" {x.setPlaySession(nil)}
+   if stop=="fault" {try status(x,state:"fault",mutate:{$0.reasonCode="controller_fault";$0.requiresNewRevision=true})}
+   check(request(x).action=="off","Camera gap must not preserve standby after \(stop)")
+  }
+  let localDelay=fixture("native-camera-delay");try activate(localDelay)
   localDelay.setTarget(pendingTarget);frame(localDelay);try status(localDelay,state:"holding")
   localDelay.verifyMoveTarget(capturedAt:clock.now,now:clock.now)
   check(request(localDelay).action=="point","Camera-delay fixture starts an admitted point")
