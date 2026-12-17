@@ -10,7 +10,7 @@ Internal free space recovered from 10.4222 GB to 102.7786 GB after Dave authoriz
 
 | Order / ID | Status and next bounded step | Exit evidence |
 | --- | --- | --- |
-| PG-W05 / REC-01 / LAS-02 / TEST-01, restart at the nominal target | [A2 retry and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/a2-ready/Trial.md>) · All dark follow proposals failed before the first image. Reproduce the exact encoder start and evaluate safe recovery before any new trial. | Require verified motion authority, geometry, vacancy and a measured landing. Retain negative controls at the boundary. Then test B2 steering, sustained A2 and continuation with fresh attendance. |
+| PG-W05 / REC-01 / LAS-02 / TEST-01, retry from verified stationary A2 | [Stationary A2 start](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/a2-stationary/Result.md>) · Source and package passed. Install 5a8893d on unchanged paused 345 with fresh attendance. | Measure first light from stationary encoders, fresh measured return, any corrections, sustained A2, acceptance and standby into White 104. Preserve the first fault. |
 | PG-W05 / HOLD-01 / THERM-01, first human turn | Installed 345. Pending A2 reached dark standby with one startup. No turn boundary was reached. | Measure continuous torque into White 104 and later replies. Verify cold admission separately at a natural human-turn restart with fresh clear evidence. |
 | PG-W15 / PLAY-02 / TEST-01, restart from history | [A2 retry and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/a2-ready/Trial.md>) · A3 again had all labels matching but only three grid marks. Three new views passed. The bridge checkbox also needed a repeat after camera startup. | Test delayed controls and history comparison with the retained A3 view and a real changed stone. |
 | PG-W05 / PLAY-02 / TEST-01, natural captures | Validate the first natural cleanup after the A2 retry. It may occur on this turn or later. | Record each remaining prisoner and dark handoff, clock behavior, admission attempts and time available for cleanup. A capture-free turn leaves this item open. |
@@ -89,6 +89,8 @@ Dave accepted the simplified closed-loop direction and asked root to execute wit
 | 19a — PG-W15 / TEST-01, offline replay worker timing | Variable worker startup in combined suites, passed isolated and reordered runs. [Tests, replay limits and installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/white48/Result.md>) | Before the next broad learning regression run, compare worker lifecycle and startup time in both suite orders. Keep the same time bounds and verify cleanup between tests. |
 
 ## Completed or removed from the active queue
+
+**December 17 · PG-W05 / REC-01 / LAS-02 / TEST-01.** Retire the same-position motor exercise. [Stationary A2 start](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/a2-stationary/Result.md>) covers the recorded A2 start, both sides of the settling boundary, actual motor travel and independent camera recovery.
 
 **December 17 · PG-W05 / PG-W15 / REC-01 / TEST-01.** Retire 345 installation and the spent A2 attempt. [A2 retry and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/a2-ready/Trial.md>) records the new pre-light block. No placement or capture occurred.
 
