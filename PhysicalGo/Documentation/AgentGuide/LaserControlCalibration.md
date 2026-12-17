@@ -1,14 +1,18 @@
 # Laser control, calibration and thermal holding
 
+## December 16 — Storage capacity restored, E7 first-hold host staged
+
+Host c50692f is staged for build 339. The first stationary hold can use a one-time optical seed from the accepted acquisition to locate both regions in seven fresh frames. The seed carries no placement authority, adequate status or scheduling privileges. Geometry, exact pose, target, light, camera clearance and independent placement checks still govern the hold. All 338 checks passed in each of source and package. The original hold replay accepted frame 220 at 0.09209 cells from E7. Replacing either newest region with dark pixels still refused. The replay has no live timing or authority check. Build 339 still uses dcb4d91. A new trial requires fresh confirmation. [Staged host](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-firsthold/Result.md>) · [First-hold diagnosis](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-core/diagnosis/Result.md>) · [Packaged tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-firsthold/host339/package-tests/proof.json>)
+
 ## December 16 — E7 acquisition accepted, stationary hold refused
 
 Sequence 16 first lit at +19.159 s. Initial frames 193–197 refused competing clusters. Adding 199 and 200 produced an accepted optical result 0.09125 cells from E7. Optional tilt was skipped. Same-light hold refused five frames ending at 218 for insufficient consistent members. Its seven-frame extension through 220 refused because the newest member differed from the median. No sustained placement cue or stone placement occurred. The acquisition qualified for gameplay while learning remained excluded. [Eleventh E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-core/Trial.md>) · [Original sequence 16](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/e7-core-1/original-event-16.json>)
 
-## December 16 — E7 steering check staged
+## December 16 — E7 steering check staged before the eleventh trial
 
 Host dcb4d91 staged offline for native 339. All 334 tests passed in source and package. The original five images now block midpoint steering. Adding two archived pre-correction frames in simulation measures 0.103 cells from E7. Both later refusals independently recover E7. Full clearance footprint retained, learning excluded. Live acquisition and hold still pending. [Joined-return evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-core/Result.md>)
 
-50b7a15 remains installed. Physical Go closed, controller OFF. White 96 F8 accepted, Black 97 E7 saved and empty. Hold White 98. Fresh attendance and hands clear required before activation, app launch or hardware. Confirm all 361 points before Resume.
+At this staging checkpoint 50b7a15 was installed. Physical Go was closed and the controller was OFF. White 96 F8 accepted, Black 97 E7 saved and empty. Hold White 98. Fresh attendance and hands clear required before activation, app launch or hardware. Confirm all 361 points before Resume.
 
 ## December 16 — Joined E7 return prompted correction, then two batches refused
 
