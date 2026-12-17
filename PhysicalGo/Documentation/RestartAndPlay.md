@@ -2,7 +2,7 @@
 
 Use this map to find the first check that stopped a turn and to see where the same decision is repeated. Follow the **question** across components. A board position, an image-to-board map, a motor position and a measured laser landing can each be correct while another is wrong.
 
-**Scope** · December 17, 2026. Native 342, feedback-first AI play, AimControl v44. Host `346ec5f` installed. Host `6ddf360` tested offline. [Setup and play review](PlayCheckReview.md) covers setup through shutdown. [D6 physical trial][rim] · [Point timing][cost]. [Installation and live evidence](IntegrationChecklist.md) · [Priorities](ImplementationRoadmap.md) · [Decision history](DesignAndDecisionHistory.md) · [Source and package tests][qualification]
+**Scope** · December 17, 2026. Native 342, feedback-first AI play, AimControl v44. Host `346ec5f` installed. Native `54377e1` and host `808f0b7` tested offline. [Setup and play review](PlayCheckReview.md) covers setup through shutdown. [D6 physical trial][rim] · [Point timing][cost]. [Installation and live evidence](IntegrationChecklist.md) · [Priorities](ImplementationRoadmap.md) · [Decision history](DesignAndDecisionHistory.md) · [Source and package tests][qualification]
 
 ## Start here
 
@@ -75,12 +75,20 @@ A clean run of R3a and R3b requests six fresh image checks. For that path the ch
 
 **Two meanings of “resume”.** An explicit Pause normally clears the active guidance session and requests full OFF. Native Resume changes the saved game’s phase. The host decides whether motor admission can be warm from a current dark receipt. A new point still calls `check_initial_geometry()` before the branch on `token.dark_receipt`. A full OFF releases power. Monitored dark standby may retain motor power. A standby trace or earlier motor position cannot establish a new optical landing.
 
+### AI play changes tested offline · December 17
+
+* **P2–P3, temporary camera loss.** A verified lit AI placement gets priority beam-off standby for the same target. A confirmed dark hold can keep the motors stationary on the original receipt. The host checks pose, power, thermal telemetry, lease and setup throughout a fixed 2.5 s window. Repeated unknowns cannot extend it. A fresh positive hand verdict can sustain ordinary retain-only standby. Require new clearance and vacancy before action. A degraded controller or expired authority requires full OFF. The 200 ms direct camera limit is unchanged.
+* **P3, cold standby to aim.** The next eligible point may reuse the original registration if current adjacent wood and the game grid agree, both clocks remain within 10 s, and the dark receipt, controller, setup and session match. A gap invalidates the shortcut. Failure to verify sends the image to independent registration. No vacancy or illumination permission carries over.
+* **P5, sufficient aim.** Stop optional centering within 0.30 cell including uncertainty on ordinary AI placement. A fresh hold still has to confirm the cue. Resume correction on measured drift.
+
+[Three changes and regression evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/morning-checks/Result.md>)
+
 ## What deserves simplification?
 
 | Finding | Evidence | Decision |
 | --- | --- | --- |
 | **Confirmed repeat at P3** | [FeedbackOperation.check_initial_geometry][feedback] calls [SetupBinding.check][setup], which prepares the current frame and fits it. It prepares the same immutable frame again to construct the alignment reference. Decoded pixels may already be cached. | On frame 111, cached repeat preparation took 0.044 ms median. Repeat plus copy took 0.515 ms. Defer changing ownership of the pixels for this saving. |
-| **Separate fits across standby and point** | Cold [standby][standby] can check geometry. The [point worker][feedback] calls its own initial fit before inspecting the standby receipt. | The two captures were 9.425 s apart. Keep the point fit for now. An older reference could expire during the next checks. |
+| **Standby and point registration** | In the installed release, the [point worker][feedback] fits the board again. The offline host can verify the [standby][standby] map from a new image. | Retain the original 10 s expiry. Refit when the map cannot be verified. Count successful reuses separately from attempts. |
 | **Two vacancy checks on a cold turn** | The [native coordinator][guidance] uses the first clear observation to authorize standby. A newer view after the controller confirms darkness authorizes the point. | Retain the second observation. A hand or new stone can arrive during arming. This check is independent of the host’s beam footprint. |
 | **Two dark travel legs near a target** | In the calibrated cold approach, travel beyond 9 encoder counts on either axis can demonstrate following. Nearer starts may exercise both axes by 12 counts and return. | D6 Rim exercised the 12-count check and return. Frames 122 and 142 reused the point map. The motor test verified following. Same-target recovery can avoid a new trip when the retained pose agrees within 3 counts and evidence permits. |
 | **Two recoveries with different outcomes** | An ordinary first landing can decline reuse and try independent registration. In R3 the installed launcher stops on a failed fixed-map check. A visibility retry during initial registration has a different owner. | Capture reference, current image and reason. Determine which refusals are genuine contradictions before adding any fallback. |

@@ -1,3 +1,11 @@
+## December 17 — Three AI play changes tested offline
+
+**Installation unchanged.** Signed build 342, host 346ec5f and AimControl v44. Last verified closed with full OFF and released ports. White 100 P6 accepted. Preserve Black 101 B6 saved and unplaced, White C4 C5 C6 D5 E4 E5 E6 in place, clocks, calibration and original incident evidence. No reset. Hold White 102.
+
+**Candidate pair.** Native 54377e1 and host 808f0b7. Seven native suites and 737 host tests passed on both source and the isolated runtime. All four replay hashes matched. AI standby can retain verified stationary motors with the beam off during temporary camera loss. An eligible cold point verifies the prior map before refitting. An adequate ordinary AI indication goes to independent hold verification without optional centering. The 200 ms limit remains. No new signed release staged, installed or tested physically. [Three changes and offline evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/morning-checks/Result.md>)
+
+**Next.** Check T9 and budget internal APFS space against 42 GB plus worst-case writes. Qualify the actual package and a fresh B6 runner offline. Wait for fresh confirmation of unchanged board and equipment, clear hands and permission before installation, opening Physical Go or hardware. Verify OFF and the full position before Resume. Preserve the first mismatch. Confirm B6 before guiding removals. Pause both clocks during multi-stone cleanup and review before continuing.
+
 ## December 17 — Stationary edges sufficient offline, night shutdown unchanged
 
 **Leave B6 empty, all seven White stones in place and hold White 102.** Signed native 342 and host 346ec5f remain installed. Black 99 D6 and removal of White D7 succeeded. White 100 P6 is accepted. The saved Black 101 B6 reply is unplaced. Three interrupted views matched all 361 intersections through P6. The app closed after automatic pause, full OFF and release of both ports. No reset.
