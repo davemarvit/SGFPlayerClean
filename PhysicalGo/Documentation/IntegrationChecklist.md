@@ -1,3 +1,13 @@
+## December 17 — D6 alignment by intersection, qualified offline
+
+**Keep D6 empty, White D7 and D5 in place and hold White 100.** White 98 E8 is accepted and Black 99 D6 is saved and unplaced. Build 342 and host fc79c2a remain installed. Host 656e335 is staged and inactive. The app remains closed. Last shutdown confirmed full OFF and both ports released. The save, elapsed clocks, SGF, calibration and first fault are preserved.
+
+The installed host discarded its mapping on frame 217 after a 2.980 px change in one estimated corner. The candidate passed all 25 images in sequence without refitting. Only 217 required the added comparison. Five persistent offsets passed and all 12 negative controls refused. Source and package each passed 299 tests and returned identical pinned replay results. [D6 evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-playable/Result.md>)
+
+Wait for fresh confirmation of attendance, hands clear and the unchanged position before installation or hardware use. Verify activation and six paused board views before one Resume. White’s elapsed clock will run. Reuse the saved decision. Require a sustained verified D6 cue, one native acceptance and the sole D7 capture. Keep D5. Pause and verify before White 100. Preserve the first mismatch before any reset. [Attended procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-playable/Attended.md>)
+
+The verified T9 is available. Internal free space was 80.93 GB after staging, below the 100 GB review threshold and above the 42 GB recorder reserve. Recheck the budget before activation.
+
 ## December 17 — Host fc79c2a installed, D6 stopped after a visible correction
 
 **Keep D6 empty, White D7 and D5 in place and hold White 100.** Build 342 and host fc79c2a are installed and verified. White 98 E8 is accepted. Black 99 D6 remains saved and unplaced. White advanced 22.015 s. The app is closed, full OFF confirmed and both ports released. The original fault and two image batches are preserved. No reset.

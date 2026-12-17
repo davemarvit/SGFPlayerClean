@@ -1,5 +1,9 @@
 # Laser control, calibration and thermal holding
 
+## December 17 — D6 alignment by intersection, qualified offline
+
+Host 656e335 keeps the original verified map when image motion and edges support it. A native corner change above 2 px now triggers a comparison of two maps. At every crossing, the full 0.30-cell indication allowance must stay inside that crossing’s half-cell boundaries. This check runs only on that discrepancy and can repeat if it persists. It uses the current corners without requesting another image. The commissioned spacing and 8 px caps still apply. No new capture age, light or motor authority follows from agreement. Keep the 200 ms native safety limit. The extra calculation never moves the target. Verify the actual landing and sustained indication separately. Recheck the original reference after a real shift. [D6 evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-playable/Result.md>)
+
 ## December 17 — Host fc79c2a installed, D6 stopped after a visible correction
 
 Six full-board comparisons passed before Resume. The motors took the ordinary approach, leaving the short motor test unexercised. Reuse declined twice on app-grid differences. Both independent fits succeeded. First light appeared at +19.070 s. One tilt correction preceded the frame 217 app-grid refusal. No sustained placement cue followed. Frame 217 shifted one estimated corner 2.980 px from the dark reference against a 2 px gate. Median tracked motion was 0.059 px across 160 features and the largest wood motion was 0.116 px. In the installed fixed-map replay frames 216, 218 and 219 passed. Frame 218 was captured 93 ms after 217. The evidence favors transient estimator variation. The 200 ms safety check did not trigger this stop. [D6 attended result and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-align/Trial.md>)

@@ -6,6 +6,10 @@ in [IntegrationChecklist.md](IntegrationChecklist.md), with the November 24 came
 and handoff findings in [CameraFreshnessReliability.md](CameraFreshnessReliability.md).
 Do not operate from an older running-driver or READY entry.
 
+## December 17 — D6 alignment by intersection, qualified offline
+
+Frame 217 moved the estimated corner by 2.980 px but the median image track moved only 0.059 px. The installed host invalidated its optical reference, so even the recovered frame 218 could not continue. In staged host 656e335, inspect `grid_playability` for the distance left to a neighboring cell. Nonpositive margin anywhere, invalid projections or excessive setup error still withhold reuse. A centering hint between intersections cannot borrow this proof. Check measured motion, exposure deadlines, freshness and controller logs separately before diagnosing a pause. [D6 evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-playable/Result.md>)
+
 Date: 2026-11-11 (America/Los_Angeles)
 
 Status: all four batches completed in 0.157 / build 158. Full regression and
