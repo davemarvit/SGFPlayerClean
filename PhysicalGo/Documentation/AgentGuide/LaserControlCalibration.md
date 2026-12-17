@@ -1,5 +1,9 @@
 # Laser control, calibration and thermal holding
 
+## December 17 — D6 board alignment reuse verified offline
+
+Host fc79c2a is staged and inactive. Ordinary AI travel, both legs of the short startup motor test and the first unlit landing now check the verified board mapping against new pixels. Encoder movement alone does not invalidate that mapping. Occupancy, the dark subtraction image, landing confirmation, the 200 ms safety check, illumination deadlines and controller authority remain separate. [D6 alignment results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-align/Result.md>)
+
 ## December 16 — Build 342 installed, D6 stopped after the dark motor move
 
 Both launcher checks and six full-board comparisons passed. Sequence 16 reused the decision and accepted initial geometry. After the dark motor move, frame 141 failed the independent geometry check before a visible command or placement cue. The exact replay found disagreement with the wood fit of 6.87 and 5.05 px at a remote corner against a 3 px maximum, versus 1.47 and 1.11 px at D6. Neither actual board motion nor a timing expiry is established by that disagreement. The 200 ms safety lifetime remains unchanged. Read the first fault and worker result before interpreting the later replacement OFF status. The conservative laserOn flag alone cannot demonstrate illumination. Check visible commands and optical acknowledgments separately. [Build 342 D6 trial and exact replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-fresh/Trial.md>)

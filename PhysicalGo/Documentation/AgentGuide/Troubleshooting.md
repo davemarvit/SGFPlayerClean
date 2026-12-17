@@ -8,6 +8,10 @@ The linked trial reports preserve recent evidence.
 Do not turn a plausible explanation into a diagnosed cause without reproducing
 or measuring it.
 
+## December 17 — D6 board alignment reuse verified offline
+
+A dark GOTO followed by a registration refusal can be the outward leg of a short encoder test. Check the original command and current_encoder_start event. For each calibrated_dark_scene_refreshed record inspect stage, frame and alignment_reused. A refusal of reuse can lead to a new fit. Check the actual fit outcome, occupancy and first light separately. [D6 alignment results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-align/Result.md>)
+
 ## December 16 — E7 wood registration refused before first light
 
 The launcher preflight and the later post-POSE check both refused with `Incomplete independent check of wood registration`. The second launch passed preflight, and sequence 16 accepted initial adjacent-wood registration on frame 94 before the post-POSE refusal. The worker recorded no light acknowledgment, optical sample, verified cue or placement. The first-hold change awaits live exercise. [Twelfth E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-firsthold/Trial.md>)

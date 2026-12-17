@@ -1,3 +1,13 @@
+## December 17 — D6 board alignment reuse verified offline
+
+**Keep D6 empty, White D7 and D5 in place and hold White 100.** The installed system remains build 342 with host b480200. The app is closed. The last recorded shutdown verified full OFF. White 98 E8 is accepted and the original Black 99 D6 decision is saved and unplaced. Neither clock advanced during offline work.
+
+Host fc79c2a is staged and inactive. Ordinary AI travel, both legs of the short startup motor test and the first unlit landing now check the verified board mapping against new pixels. Encoder movement alone does not invalidate that mapping. Occupancy, the dark subtraction image, landing confirmation, the 200 ms safety check, illumination deadlines and controller authority remain separate.
+
+The installed full fit refused frame 141. The candidate reused alignment from four nearby views. The original frame 96 was unavailable. Across 96 comparisons, 92 reused the mapping and four re-registered frame 150. All eight negative controls withheld reuse. Source and package each passed 235 focused tests and the pinned replay. A separate test correction c8c4425 checks optical publication expiry against the configured five seconds. All 93 adjacent checks passed. No policy changed. [D6 alignment results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-align/Result.md>)
+
+The next step needs fresh attendance for host-only activation. Verify the installed pair and compare all 361 points before Resume. Require a sustained D6 cue before placement and verify the sole White D7 capture. Preserve the first mismatch. Internal free space was 81.49 GB, below the 100 GB review threshold. No storage transfer failures. [Activation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-align/host342/README.md>) · [Attended procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-align/Attended.md>)
+
 ## December 16 — Build 342 installed, D6 stopped after the dark motor move
 
 **Keep D6 empty, White D7 and D5 in place and hold White 100.** Build 342 and host b480200 are installed, verified and registered. The game is paused through White 98 E8 with Black 99 D6 saved and unplaced. White elapsed advanced 15.999 s. Black time and the SGF are unchanged. The app is closed, full OFF verified and ports released. No reset.
