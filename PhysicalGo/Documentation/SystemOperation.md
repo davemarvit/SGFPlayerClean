@@ -1,3 +1,9 @@
+## December 17 — Active AI standby and prisoner guidance
+
+**Stationary standby through captures · offline only.** Native 74df328 and host c398dcc preserve a verified dark hold when placement changes to prisoner guidance, between prisoners and into the human turn. New targets require fresh evidence. The B6 replay passed with zero, three and seven prisoners removed on the placement reach. 810 host tests passed. 22 of 23 native suites passed. PG-W14 also failed on unchanged 343 in the separate Local recorder. [Standby regression results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-standby/Result.md>)
+
+The installed pair remains build 343 and 73edfcf. In the candidate, a hand over a prisoner extinguishes the cue while the controller supervises stationary holding. A brief unknown verdict during a verified cue can request bounded beam-off recovery for that same prisoner. After clearance, identify prisoners still on the board. A cold start needs a confirmed remaining prisoner. Wait for a fresh clear observation after confirmed darkness before moving or lighting again. Keep the 200 ms limit, thermal cutoffs and original deadlines. Pause and loss of required controller authority still require full OFF.
+
 ## December 17 — B6 capture after a timed pause
 
 Two scheduled refreshes restored B6. The thermal proof fault did not recur. The specific interrupted-write path was exercised offline only. The trial observer timed out during cleanup. Three paused views matched the final board. After separate approval, three fresh views matched again and native camera-only Resume saved the capture once, then paused. [B6 physical and camera results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ack/Trial.md>) The placement label and final move acceptance are separate. Never repeat an already placed move from the pending flag alone. The driver stayed closed during reconciliation.

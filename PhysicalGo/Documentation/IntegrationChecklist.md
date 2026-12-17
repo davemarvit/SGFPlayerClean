@@ -4,7 +4,9 @@
 
 Two scheduled refreshes restored B6. The thermal proof fault did not recur. The specific interrupted-write path was exercised offline only. The trial observer timed out during cleanup. Three paused views matched the final board. After separate approval, three fresh views matched again and native camera-only Resume saved the capture once, then paused. [B6 physical and camera results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ack/Trial.md>)
 
-Before longer play, review the nine gameplay starts and zero capture point requests after the B6 cue, the camera interruptions during cleanup and the observer timer. Review changes individually. Both runners are spent. Require fresh attendance and authorization before further live actions.
+**Stationary standby through captures · offline only.** Native 74df328 and host c398dcc preserve a verified dark hold when placement changes to prisoner guidance, between prisoners and into the human turn. New targets require fresh evidence. The B6 replay passed with zero, three and seven prisoners removed on the placement reach. 810 host tests passed. 22 of 23 native suites passed. PG-W14 also failed on unchanged 343 in the separate Local recorder. [Standby regression results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-standby/Result.md>)
+
+Qualify this pair before installation. Review the observer timer separately before longer play. Both B6 runners are spent. Continue only with fresh attendance and authorization from the accepted position before White 102. Preserve the first mismatch.
 
 ## December 17 — Thermal acknowledgment repaired offline in 73edfcf
 
