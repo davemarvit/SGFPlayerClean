@@ -1,3 +1,11 @@
+## December 16 — Build 342 installed, D6 stopped after the dark motor move
+
+**Keep D6 empty, White D7 and D5 in place and hold White 100.** Build 342 and host b480200 are installed, verified and registered. The game is paused through White 98 E8 with Black 99 D6 saved and unplaced. White elapsed advanced 15.999 s. Black time and the SGF are unchanged. The app is closed, full OFF verified and ports released. No reset.
+
+Both launcher checks and six full-board comparisons passed. Sequence 16 reused the decision and accepted initial geometry. After the dark motor move, frame 141 failed the independent geometry check before a visible command or placement cue. The exact replay found disagreement with the wood fit of 6.87 and 5.05 px at a remote corner against a 3 px maximum, versus 1.47 and 1.11 px at D6. Neither actual board motion nor a timing expiry is established by that disagreement. The 200 ms safety lifetime remains unchanged.
+
+Investigate the post-travel registration offline with the retained frame, nearby views, known movement, perspective changes and occlusion controls. Keep the first fault. Further hardware work requires fresh attendance. The next trial must verify D6 and the sole D7 capture before White 100. The unresolved journal stays local. Storage reported 81.88 GB free and no failed transfers. [Build 342 D6 trial and exact replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-fresh/Trial.md>)
+
 ## December 16 — Build 342 touching-anchor and startup recovery verified in inactive staging
 
 **Leave Black 99 D6 empty, leave White D7 in place and hold White 100.** White 98 E8 remains the last accepted move. Build 341 (e8e217f) and host 6885296 remain installed. The game is paused with its saved decision and clocks unchanged. The app is closed, both ports are free, and the last controller status was OFF. The last trial did not open a controller.

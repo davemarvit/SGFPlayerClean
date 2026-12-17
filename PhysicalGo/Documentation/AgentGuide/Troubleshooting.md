@@ -76,6 +76,10 @@ The live window recorded 101 lightweight checks in 170 callbacks, 143 clears, 14
 
 Keep the 200 ms capture lifetime. Investigate fallback and startup reader timing offline against the saved trace before a fresh authorization decision. The trial did not reach physical verification of the optical recovery or D6 placement and capture.
 
+## December 16 — Build 342 installed, D6 stopped after the dark motor move
+
+Both launcher checks and six full-board comparisons passed. Sequence 16 reused the decision and accepted initial geometry. After the dark motor move, frame 141 failed the independent geometry check before a visible command or placement cue. The exact replay found disagreement with the wood fit of 6.87 and 5.05 px at a remote corner against a 3 px maximum, versus 1.47 and 1.11 px at D6. Neither actual board motion nor a timing expiry is established by that disagreement. The 200 ms safety lifetime remains unchanged. Read the first fault and worker result before interpreting the later replacement OFF status. The conservative laserOn flag alone cannot demonstrate illumination. Check visible commands and optical acknowledgments separately. [Build 342 D6 trial and exact replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-fresh/Trial.md>)
+
 ## December 16 — Build 342 touching-anchor and startup recovery verified in inactive staging
 
 **Leave Black 99 D6 empty, leave White D7 in place and hold White 100.** White 98 E8 remains the last accepted move. Build 341 (e8e217f) and host 6885296 remain installed. The game is paused with its saved decision and clocks unchanged. The app is closed, both ports are free, and the last controller status was OFF. The last trial did not open a controller.
