@@ -1,3 +1,9 @@
+## December 17 — Host c36a692 installed, D6 hold interrupted on frame 482
+
+On this installed route the launcher fits the first view on each side of READY and verifies the next two in that phase. [Fixed alignment](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/bridge_alignment.py>) checks the original dark view during the hold. When high track displacement suggests a repeated crossing, [patch repair](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/bridge_correspondence.py>) must distinguish every suspect without reducing coverage. Its wider-context branch currently requires close forward peaks. A reverse-only ambiguity can therefore terminate the hold.
+
+The active revision's laser_operation_fault invokes OFF before the [native pause callback](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/native/PhysicalGo/Sources/PhysicalAI.swift>). Cancellation retires the guidance request and can change camera epoch. A later no_pending_move OFF refers to that guidance state. Check the save independently. A stored AI reply can still require placement. Recheck before Resume. [D6 hold and offline replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/Trial.md>) · [Restart and play](RestartAndPlay.md)
+
 ## Following a turn across the app, host and controller
 
 [Restart and play](RestartAndPlay.md) · Compare the ordinary READY launcher, an in-app Resume, standby, point admission, dark travel, optical hold and capture cleanup. Update the affected rows when a decision changes.

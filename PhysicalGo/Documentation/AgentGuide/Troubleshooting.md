@@ -8,6 +8,10 @@ The linked trial reports preserve recent evidence.
 Do not turn a plausible explanation into a diagnosed cause without reproducing
 or measuring it.
 
+## December 17 — Host c36a692 installed, D6 hold interrupted on frame 482
+
+When an adequate dot disappears and never returns, compare the original host rejection with the first obstructed frame and the first OFF request. In d6-rim-1 the hand observer missed a short fault. Light transitions and the native trace retained the original reason. The later replacement/OFF text came from cleanup. The two retained failure bundles describe one frame. Host patch matching rejected a reverse competitor, then native paused before hand obstruction. Keep the saved D6 pending. [D6 hold and offline replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/Trial.md>)
+
 ## December 17 — D6 launcher alignment qualified offline
 
 On the ordinary three-view launcher path, the candidate fits one reference per READY phase and verifies subsequent views against it. A distributed pair of adjacent physical sides supports rigid registration with matched surface details anywhere on the board. No per-quadrant crossing quota applies to that fit. Sparse edge samples still need corroboration. Reuse refusal preserves the reference and failing image. The installed launcher still fits every image. A failed check before READY does not exercise the lit cue. See [restart and play](../RestartAndPlay.md) and the [Startup qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/Result.md>).

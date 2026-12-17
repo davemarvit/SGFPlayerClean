@@ -1,3 +1,15 @@
+## December 17 — Host c36a692 installed, D6 hold interrupted on frame 482
+
+**Keep D6 empty, leave White D7 and D5 in place and hold White 100.** Signed native 342 and host c36a692 are installed. White 98 E8 remains accepted. Black 99 D6 is saved and unplaced. The app paused after the sustained cue was lost. Three later views matched all 361 points. The app is closed, the driver exited 0, AimControl v44 verified full OFF and both ports were released.
+
+Both READY phases passed with two independent fits and four checks against the original frames. The first sustained D6 signal came 26.650 s after the Resume marker. The hold failed about 22.1 s later. On lit frame 482, a repeated grid patch far from the target passed forward matching but narrowly failed reverse matching. The host classified an alignment fault before the first obstructed reading. Native paused and retired the guidance request, so withdrawal could not restore the dot. The 200 ms safety limit stayed in force.
+
+Only White elapsed advanced, by 48.482284 s to 9731.199969501271 s. Black remains at 441.99603762333936 s. SGF, decision and calibration are unchanged. No reset or retry. The one-use d6-rim-1 runner is spent. Verified T9, 80.85 GB free internally, no pending transfers or failures. Incident protected locally.
+
+The original failure reproduced on source and installed package. A temporary offline experiment checked a wider patch in both directions while retaining the winners, competitors and original limits. All ten suspect tracks resolved. All 150 retained tracks remained and p95 displacement fell from 51.349 to 0.327 px. Five adverse replay controls refused and 23 focused tests passed on each input. This experiment has no release or physical qualification. [D6 hold and offline replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/Trial.md>) · [Restart review](RestartAndPlay.md)
+
+Continue offline first. A new release and attended runner must bind the new clock and closure receipts. Require fresh attendance for any activation, app opening or hardware. Placement, sole D7 capture, acceptance and the longer trial remain pending.
+
 ## December 17 — D6 launcher alignment qualified offline
 
 **Keep D6 empty, White D7 and D5 in place and hold White 100.** Native 342 and host 656e335 remain installed. Candidate c36a692 is staged and inactive. The last attempt closed before controller access or Resume. Prior full OFF remains the last hardware observation. White 98 E8 and saved Black 99 D6, clocks, SGF, calibration and first refusal are unchanged.
