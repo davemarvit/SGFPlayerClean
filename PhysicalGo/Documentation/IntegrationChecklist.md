@@ -1,3 +1,11 @@
+## December 17 — Black 101 B6 saved, paused for White 102
+
+**Black 101 B6 accepted. Pause before White 102.** Physical Go 0.342 build 343 and host 73edfcf installed. App open and paused, bridge unchecked, driver closed, AimControl v44 full OFF and ports released. Black B6 and D6 present. White C4 C5 C6 D5 E4 E5 E6 removed. Original decision preserved. Black 454.46204183106966 s and White 9860.820563376801 s paused. SGF and calibration intact. Keep 200 ms.
+
+Two scheduled refreshes restored B6. The thermal proof fault did not recur. The specific interrupted-write path was exercised offline only. The trial observer timed out during cleanup. Three paused views matched the final board. After separate approval, three fresh views matched again and native camera-only Resume saved the capture once, then paused. [B6 physical and camera results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ack/Trial.md>)
+
+Before longer play, review the nine gameplay starts and zero capture point requests after the B6 cue, the camera interruptions during cleanup and the observer timer. Review changes individually. Both runners are spent. Require fresh attendance and authorization before further live actions.
+
 ## December 17 — Thermal acknowledgment repaired offline in 73edfcf
 
 Signed 343 and a6cf73a remain installed, closed with verified full OFF. White 100 P6 accepted. B6 empty, Black 101 decision saved and all seven White stones present. Hold White 102. Keep 200 ms. The acknowledgment replay passed on source and the staged package. Host 73edfcf is qualified and staged. Source and package each passed 794 tests and three replays. Five release checks, 39 runner checks and the final audit passed. Physical validation is pending. [Qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ack/host343/offline.json>) [B6 acknowledgment replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ack/Result.md>)
