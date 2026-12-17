@@ -113,6 +113,33 @@ import Foundation
         conflict[0]=StoneFootprint(row:referenceAnchor.row,col:referenceAnchor.col,
             center:.init(x:referenceAnchor.center.x+0.1,y:referenceAnchor.center.y),radiusCol:0.45,radiusRow:0.45,quality:1)
         check(!steady(conflict),"A single displaced outline bypassed the full check")
+        // 30 of 43 is below 70 percent. A missing rim may be remeasured,
+        // while even one contradictory measurement still requires full work.
+        do {
+            let many=(0..<43).map { i -> EstablishedStoneTracker.Track in
+                let shape=StoneFootprint(row:i/9,col:i%9,center:.init(x:Double(i%9),y:Double(i/9)),
+                    radiusCol:0.45,radiusRow:0.45,quality:0.94)
+                return .init(point:i,color:.white,shape:shape,lastSeen:1)
+            }
+            let all=many.map { Optional($0.shape) }
+            func subset(_ n:Int)->[StoneFootprint?] { all.indices.map { $0<n ? all[$0]:nil } }
+            func retry(_ first:[StoneFootprint?],_ second:[StoneFootprint?],calls:Int)->Bool {
+                var count=0
+                let ok=EstablishedStoneTracker.stationary(anchors:many,fits:first,size:9) {
+                    count+=1;return second
+                }
+                check(count==calls,"Unexpected number of outline retries")
+                return ok
+            }
+            var displaced=all
+            displaced[30]=StoneFootprint(row:3,col:3,center:.init(x:3.12,y:3),radiusCol:0.45,radiusRow:0.45,quality:0.96)
+            check(!retry(subset(30),subset(30),calls:1),"Rounded up insufficient coverage")
+            check(retry(subset(30),subset(31),calls:1),"Independent recovery missed quorum")
+            check(retry(subset(31),[],calls:0),"Unnecessary second fit")
+            check(!retry(subset(3),all,calls:0),"Sparse evidence admitted a refit")
+            check(!retry(displaced,all,calls:0),"Displaced fit was discarded")
+            check(!retry(subset(30),displaced,calls:1),"Displaced recovery was counted")
+        }
         var guardState=anchor
         check(!guardState.observeSafetyMovement(shifted,anchor:anchor,expected:expectedGroup,
             context:"guard",now:1.53,valid:true),"Safety movement skipped the existing observation interval")

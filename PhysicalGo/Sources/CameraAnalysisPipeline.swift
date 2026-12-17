@@ -46,6 +46,10 @@ final class CameraAnalysisPipeline {
         var originalCaptureUptime:Double?=nil
         var traceFields:[String:String]=[:]
     }
+    enum AnalysisUnavailable:String,Codable {
+        case timeout="analysis_timeout"
+        case busy="analysis_busy"
+    }
     struct CameraSafety {
         let aligned:BoardCalibration?
         let handObstructed:Bool?
@@ -57,6 +61,8 @@ final class CameraAnalysisPipeline {
         var printedGrid: BoardCalibration? = nil
         var requiresPrintedGrid = false
         var lightweightHeartbeat = false
+        var analysisUnavailable:AnalysisUnavailable?
+        var heartbeatDetail:String?
         var handExit:ClockPressEstimate?
         var handReason:String?
         var handEdge:Int?
@@ -66,6 +72,7 @@ final class CameraAnalysisPipeline {
 
         var handTraceFields:[String:String] {
             ["lightweightHeartbeat":String(lightweightHeartbeat),
+             "heartbeatDetail":analysisUnavailable?.rawValue ?? heartbeatDetail ?? "not_requested",
              "handReason":String((handReason ?? "unavailable").prefix(96)),
              "handEdge":handEdge.map {String($0)} ?? "none",
              "detectedHands":detectedHands.map {String($0)} ?? "unknown",
@@ -178,14 +185,14 @@ final class CameraAnalysisPipeline {
     }
     private func directResult(_ input:Input, scope:String, candidate:RawDetectorEntry?,
                               captured:Double)->(CameraSafety,Processed?) {
-        func unavailable(_ reason:String)->(CameraSafety,Processed?) {
+        func unavailable(_ cause:AnalysisUnavailable,_ reason:String)->(CameraSafety,Processed?) {
             (.init(aligned:nil,handObstructed:nil,exposureFailure:false,lightingBlocked:nil,
-                   handReason:reason),nil)
+                   analysisUnavailable:cause,handReason:reason),nil)
         }
         // A blocked inference cannot queue a second image or delay a new
         // unavailable verdict. Never borrow the last clear frame.
         guard pixelSlot.wait(timeout:.now()) == .success else {
-            return unavailable("Previous camera analysis still in flight")
+            return unavailable(.busy,"Previous camera analysis still in flight")
         }
         let expires=captured+Self.directLifetime
         let result=PixelResult()
@@ -200,7 +207,7 @@ final class CameraAnalysisPipeline {
         guard remaining>0,work.wait(timeout:.now()+remaining) == .success,
               ProcessInfo.processInfo.systemUptime<expires,
               let evidence=result.evidence,let analysis=result.analysis else {
-            return unavailable("Camera analysis exceeded capture lifetime")
+            return unavailable(.timeout,"Camera analysis exceeded capture lifetime")
         }
         return (evidence,analysis)
     }
@@ -473,19 +480,26 @@ final class CameraAnalysisPipeline {
         // a prior verdict, a dot crop or an occupancy label for clearance.
         // Keep pose work in parallel with lighting and outline sampling.
         var heartbeatSample:HandOutlineFrame?
+        var heartbeatDetail=concurrentPose ? "prerequisite" : "not_requested"
         var joinedPose=false
+        func stableScene(_ frame:GrayFrame,_ aligned:BoardCalibration,
+                         _ reference:GrayFrame,_ referenceCalibration:BoardCalibration)->Bool {
+            heartbeatDetail="lighting"
+            return BoardDetector.stableReferenceLight(frame:frame,reference:reference,calibration:aligned,
+               referenceCalibration:referenceCalibration,checkAnchors:{ correction,shift in
+                   if !trackingState.needsSafetyFits(at:trackingTime) {heartbeatDetail="no_active_anchors";return true}
+                   heartbeatDetail="manual_points"
+                   return trackingManualPoints.isEmpty && trackingState.stationaryAnchors(
+                       frame:frame,reference:reference,grid:aligned,refGrid:referenceCalibration,
+                       expected:trackingExpected,context:trackingContext,at:trackingTime,
+                       correction:correction,shift:shift,diagnostic:{ heartbeatDetail=$0 })
+               })
+        }
         if concurrentPose,heartbeatEnabled,trackingFresh,checkAlignment,!exposureFailure,
            input.originalCaptureUptime==trackingTime,input.handTimestampSource=="cameraPresentation",
            input.perimeter.failure==nil,let boundary=input.perimeter.boundary,
            let frame,let aligned,let reference,let referenceCalibration,
-           BoardDetector.stableReferenceLight(frame:frame,reference:reference,calibration:aligned,
-               referenceCalibration:referenceCalibration,checkAnchors:{ correction,shift in
-                   if !trackingState.needsSafetyFits(at:trackingTime) {return true}
-                   return trackingManualPoints.isEmpty && trackingState.stationaryAnchors(
-                       frame:frame,reference:reference,grid:aligned,refGrid:referenceCalibration,
-                       expected:trackingExpected,context:trackingContext,at:trackingTime,
-                       correction:correction,shift:shift)
-               }) {
+           stableScene(frame,aligned,reference,referenceCalibration) {
             let sample=HandOutlineSampling.sample(frame,calibration:aligned,boundary:boundary)
             if input.handTracking.canOmitStoneMasks(sample) {heartbeatSample=sample}
             else {
@@ -504,6 +518,13 @@ final class CameraAnalysisPipeline {
             }
         }
         let heartbeat=heartbeatSample != nil
+        if !heartbeat && joinedPose {heartbeatDetail="outline_requires_masks"}
+        // Log before full detection so the cause survives a later pixel timeout.
+        if concurrentPose,CameraStageTiming.enabled {
+            PhysicalLatencyTrace.shared?.record("camera_direct_route",
+                fields:input.traceFields.merging(["reason":heartbeatDetail,"lightweight":String(heartbeat)],uniquingKeysWith:{$1}),
+                metrics:[:])
+        }
         var result:BoardObservation? = heartbeat ? nil : exposureFailure
             ? BoardObservation(readings:(0..<calibration.size*calibration.size).map {
                 .init(row:$0/calibration.size,col:$0%calibration.size,occupancy:.uncertain,confidence:0,delta:0)
@@ -629,7 +650,7 @@ final class CameraAnalysisPipeline {
                       alignmentRejection:alignmentReport["rejectionReason"] as? String,
                       possibleBoardShift:possibleBoardShift,printedGrid:printedGrid?.calibration,
                       requiresPrintedGrid:input.printedGridCheck == .required,
-                      lightweightHeartbeat:heartbeat,handExit:handOutline?.estimate,handReason:handOutline?.reason,
+                      lightweightHeartbeat:heartbeat,heartbeatDetail:heartbeatDetail,handExit:handOutline?.estimate,handReason:handOutline?.reason,
                       handEdge:handOutline?.edge,handDepth:handOutline?.depth,
                       detectedHands:handPose?.hands.count,poseReliable:handPose?.reliable))
         timing?.mark("safetyDispatch");timing?.finish()

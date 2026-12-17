@@ -43,7 +43,8 @@ struct EstablishedStoneTracker {
     // fits count against the quorum. A disagreement requests the full path.
     func stationaryAnchors(frame:GrayFrame,reference:GrayFrame,grid:BoardCalibration,refGrid:BoardCalibration,
                            expected:[Occupancy],context key:String,at now:Double,
-                           correction:Double,shift:BoardChroma?)->Bool {
+                           correction:Double,shift:BoardChroma?,diagnostic:((String)->Void)?=nil)->Bool {
+        diagnostic?("anchor_context")
         guard let shift,key==context,let lastFrame,now>lastFrame,now-lastFrame<=1,
               expected.count==grid.size*grid.size else {return false}
         let anchors=tracks.values.filter {now-$0.lastSeen<=Self.anchorLifetime}
@@ -56,11 +57,34 @@ struct EstablishedStoneTracker {
                                                   occupancy:$0.color,confidence:0,delta:0)}
         let (fits,_)=StoneGeometry.independentFits(seeds,frame:frame,reference:reference,calibration:grid,
             referenceCalibration:refGrid,correction:correction,colorShift:shift)
-        return Self.stationary(anchors:anchors,fits:fits,size:grid.size)
+        return Self.stationary(anchors:anchors,fits:fits,size:grid.size,diagnostic:diagnostic) {
+            StoneGeometry.refitTouchingAnchors(seeds,fits:fits,frame:frame,reference:reference,
+                calibration:grid,referenceCalibration:refGrid,correction:correction,colorShift:shift)
+        }
     }
 
-    static func stationary(anchors:[Track],fits:[StoneFootprint?],size:Int)->Bool {
-        guard anchors.count==fits.count,anchors.count>=minimumMotionTracks else {return false}
+    // Never retry a disagreement, a duplicate or a sparse set. Refit only
+    // when enough independent anchors agree but coverage falls short.
+    static func stationary(anchors:[Track],fits:[StoneFootprint?],size:Int,
+                           diagnostic:((String)->Void)?=nil,
+                           refit:(()->[StoneFootprint?])?=nil)->Bool {
+        guard let first=stationaryCount(anchors:anchors,fits:fits,size:size) else {
+            diagnostic?("anchor_conflict");return false
+        }
+        let required=max(minimumMotionTracks,(anchors.count*7+9)/10)
+        if first>=required {diagnostic?("anchors \(first)/\(anchors.count)");return true}
+        guard first>=minimumMotionTracks,let refit else {
+            diagnostic?("insufficient_anchors \(first)/\(anchors.count)");return false
+        }
+        guard let second=stationaryCount(anchors:anchors,fits:refit(),size:size) else {
+            diagnostic?("refit_conflict");return false
+        }
+        diagnostic?("refit \(first)->\(second)/\(anchors.count)")
+        return second>=required
+    }
+
+    private static func stationaryCount(anchors:[Track],fits:[StoneFootprint?],size:Int)->Int? {
+        guard anchors.count==fits.count,anchors.count>=minimumMotionTracks else {return nil}
         var stable=[ImagePoint]()
         for (anchor,fit) in zip(anchors,fits) {
             guard let fit,fit.quality>=0.90 else {continue}
@@ -68,10 +92,10 @@ struct EstablishedStoneTracker {
             guard fit.row*size+fit.col==anchor.point,
                   hypot(p.x-anchor.shape.center.x,p.y-anchor.shape.center.y)<=0.09,
                   hypot(p.x-Double(fit.col),p.y-Double(fit.row))<=0.65,
-                  !stable.contains(where:{hypot(p.x-$0.x,p.y-$0.y)<0.18}) else {return false}
+                  !stable.contains(where:{hypot(p.x-$0.x,p.y-$0.y)<0.18}) else {return nil}
             stable.append(p)
         }
-        return stable.count>=minimumMotionTracks && stable.count*10>=anchors.count*7
+        return stable.count
     }
 
     // A displacement streak cannot continue without enough independent

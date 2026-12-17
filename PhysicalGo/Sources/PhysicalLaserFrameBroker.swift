@@ -37,6 +37,9 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         let handObstructed: Bool?
         let alignmentValid: Bool
         var stationaryDot:StationaryDot? = nil
+        // PNG only. This explains absence of a verdict during OFF startup.
+        // Neither this tag nor this image can establish clearance.
+        var cameraUnavailableReason:CameraAnalysisPipeline.AnalysisUnavailable?
     }
     /// Clearance supervision only. No image locator: consumers must continue
     /// to read the independently timestamped PNG manifest for optical evidence.
@@ -168,10 +171,15 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
                      inputCalibration:BoardCalibration?=nil,caller:String="offerWorker") {
         let age=ProcessInfo.processInfo.systemUptime-ticket.frame.capturedAtUptime
         guard age.isFinite,age>=0,age<=1.5,ticket.frame.capturedAtUptime>=ticket.capturedAfterUptime else {return}
+        let pendingOnly = caller=="capture.directSafety" && !ticket.alignmentNeedsRecovery &&
+            evidence.handObstructed==nil && evidence.aligned==nil && evidence.printedGrid==nil &&
+            !evidence.exposureFailure && evidence.lightingBlocked==nil && !evidence.possibleBoardShift &&
+            evidence.alignmentRejection==nil && evidence.alignmentOutcome==nil
         offer(image,frame:ticket.frame,cameraID:ticket.cameraID,context:ticket.context,
               reference:ticket.reference,current:evidence.brokerCalibration,hand:evidence.handObstructed,
               aligned:evidence.brokerCalibration != nil && !evidence.exposureFailure &&
                 !ticket.alignmentNeedsRecovery && evidence.lightingBlocked == false && !evidence.possibleBoardShift,
+              cameraUnavailableReason:pendingOnly ? evidence.analysisUnavailable:nil,
               qualification:qualificationObservation(image,ticket:ticket,evidence:evidence,
                   inputCalibration:inputCalibration,caller:caller,possibleBoardShift:evidence.possibleBoardShift))
     }
@@ -226,13 +234,15 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     }
     func offer(_ image: CGImage, frame: Frame, cameraID: String, context: String,
                reference: BoardCalibration?, current: BoardCalibration?, hand: Bool?, aligned: Bool,
+               cameraUnavailableReason:CameraAnalysisPipeline.AnalysisUnavailable?=nil,
                qualification:QualificationLossCapture.Observation?=nil) {
         lock.lock();let provider=lookup;lock.unlock()
         let comparison = aligned && hand==true ? provider?(frame,context):nil
         let manifest=Manifest(schemaVersion:1,frame:frame,publishedAtUnix:0,
                               imageFile:"\(frame.streamEpoch)-\(frame.frameID).png",encoding:"PNG",
                               width:image.width,height:image.height,cameraID:cameraID,cameraContext:context,
-                              referenceCalibration:reference,currentCalibration:current,handObstructed:hand,alignmentValid:aligned,stationaryDot:comparison)
+                              referenceCalibration:reference,currentCalibration:current,handObstructed:hand,alignmentValid:aligned,stationaryDot:comparison,
+                              cameraUnavailableReason:cameraUnavailableReason)
         lock.lock()
         guard frame.streamEpoch==epoch else {lock.unlock();return}
         if let old=lastOffered,old.streamEpoch==frame.streamEpoch,old.frameID>=frame.frameID {
@@ -382,7 +392,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
                                    imageFile:m.imageFile,encoding:m.encoding,width:m.width,height:m.height,
                                    cameraID:m.cameraID,cameraContext:m.cameraContext,referenceCalibration:m.referenceCalibration,
                                    currentCalibration:m.currentCalibration,handObstructed:m.handObstructed,alignmentValid:m.alignmentValid,
-                                   stationaryDot:m.stationaryDot)
+                                   stationaryDot:m.stationaryDot,cameraUnavailableReason:m.cameraUnavailableReason)
             stage="manifest"
             try writeFile(JSONEncoder().encode(published),directory.appendingPathComponent("latest.json"))
             let finished=ProcessInfo.processInfo.systemUptime

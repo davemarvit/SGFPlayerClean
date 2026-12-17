@@ -51,6 +51,43 @@ import AppKit
                 "monotonic":m.frame.capturedAtUptime+(m.publishedAtUnix-m.frame.capturedAtUnix)+0.001]
             try JSONSerialization.data(withJSONObject:request,options:[.sortedKeys]).write(to:directory.appendingPathComponent("consumer.json"))
         }
+        // A preflight can distinguish a missed analysis from optical rejection.
+        // Neither PNG metadata nor the live safety channel may claim a clear hand.
+        do {
+            let tagged=PhysicalLaserFrameBroker(directory:root.appendingPathComponent("unavailable"))
+            func verifyReason(_ e:CameraAnalysisPipeline.CameraSafety,_ expected:String?,
+                              recovery:Bool=false,caller:String="capture.directSafety")throws {
+                let f=frame(tagged)
+                let t=tagged.workerTicket(frame:f,cameraID:"synthetic",context:"same-reference",
+                    reference:calibration,alignmentNeedsRecovery:recovery)!
+                tagged.offerWorker(image,ticket:t,evidence:e,caller:caller)
+                tagged.flushForTesting()
+                let latest=try Data(contentsOf:tagged.directory.appendingPathComponent("latest.json"))
+                let json=try JSONSerialization.jsonObject(with:latest) as! [String:Any]
+                let optical=try JSONDecoder().decode(PhysicalLaserFrameBroker.Manifest.self,from:latest)
+                let safety=try readSafety(tagged)
+                check((json["cameraUnavailableReason"] as? String)==expected,"Wrong OFF-only analysis tag")
+                check(optical.frame==f && safety.frame==f,"Tagged worker changed the original frame")
+                check(!optical.alignmentValid && !safety.alignmentValid &&
+                      optical.handObstructed==e.handObstructed && safety.handObstructed==e.handObstructed,
+                      "A missing camera check supplied clearance")
+                let live=try Data(contentsOf:tagged.directory.appendingPathComponent("safety.json"))
+                check(!String(decoding:live,as:UTF8.self).contains("cameraUnavailableReason"),"Startup tag escaped into live control")
+            }
+            var missed=CameraAnalysisPipeline.CameraSafety(aligned:nil,handObstructed:nil,
+                exposureFailure:false,lightingBlocked:nil)
+            try verifyReason(missed,nil)
+            missed.analysisUnavailable = .timeout
+            try verifyReason(missed,"analysis_timeout")
+            missed.analysisUnavailable = .busy
+            try verifyReason(missed,"analysis_busy")
+            try verifyReason(missed,nil,recovery:true)
+            try verifyReason(missed,nil,caller:"full")
+            missed.handObstructed=true
+            try verifyReason(missed,nil)
+            missed.handObstructed=nil;missed.alignmentRejection="grid lost"
+            try verifyReason(missed,nil)
+        }
         // The main thread is deliberately blocked on a semaphore. The actual
         // pipeline's worker callback can publish before either main callback runs.
         let pipeline=CameraAnalysisPipeline(),broker=PhysicalLaserFrameBroker(directory:root.appendingPathComponent("blocked-main"))

@@ -299,6 +299,30 @@ enum StoneGeometry {
         return (fittedSlots,attemptSlots)
     }
 
+    // On a crowded board the exterior of a real stone can include a neighbor.
+    // Mask only current, independently fitted neighbors of the same color.
+    // Recovered outlines never serve as masks for another recovery. The fitter
+    // still checks the whole body, disjoint centers and at least half the ring.
+    static func refitTouchingAnchors(_ seeds:[IntersectionReading], fits:[StoneFootprint?], frame:GrayFrame,
+                        reference:GrayFrame, calibration:BoardCalibration, referenceCalibration:BoardCalibration,
+                        correction:Double,colorShift:BoardChroma)->[StoneFootprint?] {
+        var result=fits
+        for i in seeds.indices where (fits[i]?.quality ?? 0)<0.90 {
+            let seed=seeds[i]
+            let masks=seeds.indices.compactMap { j -> StoneFootprint? in
+                guard i != j, seeds[j].occupancy==seed.occupancy,let f=fits[j],f.quality>=0.90,
+                      abs(f.row-seed.row)<=1,abs(f.col-seed.col)<=1 else {return nil}
+                return f
+            }
+            if masks.count >= (seed.occupancy == .white ? 1 : 2) {
+                result[i]=fit(seed,frame:frame,reference:reference,calibration:calibration,
+                    referenceCalibration:referenceCalibration,correction:correction,colorShift:colorShift,
+                    masking:masks,minimumQuality:0.90)
+            }
+        }
+        return result
+    }
+
     static func refine(frame:GrayFrame,reference:GrayFrame,calibration:BoardCalibration,
                        referenceCalibration:BoardCalibration,readings:[IntersectionReading],
                        blocked:Set<Int>,correction:Double,colorShift:BoardChroma?,samplingCenters:[ImagePoint]?=nil)->Result {
