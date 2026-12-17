@@ -1,3 +1,7 @@
+## December 17 — First B6 hold in build 343
+
+Signed build 343 and host 808f0b7 installed. The B6 retry stopped before placement. Dave and three paused 361-point views confirmed B6 empty. Full OFF, both ports released and app closed. No reset. At 51.164 s of illumination a scheduled dark refresh deferred a POSE query before any bytes. The lease treated the deferral as a transport failure and revoked the worker. Reproduced offline with the actual gate. No fix yet. The scheduled refresh was caught by the feedback loop after the lease had already recorded the failure. Read the shutdown serial diagnostics alongside the cancelled result. [B6 trial and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/Trial.md>)
+
 ## December 17 — B6 restart and capture boundary · staged
 
 Signed 0.342 build 343 (`0f8c79f`, release metadata on `54377e1`) and host `808f0b7` are qualified offline and staged for one attended B6 trial. Build 342 and host 346ec5f remain installed. [B6 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/Result.md>) · [B6 procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/Attended.md>)

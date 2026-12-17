@@ -1,3 +1,11 @@
+## December 17 — Installed 343, b6-ready-1 interrupted and closed
+
+**Current.** Signed build 343 and host 808f0b7 installed. The B6 retry stopped before placement. Dave and three paused 361-point views confirmed B6 empty. Full OFF, both ports released and app closed. No reset. White 100 P6 accepted, Black 101 B6 saved and unplaced. Keep Black D6, D7 empty, White C4 C5 C6 D5 E4 E5 E6 present. Hold White 102. Same decision, game content, both clocks, SGF and calibration. Use the new save and cache hashes in the [B6 trial and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/Trial.md>).
+
+**Observed.** Cold standby registration was used initially. A usable 0.107-cell indication ended refinement and the sustained cue passed. At 51.164 s of illumination a scheduled dark refresh deferred a POSE query before any bytes. The lease treated the deferral as a transport failure and revoked the worker. Reproduced offline with the actual gate. No fix yet. A hand interruption and capture cleanup remain physically untested in this pair.
+
+**Next.** Preserve the evidence. Keep the 200 ms limit. The runner is spent. Resolve the renewal failure offline before another attempt. Recheck T9 and free space. No installation, opening Physical Go or hardware without new authorization at the unchanged board with hands clear.
+
 ## December 17 — B6 pair staged, awaiting Dave at the unchanged board
 
 **Installed and closed.** Native 342, host 346ec5f and AimControl v44. Last physical closure confirmed full OFF and both ports released. White 100 P6 accepted. Black D6 in place, D7 empty. Keep B6 empty and White C4 C5 C6 D5 E4 E5 E6 in place. Preserve the saved Black 101 decision, clocks, calibration, SGF and first incident. White 102 stays on hold.

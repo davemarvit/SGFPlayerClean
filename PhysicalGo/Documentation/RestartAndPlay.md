@@ -2,7 +2,7 @@
 
 Use this map to find the first check that stopped a turn and to see where the same decision is repeated. Follow the **question** across components. A board position, an image-to-board map, a motor position and a measured laser landing can each be correct while another is wrong.
 
-**Scope** · December 17, 2026. Native 342, feedback-first AI play, AimControl v44. Host `346ec5f` installed. Signed 0.342 build 343 (`0f8c79f`, release metadata on `54377e1`) and host `808f0b7` are qualified offline and staged for one attended B6 trial. [B6 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/Result.md>) · [B6 procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/Attended.md>). [Setup and play review](PlayCheckReview.md) covers setup through shutdown. [D6 physical trial][rim] · [Point timing][cost]. [Installation and live evidence](IntegrationChecklist.md) · [Priorities](ImplementationRoadmap.md) · [Decision history](DesignAndDecisionHistory.md) · [Source and package tests][qualification]
+**Scope** · December 17, 2026. Native 343, host 808f0b7, AimControl v44 installed. [B6 trial and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/Trial.md>) records the scheduled dark refresh failure and closure. [Setup and play review](PlayCheckReview.md) covers setup through shutdown. [D6 physical trial][rim] · [Point timing][cost]. [Installation and live evidence](IntegrationChecklist.md) · [Priorities](ImplementationRoadmap.md) · [Decision history](DesignAndDecisionHistory.md) · [Source and package tests][qualification]
 
 ## Start here
 
@@ -97,7 +97,7 @@ A clean run of R3a and R3b requests six fresh image checks. For that path the ch
 
 **Earlier P5 on c36a692.** Interior feature tracking can reject a frame before the host examines the wood. This happened on frame 482.
 
-**Installed P5 in 346ec5f.** After an adequate AI observation, an unchanged target, map and light plus a fresh exact motor pose permit the stationary check. Confirm the frame identity, age, alignment and clear view. Compare all visible wooden sides with the original DARK view. Any adjacent pair can supply the two directions. Extra strong sides must agree.
+**P5 in the earlier 346ec5f release.** After an adequate AI observation, an unchanged target, map and light plus a fresh exact motor pose permit the stationary check. Confirm the frame identity, age, alignment and clear view. Compare all visible wooden sides with the original DARK view. Any adjacent pair can supply the two directions. Extra strong sides must agree.
 
 * When apparent motion is small, check fixed patches one row in and sample for broad coverage loss. These fixed comparisons guard against perspective changes and covers without searching for moving crossings. With adequate evidence, check the native grid and continue to actual dot verification.
 * Missing adjacent support, possible motion or uncertain detail calls the detailed tracker on the same image. Retain changed patches as suspects for the local check. A contradictory fit or definite movement still interrupts guidance.

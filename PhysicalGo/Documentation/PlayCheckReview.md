@@ -1,10 +1,12 @@
 # Which checks does Physical Go need to keep playing?
 
-December 17, 2026 · Signed build 342, installed host 346ec5f, staged build 343 and host 808f0b7. [B6 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/Result.md>). This review follows the camera and laser AI game from setup to shutdown, including the attended test tools. It covers the decisions that can delay, interrupt or change play. The [roadmap](ImplementationRoadmap.md) owns implementation order. [Restart and play](RestartAndPlay.md) maps the calls.
+December 17, 2026 · Installed build 343 and host 808f0b7. [B6 trial and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/Trial.md>). [B6 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/Result.md>). This review follows the camera and laser AI game from setup to shutdown, including the attended test tools. It covers the decisions that can delay, interrupt or change play. The [roadmap](ImplementationRoadmap.md) owns implementation order. [Restart and play](RestartAndPlay.md) maps the calls.
 
 **First change made.** During an already verified stationary AI indication, any reliable pair of adjacent wooden edges settles board movement. The staged package removes the extra interior checks. [Replays and limits](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-edges/Result.md>)
 
 **December 17 update.** The camera gap that ended the D6 hold and items 2 and 3 below are implemented for AI play and tested offline. The separate decision in item 1 about whether to start a genuinely cold controller still needs review. The original numbers remain stable. [Three changes and regression evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/morning-checks/Result.md>)
+
+**B6 physical result.** Items 2 and 3 reached the cold map check and usable indication exit. The hand path remains untested. At 51.164 s of illumination a scheduled dark refresh deferred a POSE query before any bytes. The lease treated the deferral as a transport failure and revoked the worker. Reproduced offline with the actual gate. No fix yet.
 
 ## What delayed D7
 
