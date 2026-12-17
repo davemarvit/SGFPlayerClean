@@ -1,6 +1,12 @@
 # Physical Go · Restart and play
 
-**White 102 ready offline.** Signed 0.343 build 344 (8e0902a) and host c398dcc are staged and inactive. Build 343 and host 73edfcf remain installed with AimControl v44. The accepted B6 save and paused clock balances are unchanged. [White 102 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/w102-ready/Result.md>) · [Attended procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/w102-ready/Attended.md>)
+**White 102 O6 accepted. Black 103 A2 saved, unplaced.** Physical Go 0.343 build 344 (8e0902a), host c398dcc, AimControl v44 installed. App open and paused after a laser interruption. Bridge option checked, driver closed. Verified full OFF, both ports released. Leave A2 empty, White B2 and O6 in place. Hold White 104. Black 459.9472614560109 s and White 9893.917067835144 s paused. Preserve the decision, clocks, calibration, first evidence and 200 ms limit. [White 102 trial and A2 replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/w102-ready/Trial.md>)
+
+**Restart after the A2 interruption.** Review A2 offline before another attended trial. Preserve the original reply and both interruption flags. No reset, replay of O6 or new AI decision. Require fresh attendance at the unchanged board with hands clear before hardware, then verify the board and resolve the native laser recheck before Resume. Both White 102 driver sessions are spent.
+
+**Board comparison.** Start from the saved legal position. On this runner an uncertain edge vacancy can use the accepted registered photo if the label agrees and the grid is visible. A changed label still stops the check. This change belongs to the external observer.
+
+**Initial motor delay.** The first red return fell on White B2. Three frames exceeded the joined-return width threshold. A saturated core could not be verified against the white stone. Both five and seven frames reproduced the refusal offline. The first human turn started from OFF. One 7.34 s motor startup followed the AI decision. Capture continuity remains untested in play.
 
 **B6 accepted.** Two scheduled refreshes restored B6. The thermal proof fault did not recur. The specific interrupted-write path was exercised offline only. The trial observer timed out during cleanup. Three paused views matched the final board. After separate approval, three fresh views matched again and native camera-only Resume saved the capture once, then paused. [B6 physical and camera results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ack/Trial.md>) Nine GA commands followed the cue without a capture point request. The White 102 runner now gives confirmed capture cleanup its own bounded window.
 
@@ -11,9 +17,9 @@
 
 Use this map to find the first check that stopped a turn and to see where the same decision is repeated. Follow the **question** across components. A board position, an image-to-board map, a motor position and a measured laser landing can each be correct while another is wrong.
 
-**Scope** · December 17, 2026. Native 343, host 73edfcf, AimControl v44 installed. [B6 trial and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/Trial.md>) records the scheduled dark refresh failure and closure. [Setup and play review](PlayCheckReview.md) covers setup through shutdown. [D6 physical trial][rim] · [Point timing][cost]. [Installation and live evidence](IntegrationChecklist.md) · [Priorities](ImplementationRoadmap.md) · [Decision history](DesignAndDecisionHistory.md) · [Source and package tests][qualification]
+**Scope** · December 17, 2026. Native 344, host c398dcc, AimControl v44 installed. [B6 trial and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/Trial.md>) records the scheduled dark refresh failure and closure. [Setup and play review](PlayCheckReview.md) covers setup through shutdown. [D6 physical trial][rim] · [Point timing][cost]. [Installation and live evidence](IntegrationChecklist.md) · [Priorities](ImplementationRoadmap.md) · [Decision history](DesignAndDecisionHistory.md) · [Source and package tests][qualification]
 
-**Scheduled renewal.** Host a6cf73a introduced the scheduled renewal retained by installed 73edfcf. A POSE query that cannot fit before renewal can yield only with current permission and proof of no attempt. Go dark and verify the next dot independently. [B6 renewal qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-refresh/Result.md>)
+**Scheduled renewal.** Host a6cf73a introduced the scheduled renewal retained in 73edfcf and c398dcc. A POSE query that cannot fit before renewal can yield only with current permission and proof of no attempt. Go dark and verify the next dot independently. [B6 renewal qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-refresh/Result.md>)
 
 ## Start here
 
