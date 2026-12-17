@@ -1,5 +1,15 @@
 # Laser control, calibration and thermal holding
 
+## December 16 — E7 passed the retry deadline and stopped in initial hold
+
+**White 96 F8 accepted. Leave Black 97 E7 empty and hold White 98.** Build 339 with host 44033d4 verified the saved decision within 0.071 cells. Its first independent hold check stopped on competing returns. All 361 matched before and after, game paused, app closed, driver exited 0, AimControl v44 OFF, ports free. [Fifth E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-time/Trial.md>)
+
+Binding took 415.668 ms on the successful retry through 208, leaving 548 ms. Keep the same two-second deadline. The preceding trial at 222 did not have a comparable breakdown.
+
+Host 7556f1c passed 324 source and 324 packaged tests offline. Extend a low-consensus stationary hold with two fresh images and test the intermittent pair on seven. A small fragment near the core must connect via a rise in all three channels. Original 219–225 recovered within 0.0571 cells. Other windows can still refuse. [E7 hold replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-hold/Result.md>)
+
+At 213–217 the ordinary five-frame estimate was 0.535 cells from E7 toward White D7. A diagnostic assuming a verified pair on those five plus two fresh frames recovered 0.059. No automatic exclusion by occupancy. Retain direct-hit controls.
+
 ## December 16 — E7 core identified, retry expired before a placement cue
 
 **Keep Black 97 E7 empty and hold White 98.** Build 339 at `590ffe2` and host `ed48085` are installed and verified. The board matched all 361 points through White 96 F8 before and after Resume. The last run identified the correct core at frame 222 and timed out before publishing a cue. No placement, capture, new decision, reset or controller mismatch. Game paused, app and driver closed, raw AimControl v44 OFF and both ports free. [Latest E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-close/Trial.md>)
