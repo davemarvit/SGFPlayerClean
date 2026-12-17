@@ -1,3 +1,15 @@
+## December 17 — Accepted White 100 P6, stopped before Black 101 B6
+
+**Leave B6 empty, all seven White stones in place and hold White 102.** Signed native 342 and host 346ec5f remain installed. Black 99 D6 and removal of White D7 succeeded. White 100 P6 is accepted. The saved Black 101 B6 reply is unplaced. Three interrupted views matched all 361 intersections through P6. The app closed after automatic pause, full OFF and release of both ports. No reset.
+
+Request 20 measured steady adjacent right and bottom wood on frames 334 and 409. The lit B6 patch and simultaneous brightness changes at P2 and R2 sent both frames to detailed tracking. Only B6 had a valid local displacement over 3 px. The old error overstated the evidence for coherent movement. The first refusal allowed one dark recheck. The second ended guidance. Keep White C4, C5, C6, D5, E4, E5 and E6. Black D6 stays, D7 remains empty. White elapsed 9860.276982126794 s, Black 454.46204183106966 s. No White 102 or Black 103 played.
+
+Host 3419ef9 passed 278 tests on source and an isolated runtime overlay, 18 retained B6 images, 72 paired shifts, startup and lit replays and all 42 D6 views with 27 controls. No new package staged, installed or physically tested. Preserve 200 ms. Require fresh permission and confirmation of unchanged equipment, unchanged board and clear hands before installation, opening the app or using hardware. Verify the board and OFF before Resume. Both December 17 runners are spent.
+
+T9 verified. Last internal check 54.73 GB. Budget the 42 GB reserve plus all worst-case writes. Incident originals remain protected. No additional removal approved.
+
+[D6 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-edges/Trial.md>) · [B6 trial and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/w100-live/Trial.md>) · [storage review](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/duplicate-review/Result.md>) · [Restart and play](RestartAndPlay.md)
+
 ## December 17 — Stationary hold implementation tested offline
 
 **December 17 · Host 346ec5f passed offline.** On a verified stationary AI hold, any adjacent wooden pair can now settle the movement check before interior tracking. All four pairs passed synthetic tests. The recorded right and bottom sides worked on all 42 D6 images including 482. All 27 adverse controls refused. Source and an isolated runtime each passed 205 tests and matched both replay reports. [D6 edge-first qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-edge-first/Result.md>)

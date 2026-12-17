@@ -8,6 +8,10 @@ The linked trial reports preserve recent evidence.
 Do not turn a plausible explanation into a diagnosed cause without reproducing
 or measuring it.
 
+## December 17 — B6 vanished before placement
+
+Request 20 measured steady adjacent right and bottom wood on frames 334 and 409. The lit B6 patch and simultaneous brightness changes at P2 and R2 sent both frames to detailed tracking. Only B6 had a valid local displacement over 3 px. The old error overstated the evidence for coherent movement. The first refusal allowed one dark recheck. The second ended guidance. Check the transition history, hand flags and matched windows against the original dark median. The last optical bundle only covers frame 409. Use the primary camera journal for frame 334. Preserve the saved reply and verify the physical position before any retry. [B6 trial and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/w100-live/Trial.md>)
+
 ## December 17 — Any adjacent pair first on verified AI holds · 346ec5f offline
 
 Check the host identity first. On 346ec5f, inspect the original frame, request role, held pose, `stationary_edges`, and any `edge_fallback`. The ordinary stationary path has no interior p95. Look for an unsupported pair, apparent motion, lost detail or coverage before treating a tracking call as a regression. For adequate stationary evidence, replay with optical flow forbidden. Keep frame 482 and the perspective and center-cover controls together. [D6 edge-first qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-edge-first/Result.md>)
