@@ -4,6 +4,16 @@
 
 The native app owns game state, clocks and recognition. The guidance host owns optical qualification. AimControl owns equipment state. Trace the last confirmed milestone across these boundaries. Keep the original request and first refusal alongside later OFF receipts.
 
+## December 16 — Build 340 installed, D6 launcher preflight stopped before controller
+
+**Leave Black 99 D6 empty, leave White D7 in place and hold White 100.** White 98 E8 is the last accepted move. Physical Go 0.339 build 340 (ca9f152) and host 6885296 are installed and verified. The game remains paused, the app is closed and both serial ports are free. No controller session began during this trial. [Installed receipt](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-recovery/release340/installed-receipt.json>)
+
+The original accessibility reader failed on AXTitleUIElement for the new storage toolbar icon. The local owned340.swift reader confirmed the paused app. Camera views 158, 169 and 179 matched all 361 points. Launcher frame 443 passed its first check. The next read returned FrameUnavailable for unknown or obstructed hand state or invalid alignment, and the launcher exited 1 before READY. No Resume occurred. The saved game and clocks match the previous checkpoint. [Build 340 preflight trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-recovery/Trial.md>) [Launcher evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/d6-recovery-1/first-preflight/launcher.log>) · [Closed before controller](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/d6-recovery-1/closed-before-controller.json>)
+
+Keep the first refusal evidence and isolate preflight timing offline across capture publication, direct camera safety and the launcher reader. The error alone leaves the underlying condition unresolved. Build 340 safety behavior and D6 optical recovery still need physical validation. Further live work requires fresh authorization.
+
+The new build was registered in the storage catalog. The latest status showed 93.99 GB free, below the 100 GB review threshold, and zero pending or failed transfers. Installed storage behavior and independent backup coverage remain open.
+
 ## December 16 — D6 recovery pair verified in inactive staging
 
 **Leave Black 99 D6 empty, leave White D7 in place and hold White 100.** White 98 E8 is the last accepted move. The game is paused. Native build 339 (590ffe2) and host 5a81570 remain installed. The app and driver are closed, AimControl v44 confirmed full OFF and the serial ports were released.

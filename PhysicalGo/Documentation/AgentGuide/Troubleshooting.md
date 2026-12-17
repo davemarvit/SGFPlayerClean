@@ -48,6 +48,14 @@ The native candidate isolates direct safety publication from long hand-pose work
 
 Installation and live testing require fresh authorization. Use the D6-specific runner to verify the paused position, exact Black 99 placement and sole removal of White D7 while retaining White D5. Hold White 100 through paused board verification and full OFF. [D6 attended procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-recovery/Attended.md>)
 
+## December 16 — Build 340 installed, D6 launcher preflight stopped before controller
+
+**Leave Black 99 D6 empty, leave White D7 in place and hold White 100.** White 98 E8 is the last accepted move. Physical Go 0.339 build 340 (ca9f152) and host 6885296 are installed and verified. The game remains paused, the app is closed and both serial ports are free. No controller session began during this trial. [Installed receipt](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-recovery/release340/installed-receipt.json>)
+
+The original accessibility reader failed on AXTitleUIElement for the new storage toolbar icon. The local owned340.swift reader confirmed the paused app. Camera views 158, 169 and 179 matched all 361 points. Launcher frame 443 passed its first check. The next read returned FrameUnavailable for unknown or obstructed hand state or invalid alignment, and the launcher exited 1 before READY. No Resume occurred. The saved game and clocks match the previous checkpoint. [Build 340 preflight trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-recovery/Trial.md>) [Launcher evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/d6-recovery-1/first-preflight/launcher.log>) · [Closed before controller](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/d6-recovery-1/closed-before-controller.json>)
+
+Keep the first refusal evidence and isolate preflight timing offline across capture publication, direct camera safety and the launcher reader. The error alone leaves the underlying condition unresolved. Build 340 safety behavior and D6 optical recovery still need physical validation. Further live work requires fresh authorization.
+
 ## Bug and fix history
 
 **Start with what the player saw.** Find the closest symptom below, then match the failing step, motor or camera evidence and deployed version. A different step with the same symptom is a possible variant. Call it a regression when an earlier passing case fails again under comparable conditions. A clean restart alone cannot establish a fix. Each linked report gives the original observations and the checks available at that checkpoint.
