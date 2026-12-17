@@ -76,6 +76,18 @@ The live window recorded 101 lightweight checks in 170 callbacks, 143 clears, 14
 
 Keep the 200 ms capture lifetime. Investigate fallback and startup reader timing offline against the saved trace before a fresh authorization decision. The trial did not reach physical verification of the optical recovery or D6 placement and capture.
 
+## December 16 — Build 342 touching-anchor and startup recovery verified in inactive staging
+
+**Leave Black 99 D6 empty, leave White D7 in place and hold White 100.** White 98 E8 remains the last accepted move. Build 341 (e8e217f) and host 6885296 remain installed. The game is paused with its saved decision and clocks unchanged. The app is closed, both ports are free, and the last controller status was OFF. The last trial did not open a controller.
+
+Native build 342 (00fbe20, test-only follow-up to app source 7ef22ba) and host b480200 passed signed inactive staging verification. All 17 optimized native suites passed after fixing the test-only compile, including 99 broker checks and 108 established-anchor checks. All 67 host tests passed in both source and package. Eight release guard checks and 11 attended-tool checks passed. The runtime catalog matched the installed definitions. Catalog registration is deferred. [Offline verification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-fresh/release342/offline.json>) [Build 342 results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-fresh/Result.md>)
+
+Build 341 failed 17 of 180 paired anchor probes without a high-confidence conflict. The shortfall was 30 of 43 anchors against the 70% threshold. Build 342 refits touching rims using independently measured same-color neighbors and restores all 17 while preserving the 70% quorum. All 1,020 callbacks in six timed replays used the lightweight route. All 14 strict control runs passed on rerun. The initial control matrix had one extra hand-unknown return, which withheld clearance. The replay used substitute photographs because the exact original refused frame remains unknown. [Anchored replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-fresh/anchored/Result.md>)
+
+The host startup reader can wait under the existing deadline while OFF for a later same-stream publication after a typed timed-out or busy frame. It rechecks scope, ownership, freshness, clear hand and board geometry before accepting that new frame. The native 200 ms camera-safety lifetime remains in force, and unknown or unsafe evidence stays nonauthorizing. [OFF-only startup replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-fresh/host/Result.md>)
+
+Installation and attended validation require fresh authorization after inactive stage verification. The D6-specific runner still needs the fresh post-launch paused comparison and matching OFF before Resume. Verify only Black 99 D6 with White D7 removed and White D5 retained, then pause with White 100 on hold. [Attended D6 procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-fresh/Attended.md>)
+
 ## Bug and fix history
 
 **Start with what the player saw.** Find the closest symptom below, then match the failing step, motor or camera evidence and deployed version. A different step with the same symptom is a possible variant. Call it a regression when an earlier passing case fails again under comparable conditions. A clean restart alone cannot establish a fix. Each linked report gives the original observations and the checks available at that checkpoint.

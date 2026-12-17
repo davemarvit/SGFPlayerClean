@@ -1,3 +1,17 @@
+## December 16 — Build 342 touching-anchor and startup recovery verified in inactive staging
+
+**Leave Black 99 D6 empty, leave White D7 in place and hold White 100.** White 98 E8 remains the last accepted move. Build 341 (e8e217f) and host 6885296 remain installed. The game is paused with its saved decision and clocks unchanged. The app is closed, both ports are free, and the last controller status was OFF. The last trial did not open a controller.
+
+Native build 342 (00fbe20, test-only follow-up to app source 7ef22ba) and host b480200 passed signed inactive staging verification. All 17 optimized native suites passed after fixing the test-only compile, including 99 broker checks and 108 established-anchor checks. All 67 host tests passed in both source and package. Eight release guard checks and 11 attended-tool checks passed. The runtime catalog matched the installed definitions. Catalog registration is deferred. [Offline verification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-fresh/release342/offline.json>) [Build 342 results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-fresh/Result.md>)
+
+Build 341 failed 17 of 180 paired anchor probes without a high-confidence conflict. The shortfall was 30 of 43 anchors against the 70% threshold. Build 342 refits touching rims using independently measured same-color neighbors and restores all 17 while preserving the 70% quorum. All 1,020 callbacks in six timed replays used the lightweight route. All 14 strict control runs passed on rerun. The initial control matrix had one extra hand-unknown return, which withheld clearance. The replay used substitute photographs because the exact original refused frame remains unknown. [Anchored replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-fresh/anchored/Result.md>)
+
+The host startup reader can wait under the existing deadline while OFF for a later same-stream publication after a typed timed-out or busy frame. It rechecks scope, ownership, freshness, clear hand and board geometry before accepting that new frame. The native 200 ms camera-safety lifetime remains in force, and unknown or unsafe evidence stays nonauthorizing. [OFF-only startup replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-fresh/host/Result.md>)
+
+Installation and attended validation require fresh authorization after inactive stage verification. The D6-specific runner still needs the fresh post-launch paused comparison and matching OFF before Resume. Verify only Black 99 D6 with White D7 removed and White D5 retained, then pause with White 100 on hold. [Attended D6 procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-fresh/Attended.md>)
+
+Internal free space was 81.30 GB, below the 100 GB review threshold. The storage check reported no failures.
+
 ## December 16 — Build 341 installed, second D6 preflight stopped after READY
 
 **Leave Black 99 D6 empty, leave White D7 in place and hold White 100.** White 98 E8 remains the last accepted move. Build 341 (e8e217f) and unchanged host 6885296 are installed and verified. The game remains paused, the app is closed and both ports are free. The last controller status was OFF. This trial opened no controller and obtained no new hardware readback. [Installed receipt](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-anchor/release341/installed-receipt.json>)
