@@ -1,3 +1,11 @@
+## December 16 — Shared lookup and verified R15 and R20 copies
+
+Use the local catalog in `~/Library/Application Support/Physical Go Storage` to search by original path, session, move, date or build. Run `python3 -B storage.py find R15` in the operator guide directory. Resolve a specific version with its exact ID. Use `--archive` to verify and read its T9 copy. The catalog also indexes the earlier helpers below. Archived release entries provide restoration instructions. Never use historical evidence as live input.
+
+Both runs and their companion material passed file verification. Both journals passed the production reader on T9 and after isolated APFS restore. All originals remain on the Mac. The local index rebuilt with 19 records. The T9 snapshot shares the same disk as the payloads. Independent backup coverage remains unverified.
+
+[Operator guide](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/Guide.md>) · [Evidence and limitations](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/Result.md>)
+
 ## December 7 — verified closed trials R9–R12
 
 Additional copies are available below `/Volumes/T9/PhysicalGo/Captures/History/ClosedTrials-20261207`. Each `rN-<run UUID>` directory retains `recording`, original bundle/review material, an index of original absolute paths, and its verification receipt. R9/R10/R11 also retain their host logs; R12 never opened its controller. The complete catalog and production-reader check are in [the readback summary](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/indication-contract-artifacts-20261207/closed-trial-archives/summary.json>).

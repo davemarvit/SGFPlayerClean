@@ -1,3 +1,11 @@
+## December 16 — Build 339 and T9 storage
+
+The installed app and registry share the same internal ActiveCaptures root. Keep active capture, the current game, calibration, unresolved incidents, controller receipts, installation and rollback dependencies on internal APFS. Direct eligible completed work to the verified T9 between sessions. When the disk is missing or wrong, leave bulk transfers queued and notify Dave. Review below 100 GB free and budget projected writes in addition to the 42 GB reserve or stricter recorder minimum.
+
+Use the storage status command before work and check the idle queue after shutdown. The attended finalizer can register a closed trial. Native notices and closure tickets are tested in source only. Build 339 still uses the existing recorder. Only R15 and R20 with their companions were approved for historical copying in this batch. Keep all originals. Existing migration and deletion gates remain in force.
+
+[Operator guide](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/Guide.md>) · [Evidence and limitations](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/Result.md>)
+
 ## December 16 — Build 338 at D8
 
 The installed readback and registry agree on the internal ActiveCaptures root and volume. The attended run used bounded camera-only recordings. No migration, deletion or transfer. [Build 338 installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-fix/release338/Install.md>) · [D8 and E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-live/Trial.md>)
