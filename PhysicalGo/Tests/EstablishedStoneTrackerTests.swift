@@ -92,6 +92,27 @@ import Foundation
         for n in 0..<3 {_=anchor.observe(view(group),expected:expectedGroup,context:"guard",now:Double(n)*0.51)}
         check(anchor.needsSafetyFits(at:3.02),"Four eligible motion anchors lost their safety check at the boundary")
         check(!anchor.needsSafetyFits(at:3.021),"Expired anchors retained stone analysis on the heartbeat")
+        let points=anchor.tracks.values.sorted{$0.point<$1.point}
+        let current=points.map{Optional($0.shape)}
+        func steady(_ fits:[StoneFootprint?])->Bool {
+            EstablishedStoneTracker.stationary(anchors:points,fits:fits,size:9)
+        }
+        check(steady(current),"Stable current anchors requested a full board fit")
+        var missing=current
+        missing[0]=nil
+        check(!steady(missing),"Less than four measured anchors bypassed movement analysis")
+        check(!steady(current.reversed()),"A different anchor order was treated as a match")
+        check(!steady(shifted.footprints.sorted{$0.row*9+$0.col<$1.row*9+$1.col}),
+              "A coherent shift suppressed movement analysis")
+        var poor=current
+        let referenceAnchor=points[0].shape
+        poor[0]=StoneFootprint(row:referenceAnchor.row,col:referenceAnchor.col,center:referenceAnchor.center,
+                                radiusCol:0.45,radiusRow:0.45,quality:0.89)
+        check(!steady(poor),"A weak outline counted toward the motion quorum")
+        var conflict=current
+        conflict[0]=StoneFootprint(row:referenceAnchor.row,col:referenceAnchor.col,
+            center:.init(x:referenceAnchor.center.x+0.1,y:referenceAnchor.center.y),radiusCol:0.45,radiusRow:0.45,quality:1)
+        check(!steady(conflict),"A single displaced outline bypassed the full check")
         var guardState=anchor
         check(!guardState.observeSafetyMovement(shifted,anchor:anchor,expected:expectedGroup,
             context:"guard",now:1.53,valid:true),"Safety movement skipped the existing observation interval")

@@ -38,6 +38,42 @@ struct EstablishedStoneTracker {
             == Self.minimumMotionTracks
     }
 
+    // Current-frame motion evidence only. Refit every live dark-approved
+    // anchor with the same optical fitter as recognition. Missing or weak
+    // fits count against the quorum. A disagreement requests the full path.
+    func stationaryAnchors(frame:GrayFrame,reference:GrayFrame,grid:BoardCalibration,refGrid:BoardCalibration,
+                           expected:[Occupancy],context key:String,at now:Double,
+                           correction:Double,shift:BoardChroma?)->Bool {
+        guard let shift,key==context,let lastFrame,now>lastFrame,now-lastFrame<=1,
+              expected.count==grid.size*grid.size else {return false}
+        let anchors=tracks.values.filter {now-$0.lastSeen<=Self.anchorLifetime}
+        guard anchors.count>=Self.minimumMotionTracks,
+              anchors.allSatisfy({now>=$0.lastSeen && expected.indices.contains($0.point) &&
+                                    expected[$0.point]==$0.color}) else {return false}
+        // Zero confidence identifies search seeds. They never enter a board
+        // observation, the detector cache, or the saved position.
+        let seeds=anchors.map {IntersectionReading(row:$0.point/grid.size,col:$0.point%grid.size,
+                                                  occupancy:$0.color,confidence:0,delta:0)}
+        let (fits,_)=StoneGeometry.independentFits(seeds,frame:frame,reference:reference,calibration:grid,
+            referenceCalibration:refGrid,correction:correction,colorShift:shift)
+        return Self.stationary(anchors:anchors,fits:fits,size:grid.size)
+    }
+
+    static func stationary(anchors:[Track],fits:[StoneFootprint?],size:Int)->Bool {
+        guard anchors.count==fits.count,anchors.count>=minimumMotionTracks else {return false}
+        var stable=[ImagePoint]()
+        for (anchor,fit) in zip(anchors,fits) {
+            guard let fit,fit.quality>=0.90 else {continue}
+            let p=fit.center
+            guard fit.row*size+fit.col==anchor.point,
+                  hypot(p.x-anchor.shape.center.x,p.y-anchor.shape.center.y)<=0.09,
+                  hypot(p.x-Double(fit.col),p.y-Double(fit.row))<=0.65,
+                  !stable.contains(where:{hypot(p.x-$0.x,p.y-$0.y)<0.18}) else {return false}
+            stable.append(p)
+        }
+        return stable.count>=minimumMotionTracks && stable.count*10>=anchors.count*7
+    }
+
     // A displacement streak cannot continue without enough independent
     // anchors. Do not let an old streak bridge a heartbeat without fits.
     mutating func observeWithoutSafetyFits(context:String,now:Double) {

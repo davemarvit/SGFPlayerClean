@@ -273,14 +273,11 @@ enum StoneGeometry {
     private struct WoodEvidence { let point:ImagePoint; let matches:Bool }
     private struct InkEvidence { let point:ImagePoint; let axis:Int; let survives:Bool }
 
-    static func refine(frame:GrayFrame,reference:GrayFrame,calibration:BoardCalibration,
-                       referenceCalibration:BoardCalibration,readings:[IntersectionReading],
-                       blocked:Set<Int>,correction:Double,colorShift:BoardChroma?,samplingCenters:[ImagePoint]?=nil)->Result {
-        guard let colorShift else { return Result(readings:readings,footprints:[]) }
-        // Initial fits are independent immutable image calculations. Merge by
-        // original index so candidate order and tie-breaking remain identical.
-        // Bound concurrency; masks and contextual refinements below stay serial.
-        let candidates=readings.filter{$0.occupancy.stone != nil}
+    /// Independent fits only. Callers supply search locations and colors.
+    /// A fit does not establish a reading or assign a stone to an intersection.
+    static func independentFits(_ candidates:[IntersectionReading],frame:GrayFrame,reference:GrayFrame,
+                                calibration:BoardCalibration,referenceCalibration:BoardCalibration,
+                                correction:Double,colorShift:BoardChroma)->([StoneFootprint?],[StoneFitAttempt?]) {
         var fittedSlots=[StoneFootprint?](repeating:nil,count:candidates.count)
         var attemptSlots=[StoneFitAttempt?](repeating:nil,count:candidates.count)
         // Crowded boards spend most of their direct camera check in these
@@ -299,6 +296,19 @@ enum StoneGeometry {
             }
             lock.lock();for (i,shape,attempt) in local {fittedSlots[i]=shape;attemptSlots[i]=attempt};lock.unlock()
         }
+        return (fittedSlots,attemptSlots)
+    }
+
+    static func refine(frame:GrayFrame,reference:GrayFrame,calibration:BoardCalibration,
+                       referenceCalibration:BoardCalibration,readings:[IntersectionReading],
+                       blocked:Set<Int>,correction:Double,colorShift:BoardChroma?,samplingCenters:[ImagePoint]?=nil)->Result {
+        guard let colorShift else { return Result(readings:readings,footprints:[]) }
+        // Initial fits are independent immutable image calculations. Merge by
+        // original index so candidate order and tie-breaking remain identical.
+        // Bound concurrency; masks and contextual refinements below stay serial.
+        let candidates=readings.filter{$0.occupancy.stone != nil}
+        let (fittedSlots,attemptSlots)=independentFits(candidates,frame:frame,reference:reference,
+            calibration:calibration,referenceCalibration:referenceCalibration,correction:correction,colorShift:colorShift)
         var footprints=fittedSlots.compactMap{$0}
         var fitAttempts=attemptSlots.compactMap{$0}
         let initialAttempts=Dictionary(uniqueKeysWithValues:fitAttempts.map { ($0.row*calibration.size+$0.col,$0) })

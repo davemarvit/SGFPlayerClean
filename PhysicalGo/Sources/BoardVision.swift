@@ -807,11 +807,15 @@ enum BoardDetector {
     }
 
     static func stableReferenceLight(frame:GrayFrame,reference:GrayFrame,calibration:BoardCalibration,
-                                     referenceCalibration:BoardCalibration)->Bool {
+                                     referenceCalibration:BoardCalibration,
+                                     checkAnchors:((Double,BoardChroma?)->Bool)?=nil)->Bool {
         guard frame.width==reference.width,frame.height==reference.height,
               calibration.size==referenceCalibration.size else {return false}
         let light=referenceLight(frame,reference,calibration,referenceCalibration)
-        return light.gapDeltas.count==light.gaps.count && !light.changed
+        guard light.gapDeltas.count==light.gaps.count,!light.changed else {return false}
+        guard let checkAnchors else {return true}
+        return checkAnchors(light.uniformExposure ? light.exposureDelta : 0,
+                            boardColorCorrection(light.gapColors,side:calibration.size-1))
     }
 
     static func detect(frame: GrayFrame, reference: GrayFrame, calibration: BoardCalibration, threshold: Double, referenceCalibration: BoardCalibration? = nil, adaptLighting: Bool = true, capturedAt:Double?=nil) -> BoardObservation? {

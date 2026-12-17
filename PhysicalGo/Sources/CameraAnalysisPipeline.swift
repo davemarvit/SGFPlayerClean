@@ -478,9 +478,14 @@ final class CameraAnalysisPipeline {
            input.originalCaptureUptime==trackingTime,input.handTimestampSource=="cameraPresentation",
            input.perimeter.failure==nil,let boundary=input.perimeter.boundary,
            let frame,let aligned,let reference,let referenceCalibration,
-           !trackingState.needsSafetyFits(at:trackingTime),
            BoardDetector.stableReferenceLight(frame:frame,reference:reference,calibration:aligned,
-                                              referenceCalibration:referenceCalibration) {
+               referenceCalibration:referenceCalibration,checkAnchors:{ correction,shift in
+                   if !trackingState.needsSafetyFits(at:trackingTime) {return true}
+                   return trackingManualPoints.isEmpty && trackingState.stationaryAnchors(
+                       frame:frame,reference:reference,grid:aligned,refGrid:referenceCalibration,
+                       expected:trackingExpected,context:trackingContext,at:trackingTime,
+                       correction:correction,shift:shift)
+               }) {
             let sample=HandOutlineSampling.sample(frame,calibration:aligned,boundary:boundary)
             if input.handTracking.canOmitStoneMasks(sample) {heartbeatSample=sample}
             else {
