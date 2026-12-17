@@ -1,3 +1,17 @@
+## December 16 — Joined E7 return prompted correction, then two batches refused
+
+**White 96 F8 accepted. Leave Black 97 E7 empty and hold White 98.** Native 339 (590ffe2) and host 50b7a15 are installed and verified. The tenth attempt paused during acquisition without a sustained cue or placement. The app closed, the driver exited 0, AimControl v44 confirmed full OFF and both ports were free. [Tenth E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-steady/Trial.md>) · [Installed release receipt](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-steady/host339/installed-receipt.json>) · [Shutdown and ports](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/e7-steady-1/closed.json>)
+
+All 361 intersections matched in paused views 523/534/547 and in 1011/1017/1023 immediately before Resume. Launcher checks passed on 626/632/649 and 697/717/734. One Resume reused the original Black 97 decision. After the pause, views 115/121/126 matched all 361 and E7 was still empty.
+
+Decision Unix 1797467523.692642 at point 82 is unchanged. Only timing changed. White advanced 27.634166917 s to 9449.225998250804 s. Black remained 415.3016169989314 s. Save SHA-256 `e6317b964ffbc04de84249ac2c2b0c7204aed6b3f3bc9a544f4584ef7aa5eb1d`. SGF unchanged. [Pinned save](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/e7-steady-1/game-after-evidence.json>)
+
+Sequence 16 first lit at +23.313 s from Resume. The joined red centroid in 234–238 supported a provisional steering correction. After the TSW2297 command, the 253–259 batch and 264–268/270/271 retry refused competing persistent clusters. The retry’s first five frames also failed to isolate the original core. No placement-ready time was recorded. Frames 239 and 240 were archived at the pre-correction pose and were outside the live decision batch. Adding them to 234–238 is a counterfactual replay. [Original sequence 16](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/e7-steady-1/original-event-16.json>)
+
+Offline work is underway to measure the two optical returns independently using the verified neighbor and unlit stone outline. The new premise is the joined centroid appeared eligible for steering before the detector reported competition. Keep both backgrounds, the original footprint, direct-hit controls and independent hold verification. The 50b7a15 stationary hold change still awaits physical validation. [Stationary hold replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-steady/Result.md>)
+
+Wait for fresh confirmation that Dave is at the unchanged board with hands clear and E7 empty before activation, app launch or hardware. Verify the installed pair and all 361 points in three fresh clear paused views. Resume advances White elapsed. Reuse the saved decision, require sustained verification before placement and confirm one exact E7 acceptance before White 98.
+
 ## December 16 — E7 cue confirmed, then interrupted during stationary verification
 
 **White 96 F8 accepted. Leave Black 97 E7 empty and hold White 98.** Build 339 (590ffe2) and host e656cd5 installed and verified. The first sustained E7 cue lasted about 7.3 seconds before automatic pause. No placement. Three views before and after matched 361/361. App closed, driver exited 0, AimControl v44 full OFF and both ports free. [Ninth E7 stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-wood/Trial.md>)
