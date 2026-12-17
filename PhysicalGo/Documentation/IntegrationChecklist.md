@@ -1,3 +1,11 @@
+## December 16 — Build 338 staged offline for Black 93 D8
+
+**Paused through White 92 E6.** White D5 remains, Black D6 was captured and the saved Black 93 D8 reply is unplaced. Keep D8 empty and hold White 94. Game, SGF, clocks, calibration and settings are unchanged.
+
+Signed Physical Go 0.337 build 338 (`5a66daf`) and host `20194e1` are staged in the workspace. Build 337 (`091bee9`) and host `c36c3c5` remain installed. No physical test or controller access. The source and packaged host passed the same 103 checks. Seven board tests and three historical 361-point comparisons passed. [Build 338 preparation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-fix/release338/Preparation.md>)
+
+Wait for Dave to confirm he is at the board with hands clear before installation, opening the app or using hardware. Confirm the board and mount are unchanged. After verifying the installed pair, compare all 361 points in three fresh clear views before Resume starts elapsed time. Reuse the original D8 decision. Test the distant reach, empty withdrawal and placement separately. Preserve the first mismatch and retry log before any reset.
+
 ## December 16 — D8, E6 and interrupted clocks tested offline
 
 **Paused through White 92 E6.** White D5 stays and Black D6 is captured. Black 93 D8 is the saved reply, still unplaced. Keep D8 empty and hold White 94. The app and driver remain closed. Last shutdown confirmed full OFF without a controller mismatch.

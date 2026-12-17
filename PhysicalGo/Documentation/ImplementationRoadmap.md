@@ -1,6 +1,6 @@
 # Physical Go implementation roadmap
 
-**Paused through White 92 E6.** White D5 stays and Black D6 is captured. Black 93 D8 is the saved reply, still unplaced. Keep D8 empty and hold White 94. The app and driver remain closed. Last shutdown confirmed full OFF without a controller mismatch. Candidate native `952df57` and host `f5352a8` are offline changes. Installed Physical Go 0.336 build 337 (`091bee9`) and host `c36c3c5` still exhibit the failures. No install, reset, calibration change, retrospective clock edit or physical retest. [D8 and E6 offline report](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-fix/Result.md>)
+**Paused through White 92 E6.** White D5 remains, Black D6 was captured and the saved Black 93 D8 reply is unplaced. Keep D8 empty and hold White 94. Game, SGF, clocks, calibration and settings are unchanged. Signed Physical Go 0.337 build 338 (`5a66daf`) and host `20194e1` are staged in the workspace. Build 337 (`091bee9`) and host `c36c3c5` remain installed. No physical test or controller access. [Build 338 preparation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-fix/release338/Preparation.md>)
 
 ## Ordered active work
 
@@ -8,7 +8,7 @@
 
 | Order / ID | Status and next bounded step | Exit evidence |
 | --- | --- | --- |
-| 1a.xxxi — PG-W05 / GEO-03 / HOLD-01, held center near a neighbor | D8 center check passed offline. First dependency is paired installation and an attended preflight. [D8 and E6 offline report](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-fix/Result.md>) | Confirm D8 on fresh views. Check each unexpected interruption and the complete batch on any sparse surface refusal. |
+| 1a.xxxi — PG-W05 / GEO-03 / HOLD-01, held center near a neighbor | Build 338 staged. Await hands-clear attendance, then install and verify the pair and check three fresh views before Resume. [D8 and E6 offline report](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-fix/Result.md>) | Confirm D8 on fresh views. Check each unexpected interruption and the complete batch on any sparse surface refusal. |
 | 1a.xxviii — PG-W05 / CAM-03 / HOLD-01, remote reach | Frame 424 cleared from pixels with exact held pose. Real motion controls still refused. [D8 and E6 offline report](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-fix/Result.md>) | After installation, verify a distant reach with the cue held. Record any independent expiry. |
 | 1a.xxxii — PG-W05 / PLAY-02, established neighbor during a capture | E6 and D6 removal reconstructed with retained White D5 in 418 cases. A deliberately false empty D6 failed until signed removal evidence was required. [D8 and E6 offline report](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-fix/Result.md>) | At the next natural capture check every removal and the unchanged neighbors. Leave the accepted game intact. |
 | 1a.xxx — PG-W05 / PLAY-01, withdrawal as clock press | Interrupted hand-exit recovery tested offline. White 92 remains saved at the original total. [D8 and E6 offline report](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-fix/Result.md>) | Compare human hand exit and receipt on White 94. Verify an interrupted same-move press on a natural pause. |
@@ -81,6 +81,8 @@ Dave accepted the simplified closed-loop direction and asked root to execute wit
 | 19a — PG-W15 / TEST-01, offline replay worker timing | Variable worker startup in combined suites, passed isolated and reordered runs. [Tests, replay limits and installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/white48/Result.md>) | Before the next broad learning regression run, compare worker lifecycle and startup time in both suite orders. Keep the same time bounds and verify cleanup between tests. |
 
 ## Completed or removed from the active queue
+
+**December 16, PG-W15 / TEST-01 packaging for 1a.xxxi, 1a.xxviii, 1a.xxxii and 1a.xxx.** Build 338 and host passed offline verification. Installation and physical validation remain open. [Build 338 preparation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-fix/release338/Preparation.md>)
 
 **December 16, 1a.xxxi, 1a.xxviii, 1a.xxxii and 1a.xxx implementation and offline checks complete.** The shared selector version that removed outlying footprint evidence failed direction controls and was discarded. Physical validation remains queued. [D8 and E6 offline report](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-fix/Result.md>)
 

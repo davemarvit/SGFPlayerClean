@@ -1,3 +1,7 @@
+## December 16 — Build 338 staged offline for Black 93 D8
+
+**TEST-01, CAM-03, GEO-03, HOLD-01, PLAY-01 and PLAY-02.** Signed Physical Go 0.337 build 338 (`5a66daf`) and host `20194e1` are staged in the workspace. Build 337 (`091bee9`) and host `c36c3c5` remain installed. No physical test or controller access. The packaging checks preserve the distinction between 93 saved moves and 92 physical acceptances. The archived board and an in-memory placement support the trial procedure. The four repairs still need live evidence. [Build 338 preparation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-fix/release338/Preparation.md>)
+
 ## December 16 — D8, E6 and interrupted clocks tested offline
 
 Candidate native `952df57` and host `f5352a8` are offline changes. Installed Physical Go 0.336 build 337 (`091bee9`) and host `c36c3c5` still exhibit the failures. No install, reset, calibration change, retrospective clock edit or physical retest.
