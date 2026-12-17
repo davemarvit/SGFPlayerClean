@@ -1,5 +1,11 @@
 # Laser control, calibration and thermal holding
 
+## December 16 — Build 339 installed, E7 still pending after two refused measurements
+
+The red connection in frame 206 produced a false extra centroid. In the same-light recheck, the shoulder in 221 reached the crop boundary. Both blocked RGB integration. Use the independent core and separate red observations to position equal apertures. Allow at most two temporary extensions toward the diffuse return and preserve the full connected bounds. All seven exposures must still pass the signed gain checks on both unlit references. Reject unresolved centers, persistent joins and concentrated rivals. [E7 attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-live/Trial.md>)
+
+Host `a5a2f9c` is staged offline. Both live batches passed the vacant E7 center check at 0.228 and 0.217 cells with simulated post-image telemetry. Ten of 20 overlapping windows qualified in each mode. The others stopped. All 317 source and packaged checks passed. No physical validation of this follow-up or of the D8 hand and long-hold changes. [Follow-up and controls](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-rgb/Result.md>)
+
 ## December 16 — Build 339 staged for the saved Black 97 E7 reply
 
 The installed detector lost the near-white core in its red score. Signed RGB gain in equal patches across the original seven frames favored the wood spot by 3.09× against the dark median, 2.62× against verified landing 156 and 3.18× against the last archived unlit frame 162. The new path requires agreement against both host references in every exposure. It also checks the weaker third patch. E7 passed the placement-only center check at 0.207 cells with simulated stationary telemetry. Footprint overlap still prevents learning. Two adjacent windows with a merged return stopped. The physical reflection path and live recovery remain unverified.

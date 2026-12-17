@@ -1,3 +1,13 @@
+## December 16 — Build 339 installed, E7 still pending after two refused measurements
+
+**White 96 F8 remains the last accepted move. Leave E7 vacant and hold White 98.** Build 339 (`590ffe2`) and host `d28f8f5` were installed and verified. Three views before Resume and three after the stop each matched 361/361. The original E7 decision was reused. No placement, capture, new AI decision, controller mismatch or reset. Full OFF and both ports released. App and driver closed. Only timing changed in the save. White advanced 22.874751 s to 9228.918865625783 s and Black stayed at 415.3016169989314 s. [E7 attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-live/Trial.md>)
+
+The red connection in frame 206 produced a false extra centroid. In the same-light recheck, the shoulder in 221 reached the crop boundary. Both blocked RGB integration. Use the independent core and separate red observations to position equal apertures. Allow at most two temporary extensions toward the diffuse return and preserve the full connected bounds. All seven exposures must still pass the signed gain checks on both unlit references. Reject unresolved centers, persistent joins and concentrated rivals.
+
+Host `a5a2f9c` is staged offline. Both live batches passed the vacant E7 center check at 0.228 and 0.217 cells with simulated post-image telemetry. Ten of 20 overlapping windows qualified in each mode. The others stopped. All 317 source and packaged checks passed. No physical validation of this follow-up or of the D8 hand and long-hold changes. [Follow-up and controls](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-rgb/Result.md>)
+
+A new trial needs fresh confirmation at the unchanged board with hands clear before activation or hardware. Repeat the three-view check while paused. Resume restarts elapsed time. Reuse Black 97 once, require sustained verification before placement and confirm its acceptance before White 98. Continue the 10–20 move trial only if stable. Preserve the first mismatch and retry record before reset.
+
 ## December 16 — Build 339 staged for the saved Black 97 E7 reply
 
 **Offline tested and staged.** Physical Go 0.338 build 339 (`590ffe2`) and host `d28f8f5` passed 12 optimized native suites and 313 host tests on both source and package. Build 338 and host `20194e1` remain installed. The signed pair and fallback passed verification. All 38 protected files, settings, AimControl v44 and calibration were preserved. [Staging and rollback](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-fix/release339/Preparation.md>)
