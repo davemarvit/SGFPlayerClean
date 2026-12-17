@@ -1,3 +1,9 @@
+## December 16 — E7 steering check staged
+
+Host dcb4d91 staged offline for native 339. All 334 tests passed in source and package. The original five images now block midpoint steering. Adding two archived pre-correction frames in simulation measures 0.103 cells from E7. Both later refusals independently recover E7. Full clearance footprint retained, learning excluded. Live acquisition and hold still pending. [Joined-return evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-core/Result.md>)
+
+50b7a15 remains installed. Physical Go closed, controller OFF. White 96 F8 accepted, Black 97 E7 saved and empty. Hold White 98. Fresh attendance and hands clear required before activation, app launch or hardware. Confirm all 361 points before Resume.
+
 ## December 16 — Joined E7 return prompted correction, then two batches refused
 
 **White 96 F8 accepted. Leave Black 97 E7 empty and hold White 98.** Native 339 (590ffe2) and host 50b7a15 are installed and verified. The tenth attempt paused during acquisition without a sustained cue or placement. The app closed, the driver exited 0, AimControl v44 confirmed full OFF and both ports were free. [Tenth E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-steady/Trial.md>) · [Installed release receipt](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-steady/host339/installed-receipt.json>) · [Shutdown and ports](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/e7-steady-1/closed.json>)

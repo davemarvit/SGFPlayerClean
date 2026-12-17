@@ -1,5 +1,11 @@
 # Laser control, calibration and thermal holding
 
+## December 16 — E7 steering check staged
+
+Host dcb4d91 staged offline for native 339. All 334 tests passed in source and package. The original five images now block midpoint steering. Adding two archived pre-correction frames in simulation measures 0.103 cells from E7. Both later refusals independently recover E7. Full clearance footprint retained, learning excluded. Live acquisition and hold still pending. [Joined-return evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-core/Result.md>)
+
+50b7a15 remains installed. Physical Go closed, controller OFF. White 96 F8 accepted, Black 97 E7 saved and empty. Hold White 98. Fresh attendance and hands clear required before activation, app launch or hardware. Confirm all 361 points before Resume.
+
 ## December 16 — Joined E7 return prompted correction, then two batches refused
 
 Sequence 16 first lit at +23.313 s from Resume. The joined red centroid in 234–238 supported a provisional steering correction. After the TSW2297 command, the 253–259 batch and 264–268/270/271 retry refused competing persistent clusters. The retry’s first five frames also failed to isolate the original core. No placement-ready time was recorded. Frames 239 and 240 were archived at the pre-correction pose and were outside the live decision batch. Adding them to 234–238 is a counterfactual replay. [Original sequence 16](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/e7-steady-1/original-event-16.json>)
