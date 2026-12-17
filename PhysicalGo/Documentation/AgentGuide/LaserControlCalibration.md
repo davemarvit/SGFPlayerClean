@@ -1,5 +1,15 @@
 # Laser control, calibration and thermal holding
 
+## December 16 — E7 core identified, retry expired before a placement cue
+
+**Keep Black 97 E7 empty and hold White 98.** Build 339 at `590ffe2` and host `ed48085` are installed and verified. The board matched all 361 points through White 96 F8 before and after Resume. The last run identified the correct core at frame 222 and timed out before publishing a cue. No placement, capture, new decision, reset or controller mismatch. Game paused, app and driver closed, raw AimControl v44 OFF and both ports free. [Latest E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-close/Trial.md>)
+
+Host a5a2f9c resolved the original competing returns. A coarse correction then moved an already acceptable 0.208-cell indication beyond 0.30. Host 230ab05 skips that optional movement on a verified RGB placement center. The next approach required a tilt, then refused overlapping brightness windows. Host ed48085 compares equal areas after removing shared pixels and can remeasure an established pair at a verified stationary pose. [Optional centering at E7](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-retry/Trial.md>) · [Near returns at E7](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-center/Trial.md>) · [Close spots and controls](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-close/Result.md>)
+
+Dave proposed using known stone occupancy to discount likely reflections. The first site projects 0.103 cells from vacant E7 and the other 0.373 from White D7. The camera shows the weaker patch at the white rim. This supports the interpretation. A direct hit on a stone remains possible. Do not discard every return over a stone. Independent neighbor attribution is proposed, not installed.
+
+Host 44033d4 is prepared offline. It reconstructs the same median from the original selected frames faster and records the time after detection. The 222 replay saved 274.46 ms median in source binding. The live trace leaves 771.76 ms after detector acceptance and lacks individual phase times. It does not isolate the whole delay. The same two-second deadline remains. [Timing replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-time/Result.md>)
+
 ## December 16 — Build 339 installed, E7 still pending after two refused measurements
 
 The red connection in frame 206 produced a false extra centroid. In the same-light recheck, the shoulder in 221 reached the crop boundary. Both blocked RGB integration. Use the independent core and separate red observations to position equal apertures. Allow at most two temporary extensions toward the diffuse return and preserve the full connected bounds. All seven exposures must still pass the signed gain checks on both unlit references. Reject unresolved centers, persistent joins and concentrated rivals. [E7 attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-live/Trial.md>)
