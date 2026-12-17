@@ -6,9 +6,9 @@ import Foundation
   var now=100.0,wall=1000.0,checks=0
   var frameID:UInt64=0
   func check(_ value:Bool,_ message:String){precondition(value,message);checks+=1}
-  func fixture(_ name:String,pending:Bool=false,capture:Int=0,generate:PhysicalAI.Generate?=nil)throws->PhysicalAI {
+  func fixture(_ name:String,pending:Bool=false,capture:Int=0,humanBlack:Bool=false,generate:PhysicalAI.Generate?=nil)throws->PhysicalAI {
    let folder=root.appendingPathComponent(name);try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
-   var settings=PhysicalAISettings();settings.size=9;settings.humanBlack=false
+   var settings=PhysicalAISettings();settings.size=9;settings.humanBlack=humanBlack
    let moves=capture==2 ? [1,0,10,9,18]:capture==1 ? [9,0,80,2,1]:[40]
    let saved=PhysicalAI.Snapshot(id:UUID(),settings:settings,moves:moves.map{.init(point:$0,decisionReceivedAtUnix:999)},pendingPlacement:pending,pendingCaptureCleanup:capture==2,
      captureIndication:capture>0 ? .init(moveNumber:5,acceptedAtUnix:999,removed:capture==2 ? [9]:[]):nil,timing:PhysicalAITiming(blackToPlay:false))
@@ -23,12 +23,13 @@ import Foundation
    let s=PhysicalLaserGuidance.DriverStatus(schemaVersion:1,producer:producer ?? l.producer,sequence:sequence ?? l.sequence,updatedAtUnix:wall-age,mode:mode,state:state,laserOn:false,offSinceUnix:state=="off" ? wall-1:nil,detail:state,evidenceAfter:state=="off" ? .init(streamEpoch:l.frames.streamEpoch,frameID:0,timestampSource:"cameraPresentation"):nil,reasonCode:reason,requiresNewRevision:state=="fault")
    try JSONEncoder().encode(s).write(to:l.directory.appendingPathComponent("status.json"),options:.atomic);if tick {l.tick()}
   }
-  func camera(_ l:PhysicalLaserGuidance,after interval:Double=0.25,hand:Bool=false,valid:Bool=true,paired:Bool=false) {
+  func camera(_ l:PhysicalLaserGuidance,after interval:Double=0.25,hand:Bool?=false,valid:Bool=true,paired:Bool=false,age:Double=0) {
    now+=interval;wall+=interval;frameID+=1
-   let frame=PhysicalLaserFrameBroker.Frame(streamEpoch:l.frames.streamEpoch,frameID:frameID,capturedAtUptime:now,
-    arrivedAtUptime:now,capturedAtUnix:wall,timestampSource:"cameraPresentation",presentationSeconds:now)
+   let stamp=now-age
+   let frame=PhysicalLaserFrameBroker.Frame(streamEpoch:l.frames.streamEpoch,frameID:frameID,capturedAtUptime:stamp,
+    arrivedAtUptime:now,capturedAtUnix:wall-age,timestampSource:"cameraPresentation",presentationSeconds:stamp)
    if paired {l.observeCameraFrame(frame,hand:hand,valid:valid,now:now,context:"grid")}
-   else {l.noteFrame(frame);l.observeCamera(hand:hand,valid:valid,capturedAt:now,now:now,context:"grid")}
+   else {l.noteFrame(frame);l.observeCamera(hand:hand,valid:valid,capturedAt:stamp,now:now,context:"grid")}
   }
   func consume(_ ai:PhysicalAI,_ cells:[String]) {
    let size=ai.size
@@ -177,6 +178,63 @@ import Foundation
    var d=PhysicalLaserGuidance.DriverStatus(schemaVersion:r.schemaVersion,producer:l.producer,sequence:sequence ?? r.sequence,updatedAtUnix:wall,mode:"hardware",state:state,laserOn:laserOn,offSinceUnix:state=="off" ? offSince ?? wall-1:nil,detail:state,evidenceAfter:state=="off" ? evidence:nil,setupId:"setup",reasonCode:state=="fault" ? "controller_fault":nil,requiresNewRevision:state=="fault",capabilities:["darkMotorStandbyV1"],playSession:r.playSession,cameraContext:r.cameraContext,streamEpoch:r.streamEpoch,motorsHeld:dark,motorBusPowered:dark,beamOffSinceUnix:dark ? wall-1:nil,darkEvidenceAfter:dark ? evidence:nil,thermal:.init(policy:"warm_hold",sampleSequence:1,receivedAtUnix:wall,sampleAgeUpperMs:100,baseC:20,tiltC:20,unavailableReason:dark || laserOn ? nil:"power_off"))
    mutate?(&d);try JSONEncoder().encode(d).write(to:l.directory.appendingPathComponent("status.json"),options:.atomic);l.tick()
   }
+  for humanBlack in [false,true] {
+   let ai=try fixture("first-active-turn-\(humanBlack)",humanBlack:humanBlack),l=ai.laser
+   l.setStandbyEnabled(true);l.setEnabled(true);camera(l,paired:true)
+   try v2status(l);try v2status(l)
+   check(try request(l).action=="off" && ai.phase == .checking,"Targetless setup waits for game verification with motors off")
+   for _ in 0..<3 where ai.phase == .checking {
+    camera(l,paired:true);consume(ai,ai.cells)
+   }
+   check(ai.phase == (humanBlack ? .thinking:.human) && l.target==nil,"The verified saved board enters its first active turn without a placement target")
+   // Starting the engine may revise its alignment preparation. A fresh
+   // matching OFF and clear camera verdict precede either kind of admission.
+   if try request(l).action=="off" {try v2status(l);camera(l,paired:true)}
+   let ready=try request(l)
+   check(ready.action=="standby" && ready.target==nil && ready.retainOnly==false && ready.completedTarget==nil,
+         "The first human turn or engine wait starts with targetless dark standby")
+   try v2status(l,state:"holding")
+   check(try request(l).action=="standby" && l.mayHaveMotorSession && l.target==nil,"A matched dark hold requires no aiming request")
+   ai.pause()
+   check(try request(l).action=="off" && l.playSession==nil,"Pause revokes the first-turn motor authority")
+  }
+
+  do {
+   let ai=try fixture("cold-human-admission-controls"),l=ai.laser
+   feed(ai,ai.cells)
+   check(ai.phase == .human,"A verified human turn supplies targetless eligibility")
+   l.setStandbyEnabled(true);l.setEnabled(true);camera(l,hand:true,paired:true)
+   try v2status(l);try v2status(l)
+   check(try request(l).action=="off","A hand on the board blocks a cold human-turn admission")
+   camera(l,hand:nil,valid:false,paired:true)
+   check(try request(l).action=="off","Unknown or invalid camera evidence keeps cold motors off")
+   camera(l,paired:true,age:0.201)
+   check(try request(l).action=="off","A clear camera verdict beyond 200 ms cannot start standby")
+   try v2status(l) {$0.evidenceAfter=nil}
+   camera(l,paired:true)
+   check(try request(l).action=="off","Fresh clear pixels cannot replace the matching full-OFF watermark")
+   try v2status(l) {$0.cameraContext="different-grid"}
+   check(try request(l).action=="off","A different setup context cannot authorize cold standby")
+   try v2status(l,state:"fault")
+   check(try request(l).action=="off" && ai.phase == .paused && l.controllerResetRequired,
+         "A controller fault blocks cold standby and pauses the game")
+  }
+
+  do {
+   let ai=try fixture("cold-placed-pending-stone",pending:true),l=ai.laser
+   l.setStandbyEnabled(true);l.setEnabled(true);camera(l,paired:true)
+   try v2status(l);try v2status(l)
+   var actions=[String]()
+   l.onRequestPublished={actions.append($0.action)}
+   defer {l.onRequestPublished=nil}
+   for _ in 0..<4 where ai.phase == .placing {
+    camera(l,paired:true);consume(ai,ai.cells)
+   }
+   check(ai.phase == .human && ai.snapshot?.pendingPlacement==false && ai.snapshot?.moves.count==1,
+         "A saved stone already on the board is accepted once in darkness")
+   check(!actions.isEmpty && actions.allSatisfy {$0=="off"},"A placed pending stone does not start motors or show a cue during verification")
+  }
+
   // Reproduce the recorded 91 B7 decision and host-before-hand timing with
   // synthetic camera verdicts. The rejected source image was not retained.
   for handFirst in [false,true] {

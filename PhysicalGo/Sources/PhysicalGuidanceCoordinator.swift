@@ -32,7 +32,8 @@ final class PhysicalGuidanceCoordinator {
     enum Verification {case empty,move,centering,capture,calibration}
     typealias StationaryDot=PhysicalLaserFrameBroker.StationaryDot
     enum Event {
-        case restoreFault(String),standby(Bool),playSession(PlaySession?),enabled(Bool),target(Target?)
+        case restoreFault(String),standby(Bool),playSession(PlaySession?),enabled(Bool)
+        case target(Target?,allowTargetlessStandby:Bool=false)
         case prepareAlignment(session:UUID,moveNumber:Int,size:Int),clearAlignment
         case camera(hand:Bool?,valid:Bool,capturedAt:Double,now:Double,context:String)
         case cameraFrame(PhysicalLaserFrameBroker.Frame,hand:Bool?,valid:Bool,now:Double,context:String,stationaryDot:StationaryDot?=nil)
@@ -121,7 +122,8 @@ final class PhysicalGuidanceCoordinator {
         case let .standby(value):setStandbyEnabled(value)
         case let .playSession(value):setPlaySession(value)
         case let .enabled(value):setEnabled(value)
-        case let .target(value):setTarget(value)
+        case let .target(value,allowTargetlessStandby):
+            setTarget(value,allowTargetlessStandby:allowTargetlessStandby)
         case let .prepareAlignment(session,move,size):prepareAlignment(session:session,moveNumber:move,size:size)
         case .clearAlignment:clearAlignmentPreparation()
         case let .camera(hand,valid,capturedAt,now,context):observeCamera(hand:hand,valid:valid,capturedAt:capturedAt,now:now,context:context)
@@ -424,6 +426,7 @@ final class PhysicalGuidanceCoordinator {
         guard value != playSession else {return}
         interruptedPlacement=nil
         acceptedCompletion=nil
+        allowsTargetlessStandby=false
         resetSafetyFrameScope()
         revokeWorkerPublication()
         closeMotorLifecycle()
@@ -465,6 +468,13 @@ final class PhysicalGuidanceCoordinator {
         belongsToBoardPlay(target) && !transientRecovery.isPending && !gameFaultNeedsRecheck &&
         !controllerResetRequired && standbyFault==nil
     }
+    private var allowsTargetlessStandby=false
+    private func canStartTargetlessStandby(now:Double,wall:Double)->Bool {
+        guard allowsTargetlessStandby,target==nil,lastAction=="off",
+              let driver,matchedStandby(driver),fullOff(driver,wall:wall),driver.illuminationConfirmed != true,
+              let stamp=clearAt,(0..<0.2).contains(now-stamp) else {return false}
+        return acceptsObservation(capturedAt:stamp,now:now,requireDarkEvidence:true,wall:wall)
+    }
     private func continuesDarkObservation(_ next:Target?)->Bool {
         guard monitoredBoardPlay,belongsToBoardPlay(next),let driver,matchedStandby(driver),
               let stamp=clearAt else {return false}
@@ -475,7 +485,12 @@ final class PhysicalGuidanceCoordinator {
             lastAction=="off" && fullOff(driver,wall:clockWall)
         return (held || coldCapture) && acceptsObservation(capturedAt:stamp,now:clockNow,requireDarkEvidence:true)
     }
-    private func setTarget(_ value: Target?, accepting:Target?=nil) {
+    private func setTarget(_ value: Target?, accepting:Target?=nil,allowTargetlessStandby:Bool=false) {
+        let allowsStandby=value==nil && allowTargetlessStandby
+        if allowsTargetlessStandby != allowsStandby {
+            allowsTargetlessStandby=allowsStandby
+            requestReconcile()
+        }
         guard target != value else {return}
         interruptedPlacement=nil
         handReturnNeedsVacancy=false
@@ -1420,11 +1435,11 @@ final class PhysicalGuidanceCoordinator {
         else if negotiating || (wireSchema==2 && admissionBlocker != nil) {
             phase = .waitingForOFF(admissionBlocker?.code ?? "schema_negotiation")
         } else if monitoredBoardPlay && !mayHaveMotorSession {
-            // Start with a camera observation under full OFF. A stone already
-            // in place, or a human turn, needs no motor admission at all.
-            // Standby consumes the vacancy or prisoner proof. Require another
-            // current observation after the controller confirms darkness.
-            phase = canPoint ? .standby(retainOnly:false):.waitingForEvidence("checking_board_before_arming")
+            // Check a pending point under full OFF before admitting motors.
+            // A verified human turn or engine wait may start dark and targetless.
+            // Any later point still needs evidence after confirmed darkness.
+            let canStart=canPoint || canStartTargetlessStandby(now:now,wall:wall)
+            phase = canStart ? .standby(retainOnly:false):.waitingForEvidence("checking_board_before_arming")
         } else if monitoredBoardPlay && motorAdmission.armingStartedAt != nil &&
                     (cameraHand == true || suppressed || lastAction=="off") {
             // A hand or placement overtook cold startup. Get real OFF evidence

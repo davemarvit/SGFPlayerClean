@@ -161,7 +161,9 @@ import CoreGraphics
         if value,let reason=setupConnectionBlocker?() {message=reason;return}
         send(.enabled(value))
     }
-    func setTarget(_ value:Target?) {send(.target(value))}
+    func setTarget(_ value:Target?,allowTargetlessStandby:Bool=false) {
+        send(.target(value,allowTargetlessStandby:allowTargetlessStandby))
+    }
     func confirmAcceptedPoint(_ value:Target) {send(.acceptedPoint(value))}
     func hasSteadyPlacementCue(at stamp:Double)->Bool {
         control.hasSteadyPlacementCue(at:stamp)

@@ -1971,7 +1971,7 @@ final class AIHandClock: @unchecked Sendable {
         } else if phase != .placing {
             // Release the accepted cue against the dark receipt that actually
             // verified it, before clearing preparation advances the revision.
-            if active,phase == .human,laser.target?.purpose==nil {laser.setTarget(nil)}
+            if active,phase == .human,let target=laser.target,target.purpose==nil {laser.setTarget(nil)}
             laser.clearAlignmentPreparation()
         }
         guard active else {laser.setTarget(nil);return}
@@ -1995,7 +1995,9 @@ final class AIHandClock: @unchecked Sendable {
             laser.clearAlignmentPreparation()
             return
         }
-        laser.setTarget(centeringEnabled && laser.enabled && [.human,.checking].contains(phase) ? centeringTarget:nil)
+        let verifiedTurn=[.human,.thinking].contains(phase) && snapshot?.pendingPlacement==false && !captureCleanupPending
+        laser.setTarget(centeringEnabled && laser.enabled && [.human,.checking].contains(phase) ? centeringTarget:nil,
+            allowTargetlessStandby:verifiedTurn)
     }
     private func acceptedPendingPointTarget()->PhysicalGuidanceContract.Target? {
         guard let s=snapshot,s.pendingPlacement,let point=pendingPoint,
