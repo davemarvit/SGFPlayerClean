@@ -1,5 +1,9 @@
 # Laser control, calibration and thermal holding
 
+## December 16 — E7 geometry passed and first stationary hold refused
+
+Launcher preflight and in-play geometry passed. Sequence 16 first lit 18.463 s after Resume and accepted initial optical acquisition at frame 191, 0.06012 cells from E7. The independently measured stationary hold refused competing persistent bright clusters after five frames through 206 and again after seven through 208. No verified placement cue or Black 97 acceptance occurred. Replay the exact hold batch offline with its prelight references and accepted acquisition. Identify what kept the competing returns unresolved and check nearby passing cases and deliberately ambiguous controls before changing qualification. A later attended trial requires fresh authorization. [Thirteenth E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-grid/Trial.md>)
+
 ## December 16 — E7 wood-registration recovery staged
 
 Host 4b2499c is staged for native build 339. With a rigid adjacent-wood seed and distributed grid support, a weak quadrant gets a bounded recheck using a smaller window to find a second independent crossing. Both refused launcher frames (231 and 236) and the post-POSE worker frame (105) qualified offline. Nearby frame 92 also recovered and 12 other neighboring outcomes matched the baseline. A fully obscured quadrant still blocked rigid-only registration. The independent ORB route retained its behavior. All 368 checks passed in both source and the staged package. [Package proof](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-grid/host339/package-tests/proof.json>) [Offline replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-grid/Result.md>)

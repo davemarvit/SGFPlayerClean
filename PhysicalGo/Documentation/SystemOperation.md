@@ -1,3 +1,11 @@
+## December 16 — E7 geometry passed and first stationary hold refused
+
+**White 96 F8 accepted. Leave Black 97 E7 empty and hold White 98.** Physical Go 0.338 build 339 (590ffe2) and host 4b2499c are installed and verified. The game is paused, the app is closed, the driver exited 0, AimControl v44 confirmed full OFF and both serial ports are free.
+
+Launcher preflight and in-play geometry passed. Sequence 16 first lit 18.463 s after Resume and accepted initial optical acquisition at frame 191, 0.06012 cells from E7. The independently measured stationary hold refused competing persistent bright clusters after five frames through 206 and again after seven through 208. No verified placement cue or Black 97 acceptance occurred. [Thirteenth E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-grid/Trial.md>)
+
+Replay the exact hold batch offline with its prelight references and accepted acquisition. Identify what kept the competing returns unresolved and check nearby passing cases and deliberately ambiguous controls before changing qualification. A later attended trial requires fresh authorization.
+
 ## December 16 — E7 wood-registration recovery staged
 
 **White 96 F8 accepted. Leave Black 97 E7 empty and hold White 98.** Native 339 (590ffe2) and host c50692f remain installed. The game is paused, the app is closed, the driver exited 0, AimControl v44 confirmed full OFF and both serial ports are free.
