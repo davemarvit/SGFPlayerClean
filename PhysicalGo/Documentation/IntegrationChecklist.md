@@ -1,14 +1,16 @@
-## December 17 — Scheduled refresh fixed offline, host a6cf73a staged
+## December 17 — Installed a6cf73a, b6-refresh-1 interrupted and closed
 
-Signed native 343 and host 808f0b7 installed and closed with verified full OFF. Preserve the b6-ready-1 checkpoint, original decision, clocks, SGF, calibration and incident. White 100 P6 accepted. B6 empty. White C4 C5 C6 D5 E4 E5 E6 present. Hold White 102.
+Signed 0.342 build 343, host a6cf73a and AimControl v44 installed. b6-refresh-1 closed with verified full OFF and both ports released. No reset. [B6 thermal interruption](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-refresh/Trial.md>)
 
-The staged host passed 755 tests on source and package, both replays, five release checks and 36 runner tests. The recorded 51.164 s POSE deferral now enters the existing dark cycle with unchanged permission. Keep 200 ms. [B6 renewal qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-refresh/Result.md>)
+White 100 P6 accepted. Black 101 B6 saved and unplaced. Leave B6 empty and White C4 C5 C6 D5 E4 E5 E6 present. Clocks paused, SGF and calibration preserved. Hold White 102. Keep 200 ms. Three paused diagnostic frames matched all 361 points. The saved recheck reason is controller_fault.
 
-Wait for fresh confirmation before activation and one b6-refresh-1 trial. Require matching OFF and three clear 361-point views before controller launch and again before Resume. Confirm B6 before guiding removals. Preserve the first mismatch before any reset. [Attended procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-refresh/Attended.md>)
+The host could not verify the previous temperature acknowledgment during the standby-to-point transition. The trial stopped before a verified dot. Scheduled renewal passed offline and remains untested on hardware. Both source and package passed 755 tests and both replays. Five release and 36 runner checks passed.
+
+Investigate thermal proof offline. Keep the spent runner closed. Recheck storage and bind any future runner to this closure. Require fresh authorization at the unchanged board with hands clear before installation, opening Physical Go or hardware. No reset authorized.
 
 ## December 17 — Installed 343, b6-ready-1 interrupted and closed
 
-**Current.** Signed build 343 and host 808f0b7 installed. The B6 retry stopped before placement. Dave and three paused 361-point views confirmed B6 empty. Full OFF, both ports released and app closed. No reset. White 100 P6 accepted, Black 101 B6 saved and unplaced. Keep Black D6, D7 empty, White C4 C5 C6 D5 E4 E5 E6 present. Hold White 102. Same decision, game content, both clocks, SGF and calibration. Use the new save and cache hashes in the [B6 trial and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/Trial.md>).
+**Previous trial.** Signed build 343 and host 808f0b7 installed. The B6 retry stopped before placement. Dave and three paused 361-point views confirmed B6 empty. Full OFF, both ports released and app closed. No reset. White 100 P6 accepted, Black 101 B6 saved and unplaced. Keep Black D6, D7 empty, White C4 C5 C6 D5 E4 E5 E6 present. Hold White 102. Same decision, game content, both clocks, SGF and calibration. Use the new save and cache hashes in the [B6 trial and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/Trial.md>).
 
 **Observed.** Cold standby registration was used initially. A usable 0.107-cell indication ended refinement and the sustained cue passed. At 51.164 s of illumination a scheduled dark refresh deferred a POSE query before any bytes. The lease treated the deferral as a transport failure and revoked the worker. Reproduced offline with the actual gate. No fix yet. A hand interruption and capture cleanup remain physically untested in this pair.
 

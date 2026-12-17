@@ -1,10 +1,12 @@
 # Physical Go · Restart and play
 
+**Latest B6 trial.** The host could not verify the previous temperature acknowledgment during the standby-to-point transition. The trial stopped before a verified dot. Scheduled renewal passed offline and remains untested on hardware. [B6 thermal interruption](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-refresh/Trial.md>)
+
 Use this map to find the first check that stopped a turn and to see where the same decision is repeated. Follow the **question** across components. A board position, an image-to-board map, a motor position and a measured laser landing can each be correct while another is wrong.
 
-**Scope** · December 17, 2026. Native 343, host 808f0b7, AimControl v44 installed. [B6 trial and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/Trial.md>) records the scheduled dark refresh failure and closure. [Setup and play review](PlayCheckReview.md) covers setup through shutdown. [D6 physical trial][rim] · [Point timing][cost]. [Installation and live evidence](IntegrationChecklist.md) · [Priorities](ImplementationRoadmap.md) · [Decision history](DesignAndDecisionHistory.md) · [Source and package tests][qualification]
+**Scope** · December 17, 2026. Native 343, host a6cf73a, AimControl v44 installed. [B6 trial and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/Trial.md>) records the scheduled dark refresh failure and closure. [Setup and play review](PlayCheckReview.md) covers setup through shutdown. [D6 physical trial][rim] · [Point timing][cost]. [Installation and live evidence](IntegrationChecklist.md) · [Priorities](ImplementationRoadmap.md) · [Decision history](DesignAndDecisionHistory.md) · [Source and package tests][qualification]
 
-**Scheduled renewal.** Host a6cf73a has passed offline qualification. A POSE query that cannot fit before renewal can yield only with current permission and proof of no attempt. Go dark and verify the next dot independently. [B6 renewal qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-refresh/Result.md>)
+**Scheduled renewal.** Installed host a6cf73a passed offline qualification. A POSE query that cannot fit before renewal can yield only with current permission and proof of no attempt. Go dark and verify the next dot independently. [B6 renewal qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-refresh/Result.md>)
 
 ## Start here
 
