@@ -1,4 +1,4 @@
-## December 17 — Black 101 B6 saved, paused for White 102
+## December 17 — Build 344 qualified offline, awaiting attendance for White 102
 
 **Black 101 B6 accepted. Pause before White 102.** Physical Go 0.342 build 343 and host 73edfcf installed. App open and paused, bridge unchecked, driver closed, AimControl v44 full OFF and ports released. Black B6 and D6 present. White C4 C5 C6 D5 E4 E5 E6 removed. Original decision preserved. Black 454.46204183106966 s and White 9860.820563376801 s paused. SGF and calibration intact. Keep 200 ms.
 
@@ -6,7 +6,9 @@ Two scheduled refreshes restored B6. The thermal proof fault did not recur. The 
 
 **Stationary standby through captures · offline only.** Native 74df328 and host c398dcc preserve a verified dark hold when placement changes to prisoner guidance, between prisoners and into the human turn. New targets require fresh evidence. The B6 replay passed with zero, three and seven prisoners removed on the placement reach. 810 host tests passed. 22 of 23 native suites passed. PG-W14 also failed on unchanged 343 in the separate Local recorder. [Standby regression results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-standby/Result.md>)
 
-Qualify this pair before installation. Review the observer timer separately before longer play. Both B6 runners are spent. Continue only with fresh attendance and authorization from the accepted position before White 102. Preserve the first mismatch.
+**White 102 ready offline.** Signed 0.343 build 344 (8e0902a) and host c398dcc are staged and inactive. Build 343 and host 73edfcf remain installed with AimControl v44. The accepted B6 save and paused clock balances are unchanged. [White 102 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/w102-ready/Result.md>) · [Attended procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/w102-ready/Attended.md>)
+
+Wait for Dave to confirm attendance at the unchanged board with equipment unchanged and hands clear. Only then activate the pair and use w102-ready-1. Compare every intersection before driver startup and again under verified hardware OFF before Resume. Keep 200 ms. Observe White 102, Black 103 and any captures. Preserve the first mismatch before any reset. Pause before White 104. Both B6 runners are spent.
 
 ## December 17 — Thermal acknowledgment repaired offline in 73edfcf
 

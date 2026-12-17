@@ -1,3 +1,9 @@
+## December 17 — White 102 trial prepared
+
+**White 102 ready offline.** Signed 0.343 build 344 (8e0902a) and host c398dcc are staged and inactive. Build 343 and host 73edfcf remain installed with AimControl v44. The accepted B6 save and paused clock balances are unchanged. [White 102 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/w102-ready/Result.md>) · [Attended procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/w102-ready/Attended.md>)
+
+Wait for Dave to confirm attendance at the unchanged board with equipment unchanged and hands clear. Only then activate the pair and use w102-ready-1. Compare every intersection before driver startup and again under verified hardware OFF before Resume. Keep 200 ms. Observe White 102, Black 103 and any captures. Preserve the first mismatch before any reset. Pause before White 104. Both B6 runners are spent. The placement window is 220 s from Resume. Verified cleanup gets 80 s per move, with a 310 s overall trial stop. Repeated labels cannot restart cleanup. A late White cleanup can leave up to 45 s from the first observed Black decision, within the same overall limit. Keep the independent 420 s launcher stop.
+
 ## December 17 — Active AI standby and prisoner guidance
 
 **Stationary standby through captures · offline only.** Native 74df328 and host c398dcc preserve a verified dark hold when placement changes to prisoner guidance, between prisoners and into the human turn. New targets require fresh evidence. The B6 replay passed with zero, three and seven prisoners removed on the placement reach. 810 host tests passed. 22 of 23 native suites passed. PG-W14 also failed on unchanged 343 in the separate Local recorder. [Standby regression results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-standby/Result.md>)
