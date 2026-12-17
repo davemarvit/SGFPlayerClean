@@ -6,7 +6,7 @@ Six full-board comparisons passed before Resume. The motors took the ordinary ap
 
 Frame 217 shifted one estimated corner 2.980 px from the dark reference against a 2 px gate. Median tracked motion was 0.059 px across 160 features and the largest wood motion was 0.116 px. In the installed fixed-map replay frames 216, 218 and 219 passed. Frame 218 was captured 93 ms after 217. The evidence favors transient estimator variation. The 200 ms safety check did not trigger this stop.
 
-Investigate the illuminated grid check offline before another attended trial. Test fresh independent confirmation for a transient discrepancy and controls for persistent movement, stale evidence, hands and loss of authority. Keep the 200 ms safety limit and independent illumination deadlines. Mac free space 81.42 GB. The incident remains protected locally. [D6 attended result and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-align/Trial.md>)
+Apply GEO-05 offline before another trial. Test continued play through harmless estimate variation, including persistent small offsets. Check whether the intended crossing or recognized move could change. Recover actual drift locally and preserve independent stops for stale evidence, hands and loss of authority. Keep the 200 ms safety limit and independent illumination deadlines. Mac free space 81.42 GB. The incident remains protected locally. [D6 attended result and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-align/Trial.md>)
 
 ## December 17 — D6 board alignment reuse verified offline
 
