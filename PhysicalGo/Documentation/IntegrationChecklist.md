@@ -1,3 +1,13 @@
+## December 16 — Black 97 E7 and White 98 E8 accepted, Black 99 D6 pending
+
+**Leave Black 99 D6 empty, leave White D7 in place and hold White 100.** Black 97 E7 and White 98 E8 were accepted. The saved Black 99 D6 reply requires capture of White D7. Native build 339 (590ffe2) and host 5a81570 are installed. The game is paused, the app is closed, the driver exited 0, AimControl v44 confirmed full OFF and both serial ports are free.
+
+Sequence 15 recovered automatically after stale frame 211. Sequence 25 sent the E7 sustained cue, then refused optical support through frame 526 before the hand entered. E7 was subsequently placed during pause. Pending revision cleared only after Connect was toggled off and on while paused, followed by a fresh OFF receipt, Recheck and three exact expected E7 views. Native Resume accepted E7 once with no manual edits. Sequence 49 sent the D6 sustained cue and then paused on competing bright clusters through frames 279 and 281. D6 stayed empty. [Fifteenth trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-support/Trial.md>)
+
+Continue offline before any further trial. Replay E7 and D6 cue losses and trace the direct and full hand-pose stalls while preserving camera safety priority. A new trial requires fresh authorization. The prior E7 scripts are pinned to that move and require D6-specific verification of the pending decision and White D7 capture before reuse.
+
+Internal space was reported at 99.36 GB and the follow-up status read 99.32 GB, below the 100 GB review threshold. Review capacity and the T9 queue before new bulk work. The status showed zero pending transfer bytes and no transfer failures.
+
 ## December 16 — E7 became ready and later lost stationary support
 
 **White 96 F8 accepted. Leave Black 97 E7 empty and hold White 98.** Physical Go 0.338 build 339 (590ffe2) and host bd3766c are installed and verified. The game is paused, the app is closed, the driver exited 0, AimControl v44 confirmed full OFF and both serial ports are free. All 373 packaged checks passed offline.
