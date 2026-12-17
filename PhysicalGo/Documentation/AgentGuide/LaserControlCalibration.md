@@ -1,5 +1,13 @@
 # Laser control, calibration and thermal holding
 
+## December 16 — E7 pair appeared on extension, no cue
+
+**White 96 F8 accepted. Leave Black 97 E7 empty and hold White 98.** Build 339 (590ffe2) and host d87281d installed and verified. Eighth attempt paused before a sustained cue. Three views before and three after matched all 361. Original decision intact, app closed, driver exited 0, AimControl v44 full OFF and both ports free. [Eighth E7 stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-rim/Trial.md>)
+
+The first five views 209–213 failed persistence. All seven through 215 established a pair. The earlier label prevented the dual-background measurement. Separately, the previous simulated hold at 199–205 missed the shape ratio by 0.00054. Retain the threshold.
+
+Host e656cd5 staged offline. Both source and package passed 330 tests. Allow the calibrated AI board-wide extension to resolve a newly established pair with dual-reference RGB. Reject concentrated rivals in any exposure. Replay measured 0.077 cells from E7. The post-image pose is simulated. No sustained placement or live D8 validation yet. [Full batch checks](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-wood/Result.md>)
+
 ## December 16 — Two more E7 acquisition stops, game paused through White 96
 
 On the sixth attempt, host 7556f1c stopped in initial acquisition. Batches ending at 223 and 225 both failed newest-member displacement. When the red patches joined, the centroid moved toward White D7 while the saturated core remained on exposed wood. No sustained cue or placement. [Sixth E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-hold/Trial.md>) The installed rim check in eed674b addresses the sixth trial’s merged-centroid failure. It compares red sites to the same verified stone using a three-pixel margin and requires a separate stable core on exposed wood, dual-reference RGB support and repeated separate red observations across seven images. The exact sixth batch measured 0.06054 cells from E7 offline. All eight archived sequences measured within 0.229 cells, and 326 checks passed in each of source and package. The exception affects centering. Preserve the full footprint and independent hold checks. [Sixth-stop replay and controls](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-transition/Result.md>)

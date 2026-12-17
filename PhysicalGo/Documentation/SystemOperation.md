@@ -1,3 +1,13 @@
+## December 16 — E7 pair appeared on extension, no cue
+
+**White 96 F8 accepted. Leave Black 97 E7 empty and hold White 98.** Build 339 (590ffe2) and host d87281d installed and verified. Eighth attempt paused before a sustained cue. Three views before and three after matched all 361. Original decision intact, app closed, driver exited 0, AimControl v44 full OFF and both ports free. [Eighth E7 stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-rim/Trial.md>)
+
+The first five views 209–213 failed persistence. All seven through 215 established a pair. The earlier label prevented the dual-background measurement. Separately, the previous simulated hold at 199–205 missed the shape ratio by 0.00054. Retain the threshold.
+
+Host e656cd5 staged offline. Both source and package passed 330 tests. Allow the calibrated AI board-wide extension to resolve a newly established pair with dual-reference RGB. Reject concentrated rivals in any exposure. Replay measured 0.077 cells from E7. The post-image pose is simulated. No sustained placement or live D8 validation yet. [Full batch checks](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-wood/Result.md>)
+
+Fresh confirmation at unchanged board, hands clear and E7 vacant before activation, app launch or hardware. Compare 361 points before Resume. White elapsed runs on Resume. Require a sustained verified indication and exactly one acceptance before White 98. Preserve the first mismatch before reset.
+
 ## December 16 — Two more E7 acquisition stops, game paused through White 96
 
 **White 96 F8 accepted. Leave Black 97 E7 empty and hold White 98.** Build 339 (590ffe2) and host eed674b are installed and verified. The game paused automatically on competing persistent bright clusters. Physical Go closed, the driver exited 0, AimControl v44 confirmed full OFF and both ports were released. [Seventh E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-transition/Trial.md>)
