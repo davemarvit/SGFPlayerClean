@@ -1,3 +1,17 @@
+## December 16 — White 96 F8 accepted, Black 97 E7 paused
+
+**Black 93 D8, White 94 E5, Black 95 B5 and White 96 F8 were each accepted once.** Black 97 E7 is saved and unplaced. Leave E7 vacant and hold White 98. No captures or cleanup. Three final views matched all 361 points. Clocks paused, app and driver closed, full OFF confirmed, no controller mismatch or reset.
+
+Physical Go 0.337 build 338 (`5a66daf`) and host `20194e1` installed together. AimControl v44, settings and commissioned grid unchanged. [Build 338 installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-fix/release338/Install.md>)
+
+E7 request 78 stopped before a usable cue. The installed detector reproduced competing persistent bright clusters on the original five and seven frames. Final centers were 22.59 pixels apart. Neither a reflection nor a split core is established.
+
+The remote reach and empty withdrawal interrupted D8 despite unchanged dot comparisons. Frames 499 and 1346 were 204.3 and 226.0 ms old at the native safety check, beyond the 200 ms limit. Both cues recovered automatically. An independent light deadline also interrupted D8. The actual D8 placement lost its steady receipt at 150.7 ms, which needs separate investigation. Seven five-frame refusals recovered on real two-frame extensions.
+
+White 94 and 96 used hand exits 2.402 and 1.015 s before recognition. Both saved Black changes matched the exit-to-receipt intervals within 0.001 s. Interrupted presses and capture-neighbor retention still await natural physical cases.
+
+Review the E7 batch offline first. Preserve the original reply, clocks and board. Before another Resume, confirm attendance, hands clear and unchanged equipment, then check the saved position on three fresh clear views. Preserve the first controller mismatch and retry log before any reset. [D8 and E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-live/Trial.md>)
+
 ## December 16 — Build 338 staged offline for Black 93 D8
 
 **Paused through White 92 E6.** White D5 remains, Black D6 was captured and the saved Black 93 D8 reply is unplaced. Keep D8 empty and hold White 94. Game, SGF, clocks, calibration and settings are unchanged.

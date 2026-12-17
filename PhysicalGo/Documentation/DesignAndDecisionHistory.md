@@ -1,3 +1,11 @@
+## December 16 — White 96 F8 accepted, Black 97 E7 paused
+
+**GEO-03 / HOLD-01 / TEST-01.** E7 request 78 stopped before a usable cue. The installed detector reproduced competing persistent bright clusters on the original five and seven frames. Final centers were 22.59 pixels apart. Neither a reflection nor a split core is established. The earlier C3 and F7 results do not identify these competing areas.
+
+**CAM-03 / HOLD-01 / ARCH-02.** The remote reach and empty withdrawal interrupted D8 despite unchanged dot comparisons. Frames 499 and 1346 were 204.3 and 226.0 ms old at the native safety check, beyond the 200 ms limit. Both cues recovered automatically. An independent light deadline also interrupted D8. The actual D8 placement lost its steady receipt at 150.7 ms, which needs separate investigation. Seven five-frame refusals recovered on real two-frame extensions. The host snapshot for withdrawal ended before the first standby write. Keep its request and acceptance times distinct from a measured write.
+
+**PLAY-01 / TIME-02 / PLAY-02.** White 94 and 96 used hand exits 2.402 and 1.015 s before recognition. Both saved Black changes matched the exit-to-receipt intervals within 0.001 s. Interrupted presses and capture-neighbor retention still await natural physical cases. [D8 and E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-live/Trial.md>)
+
 ## December 16 — Build 338 staged offline for Black 93 D8
 
 **TEST-01, CAM-03, GEO-03, HOLD-01, PLAY-01 and PLAY-02.** Signed Physical Go 0.337 build 338 (`5a66daf`) and host `20194e1` are staged in the workspace. Build 337 (`091bee9`) and host `c36c3c5` remain installed. No physical test or controller access. The packaging checks preserve the distinction between 93 saved moves and 92 physical acceptances. The archived board and an in-memory placement support the trial procedure. The four repairs still need live evidence. [Build 338 preparation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-fix/release338/Preparation.md>)

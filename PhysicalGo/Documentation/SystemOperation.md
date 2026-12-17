@@ -1,3 +1,9 @@
+## December 16 — White 96 F8 accepted, Black 97 E7 paused
+
+Physical Go 0.337 build 338 (`5a66daf`) and host `20194e1` installed together. AimControl v44, settings and commissioned grid unchanged. [Build 338 installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-fix/release338/Install.md>)
+
+During a stationary AI cue, an unchanged comparison can still lose its receipt when the frame is 200 ms old at the native safety check. A comparison alone does not establish a valid hold. The installed extension recovered seven D8 batches. E7 request 78 stopped before a usable cue. The installed detector reproduced competing persistent bright clusters on the original five and seven frames. Final centers were 22.59 pixels apart. Neither a reflection nor a split core is established. [D8 and E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-live/Trial.md>)
+
 ## December 16 — D8, E6 and interrupted clocks tested offline
 
 Candidate native `952df57` and host `f5352a8` are offline changes. Installed Physical Go 0.336 build 337 (`091bee9`) and host `c36c3c5` still exhibit the failures. No install, reset, calibration change, retrospective clock edit or physical retest.

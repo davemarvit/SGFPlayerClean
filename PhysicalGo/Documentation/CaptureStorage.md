@@ -1,3 +1,7 @@
+## December 16 — Build 338 at D8
+
+The installed readback and registry agree on the internal ActiveCaptures root and volume. The attended run used bounded camera-only recordings. No migration, deletion or transfer. [Build 338 installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-fix/release338/Install.md>) · [D8 and E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-live/Trial.md>)
+
 ## December 16 — Build 337 installed before White 92
 
 The registry, build 336, the signed candidate and the installed build match the internal ActiveCaptures root and volume. No recordings moved. [Build 337 installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot-only/release337/Install.md>)

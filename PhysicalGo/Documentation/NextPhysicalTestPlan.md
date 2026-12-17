@@ -1,5 +1,11 @@
 # Next attended Physical Go test
 
+## December 16 — White 96 F8 accepted, Black 97 E7 paused
+
+**Black 93 D8, White 94 E5, Black 95 B5 and White 96 F8 were each accepted once.** Black 97 E7 is saved and unplaced. Leave E7 vacant and hold White 98. No captures or cleanup. Three final views matched all 361 points. Clocks paused, app and driver closed, full OFF confirmed, no controller mismatch or reset.
+
+Review the E7 batch offline first. Preserve the original reply, clocks and board. Before another Resume, confirm attendance, hands clear and unchanged equipment, then check the saved position on three fresh clear views. Preserve the first controller mismatch and retry log before any reset. [D8 and E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-live/Trial.md>)
+
 ## December 16 — D8, E6 and interrupted clocks tested offline
 
 **Paused through White 92 E6.** White D5 stays and Black D6 is captured. Black 93 D8 is the saved reply, still unplaced. Keep D8 empty and hold White 94. The app and driver remain closed. Last shutdown confirmed full OFF without a controller mismatch.
