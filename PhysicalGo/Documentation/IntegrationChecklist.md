@@ -6,7 +6,7 @@ Decision Unix 1797467523.692642 preserved. White elapsed 9322.716225459102 s (+2
 
 Binding took 415.668 ms on the successful retry through 208, leaving 548 ms. Keep the same two-second deadline. The preceding trial at 222 did not have a comparable breakdown.
 
-Host 7556f1c passed 324 source and 324 packaged tests offline. Extend a low-consensus stationary hold with two fresh images and test the intermittent pair on seven. A small fragment near the core must connect via a rise in all three channels. Original 219–225 recovered within 0.0571 cells. Other windows can still refuse. [E7 hold replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-hold/Result.md>)
+Host 7556f1c passed 324 source and 324 packaged tests offline. Extend a low-consensus stationary hold with two fresh images and test the intermittent pair on seven. A small fragment near the core must connect via a rise in all three channels. Original 219–225 recovered within 0.0571 cells. [Seven archived E7 batches](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-hold/checks/checked.json>) on the staged detector measured 0.057–0.228 cells from target. Stone overlap still excludes learning. Other windows can still refuse. [E7 hold replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-hold/Result.md>)
 
 Require fresh attendance with hands clear and E7 empty before activating the host or starting Physical Go or equipment. Recheck all points before Resume. White elapsed runs while awaiting Black. Require sustained verification before placement and exact acceptance before White 98. D8 hand and long-hold changes await physical validation.
 
