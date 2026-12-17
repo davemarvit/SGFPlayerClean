@@ -4,13 +4,19 @@
 
 The native app owns game state, clocks and recognition. The guidance host owns optical qualification. AimControl owns equipment state. Trace the last confirmed milestone across these boundaries. Keep the original request and first refusal alongside later OFF receipts.
 
+## December 16 — E7 rim comparison and independent safety updates
+
+**December 16 · Offline successor.** Build 339 with bd3766c remains installed. Host 5a81570 is staged only. The app is closed and AimControl v44 confirmed OFF. White 96 F8 remains accepted, Black 97 E7 is saved and empty, and White 98 must wait. [E7 replay and timing](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-support/Result.md>) · [Decision hierarchy](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/architecture-map/Boundary.md>)
+
+All 121 light camera checks during the clear hold reached live handoff within 94.11 ms of capture. Full analysis reported 75 of 104 callbacks at least 200 ms old. The fast path can still call stone detection when evidence is ambiguous. Reach and withdrawal under load need independent measurement. No expiry, motion, shutdown or native fault policy changed. The Mac logged click playback. The separate attended cue poller missed the signal. A read race reproduces that outcome but its exact live reads were not saved. The observer now uses one journal and a final live recheck. Frame 241 qualified in offline replay 1.449 s after the first ready sample. The new monitor passed 600 simulated gap cases and an isolated two-script test.
+
 ## December 16 — E7 became ready and later lost stationary support
 
 **White 96 F8 accepted. Leave Black 97 E7 empty and hold White 98.** Physical Go 0.338 build 339 (590ffe2) and host bd3766c are installed and verified. The game is paused, the app is closed, the driver exited 0, AimControl v44 confirmed full OFF and both serial ports are free. All 373 packaged checks passed offline.
 
 The first Resume request stayed paused awaiting fresh alignment with the controller OFF. A fresh comparison matched all 361 points and one gameplay Resume reused Black 97 E7. Sequence 15 first lit at +19.679 s and became ready at +23.767 s. Eight seven-frame stationary batches qualified through frame 338. The batch ending at 353 refused fresh independent support about 12.16 s after first readiness. The hand watcher recorded 155 ready samples across 12.068 s. The separate attended cue monitor emitted no sustained notice, so Dave received no instruction to place E7. Black 97 was never accepted. [Fourteenth E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-aperture/Trial.md>)
 
-Replay frame 353 and its preceding held batches offline with the original prelight references and measured apertures. Identify the support that dropped out and compare passing and deliberately ambiguous controls. Further attendance requires fresh authorization.
+
 
 ## December 16 — E7 geometry passed and first stationary hold refused
 
