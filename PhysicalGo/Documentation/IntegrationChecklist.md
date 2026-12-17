@@ -1,3 +1,13 @@
+## December 17 — B6 pair staged, awaiting Dave at the unchanged board
+
+**Installed and closed.** Native 342, host 346ec5f and AimControl v44. Last physical closure confirmed full OFF and both ports released. White 100 P6 accepted. Black D6 in place, D7 empty. Keep B6 empty and White C4 C5 C6 D5 E4 E5 E6 in place. Preserve the saved Black 101 decision, clocks, calibration, SGF and first incident. White 102 stays on hold.
+
+**Staged.** Signed 0.342 build 343 (`0f8c79f`, release metadata on `54377e1`) and host `808f0b7` are qualified offline and staged for one attended B6 trial. Ten applicable native suites, the original saved B6 simulation, all 737 host checks on source and again on the package, four archived replays, 19 release checks and 34 operator tests passed. The previous installation and all 42 protected paths matched. A separate delayed single-prisoner Local recording assertion fails on both builds. [B6 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/Result.md>) · [Local recorder controls](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/clock-review/Result.md>)
+
+**Next.** Dave will confirm presence, unchanged equipment and board, hands clear and permission before installation, opening Physical Go or using hardware. Recheck storage and receipts. T9 verified and about 91.7 GB free internally at qualification. Retain 42 GB plus the bounded 10 GB trial and other writes. [Readback and installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/release343/README.md>) · [B6 procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/Attended.md>)
+
+Use b6-ready-1 once. Require the full paused board and matching OFF before Resume. Keep the 200 ms limit. Wait for a sustained B6 cue, then native placement confirmation before any removal. Both clocks stay paused during seven-stone cleanup. Verify the final board and Pause before White 102. Preserve the first mismatch before reset. No new physical validation yet.
+
 ## December 17 — Three AI play changes tested offline
 
 **Installation unchanged.** Signed build 342, host 346ec5f and AimControl v44. Last verified closed with full OFF and released ports. White 100 P6 accepted. Preserve Black 101 B6 saved and unplaced, White C4 C5 C6 D5 E4 E5 E6 in place, clocks, calibration and original incident evidence. No reset. Hold White 102.

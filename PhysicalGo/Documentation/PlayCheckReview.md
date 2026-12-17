@@ -1,8 +1,8 @@
 # Which checks does Physical Go need to keep playing?
 
-December 17, 2026 · Signed build 342, installed host 346ec5f, offline native 54377e1 and host 808f0b7. This review follows the camera and laser AI game from setup to shutdown, including the attended test tools. It covers the decisions that can delay, interrupt or change play. The [roadmap](ImplementationRoadmap.md) owns implementation order. [Restart and play](RestartAndPlay.md) maps the calls.
+December 17, 2026 · Signed build 342, installed host 346ec5f, staged build 343 and host 808f0b7. [B6 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/Result.md>). This review follows the camera and laser AI game from setup to shutdown, including the attended test tools. It covers the decisions that can delay, interrupt or change play. The [roadmap](ImplementationRoadmap.md) owns implementation order. [Restart and play](RestartAndPlay.md) maps the calls.
 
-**First change made.** During an already verified stationary AI indication, any reliable pair of adjacent wooden edges settles board movement. The extra interior checks are gone in source. [Replays and limits](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-edges/Result.md>)
+**First change made.** During an already verified stationary AI indication, any reliable pair of adjacent wooden edges settles board movement. The staged package removes the extra interior checks. [Replays and limits](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-edges/Result.md>)
 
 **December 17 update.** The camera gap that ended the D6 hold and items 2 and 3 below are implemented for AI play and tested offline. The separate decision in item 1 about whether to start a genuinely cold controller still needs review. The original numbers remain stable. [Three changes and regression evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/morning-checks/Result.md>)
 

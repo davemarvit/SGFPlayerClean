@@ -2,7 +2,7 @@
 
 Use this map to find the first check that stopped a turn and to see where the same decision is repeated. Follow the **question** across components. A board position, an image-to-board map, a motor position and a measured laser landing can each be correct while another is wrong.
 
-**Scope** · December 17, 2026. Native 342, feedback-first AI play, AimControl v44. Host `346ec5f` installed. Native `54377e1` and host `808f0b7` tested offline. [Setup and play review](PlayCheckReview.md) covers setup through shutdown. [D6 physical trial][rim] · [Point timing][cost]. [Installation and live evidence](IntegrationChecklist.md) · [Priorities](ImplementationRoadmap.md) · [Decision history](DesignAndDecisionHistory.md) · [Source and package tests][qualification]
+**Scope** · December 17, 2026. Native 342, feedback-first AI play, AimControl v44. Host `346ec5f` installed. Signed 0.342 build 343 (`0f8c79f`, release metadata on `54377e1`) and host `808f0b7` are qualified offline and staged for one attended B6 trial. [B6 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/Result.md>) · [B6 procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ready/Attended.md>). [Setup and play review](PlayCheckReview.md) covers setup through shutdown. [D6 physical trial][rim] · [Point timing][cost]. [Installation and live evidence](IntegrationChecklist.md) · [Priorities](ImplementationRoadmap.md) · [Decision history](DesignAndDecisionHistory.md) · [Source and package tests][qualification]
 
 ## Start here
 
