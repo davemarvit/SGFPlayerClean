@@ -1,3 +1,13 @@
+## December 16 — Build 339 staged for the saved Black 97 E7 reply
+
+**Offline tested and staged.** Physical Go 0.338 build 339 (`590ffe2`) and host `d28f8f5` passed 12 optimized native suites and 313 host tests on both source and package. Build 338 and host `20194e1` remain installed. The signed pair and fallback passed verification. All 38 protected files, settings, AimControl v44 and calibration were preserved. [Staging and rollback](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-fix/release339/Preparation.md>)
+
+The installed detector lost the near-white core in its red score. Signed RGB gain in equal patches across the original seven frames favored the wood spot by 3.09× against the dark median, 2.62× against verified landing 156 and 3.18× against the last archived unlit frame 162. The new path requires agreement against both host references in every exposure. It also checks the weaker third patch. E7 passed the placement-only center check at 0.207 cells with simulated stationary telemetry. Footprint overlap still prevents learning. Two adjacent windows with a merged return stopped. The physical reflection path and live recovery remain unverified.
+
+D8 15/499 and 33/1346 and B5 60/382 exceeded 200 ms before dispatch. Confirmed hand frames can now skip unused stone fits. D8 39/1773 was only 150.690 ms old. The broker used 1752 while the host advanced to 1767. The reference race reproduced offline, although the incident’s exact native snapshot was unavailable. Recompare against the new source on the same scope and keep the 200 ms limit. Request 33 separately reserved ten seconds too early. Use actual remaining time with the 53 s renewal reserve and 55 s hard limit unchanged.
+
+Check gameplay_rgb_dominance for the dark frame ID, measured sites and per-exposure totals. For a hand interruption compare comparisonSource, activeSource and driverSource in the same request and camera epoch. Record both loss of confirmation and loss of verification. A required dark cycle can still interrupt a long hold. [Original cases and controls](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-fix/Result.md>)
+
 ## December 16 — White 96 F8 accepted, Black 97 E7 paused
 
 Physical Go 0.337 build 338 (`5a66daf`) and host `20194e1` installed together. AimControl v44, settings and commissioned grid unchanged. [Build 338 installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-fix/release338/Install.md>)

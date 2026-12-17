@@ -1,5 +1,13 @@
 # Laser control, calibration and thermal holding
 
+## December 16 — Build 339 staged for the saved Black 97 E7 reply
+
+The installed detector lost the near-white core in its red score. Signed RGB gain in equal patches across the original seven frames favored the wood spot by 3.09× against the dark median, 2.62× against verified landing 156 and 3.18× against the last archived unlit frame 162. The new path requires agreement against both host references in every exposure. It also checks the weaker third patch. E7 passed the placement-only center check at 0.207 cells with simulated stationary telemetry. Footprint overlap still prevents learning. Two adjacent windows with a merged return stopped. The physical reflection path and live recovery remain unverified.
+
+D8 15/499 and 33/1346 and B5 60/382 exceeded 200 ms before dispatch. Confirmed hand frames can now skip unused stone fits. D8 39/1773 was only 150.690 ms old. The broker used 1752 while the host advanced to 1767. The reference race reproduced offline, although the incident’s exact native snapshot was unavailable. Recompare against the new source on the same scope and keep the 200 ms limit. Request 33 separately reserved ten seconds too early. Use actual remaining time with the 53 s renewal reserve and 55 s hard limit unchanged.
+
+[Original cases and controls](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-fix/Result.md>) [Staging and rollback](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-fix/release339/Preparation.md>)
+
 ## December 16 — D8, E6 and interrupted clocks tested offline
 
 Candidate native `952df57` and host `f5352a8` are offline changes. Installed Physical Go 0.336 build 337 (`091bee9`) and host `c36c3c5` still exhibit the failures. No install, reset, calibration change, retrospective clock edit or physical retest.

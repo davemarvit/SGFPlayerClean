@@ -1,3 +1,13 @@
+## December 16 — Build 339 staged for the saved Black 97 E7 reply
+
+**Offline tested and staged.** Physical Go 0.338 build 339 (`590ffe2`) and host `d28f8f5` passed 12 optimized native suites and 313 host tests on both source and package. Build 338 and host `20194e1` remain installed. The signed pair and fallback passed verification. All 38 protected files, settings, AimControl v44 and calibration were preserved. [Staging and rollback](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-fix/release339/Preparation.md>)
+
+The installed detector lost the near-white core in its red score. Signed RGB gain in equal patches across the original seven frames favored the wood spot by 3.09× against the dark median, 2.62× against verified landing 156 and 3.18× against the last archived unlit frame 162. The new path requires agreement against both host references in every exposure. It also checks the weaker third patch. E7 passed the placement-only center check at 0.207 cells with simulated stationary telemetry. Footprint overlap still prevents learning. Two adjacent windows with a merged return stopped. The physical reflection path and live recovery remain unverified.
+
+D8 15/499 and 33/1346 and B5 60/382 exceeded 200 ms before dispatch. Confirmed hand frames can now skip unused stone fits. D8 39/1773 was only 150.690 ms old. The broker used 1752 while the host advanced to 1767. The reference race reproduced offline, although the incident’s exact native snapshot was unavailable. Recompare against the new source on the same scope and keep the 200 ms limit. Request 33 separately reserved ten seconds too early. Use actual remaining time with the 53 s renewal reserve and 55 s hard limit unchanged. [Original cases and controls](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-fix/Result.md>)
+
+Keep E7 empty and hold White 98. The game is paused through White 96 F8. Wait for fresh confirmation that Dave is at the unchanged board with hands clear before installation, app launch or hardware. Verify the pair and three fresh clear 361-point views while paused. Remind Dave that Resume restarts elapsed time. Reuse the saved decision, verify the cue and confirm Black 97 accepted once before White 98. Continue toward 10–20 moves only if stable. Preserve the first controller mismatch and retries before any reset.
+
 ## December 16 — White 96 F8 accepted, Black 97 E7 paused
 
 **Black 93 D8, White 94 E5, Black 95 B5 and White 96 F8 were each accepted once.** Black 97 E7 is saved and unplaced. Leave E7 vacant and hold White 98. No captures or cleanup. Three final views matched all 361 points. Clocks paused, app and driver closed, full OFF confirmed, no controller mismatch or reset.
