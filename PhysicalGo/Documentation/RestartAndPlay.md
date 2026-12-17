@@ -85,6 +85,12 @@ A clean run of R3a and R3b requests six fresh image checks. For that path the ch
 | **Two dark travel legs near a target** | In the calibrated cold approach, travel beyond 9 encoder counts on either axis can demonstrate following. Nearer starts may exercise both axes by 12 counts and return. | D6 Rim exercised the 12-count check and return. Frames 122 and 142 reused the point map. The motor test verified following. Same-target recovery can avoid a new trip when the retained pose agrees within 3 counts and evidence permits. |
 | **Two recoveries with different outcomes** | An ordinary first landing can decline reuse and try independent registration. In R3 the installed launcher stops on a failed fixed-map check. A visibility retry during initial registration has a different owner. | Capture reference, current image and reason. Determine which refusals are genuine contradictions before adding any fallback. |
 
+### Stationary hold after the D6 review
+
+**Installed P5.** Interior feature tracking can reject a frame before the host examines the wood. This happened on frame 482.
+
+**Intended P5.** Compare adjacent wooden sides first using the original verified reference. Adequate agreement with fixed camera geometry should finish the movement check. Use detailed registration only if support is weak or observations conflict. Keep independent cue and safety checks. On all 42 retained images after the signal, the right and bottom wooden sides agreed. Frame 482 implied 0.21 px of movement at D6. The existing edge check took 2.38–2.74 ms median across two offline passes on decoded images. [D6 edge measurements](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/RimHold.md>)
+
 ### Review after the monitored D6 trial
 
 * **Keep both attended position checks.** Image captures spanned 2.101 s before launch and 1.915 s after controller startup. The 26.193 s between those groups allows a hand or stone to enter. Neither group found a change in this trial. These spans exclude processing outside the first and last exposure. Startup geometry can agree even when a stone changes.

@@ -1,3 +1,7 @@
+## December 17 — Stationary edge check measured offline
+
+On all 42 retained images after the signal, the right and bottom wooden sides agreed. Frame 482 implied 0.21 px of movement at D6. The existing edge check took 2.38–2.74 ms median across two offline passes on decoded images. The host still checks interior tracks first. No new installation or trial. Native 342 and c36a692 remain closed after verified full OFF. D6 stays empty, D7 and D5 white, White 100 on hold. [D6 edge measurements](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/RimHold.md>)
+
 ## December 17 — Host c36a692 installed, D6 hold interrupted on frame 482
 
 **Keep D6 empty, leave White D7 and D5 in place and hold White 100.** Signed native 342 and host c36a692 are installed. White 98 E8 remains accepted. Black 99 D6 is saved and unplaced. The app paused after the sustained cue was lost. Three later views matched all 361 points. The app is closed, the driver exited 0, AimControl v44 verified full OFF and both ports were released.

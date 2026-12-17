@@ -10,7 +10,8 @@ Internal free space recovered from 10.4222 GB to 102.7786 GB after Dave authoriz
 
 | Order / ID | Status and next bounded step | Exit evidence |
 | --- | --- | --- |
-| PG-W05 / GEO-05 / HOLD-01 / TEST-01, D6 reverse match | First qualify the [frame 482 experiment](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/Trial.md>) on the shared matcher. Trace startup, dark reuse, lit acquisition and hold. The reverse-only match skipped wider evidence and interrupted play. | Preserve real motion, local warp, coverage loss, repeated texture, cropping, changed winners, deadline and hand vetoes. Require the alignment contract, reverse tests and recorded 225/228, 217 and 482 on source and package. No relaxation of 200 ms. |
+| PG-W05 / GEO-05 / GEO-06 / HOLD-01 / ARCH-02, edges first | Prioritize a quick adjacent-side movement check during a verified hold. [D6 edge measurements](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/RimHold.md>). Escalate on weak or contradictory evidence. | Prove the routine path skips interior matching. Reject motion and detect loss of fixed perspective, including the 22 px D6 case. Preserve independent dot, hand, controller and 200 ms safety checks. |
+| PG-W05 / TEST-01, fallback and release | Keep the [reverse-match experiment](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/Trial.md>) for paths needing detailed matching. Trace all entry points before changing shared behavior. | Require 225/228, 217 and 482 plus movement, repeated texture, cropped competitors, local warp, expired data and obstruction controls on source and package. |
 | PG-W15 / ARCH-02 / TEST-01, D6 runner | Bind a new runner to the closed d6-rim-1 save, SGF, final clocks, release and startup receipts. The hand poll missed the brief fault. Stop acceptance observation on native pause and join the earliest transition with its original request and result. | Test transient fault → OFF, normal capture cleanup and legitimate rearm separately. No stale instruction, repeated Resume, duplicate decision or false acceptance. |
 | PG-W05 / PLAY-02 / HOLD-01 / TIME-02, one D6 retest | After qualification, new runner and fresh attendance only, check the unchanged position and OFF before Resume. | One sustained cue through placement, accepted Black 99 once, sole D7 removal, D5 retained and verified pause before White 100. Longer trial remains gated. |
 | PG-W05 / ARCH-02, further simplification | [Measured restart review](RestartAndPlay.md) puts repeat preparation below 1 ms and two exposures near the reuse limit. Defer code changes until the cue failure is resolved. | Profile the longer standby interval before sharing a fit. Require fresh evidence for intervening hands, stones, motion and expiry. |
@@ -88,6 +89,8 @@ Dave accepted the simplified closed-loop direction and asked root to execute wit
 | 19a — PG-W15 / TEST-01, offline replay worker timing | Variable worker startup in combined suites, passed isolated and reordered runs. [Tests, replay limits and installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/white48/Result.md>) | Before the next broad learning regression run, compare worker lifecycle and startup time in both suite orders. Keep the same time bounds and verify cleanup between tests. |
 
 ## Completed or removed from the active queue
+
+**December 17, edges first.** PG-W05 / GEO-05 / GEO-06. Completed the recorded edge-only measurement on 42 D6 images. Live policy is unchanged. [D6 edge measurements](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/RimHold.md>)
 
 **December 17 — PG-W15 / PG-W05 / GEO-05 / GEO-06 / ARCH-02 / TEST-01.** Installed c36a692 on native 342. Both launcher phases passed physically. Completed one trial and [reviewed repeated checks](RestartAndPlay.md). Retired d6-rim-1. A sustained cue was lost before placement. The original interruption and the offline experiment are retained. [D6 hold and offline replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/Trial.md>)
 
@@ -570,6 +573,8 @@ R53 planned-expiry recovery implementation/install subtask (TIME-01, ARCH-02, RE
 6. **Control scope:** use TEST-01 targeted tests and unchanged result/build reuse. Documentation-only maintenance needs link/status checks, not app rebuilds. Root owns hardware; fresh physical pins and applicable attendance/setup checks remain required. No recurring automation or background hardware work is created by this maintenance contract.
 
 ## Priority changes
+
+**December 17, edges first.** Dave clarified that strong adjacent edges should usually suffice. Verify that path before investing further in the detailed matcher. It would have avoided the failed comparison on frame 482. [D6 edge measurements](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/RimHold.md>)
 
 **December 17, after D6 Rim.** Prioritize the live hold refusal and missed observer transition over the duplicate preparation. The latter cost 0.515 ms offline and did not cause the pause. Retain the two position checks around startup.
 
