@@ -1,5 +1,23 @@
 # Resume Physical Go
 
+## December 16 — D8, E6 and interrupted clocks tested offline
+
+**Paused through White 92 E6.** White D5 stays and Black D6 is captured. Black 93 D8 is the saved reply, still unplaced. Keep D8 empty and hold White 94. The app and driver remain closed. Last shutdown confirmed full OFF without a controller mismatch.
+
+Candidate native `952df57` and host `f5352a8` are offline changes. Installed Physical Go 0.336 build 337 (`091bee9`) and host `c36c3c5` still exhibit the failures. No install, reset, calibration change, retrospective clock edit or physical retest.
+
+For a verified hold with the same light, geometry, target and exact motor pose, a few suspect motion tracks can be rechecked against the original anchor. The same frame must support a stationary wider patch in both directions, with no convincing local movement. This follows successful board rim and interior checks. Startup, renewal, expiry and actual displacement retain their vetoes. The frame 424 false alarm cleared in three replays.
+
+A stationary cue now requires five components within the existing radius of their own median, including the newest. A misleading five-frame winner uses the existing two-frame extension. The original footprint remains intact for clearance, potential motion and competing spots. D8 frame 697 now requests more evidence. All 13 simulated same-pose extensions selected D8. No actual post-failure extension exists.
+
+When one fresh legal placement explains a capture, reconsider challenged established neighbors beside the changed points. Verify the removal of every prisoner against the previous view and confirm matching stone bodies in both views. E6 now retains D5 with D6 removed. All 209 logged refusals passed at both reconstructed confidence bounds with replacement photographs. Exact blocked images and some readings were unavailable.
+
+An observed hand exit can survive Pause and Resume in the running AI session. Bind it to a uniquely located legal change, turn, session and camera context. Apply the accrued balance only on confirmation of that move. A later reach or contradictory board invalidates the earlier estimate. Cold restart cannot recover it. The suspended interval is excluded. AI receipt starts human time including mirroring. Online clocks remain server-owned.
+
+Next, on request, install the paired candidate and verify the board and mount with Dave present. Confirm all 361 points through E6 before Resume. Keep the original D8 decision. Test a remote reach, a withdrawal without placement, return and actual placement separately. Compare the first OFF or standby write against frame capture. Check hand exit, acceptance, AI receipt and saved totals on White 94. Preserve any first mismatch before reset.
+
+[D8 and E6 offline report](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-fix/Result.md>)
+
 ## December 16 — White 92 saved, Black 93 D8 paused after two interruptions
 
 **Leave the game paused.** White 92 E6 is saved, White D5 remains and Black D6 was captured. Black 93 D8 is saved but unplaced. Three final views matched all 361 points. Leave D8 empty and hold White 94. App and driver closed, full OFF confirmed, no controller mismatch or reset required.

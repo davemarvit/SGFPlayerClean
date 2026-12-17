@@ -1,5 +1,17 @@
 # Next attended Physical Go test
 
+## December 16 — D8, E6 and interrupted clocks tested offline
+
+**Paused through White 92 E6.** White D5 stays and Black D6 is captured. Black 93 D8 is the saved reply, still unplaced. Keep D8 empty and hold White 94. The app and driver remain closed. Last shutdown confirmed full OFF without a controller mismatch.
+
+Candidate native `952df57` and host `f5352a8` are offline changes. Installed Physical Go 0.336 build 337 (`091bee9`) and host `c36c3c5` still exhibit the failures. No install, reset, calibration change, retrospective clock edit or physical retest.
+
+Next, on request, install the paired candidate and verify the board and mount with Dave present. Confirm all 361 points through E6 before Resume. Keep the original D8 decision. Test a remote reach, a withdrawal without placement, return and actual placement separately. Compare the first OFF or standby write against frame capture. Check hand exit, acceptance, AI receipt and saved totals on White 94. Preserve any first mismatch before reset.
+
+A natural interruption on a later human move is needed to verify clock recovery physically. Distinguish automatic return, steady indication and confirmed placement.
+
+[D8 and E6 offline report](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-fix/Result.md>)
+
 ## December 16 — White 92 saved, Black 93 D8 paused after two interruptions
 
 **Leave the game paused.** White 92 E6 is saved, White D5 remains and Black D6 was captured. Black 93 D8 is saved but unplaced. Three final views matched all 361 points. Leave D8 empty and hold White 94. App and driver closed, full OFF confirmed, no controller mismatch or reset required.

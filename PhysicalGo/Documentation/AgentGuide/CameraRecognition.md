@@ -1,5 +1,15 @@
 # Camera, hand clearance and stone recognition
 
+## December 16 — D8, E6 and interrupted clocks tested offline
+
+Candidate native `952df57` and host `f5352a8` are offline changes. Installed Physical Go 0.336 build 337 (`091bee9`) and host `c36c3c5` still exhibit the failures. No install, reset, calibration change, retrospective clock edit or physical retest.
+
+When one fresh legal placement explains a capture, reconsider challenged established neighbors beside the changed points. Verify the removal of every prisoner against the previous view and confirm matching stone bodies in both views. E6 now retains D5 with D6 removed. All 209 logged refusals passed at both reconstructed confidence bounds with replacement photographs. Exact blocked images and some readings were unavailable.
+
+An observed hand exit can survive Pause and Resume in the running AI session. Bind it to a uniquely located legal change, turn, session and camera context. Apply the accrued balance only on confirmation of that move. A later reach or contradictory board invalidates the earlier estimate. Cold restart cannot recover it. The suspended interval is excluded. AI receipt starts human time including mirroring. Online clocks remain server-owned.
+
+[D8 and E6 offline report](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-fix/Result.md>)
+
 ## December 16 — White 92 saved, Black 93 D8 paused after two interruptions
 
 After hand clearance, 209 readings located E6 and the D6 removal but challenged existing White D5 before Go inference. Six briefly cleared D5. Resume discarded the appearance anchor and accepted E6 once. Rules replay confirms D6 alone was captured. The raw D5 confidence is unavailable.

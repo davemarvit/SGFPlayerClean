@@ -1,5 +1,17 @@
 # Independent camera safety delivery and offline follow-up
 
+## December 16 — D8, E6 and interrupted clocks tested offline
+
+Candidate native `952df57` and host `f5352a8` are offline changes. Installed Physical Go 0.336 build 337 (`091bee9`) and host `c36c3c5` still exhibit the failures. No install, reset, calibration change, retrospective clock edit or physical retest.
+
+For a verified hold with the same light, geometry, target and exact motor pose, a few suspect motion tracks can be rechecked against the original anchor. The same frame must support a stationary wider patch in both directions, with no convincing local movement. This follows successful board rim and interior checks. Startup, renewal, expiry and actual displacement retain their vetoes. The frame 424 false alarm cleared in three replays.
+
+A stationary cue now requires five components within the existing radius of their own median, including the newest. A misleading five-frame winner uses the existing two-frame extension. The original footprint remains intact for clearance, potential motion and competing spots. D8 frame 697 now requests more evidence. All 13 simulated same-pose extensions selected D8. No actual post-failure extension exists.
+
+The stationary hand wait still requires current camera authority and independent hardware health. A steady patch cannot authorize activation, movement or a move. No timeout was extended.
+
+[D8 and E6 offline report](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-fix/Result.md>)
+
 ## December 16 — White 92 saved, Black 93 D8 paused after two interruptions
 
 Physical Go 0.336 build 337 (`091bee9`) and host `c36c3c5` were installed and tested together. AimControl v44, settings and calibration are unchanged.

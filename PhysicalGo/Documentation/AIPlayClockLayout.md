@@ -1,5 +1,15 @@
 # AI play clock layout
 
+## December 16 — D8, E6 and interrupted clocks tested offline
+
+Candidate native `952df57` and host `f5352a8` are offline changes. Installed Physical Go 0.336 build 337 (`091bee9`) and host `c36c3c5` still exhibit the failures. No install, reset, calibration change, retrospective clock edit or physical retest.
+
+An observed hand exit can survive Pause and Resume in the running AI session. Bind it to a uniquely located legal change, turn, session and camera context. Apply the accrued balance only on confirmation of that move. A later reach or contradictory board invalidates the earlier estimate. Cold restart cannot recover it. The suspended interval is excluded. AI receipt starts human time including mirroring. Online clocks remain server-owned.
+
+Do not infer the human press time from the delayed acceptance frame. For an interrupted move confirmed on Resume the engine starts at confirmation, avoiding any charge during suspension.
+
+[D8 and E6 offline report](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d8-fix/Result.md>)
+
 ## December 16 — White 92 saved, Black 93 D8 paused after two interruptions
 
 White accrued 57.205 s before the first pause, including roughly 27 s after clearance. Resume used acceptance because the original exit was lost. Black accrued 1.108 s until the reply. AI receipt started White’s next 70.119 s through the D8 pause. No clock correction was made.
