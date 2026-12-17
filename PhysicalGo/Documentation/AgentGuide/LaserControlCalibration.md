@@ -1,5 +1,9 @@
 # Laser control, calibration and thermal holding
 
+## December 16 — E7 became ready and later lost stationary support
+
+The first Resume request stayed paused awaiting fresh alignment with the controller OFF. A fresh comparison matched all 361 points and one gameplay Resume reused Black 97 E7. Sequence 15 first lit at +19.679 s and became ready at +23.767 s. Eight seven-frame stationary batches qualified through frame 338. The batch ending at 353 refused fresh independent support about 12.16 s after first readiness. The hand watcher recorded 155 ready samples across 12.068 s. The separate attended cue monitor emitted no sustained notice, so Dave received no instruction to place E7. Black 97 was never accepted. Replay frame 353 and its preceding held batches offline with the original prelight references and measured apertures. Identify the support that dropped out and compare passing and deliberately ambiguous controls. Further attendance requires fresh authorization. [Fourteenth E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-aperture/Trial.md>)
+
 ## December 16 — E7 geometry passed and first stationary hold refused
 
 Launcher preflight and in-play geometry passed. Sequence 16 first lit 18.463 s after Resume and accepted initial optical acquisition at frame 191, 0.06012 cells from E7. The independently measured stationary hold refused competing persistent bright clusters after five frames through 206 and again after seven through 208. No verified placement cue or Black 97 acceptance occurred. Replay the exact hold batch offline with its prelight references and accepted acquisition. Identify what kept the competing returns unresolved and check nearby passing cases and deliberately ambiguous controls before changing qualification. A later attended trial requires fresh authorization. [Thirteenth E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-grid/Trial.md>)

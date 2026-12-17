@@ -4,6 +4,14 @@
 
 The native app owns game state, clocks and recognition. The guidance host owns optical qualification. AimControl owns equipment state. Trace the last confirmed milestone across these boundaries. Keep the original request and first refusal alongside later OFF receipts.
 
+## December 16 — E7 became ready and later lost stationary support
+
+**White 96 F8 accepted. Leave Black 97 E7 empty and hold White 98.** Physical Go 0.338 build 339 (590ffe2) and host bd3766c are installed and verified. The game is paused, the app is closed, the driver exited 0, AimControl v44 confirmed full OFF and both serial ports are free. All 373 packaged checks passed offline.
+
+The first Resume request stayed paused awaiting fresh alignment with the controller OFF. A fresh comparison matched all 361 points and one gameplay Resume reused Black 97 E7. Sequence 15 first lit at +19.679 s and became ready at +23.767 s. Eight seven-frame stationary batches qualified through frame 338. The batch ending at 353 refused fresh independent support about 12.16 s after first readiness. The hand watcher recorded 155 ready samples across 12.068 s. The separate attended cue monitor emitted no sustained notice, so Dave received no instruction to place E7. Black 97 was never accepted. [Fourteenth E7 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e7-aperture/Trial.md>)
+
+Replay frame 353 and its preceding held batches offline with the original prelight references and measured apertures. Identify the support that dropped out and compare passing and deliberately ambiguous controls. Further attendance requires fresh authorization.
+
 ## December 16 — E7 geometry passed and first stationary hold refused
 
 **White 96 F8 accepted. Leave Black 97 E7 empty and hold White 98.** Physical Go 0.338 build 339 (590ffe2) and host 4b2499c are installed and verified. The game is paused, the app is closed, the driver exited 0, AimControl v44 confirmed full OFF and both serial ports are free.
