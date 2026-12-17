@@ -152,11 +152,22 @@ struct HandOutlineTracker {
         }
     }
 
+    // A missing direct inference cannot start or finish a withdrawal,
+    // train the background, or contribute time to a later clock estimate.
+    // Retain the spatial track. The next real observation still checks
+    // the gap against the last usable capture.
+    mutating func interruptWithdrawal() -> Result {
+        clearTimes=[];timing.reset();initialization=0;references=[]
+        clearPoseSince=nil;clearPoseSamples=0;stallReported=false
+        removal=nil;lighting=nil;stallEvidence=nil
+        return .init(obstructed:nil,poseLost:true,reason:"Hand detector unavailable")
+    }
+
     mutating func reset() {self=Self()}
-    mutating func observe(_ frame:HandOutlineFrame,pose:HandMotionPose?,at time:Double,source:String,emptyReference:EmptyReference?=nil)->Result {
+    mutating func observe(_ frame:HandOutlineFrame,pose:HandMotionPose?,at time:Double,source:String,emptyReference:EmptyReference?=nil,requireResolvedPose:Bool=false)->Result {
         stallEvidence=nil
         let before=checkpoint,previousTime=lastTime
-        var result=observeFrame(frame,pose:pose,at:time,source:source,emptyReference:emptyReference)
+        var result=observeFrame(frame,pose:pose,at:time,source:source,emptyReference:emptyReference,requireResolvedPose:requireResolvedPose)
         // Gaps/source changes reset this state inside observeFrame. Duplicates
         // cannot build a duration or provide additional independent evidence.
         guard time.isFinite,previousTime.map({time>$0}) ?? true else {return result}
@@ -177,7 +188,7 @@ struct HandOutlineTracker {
         }
         return result
     }
-    private mutating func observeFrame(_ frame:HandOutlineFrame,pose:HandMotionPose?,at time:Double,source:String,emptyReference:EmptyReference?)->Result {
+    private mutating func observeFrame(_ frame:HandOutlineFrame,pose:HandMotionPose?,at time:Double,source:String,emptyReference:EmptyReference?,requireResolvedPose:Bool)->Result {
         guard time.isFinite else {return .init(reason:"Invalid frame time")}
         if let lastTime,time<=lastTime {return .init(obstructed:active ? true:nil,reason:"Duplicate frame")}
         if let lastTime,time-lastTime>0.65 || self.source != source {reset()}
@@ -420,6 +431,9 @@ struct HandOutlineTracker {
         // No pose is insufficient on its own: foreground in the last tracked
         // neighborhood must also have cleared the rim. Detached interior changes
         // are left to the independent legal-board/capture verification.
+        // Unreliable joints that could not be resolved against the
+        // current wood must not seed a later live withdrawal either.
+        if requireResolvedPose,hand==nil {return interruptWithdrawal()}
         clearTimes.append(time)
         guard clearTimes.count>=2,let firstClear=clearTimes.first else {
             return .init(obstructed:true,depth:component?.maximum,edge:edge,poseLost:true,reason:"Confirming visual clearance")

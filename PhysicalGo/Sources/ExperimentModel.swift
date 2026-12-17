@@ -1827,7 +1827,10 @@ enum PhysicalPlayMode: String, CaseIterable {
         cameraAnalysis.submit(analysisInput,safetyScope:safetyScope,safetyCurrent:{
                 safetyTicket.map{safetyBroker.workerTicketIsCurrent($0)} ?? false
             },workerSafety:{ evidence in
-                if let safetyTicket {
+                // Full analysis may still finish recognition and incident
+                // capture after its authority for live guidance has expired.
+                if let safetyTicket, CameraAnalysisPipeline.freshForSafety(analysisInput),
+                   safetyBroker.workerTicketIsCurrent(safetyTicket) {
                     safetyGuidance.receiveSafety(frame:safetyTicket.frame,evidence:evidence,
                         context:safetyTicket.context,alignmentNeedsRecovery:safetyTicket.alignmentNeedsRecovery)
                     handClock.observe(evidence,frame:safetyTicket.frame,context:safetyTicket.context,

@@ -155,6 +155,56 @@ final class CameraAnalysisPipeline {
         let current:()->Bool
         let publish:(CameraSafety)->Void
     }
+    // Only this lane publishes direct observations. The image worker can be
+    // inside Vision or a stone fit when its capture expires. It owns no
+    // callbacks, tracker or cache, and can never publish after a timeout.
+    private let directPixels = DispatchQueue(label:"PhysicalGo.directPixels",qos:.userInitiated)
+    private let pixelSlot = DispatchSemaphore(value:1)
+    private let poseSlot = DispatchSemaphore(value:1)
+    private static let directLifetime = 0.2
+    // Keep the usual pose join inside one 10 Hz period. Bound the entire
+    // pixel job separately for a slow fit, alignment or image conversion.
+    private static let poseBudget = 0.040
+    private final class PoseReply {var pose:HandMotionPose?}
+    static func freshForSafety(_ input:Input)->Bool {
+        guard let t=input.originalCaptureUptime else {return false}
+        let age=ProcessInfo.processInfo.systemUptime-t
+        return age>=0 && age<directLifetime
+    }
+
+    private final class PixelResult {
+        var evidence:CameraSafety?
+        var analysis:Processed?
+    }
+    private func directResult(_ input:Input, scope:String, candidate:RawDetectorEntry?,
+                              captured:Double)->(CameraSafety,Processed?) {
+        func unavailable(_ reason:String)->(CameraSafety,Processed?) {
+            (.init(aligned:nil,handObstructed:nil,exposureFailure:false,lightingBlocked:nil,
+                   handReason:reason),nil)
+        }
+        // A blocked inference cannot queue a second image or delay a new
+        // unavailable verdict. Never borrow the last clear frame.
+        guard pixelSlot.wait(timeout:.now()) == .success else {
+            return unavailable("Previous camera analysis still in flight")
+        }
+        let expires=captured+Self.directLifetime
+        let result=PixelResult()
+        let work=DispatchWorkItem { [pixelSlot,poseSlot,handPose] in
+            defer {pixelSlot.signal()}
+            guard ProcessInfo.processInfo.systemUptime<expires else {return}
+            result.analysis=Self.processed(input,safetyOnly:true,scope:scope,reusable:candidate,
+                                           handPose:handPose,poseSlot:poseSlot,safety:{result.evidence=$0})
+        }
+        directPixels.async(execute:work)
+        let remaining=expires-ProcessInfo.processInfo.systemUptime
+        guard remaining>0,work.wait(timeout:.now()+remaining) == .success,
+              ProcessInfo.processInfo.systemUptime<expires,
+              let evidence=result.evidence,let analysis=result.analysis else {
+            return unavailable("Camera analysis exceeded capture lifetime")
+        }
+        return (evidence,analysis)
+    }
+
     private let pendingSafety=LatestCameraDelivery<PendingSafety>()
     private func traceJob(_ input:Input,route:String,outcome:String,submitted:Double) {
         guard CameraStageTiming.progressEnabled else {return}
@@ -210,7 +260,7 @@ final class CameraAnalysisPipeline {
             }
             let began=ProcessInfo.processInfo.systemUptime
             let age=began-captured
-            guard age.isFinite,age>=0,age<=0.2 else {
+            guard age.isFinite,age>=0,age<Self.directLifetime else {
                 traceJob(job.input,route:"pending",outcome:"capture_age_rejected",submitted:submitted)
                 self.rawDetectorEntry=nil;return
             }
@@ -222,10 +272,9 @@ final class CameraAnalysisPipeline {
             if let prepared=self.preparedReference,
                prepared.patchIdentity==input.reference?.patchIdentity {input.reference=prepared}
             let candidate=self.takeRawDetectorEntry(image:input.target,scope:job.scope,capturedAt:captured)
-            let processed=Self.processed(input,safetyOnly:true,scope:job.scope,reusable:candidate,handPose:self.handPose,safety:{evidence in
-                guard job.current() else {
-                    self.traceJob(input,route:"pending",outcome:"revoked_before_publish",submitted:submitted);return
-                }
+            let (evidence,processed)=directResult(input,scope:job.scope,candidate:candidate,captured:captured)
+            let current=job.current()
+            if current && (processed==nil || Self.freshForSafety(input)) {
                 let ready=ProcessInfo.processInfo.systemUptime
                 job.publish(evidence)
                 PhysicalLatencyTrace.shared?.record("camera_direct_safety_ready",fields:input.traceFields.merging(
@@ -233,8 +282,10 @@ final class CameraAnalysisPipeline {
                     "queueSeconds":began-submitted,"analysisSeconds":ready-began,
                     "captureAgeSeconds":ready-captured,"handoffSeconds":ProcessInfo.processInfo.systemUptime-ready])
                 self.traceJob(input,route:"pending",outcome:"publication_offered",submitted:submitted)
-            })
-            if job.current() {
+            } else {
+                self.traceJob(input,route:"pending",outcome:"revoked_before_publish",submitted:submitted)
+            }
+            if current,job.current(),let processed,Self.freshForSafety(input) {
                 if let entry=processed.rawEntry {self.rawDetectorEntry=entry}
                 self.recordRawDetectorCache(processed.cacheOutcome,input:input)
                 rememberHand(processed.output.handTracking,input:input,scope:job.scope,movement:processed.movementState)
@@ -263,7 +314,7 @@ final class CameraAnalysisPipeline {
                 // Late completions cannot overwrite newer direct observations.
                 guard safetyCurrent != nil else {return}
                 self.queue.async {
-                    if safetyCurrent?() == true {
+                    if safetyCurrent?() == true, Self.freshForSafety(input) {
                         self.rememberHand(tracking,input:input,scope:safetyScope,movement:movement)
                     }
                 }
@@ -353,6 +404,7 @@ final class CameraAnalysisPipeline {
     }
     private static func processed(_ input:Input,safetyOnly:Bool=false,scope:String?,reusable:RawDetectorEntry?=nil,
                                   handPose detectHandPose: @escaping (CGImage, BoardCalibration) -> HandMotionPose? = BoardHandDetector.pose,
+                                  poseSlot:DispatchSemaphore?=nil,
                                   history:((HandOutlineTracker,EstablishedStoneTracker)->Void)?=nil,
                                   safety:((CameraSafety)->Void)?=nil)->Processed {
         var cacheOutcome=scope == nil ? "disabled" : (reusable == nil ? "miss":"key_miss")
@@ -394,8 +446,29 @@ final class CameraAnalysisPipeline {
         // before history, movement or publication, including a nil pose.
         let concurrentPose=safetyOnly && input.checkHands && scope != nil
         var pose:HandMotionPose?
-        let poseWork=DispatchWorkItem {pose=detectHandPose(target,aligned ?? calibration)}
-        if concurrentPose {DispatchQueue.global(qos:.userInitiated).async(execute:poseWork)}
+        func measuredPose() -> HandMotionPose? {
+            let start=ProcessInfo.processInfo.systemUptime
+            let value=detectHandPose(target,aligned ?? calibration)
+            if CameraStageTiming.enabled {
+                let end=ProcessInfo.processInfo.systemUptime
+                PhysicalLatencyTrace.shared?.record("camera_pose_analysis",fields:input.traceFields.merging(
+                    ["route":safetyOnly ? "direct":"full"],uniquingKeysWith:{$1}),
+                    metrics:["startUptime":start,"durationSeconds":end-start])
+            }
+            return value
+        }
+        let reply=PoseReply()
+        let poseDeadline=DispatchTime.now()+Self.poseBudget
+        let poseWork=DispatchWorkItem {
+            defer {poseSlot?.signal()}
+            reply.pose=measuredPose()
+        }
+        let started=concurrentPose && poseSlot?.wait(timeout:.now()) == .success
+        if started {DispatchQueue.global(qos:.userInitiated).async(execute:poseWork)}
+        func joinPose() -> HandMotionPose? {
+            guard started,poseWork.wait(timeout:poseDeadline) == .success else {return nil}
+            return reply.pose
+        }
         // Only direct, fresh camera input may take this route. Never reuse
         // a prior verdict, a dot crop or an occupancy label for clearance.
         // Keep pose work in parallel with lighting and outline sampling.
@@ -415,9 +488,12 @@ final class CameraAnalysisPipeline {
                 // The outline tracker consults fitted stone masks only for
                 // a clear pose. Keep tracking this hand in the original pixels
                 // and run the full detector again on any possible withdrawal.
-                poseWork.wait()
+                pose=joinPose()
                 joinedPose=true
-                if pose?.obstructed(size:calibration.size,boundary:boundary)==true {
+                // Without a pose no stone fit can establish clearance.
+                // An unavailable pose interrupts exit confirmation. A
+                // possible withdrawal with a clear pose still needs the fit.
+                if pose == nil || pose?.obstructed(size:calibration.size,boundary:boundary)==true {
                     heartbeatSample=sample
                 }
             }
@@ -461,14 +537,16 @@ final class CameraAnalysisPipeline {
         if heartbeat {cacheOutcome="heartbeat"}
         let rawResult=result
         let lightingBlocked:Bool? = heartbeat ? false : rawResult?.lightingBlocked
-        if concurrentPose {if !joinedPose {poseWork.wait()}}
-        else if input.checkHands {pose=detectHandPose(target,aligned ?? calibration)}
+        if concurrentPose {if !joinedPose {pose=joinPose()}}
+        else if input.checkHands {pose=measuredPose()}
         let handPose=pose
         timing?.mark("pose")
         var handTracking=input.handTracking
         let handOutline:HandOutlineTracker.Result?
         if input.checkHands,let failure=input.perimeter.failure {
             handTracking.reset();handOutline = .init(obstructed:nil,reason:failure)
+        } else if concurrentPose,handPose==nil {
+            handOutline=handTracking.interruptWithdrawal()
         } else if input.checkHands,input.trackingFresh,let frame,!exposureFailure,
            aligned != nil || BoardAlignmentGate.likelyObstruction(alignmentReport) {
             let emptyReference:HandOutlineTracker.EmptyReference?
@@ -478,7 +556,8 @@ final class CameraAnalysisPipeline {
                 emptyReference=HandOutlineSampling.emptyReference(reference,grid:grid)
             } else {emptyReference=nil}
             handOutline=handTracking.observe(heartbeatSample ?? HandOutlineSampling.sample(frame,calibration:aligned ?? calibration,observation:rawResult,boundary:input.perimeter.boundary),
-                pose:handPose,at:trackingTime,source:input.handTimestampSource,emptyReference:emptyReference)
+                pose:handPose,at:trackingTime,source:input.handTimestampSource,emptyReference:emptyReference,
+                requireResolvedPose:scope != nil)
         } else {handTracking.reset();handOutline=nil}
         let handObstructed=handOutline != nil ? handOutline!.obstructed:handPose?.obstructed(size:calibration.size,boundary:input.perimeter.boundary)
         timing?.mark("outline")

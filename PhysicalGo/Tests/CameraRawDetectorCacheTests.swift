@@ -92,9 +92,48 @@ import ImageIO
             check(tracked.lightweightHeartbeat && tracked.handObstructed==true,
                   "A confirmed hand should retain obstruction without a redundant board fit")
             check(pipeline.rawDetectorCacheSnapshotForTesting().entries==0,"Hand hold supplied occupancy")
+            joints=nil
+            for _ in 0..<2 {
+                let missing=direct().1
+                check(missing.lightweightHeartbeat && missing.handObstructed==nil && missing.handExit==nil,
+                      "Unavailable pose changed the active track or estimated an exit")
+            }
             joints = .init(hands:[])
             check(!direct().1.lightweightHeartbeat,"Active hand skipped visual exit checks")
             check(!direct("callback").1.lightweightHeartbeat,"Fallback timestamp used a lightweight check")
+        }
+        // An inference that outlives its own image gets no callback and
+        // occupies only one slot. The following image gets its own verdict.
+        do {
+            let entered=DispatchSemaphore(value:0),release=DispatchSemaphore(value:0)
+            let completed=DispatchSemaphore(value:0),reports=DispatchSemaphore(value:0)
+            let pipeline=CameraAnalysisPipeline(handPose:{_,_ in
+                entered.signal()
+                _=release.wait(timeout:.now()+3)
+                completed.signal()
+                return .init(hands:[])
+            })
+            var replies=[CameraAnalysisPipeline.CameraSafety]()
+            func send() {
+                let value=input(image(),ProcessInfo.processInfo.systemUptime,checkHands:true)
+                pipeline.submitPendingSafety(value,scope:"blocked",current:{true}) {
+                    replies.append($0)
+                    reports.signal()
+                }
+            }
+            send()
+            check(waitSignal(entered,seconds:1),"No pose inference")
+            check(waitSignal(reports,seconds:1),"In-flight Vision blocked safety publication")
+            send()
+            check(waitSignal(reports,seconds:1),"Next frame waited for stalled inference")
+            check(!waitSignal(entered,seconds:0),"Unbounded inference backlog")
+            check(replies.count==2 && replies.allSatisfy {$0.handObstructed != false},
+                  "Without pose, a blocked frame authorized clearance")
+            release.signal()
+            check(waitSignal(completed,seconds:1),"Blocked inference failed to finish")
+            check(!waitSignal(reports,seconds:0.05),"Late inference issued another verdict")
+            let old=input(image(),ProcessInfo.processInfo.systemUptime-0.21)
+            check(!CameraAnalysisPipeline.freshForSafety(old),"Late full frame retained authority")
         }
         func pair(_ pendingInput:CameraAnalysisPipeline.Input,_ fullInput:CameraAnalysisPipeline.Input,
                   pendingScope:String="same-scope",fullScope:String?=nil,unscopedFull:Bool=false)
