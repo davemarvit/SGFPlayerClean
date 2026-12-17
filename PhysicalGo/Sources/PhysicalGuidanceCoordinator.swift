@@ -105,6 +105,15 @@ final class PhysicalGuidanceCoordinator {
         }
         frameAuthorityActive=input.frameAuthorityActive
         // Read once before any event changes the request revision.
+        // The adapter has already compared this capture with the same
+        // renewed source. Never relabel a receipt from the previous source.
+        if case let .cameraFrame(frame,hand,valid,_,context,comparison)=event,
+           hand==true,valid,context==cameraContext,frame.streamEpoch==streamEpoch,
+           let comparison,let renewal=stationaryRenewal(in:input),
+           comparison.sequence==sequence,comparison.referenceFrame==renewal.id,
+           comparison.referenceUptime==renewal.capturedAt {
+            dotProof=renewal
+        }
         driver=input.driver
         var confirmed=false
         switch event {
@@ -300,6 +309,20 @@ final class PhysicalGuidanceCoordinator {
         guard case .indicating(let point)=phase,point==ordinaryAIPlacement,
               dotProof != nil,!suppressed,lastAction=="point" else {return false}
         return true
+    }
+    func stationaryRenewal(in snapshot:Input)->VerifiedDotMonitor.Proof? {
+        guard localCueEligible,let proof=dotProof,let old=driver?.opticalEvidence,
+              old.frameID==proof.id,old.capturedAtUptime==proof.capturedAt,
+              snapshot.streamEpoch==streamEpoch,let status=snapshot.driver,matchedStandby(status),
+              status.producer==producer,status.sequence==sequence,status.mode=="hardware",
+              status.state=="adequate",status.laserOn,status.illuminationConfirmed==true,
+              status.requiresNewRevision != true,let next=status.opticalEvidence,let target,
+              next.frameID>proof.id,next.capturedAtUptime>proof.capturedAt,
+              next.controllerSession==old.controllerSession,next.controllerGeneration==old.controllerGeneration,
+              next.current(now:snapshot.now,wall:snapshot.wall,producer:producer,sequence:sequence,
+                  target:target,context:cameraContext,epoch:streamEpoch,thermal:status.thermal,schema:wireSchema)
+              else {return nil}
+        return .init(id:next.frameID,capturedAt:next.capturedAtUptime)
     }
     private func matchesStationaryCue(_ comparison:StationaryDot,now:Double)->Bool {
         guard localCueEligible,comparison.sequence==sequence,let proof=dotProof,
@@ -581,6 +604,9 @@ final class PhysicalGuidanceCoordinator {
                 "producer":producer.uuidString,"sequence":String(sequence),
                 "streamEpoch":frame.streamEpoch.uuidString,"frameID":String(frame.frameID),
                 "stationaryDot":String(steady != nil),
+                "comparisonSource":comparison.map{String($0.referenceFrame)} ?? "none",
+                "driverSource":driver?.opticalEvidence.map{String($0.frameID)} ?? "none",
+                "activeSource":dotProof.map{String($0.id)} ?? "none",
                 "handObstructed":hand.map {String($0)} ?? "unknown","valid":String(valid)],
                 metrics:["captureUptime":stamp,"captureAgeSeconds":now-stamp]))
         }

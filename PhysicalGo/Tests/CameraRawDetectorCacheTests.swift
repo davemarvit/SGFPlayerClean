@@ -88,6 +88,10 @@ import ImageIO
             check(direct().1.handObstructed==nil,"Unreliable pose granted clearance")
             joints = .init(hands:[Array(repeating:.init(id:"wrist",x:9,y:9,confidence:1),count:8)])
             check(direct().1.handObstructed==true,"Visible hand bypassed the fast check")
+            let tracked=direct().1
+            check(tracked.lightweightHeartbeat && tracked.handObstructed==true,
+                  "A confirmed hand should retain obstruction without a redundant board fit")
+            check(pipeline.rawDetectorCacheSnapshotForTesting().entries==0,"Hand hold supplied occupancy")
             joints = .init(hands:[])
             check(!direct().1.lightweightHeartbeat,"Active hand skipped visual exit checks")
             check(!direct("callback").1.lightweightHeartbeat,"Fallback timestamp used a lightweight check")

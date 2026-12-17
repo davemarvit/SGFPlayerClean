@@ -288,8 +288,10 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
         self.automatic=automatic;self.wallTime=wallTime;self.uptime=uptime
         coordinator=Coordinator(producer:producer,streamEpoch:frames.streamEpoch,automatic:automatic)
         if automatic {
-            frames.setDotLookup { [dotMonitor] frame,context in
-                dotMonitor.receipt(frame:frame,context:context,now:uptime())
+            // Hand manifests are offered after receiveSafety, outside the
+            // broker lock. Join that decision before reading its proof.
+            frames.setDotLookup { [dotMonitor,queue] frame,context in
+                queue.sync {dotMonitor.receipt(frame:frame,context:context,now:uptime())}
             }
         }
     }
@@ -331,8 +333,7 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
             let now=uptime()
             guard frame.streamEpoch==coordinator.streamEpoch,frame.streamEpoch==frames.streamEpoch,
                   (0..<1.5).contains(now-frame.capturedAtUptime) else {return}
-            let held=hand==true && valid ? dotMonitor.receipt(frame:frame,context:context,now:now):nil
-            send([.cameraFrame(frame,hand:hand,valid:valid,now:now,context:context,stationaryDot:held)])
+            send([.cameraFrame(frame,hand:hand,valid:valid,now:now,context:context)])
         }
     }
 
@@ -410,11 +411,12 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
             lastDriver=lastStatusBytes.flatMap {try? JSONDecoder().decode(DriverStatus.self,from:$0)}
             if let trace=PhysicalLatencyTrace.shared {
                 let d=lastDriver
-                let key="\(d?.producer.uuidString ?? "none")/\(d?.sequence ?? -1)/\(d?.state ?? "unavailable")/\(d?.reasonCode ?? "")/\(d?.illuminationConfirmed == true)"
+                let source=d?.opticalEvidence.map{String($0.frameID)} ?? "none"
+                let key="\(source)/\(d?.producer.uuidString ?? "none")/\(d?.sequence ?? -1)/\(d?.state ?? "unavailable")/\(d?.reasonCode ?? "")/\(d?.illuminationConfirmed == true)"
                 let duration=ProcessInfo.processInfo.systemUptime-began
                 if key != lastLatencyDriverKey || duration>=0.02 {
                     trace.record("driver_status_observed",fields:["producer":d?.producer.uuidString ?? producer.uuidString,
-                        "sequence":String(d?.sequence ?? -1),"state":d?.state ?? "unavailable",
+                        "opticalSource":source,"sequence":String(d?.sequence ?? -1),"state":d?.state ?? "unavailable",
                         "reason":d?.reasonCode ?? "none","illuminationConfirmed":String(d?.illuminationConfirmed == true)],
                         metrics:["readSeconds":duration,"statusWallAgeSeconds":d.map {wallTime()-$0.updatedAtUnix} ?? -1])
                     lastLatencyDriverKey=key
@@ -443,7 +445,19 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
                 default:readStatus=coordinator.requiresDriverObservation
                 }
                 let previousSequence=coordinator.sequence,previousEpoch=coordinator.streamEpoch
-                let transition=coordinator.reduce(next,input:snapshot(readStatus:readStatus))
+                var state=snapshot(readStatus:readStatus)
+                var event=next
+                if automatic,case let .cameraFrame(frame,hand,valid,_,context,_)=next,hand==true,valid {
+                    if let renewal=coordinator.stationaryRenewal(in:state) {
+                        dotMonitor.configure(coordinator.dotScope,proof:renewal)
+                    }
+                    // Keep one driver snapshot. Charge the comparison and
+                    // status read to the original capture's freshness budget.
+                    state=snapshot(readStatus:false)
+                    let receipt=dotMonitor.receipt(frame:frame,context:context,now:state.now)
+                    event = .cameraFrame(frame,hand:true,valid:true,now:state.now,context:context,stationaryDot:receipt)
+                }
+                let transition=coordinator.reduce(event,input:state)
                 if automatic {dotMonitor.configure(coordinator.dotScope,proof:coordinator.dotProof)}
                 confirmed = confirmed || transition.confirmedPhysicalOFF
                 for effect in transition.effects {

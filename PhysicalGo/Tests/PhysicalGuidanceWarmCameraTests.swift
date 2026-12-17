@@ -340,6 +340,40 @@ import Foundation
                 }
             } else {check(rig.request.action != "point","No hold exception for "+mode)}
         }
+        // D8 #39. An adequate source advanced while capture 1773 was
+        // in flight. Only an exact new comparison may bridge that update.
+        for mode in ["renewed","old receipt","missing","expired","changed generation","other epoch","moved","late"] {
+            let rig=try Rig(),initial=rig.request!,start=rig.now
+            let epoch=rig.coordinator.streamEpoch
+            func source(_ id:UInt64,_ stamp:Double) throws -> C.DriverStatus {
+                var lit=try rig.driver("adequate")
+                let unix=rig.wall+(stamp-rig.now)
+                let expires = mode=="expired" && id==1767 ? 0.1:5.0
+                lit.opticalEvidence = .init(policy:"captured_optical_result_v1",producer:rig.coordinator.producer,
+                    requestSequence:initial.sequence,target:rig.target,cameraContext:rig.context,
+                    streamEpoch:mode=="other epoch" && id==1767 ? UUID():epoch,
+                    frameID:id,capturedAtUptime:stamp,arrivedAtUptime:stamp,capturedAtUnix:unix,
+                    publishedAtUnix:unix,expiresAtUptime:stamp+expires,expiresAtUnix:unix+expires,
+                    controllerSession:"ABCDEF01",controllerGeneration:mode=="changed generation" && id==1767 ? 2:1)
+                return lit
+            }
+            rig.status=try source(1752,start)
+            rig.send(.tick)
+            check(rig.coordinator.dotProof?.id==1752,"Establish D8 reference")
+            rig.now+=0.35
+            let stamp=rig.now-(mode=="late" ? 0.226045:0.150690)
+            let frame=PhysicalLaserFrameBroker.Frame(streamEpoch:epoch,frameID:1773,
+                capturedAtUptime:stamp,arrivedAtUptime:stamp,capturedAtUnix:rig.wall+(stamp-rig.now),
+                timestampSource:"cameraPresentation",presentationSeconds:stamp)
+            rig.status=try source(1767,start+0.1)
+            let old=mode=="old receipt"
+            let receipt=C.StationaryDot(sequence:initial.sequence,referenceFrame:old ? 1752:1767,
+                referenceUptime:old ? start:start+0.1)
+            rig.send(.cameraFrame(frame,hand:true,valid:mode != "moved",now:rig.now,
+                context:rig.context,stationaryDot:mode=="missing" ? nil:receipt))
+            check((rig.request.action=="point" && rig.request.sequence==initial.sequence)==(mode=="renewed"),
+                  "Same-frame proof rollover "+mode)
+        }
         if CommandLine.arguments.contains("--wire-json") {
             print(String(decoding:try JSONSerialization.data(withJSONObject:wire,options:.sortedKeys),as:UTF8.self))
         }

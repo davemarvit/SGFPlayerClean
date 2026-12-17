@@ -400,6 +400,7 @@ final class CameraAnalysisPipeline {
         // a prior verdict, a dot crop or an occupancy label for clearance.
         // Keep pose work in parallel with lighting and outline sampling.
         var heartbeatSample:HandOutlineFrame?
+        var joinedPose=false
         if concurrentPose,heartbeatEnabled,trackingFresh,checkAlignment,!exposureFailure,
            input.originalCaptureUptime==trackingTime,input.handTimestampSource=="cameraPresentation",
            input.perimeter.failure==nil,let boundary=input.perimeter.boundary,
@@ -409,6 +410,17 @@ final class CameraAnalysisPipeline {
                                               referenceCalibration:referenceCalibration) {
             let sample=HandOutlineSampling.sample(frame,calibration:aligned,boundary:boundary)
             if input.handTracking.canOmitStoneMasks(sample) {heartbeatSample=sample}
+            else {
+                // A reliable hand on the wood is already an obstruction.
+                // The outline tracker consults fitted stone masks only for
+                // a clear pose. Keep tracking this hand in the original pixels
+                // and run the full detector again on any possible withdrawal.
+                poseWork.wait()
+                joinedPose=true
+                if pose?.obstructed(size:calibration.size,boundary:boundary)==true {
+                    heartbeatSample=sample
+                }
+            }
         }
         let heartbeat=heartbeatSample != nil
         var result:BoardObservation? = heartbeat ? nil : exposureFailure
@@ -449,7 +461,7 @@ final class CameraAnalysisPipeline {
         if heartbeat {cacheOutcome="heartbeat"}
         let rawResult=result
         let lightingBlocked:Bool? = heartbeat ? false : rawResult?.lightingBlocked
-        if concurrentPose {poseWork.wait()}
+        if concurrentPose {if !joinedPose {poseWork.wait()}}
         else if input.checkHands {pose=detectHandPose(target,aligned ?? calibration)}
         let handPose=pose
         timing?.mark("pose")

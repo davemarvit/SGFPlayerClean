@@ -48,17 +48,32 @@ final class VerifiedDotMonitor: @unchecked Sendable {
     func configure(_ next:Scope?,proof verified:Proof?) {
         guard enabled else {return}
         lock.lock();defer {lock.unlock()}
-        if scope != next || verified != proof {steady.removeAll(keepingCapacity:true)}
+        guard scope != next || verified != proof else {return}
+        let previous=proof
+        let pending=steady
+        steady.removeAll(keepingCapacity:true)
         if scope != next {
             scope=next
             samples.removeAll(keepingCapacity:true)
             reference=nil;grid=nil
         }
-        if verified != proof {
-            proof=verified
-            reference=verified.flatMap { p in samples.last {
-                $0.frame.frameID==p.id && abs($0.frame.capturedAtUptime-p.capturedAt)<0.000001
-            }}
+        proof=verified
+        reference=verified.flatMap { p in samples.last {
+            $0.frame.frameID==p.id && abs($0.frame.capturedAtUptime-p.capturedAt)<0.000001
+        }}
+        // A newer host result can arrive while the hand detector is working.
+        // Recompare only still-steady captures against its exact stored crop.
+        // A later local change has already revoked all earlier candidates.
+        guard localHold,let previous,let verified,let reference,
+              verified.id>previous.id,verified.capturedAt>previous.capturedAt else {return}
+        for frame in pending where frame.frameID>verified.id &&
+            frame.capturedAtUptime>verified.capturedAt && frame.capturedAtUptime-verified.capturedAt<=5 {
+            guard let sample=samples.last(where:{$0.frame==frame}),
+                  let scores=reference.patch.compare(sample.patch),!scores.changed else {
+                steady.removeAll(keepingCapacity:true)
+                return
+            }
+            steady.append(frame)
         }
     }
 

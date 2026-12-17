@@ -60,6 +60,22 @@ import CoreGraphics
                 check(watch.receipt(frame:frame(5),context:"other",now:t)==nil,"Wrong context")
                 check(watch.receipt(frame:frame(5,UUID()),context:"board",now:t)==nil,"Wrong camera epoch")
                 check(watch.receipt(frame:frame(6),context:"board",now:t+0.05)==nil,"No result for next frame")
+                for mode in ["renewed","different","missing","retired","changed after"] {
+                    let m=M(enabled:true,localHold:true)
+                    m.configure(scope,proof:nil)
+                    _=m.observe(baseline,frame:frame(1),context:"board",calibration:grid)
+                    if mode != "missing" {
+                        _=m.observe(mode=="different" ? covered:baseline,frame:frame(3),context:"board",calibration:grid)
+                    }
+                    m.configure(scope,proof:proof)
+                    _=m.observe(baseline,frame:frame(5),context:"board",calibration:grid)
+                    if mode=="changed after" {_=m.observe(covered,frame:frame(6),context:"board",calibration:grid)}
+                    if mode=="retired" {m.configure(nil,proof:nil)}
+                    m.configure(scope,proof:.init(id:3,capturedAt:frame(3).capturedAtUptime))
+                    let compared=m.receipt(frame:frame(5),context:"board",now:t+0.150690)
+                    check((compared?.referenceFrame==3)==(mode=="renewed"),"Recompare pending crop "+mode)
+                    check(m.receipt(frame:frame(5),context:"board",now:t+0.204293)==nil,"No stale rollover")
+                }
                 check(sample(covered,6) != nil,"Spot covered")
                 check(watch.receipt(frame:frame(5),context:"board",now:t+0.1)==nil,"Change revokes earlier crops")
                 let legacy=M(enabled:true,localHold:false)
