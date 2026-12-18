@@ -1275,18 +1275,10 @@ final class AIHandClock: @unchecked Sendable {
            }) {
             laser.suppress("stone_seen_at_target")
         }
-        if laser.target?.purpose==nil,let point=pendingPoint, now>=stamp,now-stamp<1.5,
+        if let target=laser.target,target.purpose==nil,let point=pendingPoint, now>=stamp,now-stamp<1.5,
            observation.size==size,!observation.lightingBlocked,
            observation.readings.contains(where:{(0..<size).contains($0.row) && (0..<size).contains($0.col) && $0.row*size+$0.col==point && ($0.occupancy == .black || $0.occupancy == .white) && $0.confidence>=0.8}) {
             laser.suppress("stone_seen_at_target")
-        }
-        if let target=laser.target,target.purpose=="capture",now>=stamp,now-stamp<1.5,
-           observation.size==size,!observation.lightingBlocked,
-           observation.readings.contains(where:{$0.row==target.row && $0.col==target.col &&
-                ($0.occupancy == .empty || ($0.occupancy.stone != nil && $0.occupancy.rawValue != (target.black ? "black":"white"))) && $0.confidence>=0.8}) {
-            // A lit-frame suspicion only requests OFF. Dark stable evidence below
-            // is still required before removal is accepted or another target wins.
-            laser.suppress("capture_evidence_changed")
         }
     }
     func consume(_ observation: BoardObservation, now: Double,appearance:AppearanceFrame?=nil) {
@@ -1683,7 +1675,7 @@ final class AIHandClock: @unchecked Sendable {
         // A return from hand obstruction needs an actual vacant target. Other
         // weak readings may retain their existing labels. Fresh contradictions
         // elsewhere can signal that the player did change the board.
-        let pendingMoveCue=pendingPoint != nil && laser.target?.purpose==nil
+        let pendingMoveCue=pendingPoint != nil && laser.target.map {$0.purpose==nil}==true
         if pendingMoveCue,let point=pendingPoint {
             let vacant=transition.freshPoints.contains(point) && transition.values[point]=="empty" &&
                 observation.trackedAssignments[point]==nil && !observation.trackedAssignments.values.contains(point)
@@ -1951,29 +1943,16 @@ final class AIHandClock: @unchecked Sendable {
         for p in transition.freshPoints {
             positive[p]=transition.values[p]
         }
-        let verified=captureGuidance.observe(identity:.init(session:saved.id,moveNumber:saved.moves.count),
+        let placementWasConfirmed=captureGuidance.placementConfirmed
+        _=captureGuidance.observe(identity:.init(session:saved.id,moveNumber:saved.moves.count),
             values:positive,stamp:stamp,now:now,context:context)
         if saved.captureIndication?.removed != captureGuidance.removed.sorted() {
-            let previouslyRemoved=saved.captureIndication?.removed ?? []
             saved.captureIndication?.removed=captureGuidance.removed.sorted()
             do {try save(saved)} catch {fail(error.localizedDescription);return}
-            if let target=laser.target,target.purpose=="capture" {
-                let point=target.row*size+target.col
-                if captureGuidance.removed.contains(point),!previouslyRemoved.contains(point) {
-                    laser.confirmAcceptedCapture(target,next:captureLaserTarget,capturedAt:stamp,now:now)
-                }
-            }
         }
-        syncGuidance()
-        if let verified,let target=laser.target,target.purpose=="capture",target.row*size+target.col==verified {
-            laser.verifyCaptureTarget(capturedAt:stamp,now:now)
+        if !placementWasConfirmed,captureGuidance.placementConfirmed,let target=acceptedPendingPointTarget() {
+            laser.confirmCapturePlacement(target,capturedAt:stamp,now:now)
         }
-    }
-    private var captureLaserTarget:PhysicalGuidanceContract.Target? {
-        guard let s=snapshot,let saved=s.captureIndication,let point=captureGuidance.selected,
-              captureGuidance.placementConfirmed,let color=captureGuidance.prisoners[point] else {return nil}
-        return .init(source:"ai",session:s.id,moveNumber:s.moves.count,size:size,
-            row:point/size,col:point%size,black:color=="black",decisionReceivedAtUnix:saved.acceptedAtUnix,purpose:"capture")
     }
     private func syncGuidance() {
         if let offer=manualPlacementOffer,!manualOfferMatches(offer,orientation:offer.orientation) {cancelManualPlacement()}
@@ -1997,13 +1976,11 @@ final class AIHandClock: @unchecked Sendable {
                 row:target.row,col:target.col,black:target.black,decisionReceivedAtUnix:received));return
         }
         if captureGuidance.pending {
-            // Switch on the dark receipt that confirmed placement. Retiring
-            // preparation first would advance the revision and orphan it.
-            if let captureLaserTarget {
-                laser.setTarget(captureLaserTarget)
-                if active {status="Remove captured stones · \(captureGuidance.remainingCount) remaining."}
-            } else {laser.setTarget(nil)}
+            // Only the ordinary placement has an optical target. Keep the
+            // supervised standby available while the camera checks removal.
+            laser.setTarget(nil,allowTargetlessStandby:captureGuidance.placementConfirmed)
             laser.clearAlignmentPreparation()
+            if captureGuidancePoint != nil {status="Remove captured stones · \(captureGuidance.remainingCount) remaining."}
             return
         }
         let verifiedTurn=[.human,.thinking].contains(phase) && snapshot?.pendingPlacement==false && !captureCleanupPending

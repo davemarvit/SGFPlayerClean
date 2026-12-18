@@ -7,18 +7,19 @@ import Foundation
     let ai: PhysicalAI
     final class Clock {var now=100.0;var wall=1000.0;var frameID=10}
     let clock: Clock
+    let paired:Bool
     var cues=0
-    init(root:URL,name:String,moves:[Int?],humanBlack:Bool,capture:Bool=false) throws {
+    init(root:URL,name:String,moves:[Int?],humanBlack:Bool,capture:Bool=false,placedByHuman:Bool=false,paired:Bool=false) throws {
         folder=root.appendingPathComponent(name)
         try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
         var settings=PhysicalAISettings();settings.size=9;settings.humanBlack=humanBlack
         let saved=PhysicalAI.Snapshot(id:UUID(),settings:settings,
             moves:moves.map {.init(point:$0,decisionReceivedAtUnix:999)},
-            pendingPlacement:capture,pendingCaptureCleanup:capture,
+            pendingPlacement:capture && !placedByHuman,pendingCaptureCleanup:capture,
             captureIndication:capture ? .init(moveNumber:moves.count,acceptedAtUnix:999):nil,
             timing:PhysicalAITiming(blackToPlay:humanBlack))
         try JSONEncoder().encode(saved).write(to:folder.appendingPathComponent("current.json"))
-        let c=Clock();clock=c
+        let c=Clock();clock=c;self.paired=paired
         laser=PhysicalLaserGuidance(directory:folder.appendingPathComponent("bridge"),automatic:false,
             wallTime:{c.wall},uptime:{c.now})
         ai=PhysicalAI(directory:folder,generate:{_,_ in "pass"},laser:laser,
@@ -34,20 +35,25 @@ import Foundation
     }
     func camera(hand:Bool) {
         clock.now+=0.25;clock.wall+=0.25;clock.frameID+=1
-        laser.noteFrame(.init(streamEpoch:laser.frames.streamEpoch,frameID:UInt64(clock.frameID),
+        let frame=PhysicalLaserFrameBroker.Frame(streamEpoch:laser.frames.streamEpoch,frameID:UInt64(clock.frameID),
             capturedAtUptime:clock.now,arrivedAtUptime:clock.now,capturedAtUnix:clock.wall,
-            timestampSource:"cameraPresentation",presentationSeconds:clock.now))
-        laser.observeCamera(hand:hand,valid:true,capturedAt:clock.now,now:clock.now,context:"marker-grid")
+            timestampSource:"cameraPresentation",presentationSeconds:clock.now)
+        if paired {laser.observeCameraFrame(frame,hand:hand,valid:true,now:clock.now,context:"marker-grid")}
+        else {
+            laser.noteFrame(frame)
+            laser.observeCamera(hand:hand,valid:true,capturedAt:clock.now,now:clock.now,context:"marker-grid")
+        }
     }
-    func receipt(lit:Bool=false) throws {
+    func receipt(lit:Bool=false,fault:Bool=false) throws {
         let r=try request(),off=r.action=="off"
-        let state=off ? "off":lit ? "adequate":"holding"
+        let state=fault ? "fault":off ? "off":lit ? "adequate":"holding"
         let mark=PhysicalLaserGuidance.EvidenceAfter(streamEpoch:laser.frames.streamEpoch,
             frameID:UInt64(clock.frameID-1),timestampSource:"cameraPresentation")
         var s=PhysicalLaserGuidance.DriverStatus(schemaVersion:r.schemaVersion,producer:r.producer,
             sequence:r.sequence,updatedAtUnix:clock.wall,mode:"hardware",state:state,
             laserOn:lit && !off,offSinceUnix:off ? clock.wall-1:nil,detail:state,
-            evidenceAfter:off ? mark:nil,setupId:"marker-setup",illuminationConfirmed:lit && !off,
+            evidenceAfter:off ? mark:nil,setupId:"marker-setup",reasonCode:fault ? "controller_fault":nil,
+            requiresNewRevision:fault,illuminationConfirmed:lit && !off,
             capabilities:["darkMotorStandbyV1","stoneCenteringWiggle","capturedStoneIndication"],
             playSession:r.playSession,cameraContext:r.cameraContext,streamEpoch:r.streamEpoch,
             motorsHeld:!off,motorBusPowered:!off,beamOffSinceUnix:off || lit ? nil:clock.wall-1,
@@ -120,18 +126,17 @@ import Foundation
             try h.feed(physical,hand:true)
             check(try h.request().action=="standby" && h.request().retainOnly==true,"Hand extinguishes indication into retain-only standby")
             try h.feed(physical,count:5)
-            check(h.ai.captureGuidancePoint==0 && h.ai.laser.target?.purpose=="capture","Held-dark placement evidence switches to a legal prisoner")
-            check(h.ai.laser.target?.black == !capturingBlack,"Capture marker preserves actual prisoner color")
+            check(h.ai.captureGuidancePoint==0 && h.ai.laser.target==nil,"Held-dark placement evidence shows the legal prisoner on screen")
+            check(try h.request().action=="standby" && h.request().target==nil,"Both prisoner colors keep the laser dark")
             check(h.ai.snapshot!.pendingPlacement && h.ai.snapshot!.moves.count==moves.count,"Marker selection cannot finish the game transition")
             check(h.ai.clockPausedForCaptureCleanup && h.ai.timing.anchor==nil,"Multiple-prisoner clock remains paused")
-            try h.acknowledgeDark();try h.receipt(lit:true)
-            check(h.cues==1,"Capture illumination is silent")
 
-            // A positive raw disappearance under illumination can request
-            // darkness, but cannot enter the removal ledger by itself.
+            // A positive raw disappearance without post-hand confirmation of
+            // darkness cannot enter the removal ledger.
+            try h.feed(physical,hand:true)
             var suspected=physical;suspected[0]="empty"
-            try h.feed(suspected,dark:false)
-            check(h.ai.remainingCapturedStones==2 && h.ai.snapshot!.captureIndication!.removed.isEmpty,"Lit disappearance alone never removes a prisoner")
+            try h.feed(suspected,count:4,dark:false)
+            check(h.ai.remainingCapturedStones==2 && h.ai.snapshot!.captureIndication!.removed.isEmpty,"Unacknowledged dark standby cannot confirm removal")
             try h.feed(physical,hand:true)
             try h.feed(physical,count:5)
             check(h.ai.remainingCapturedStones==2 && h.ai.captureGuidancePoint==0,"A hand visit without removal retains the same legal prisoner")
@@ -146,12 +151,35 @@ import Foundation
             try h.feed(uncertain,hand:true)
             try h.feed(uncertain,count:4)
             check(h.ai.remainingCapturedStones==1,"Unknown final prisoner is not considered removed")
-            check(try h.request().action != "point","Unknown prisoner occupancy cannot authorize a capture beam")
+            check(try h.request().action=="standby" && h.request().target==nil,"Unknown prisoner occupancy leaves targetless standby")
             try h.feed(h.ai.cells,hand:true);try h.feed(h.ai.cells,count:5)
             check(h.ai.snapshot!.captureIndication==nil && !h.ai.snapshot!.pendingPlacement,"Full held-dark board agreement closes capture")
             check(h.ai.phase == .human && h.ai.timing.anchor != nil,"Complete cleanup restores the existing next-player clock")
             check(h.cues==1,"Capture cleanup never repeats the AI arrival cue")
             h.ai.pause()
+        }
+        // A full-OFF resume may find either the human capture or the AI stone
+        // already on the board. Neither path can aim at any of these stones.
+        for placedByHuman in [false,true] {
+            let h=try MarkerScenario(root:root,name:placedByHuman ? "human-cleanup":"already-placed",
+                moves:[1,0,10,9,18],humanBlack:placedByHuman,capture:true,placedByHuman:placedByHuman,paired:true)
+            var physical=h.ai.cells;physical[0]="white";physical[9]="white"
+            let epoch=h.laser.frames.streamEpoch
+            var requests=[PhysicalLaserGuidance.Request]()
+            h.laser.onRequestPublished={requests.append($0)}
+            try h.feed(physical,count:6)
+            check(h.ai.captureGuidancePoint==0 && h.ai.remainingCapturedStones==2 &&
+                h.ai.snapshot?.pendingPlacement == !placedByHuman,"The screen recovers the pending cleanup without altering logical placement")
+            check(try h.request().action=="standby" && h.laser.target==nil &&
+                requests.allSatisfy {$0.action != "point" && $0.target==nil} &&
+                h.laser.frames.streamEpoch==epoch,"Resume keeps capture cleanup in the same dark camera session")
+            check(h.cues==0 && h.ai.timing.anchor==nil,"Resuming cleanup sends no placement click and keeps the multiple-prisoner clock paused")
+            try h.acknowledgeDark()
+            try h.receipt(fault:true)
+            check(try h.request().action=="off" && h.ai.phase == .paused && h.ai.laser.controllerResetRequired,
+                "An authentic controller fault still releases the motors and pauses cleanup")
+            check(h.ai.snapshot?.moves.count==5 && h.ai.snapshot?.captureIndication?.removed.isEmpty==true,
+                "Fail-closed shutdown preserves the original move and pending prisoners")
         }
 
         let hint=try MarkerScenario(root:root,name:"two-ambiguous-disks",moves:[0,80],humanBlack:true)

@@ -443,14 +443,13 @@ import Foundation
                 check(rig.request.action=="off","No powered capture recovery with \(mode)")
             }
         }
-        for mode in ["removed","next prisoner","unflushed","wrong prisoner","deadline"] {
-            let rig=try Rig(capture:true),point=rig.request!
-            rig.now+=0.207
-            rig.camera(hand:nil,valid:false)
+        for mode in ["confirmed","unflushed","wrong point","deadline"] {
+            let rig=try Rig(),point=rig.request!
+            _=try rig.interrupt("native")
             let standby=rig.request!,dark=rig.wall,watermark=rig.frameID
             let next=C.Target(source:rig.target.source,session:rig.target.session,moveNumber:rig.target.moveNumber,
                 size:rig.target.size,row:rig.target.row+1,col:rig.target.col,black:rig.target.black,
-                decisionReceivedAtUnix:rig.target.decisionReceivedAtUnix,purpose:"capture")
+                decisionReceivedAtUnix:rig.target.decisionReceivedAtUnix)
             let began=rig.now
             for offset in mode=="unflushed" ? [0.03,0.06,0.09] : [0.31,0.55,0.79] {
                 rig.now=began+offset
@@ -459,18 +458,17 @@ import Foundation
             }
             let stamp=rig.now
             if mode=="deadline" {rig.now=began+2.501;try rig.deliver("holding",offSince:dark,watermark:watermark)}
-            rig.send(.acceptedCapture(mode=="wrong prisoner" ? next : rig.target,
-                next:mode=="next prisoner" ? next : nil,capturedAt:stamp,now:rig.now))
-            if ["removed","next prisoner"].contains(mode) {
+            rig.send(.capturePlacementConfirmed(mode=="wrong point" ? next : rig.target,capturedAt:stamp,now:rig.now))
+            if mode=="confirmed" {
                 check(rig.request.action=="standby" && rig.request.retainOnly==false &&
                     rig.request.reason=="point_accepted" && rig.request.completedTarget==point.target?.cameraRecoveryIdentity &&
                     rig.request.cameraRecovery==nil && rig.request.target==nil &&
-                    rig.coordinator.target==(mode=="next prisoner" ? next : nil),
-                    "A confirmed removal completes only the exact prisoner and carries no new aiming authority")
+                    rig.coordinator.target==nil,
+                    "Confirmed placement completes its recovery and starts targetless capture cleanup")
             } else {
                 check(rig.request.completedTarget==nil && rig.coordinator.target==rig.target &&
                     (mode=="deadline" ? rig.request.action=="off" : rig.request.sequence==standby.sequence),
-                    "A \(mode) removal cannot cancel the bounded capture hold")
+                    "A \(mode) observation cannot complete the interrupted placement")
             }
         }
         for mode in ["steady","changed","expired","wrong point","wrong proof","misaligned",

@@ -42,7 +42,7 @@ final class PhysicalGuidanceCoordinator {
         case resetHandEvidence,resetSetup,invalidateCamera(String),streamChanged,frame(PhysicalLaserFrameBroker.Frame?)
         case suppress(String),showAgain,confirmPhysicalOFF(PlaySession),tick
         case acceptedPoint(Target)
-        case acceptedCapture(Target,next:Target?,capturedAt:Double,now:Double)
+        case capturePlacementConfirmed(Target,capturedAt:Double,now:Double)
         case publicationCompleted(Request,error:String?)
         case consumedDarkObservation(capturedAt:Double,now:Double)
         case indicationDelivered(Target,sequence:Int)
@@ -177,8 +177,10 @@ final class PhysicalGuidanceCoordinator {
         case .streamChanged:cameraStreamChanged()
         case let .frame(frame):noteFrame(frame)
         case let .acceptedPoint(value):markAcceptedPoint(value)
-        case let .acceptedCapture(value,next,capturedAt,now):
-            markAcceptedCapture(value,next:next,capturedAt:capturedAt,now:now)
+        case let .capturePlacementConfirmed(value,capturedAt,now):
+            if cameraHand==false,acceptsObservation(capturedAt:capturedAt,now:max(now,clockNow),requireDarkEvidence:true) {
+                markAcceptedPoint(value,allowTargetlessStandby:true)
+            }
         case let .suppress(reason):suppress(reason)
         case .showAgain:showAgain()
         case let .confirmPhysicalOFF(session):confirmed=confirmPhysicalLaserOff(session:session)
@@ -503,14 +505,14 @@ final class PhysicalGuidanceCoordinator {
               let stamp=clearAt,(0..<0.2).contains(now-stamp) else {return false}
         return acceptsObservation(capturedAt:stamp,now:now,requireDarkEvidence:true,wall:wall)
     }
-    private func continuesColdCaptureObservation(_ next:Target?)->Bool {
+    private func continuesColdBoardObservation(_ next:Target?,allowTargetlessStandby:Bool)->Bool {
         guard monitoredBoardPlay,belongsToBoardPlay(next),let driver,matchedStandby(driver),
               let stamp=clearAt else {return false}
-        // A prisoner can also be discovered before the first motor start.
-        // Keep the camera identity there without granting motor authority.
-        let coldCapture=(target?.purpose=="capture" || next?.purpose=="capture") &&
-            lastAction=="off" && fullOff(driver,wall:clockWall)
-        return coldCapture && acceptsObservation(capturedAt:stamp,now:clockNow,requireDarkEvidence:true)
+        // The camera can confirm a placement before the first motor start.
+        // Keep that camera identity while the game switches to dark standby.
+        let retiredPoint=target?.purpose=="capture" || next?.purpose=="capture" || allowTargetlessStandby
+        return retiredPoint && lastAction=="off" && fullOff(driver,wall:clockWall) &&
+            acceptsObservation(capturedAt:stamp,now:clockNow,requireDarkEvidence:true)
     }
     private func setTarget(_ value: Target?, accepting:Target?=nil,allowTargetlessStandby:Bool=false) {
         let allowsStandby=value==nil && allowTargetlessStandby
@@ -530,15 +532,15 @@ final class PhysicalGuidanceCoordinator {
                 (d.sequence==sequence || d.sequence==retainOnlyPredecessor?.from) &&
                     confirmsExistingDarkStandby(d,wall:clockWall)
             }==true
-        let coldCapture=continuesColdCaptureObservation(value)
-        let oldDarkObservation=(held || coldCapture) && input.tracing && clearAt.map {
+        let coldBoard=continuesColdBoardObservation(value,allowTargetlessStandby:allowsStandby)
+        let oldDarkObservation=(held || coldBoard) && input.tracing && clearAt.map {
             acceptsObservation(capturedAt:$0,now:clockNow,requireDarkEvidence:true)
         }==true
         resetSafetyFrameScope()
         // Standing authority belongs to the same game and setup. The
         // capture-time floor and empty-evidence reset belong to the new target.
-        if mayPublishFrames && !held && !coldCapture {revokeWorkerPublication()}
-        if (held || coldCapture) && input.tracing {
+        if mayPublishFrames && !held && !coldBoard {revokeWorkerPublication()}
+        if (held || coldBoard) && input.tracing {
             let capture=target?.purpose=="capture" || value?.purpose=="capture"
             effects.append(.trace(capture ? "capture_dark_observation_retained":"ordinary_turn_standby_retained",
                 fields:["streamEpoch":streamEpoch.uuidString,"move":String(value?.moveNumber ?? 0),
@@ -568,13 +570,12 @@ final class PhysicalGuidanceCoordinator {
         reason=retainFault ? previousReason:value == nil ? "no_pending_move":value?.purpose=="centering" ? "centering_requested":value?.purpose=="capture" ? "capture_requested":"move_received"
         requestReconcile()
     }
-    private func markAcceptedPoint(_ value:Target) {
+    private func markAcceptedPoint(_ value:Target,allowTargetlessStandby:Bool=false) {
         guard let target,target==value,target.purpose==nil,value.source=="ai",
               let session=playSession,session.source==value.source,session.session==value.session,
               session.size==value.size else {return}
-        // A sighting is only an inhibition. The saved, accepted move is the
-        // terminal event for this exact dark camera recovery. Release it before
-        // changing target so a verified stationary hold keeps its camera epoch.
+        // Complete the optical request before switching the target. Capture
+        // cleanup still requires its own board agreement and save.
         if transientRecovery.isRetainedCameraPending,ordinaryAIPlacement==value,
            let driver,let receipt=retainedCameraReceipt(driver,wall:clockWall),
            transientRecovery.canCompleteHeldTarget(value,scope:recoveryScope,receipt:receipt,now:clockNow) {
@@ -582,20 +583,7 @@ final class PhysicalGuidanceCoordinator {
         }
         // Retire the preparation and its accepted target in one standby revision.
         alignmentPreparation=nil
-        setTarget(nil,accepting:value)
-    }
-    private func markAcceptedCapture(_ value:Target,next:Target?,capturedAt:Double,now:Double) {
-        guard value==target,value.purpose=="capture",belongsToBoardPlay(value),
-              belongsToBoardPlay(next),next.map({$0.purpose=="capture" && $0.moveNumber==value.moveNumber && $0 != value}) ?? true,
-              let driver,confirmsDarkHold(driver,wall:clockWall),
-              let receipt=retainedCameraReceipt(driver,wall:clockWall),
-              transientRecovery.canCompleteHeldTarget(value,scope:recoveryScope,receipt:receipt,now:clockNow),
-              cameraHand==false,acceptsObservation(capturedAt:capturedAt,now:max(now,clockNow),requireDarkEvidence:true)
-        else {return}
-        // The game has persisted the stable removal. Acknowledge that exact
-        // prisoner before any new target earns its own post-completion evidence.
-        transientRecovery.reduce(.cancel)
-        setTarget(next,accepting:value)
+        setTarget(nil,accepting:value,allowTargetlessStandby:allowTargetlessStandby)
     }
     private func prepareAlignment(session: UUID, moveNumber: Int, size: Int) {
         if let p=alignmentPreparation,p.session==session,p.moveNumber==moveNumber,p.size==size {return}

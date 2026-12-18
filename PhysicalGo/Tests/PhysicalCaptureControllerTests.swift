@@ -125,7 +125,7 @@ import Foundation
   var before=single.cells;before[0]="white";before[1]="empty"
   feed(single,before);check(single.laser.target?.purpose==nil && single.guidanceTarget?.col==1,"AI placement precedes prisoners")
   before[1]="black";feed(single,before)
-  check(single.laser.target?.purpose=="capture" && single.captureGuidancePoint==0,"Independent placed witness changes laser purpose")
+  check(single.laser.target==nil && single.captureGuidancePoint==0,"Independent placement witness retires the beam and shows the prisoner")
   check(single.snapshot!.pendingPlacement && single.snapshot!.moves.count==5,"Capture guidance cannot finish logical placement or append a move")
   check(single.guidanceTarget==nil,"Confirmed AI stone no longer shows an unplaced blue ring")
   check(!single.captureCleanupPending && single.timing.anchor != nil,"Single capture retains running next-player clock")
@@ -136,7 +136,7 @@ import Foundation
   feed(single,single.cells)
   check(!single.snapshot!.pendingPlacement && single.snapshot!.captureIndication==nil && single.phase == .human,"Full board agreement alone closes placement/capture")
   var extra=single.cells;extra[0]="white";feed(single,extra)
-  check(single.laser.target?.purpose != "capture","Completed capture cannot resurrect from extra stone")
+  check(single.laser.target==nil && single.captureGuidancePoint==nil,"Completed capture cannot resurrect from extra stone")
   let multi=try fixture("multi",multi:true)
   var partial=multi.cells;partial[0]="white";partial[9]="white";feed(multi,partial)
   check(multi.captureCleanupPending && multi.timing.anchor==nil && multi.remainingCapturedStones==2,"Two prisoners preserve capture clock pause")
@@ -156,7 +156,7 @@ import Foundation
   check(multi.snapshot!.captureIndication==nil && !multi.captureCleanupPending && multi.timing.anchor != nil,"Full multiple cleanup resumes existing clock path")
   let human=try fixture("human",multi:false,humanCapture:true)
   var humanBoard=human.cells;humanBoard[0]="white";feed(human,humanBoard)
-  check(human.captureGuidancePoint==0 && human.laser.target?.purpose=="capture" && !human.snapshot!.pendingPlacement,"Single human capture needs no AI placement witness")
+  check(human.captureGuidancePoint==0 && human.laser.target==nil && !human.snapshot!.pendingPlacement,"Human capture uses the screen without waiting for an AI placement")
   check(human.snapshot!.moves.count==5 && human.phase == .checking,"Pending prisoner prevents requesting next AI move")
   human.centeringEnabled=true
   for _ in 0..<3 {
@@ -165,7 +165,7 @@ import Foundation
    o.capturedAt=now;o.handObstructed=false;o.centeringEvidence=[.init(color:.black,shape:StoneFootprint(row:3,col:3,center:.init(x:3.4,y:3.4),radiusCol:0.5,radiusRow:0.5,quality:0.98))]
    human.consume(o,now:now)
   }
-  check(human.centeringStone==nil && human.laser.target?.purpose=="capture","Capture suppresses optional centering even for a single prisoner")
+  check(human.centeringStone==nil && human.laser.target==nil,"Capture suppresses optional centering even for a single prisoner")
   for humanBlack in [true,false] {
    let folder=root.appendingPathComponent(humanBlack ? "new-human":"new-ai")
    try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)

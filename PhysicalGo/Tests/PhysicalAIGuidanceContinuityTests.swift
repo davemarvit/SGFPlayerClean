@@ -603,10 +603,18 @@ import Foundation
    board[b6]="black"
    for point in prisoners.prefix(removedOnReach) {board[point]="empty"}
    for (index,prisoner) in prisoners.enumerated().dropFirst(removedOnReach) {
-    try observeUntilPoint(prisoner)
+    for _ in 0..<10 {
+     if ai.captureGuidancePoint==prisoner {break}
+     try observeBoard()
+    }
+    let cleanup = try request(laser)
+    check(ai.captureGuidancePoint==prisoner && cleanup.action=="standby" &&
+          cleanup.target==nil && laser.target==nil,
+          "Recognized prisoner at index \(prisoner) has a screen marker in dark standby")
     check(ai.captureCleanupPending && ai.timing.anchor==nil &&
           ai.snapshot?.captureIndication?.removed==Array(prisoners.prefix(index)),
           "Each verified prisoner selection preserves the paused cleanup and removal ledger")
+    try receipt("holding")
     try blankForRemoval()
     board[prisoner]="empty"
    }
@@ -616,9 +624,8 @@ import Foundation
          ai.snapshot?.moves.last?.decisionReceivedAtUnix==moves.last?.decisionReceivedAtUnix,
          "Final clear accepts the original B6 decision once and returns to White")
    let parked = try request(laser)
-   let indicated = requests.filter {$0.action=="point"}.compactMap {$0.target.map {$0.row*19+$0.col}}
-   check(Set(indicated)==Set(prisoners.dropFirst(removedOnReach)),
-         "Never point back at B6 or at prisoners already cleared on the first reach")
+   check(requests.allSatisfy {$0.action=="standby" && $0.target==nil},
+         "Placement handoff and every prisoner removal keep the same game in dark standby")
    check(parked.action=="standby" && parked.target==nil && laser.frames.workerTicketIsCurrent(ticket) &&
          requests.allSatisfy {$0.action != "off" && $0.streamEpoch==epoch && $0.playSession==parked.playSession},
          "Recognized B6 capture and cleanup preserve the verified motor and camera session")
