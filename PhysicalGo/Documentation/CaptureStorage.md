@@ -1,3 +1,7 @@
+## December 18 — M11 staging on T9
+
+[M11 qualification and activation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/m11/Qualification.md>) · Signed 350 and host 91b80ab are inactive on the verified T9-backed APFS image. Storage review found 67.28 GB free internally, 0.89 GB for the installation estimate and 3 GB for play, leaving 63.40 GB above a 42 GB reserve requirement. The pending archive queue was empty. Keep this incident, active captures, current save, commissioned setup and rollback dependencies internal. The 349 capture registry matched. Verify 350 after installation and register the new pair before launch.
+
 ## December 18 — Installed O11 host and M11 incident
 
 [O11 through M11 and motor timing](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/o11/Trial.md>) · The installed host and rollback graph are registered internally. M11 is unresolved. Preserve the complete incident locally. Verified T9, zero pending bytes and no transfer failures at the idle scan. Internal space was 68.96 GB. Keep the active game, calibration, controller evidence and rollback inputs internal.
