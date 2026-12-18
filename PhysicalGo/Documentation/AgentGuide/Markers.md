@@ -6,7 +6,11 @@ A marker tells the human what needs attention. It must not invent an intended
 intersection, accept a move, remove a prisoner from history or reset a clock.
 Keep screen feedback, camera evidence, logical captures and laser targets distinct.
 
-## Existing AI marker priority
+## Screen-only capture policy · December 18
+
+[Placement-only change](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/capture-screen/Result.md>) · In AI play the placement laser retires when the camera confirms the placed stone. The remaining prisoner coordinate, board marker and count stay visible through removal. Keep the game and camera evidence rules below. Do not request a capture point, wait for a laser highlight or infer removal from loss of a dot. [Capture lighting notes](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/capture-screen/Lighting.md>) · Preserve the older protocol tests and recorded failures for the deferred optical feature.
+
+## Build 351 marker priority
 
 `PhysicalAI.syncGuidance` prioritizes **AI placement → captured stone → optional
 centering**. The next lower priority can proceed only when its evidence and phase
@@ -79,8 +83,8 @@ for rule ownership and [the test plan](../NextPhysicalTestPlan.md) for physical 
 Use the controlled fixtures and C1–C5/P1–P4 cases in
 [LaserCaptureCenteringTests.md](../LaserCaptureCenteringTests.md). Its initial
 pre-implementation audit is historical; the header explains what 0.252 superseded.
-The current order is ordinary moves/hand clearance, centering, then controlled
-single/multiple captures. Random AI play is an inefficient way to reach a specific
+Test ordinary placement and hand clearance, then single and multiple captures
+with a dark laser and the on-screen marker. Physical prisoner illumination is deferred. Random AI play is an inefficient way to reach a specific
 capture case.
 
 Offline entry points: `--capture-state-test`, `--capture-laser-test`,

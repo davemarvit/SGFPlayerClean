@@ -1,3 +1,15 @@
+## December 18 — screen-only capture replay
+
+[Screen capture tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/capture-screen/Result.md>) · The test used archived camera analysis bound to nine original images, kept on internal APFS. The isolated replay, simulated save and regression logs used verified T9. The final idle check reported 56.13 GB internal free and no transfer failures or pending bytes. Keep both N11 incidents protected. Recheck the reserve before a new release.
+
+## December 18 — second N11 recording
+
+[N11 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-cue/Trial.md>) · Preserve both incident sessions, the latest save, commissioning evidence and rollback inputs internally. The idle queue reported no failures with 57.43 GB available. [Smaller correction](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-halo/Qualification.md>) · Use the verified T9 image for the reproducible package and checks. Preflight projected 53.59 GB after host and trial writes. Repeat the check for a different release or session.
+
+## December 18 — N11 first optical fault
+
+[First 351 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-capture/Trial.md>) · Retain the first failed lit batch and exact dark map internally. [N11 correction](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-cue/Qualification.md>) · The host-only package and rehearsal use the existing verified T9 volume. Staging budget leaves 55.93 GB free including installation and a 3 GB trial. No removal of incident evidence.
+
 ## December 18 — N11 capture recovery
 
 [M11 capture recovery](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-capture/Qualification.md>) · The T9 staging volume PG351N11-b16bdff1560e holds the reproducible build and camera replay. Dark frame 834, the first mismatch and all M11 incident evidence remain in their original internal locations. Keep live data and rollback inputs internal and check the 42 GB floor after budgeting installation and 3 GB for this bounded capture.

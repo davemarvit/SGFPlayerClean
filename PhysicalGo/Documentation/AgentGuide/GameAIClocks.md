@@ -122,7 +122,8 @@ installation and the attended confirmation of the actual pending stone.
   downtime.
 
 The capture-indication ledger covers all legal captures, including single stones.
-It is separate from the threshold for a clock pause. See [Markers](Markers.md).
+The placement laser can finish before the saved move is complete. Screen prompts
+and camera-verified cleanup keep the same threshold for a clock pause. See [Markers](Markers.md).
 
 ## Rules and illegal input
 

@@ -2,6 +2,16 @@
 
 Use the [integration checklist](IntegrationChecklist.md) for the current installation, position, controller state and attended checks. The [restart and play map](RestartAndPlay.md) traces the checks on each turn.
 
+## Placement laser and screen-only captures
+
+[Placement-only change](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/capture-screen/Result.md>) · The native game keeps the legal capture list and placement witness. It can end the optical placement request while the move still awaits cleanup. The camera supplies the evidence for each removal. The screen shows the coordinate and remaining count. Supervised motor standby can remain stationary with the beam dark. Hand entry and missing clearance cannot authorize motion or light. Real hardware faults retain the existing response. No laser capture target, acknowledgment of a laser-guided removal or optical verification of a prisoner is needed in this mode. Pause the M11 recovery before White 120.
+
+## Build 351 capture correction after a broad return
+
+[N11 correction](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-cue/Qualification.md>) · Use the camera’s current map and projected center to distinguish the named prisoner from a neighbor touched by reflected light. Fresh dark and lit readings verify the same prisoner. Only a uniquely attributed center within tolerance can indicate. For a local near miss, correct in darkness under the original feedback work and travel limits. Use a new optical measurement before the cue. The recorded overlap order never selects the stone.
+
+[N11 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-cue/Trial.md>) · In build 351, PhysicalAI.observeCaptures tracks camera evidence and saves confirmed removals. PhysicalAIView displays the coordinate and the count. PhysicalAI.syncGuidance also requests laser illumination when enabled. An optical fault can still interrupt that release. The existing camera-only path can recognize a completed position with the laser disconnected. [Smaller correction](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-halo/Qualification.md>) · The uninstalled host changes dark aiming only.
+
 ## Verified origin during AI capture cleanup in build 351
 
 [M11 capture recovery](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-capture/Qualification.md>) · The game supplies prisoner identity and color, the camera supplies current readings and outlines, and the controller supplies a verified stationary origin. During a brief camera gap the beam goes dark. A supervised motor hold can persist at a proven stationary position. Resuming guidance needs fresh, matching evidence with clearance younger than 200 ms. The existing 2.5 s unknown-camera budget still applies. After a real power loss, require fresh cold admission. Preserve the full OFF paths for faults and explicit stops.
