@@ -1,5 +1,10 @@
 # Camera, hand clearance and stone recognition
 
+## December 17 — Along-edge placement · offline
+
+PhysicalBoardTransitionEvidence.reconcile evaluates a weak neighbor along the same perimeter using the current printed line, exterior wood, a separately located Black outline and the established inward Black stone. The AI controller still requires three stable observations. Compare reference pixels with the archive’s own referenceCalibration. The broker’s binding grid identifies the setup. [A2 trial and offline fixes](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/a2-continuous/Trial.md>)
+
+
 ## December 16 — D8, E6 and interrupted clocks tested offline
 
 Candidate native `952df57` and host `f5352a8` are offline changes. Installed Physical Go 0.336 build 337 (`091bee9`) and host `c36c3c5` still exhibit the failures. No install, reset, calibration change, retrospective clock edit or physical retest.

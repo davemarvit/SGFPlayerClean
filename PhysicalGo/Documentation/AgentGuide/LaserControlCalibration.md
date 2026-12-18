@@ -1,5 +1,10 @@
 # Laser control, calibration and thermal holding
 
+## December 17 — Accepted placement during dark camera recovery · offline
+
+PhysicalGuidanceCoordinator keeps the same cameraRecoveryTarget and retainOnly during a provisional AI stone sighting. A matching saved point can produce a newer ordinary standby with reason point_accepted and completedTarget. LeaseGate and FeedbackWorkHandoff require the same session, camera, epoch, target, setup, quiescent worker, verified hold, current telemetry and unexpired limits. Completion does not issue a serial command. A missing terminal request or a generic successor still stops guidance. [A2 trial and offline fixes](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/a2-continuous/Trial.md>)
+
+
 ## December 17 — D6 launcher alignment qualified offline
 
 On the ordinary three-view launcher path, the candidate fits one reference per READY phase and verifies subsequent views against it. A distributed pair of adjacent physical sides supports rigid registration with matched surface details anywhere on the board. No per-quadrant crossing quota applies to that fit. Sparse edge samples still need corroboration. Reuse refusal preserves the reference and failing image. The installed launcher still fits every image. A failed check before READY does not exercise the lit cue. See [restart and play](../RestartAndPlay.md) and the [Startup qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d6-rim/Result.md>).
