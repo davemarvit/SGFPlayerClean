@@ -1,3 +1,9 @@
+## December 18 — T9 and frame audit
+
+[December 18 storage audit](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/audit-20261218/Report.md>) · At 00:21 PST internal free space was 44.48 GB with Time Machine copying. The verified T9 had 3.08 TB free. Recheck capacity before installation. The prior-size estimate of 45.56 GB includes the 42 GB reserve, 3 GB trial and 0.56 GB for a separate host copy with overhead. No originals or snapshots were removed. Preserve the O11 decision and first fault.
+
+The proposed first copy batch contains 26.079 GB of November backups and 1.427 GB of R23 and R32 recordings before companions. Preserve the original timing and evidence. A separate 3.845 GB of reproducible test output and compiler caches showed zero APFS private bytes during the scan. Check again after backup and review specific removal with Dave. The 0.079 Vision distance between dark and illuminated O11 demonstrates why similarity cannot authorize deletion.
+
 ## December 18 — White N11 trial closed
 
 Internal APFS had 45.43 GB free at closure, below the 100 GB review threshold. The storage check reported no pending or failed transfers. Keep the 42 GB reserve plus budgeted writes. Active release, rollback, live trial receipts and the O11 incident remain on internal APFS. [Verified controller shutdown](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/n11-349-2/session/closed.json>) · [N11 and O11 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-release/Trial.md>)

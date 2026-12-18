@@ -6,7 +6,7 @@ Nine fresh views matched all 361 intersections across three readiness gates. Nat
 
 Keep O11 empty and retain the decision, SGF, clock balances, calibration and first fault. [O11 flash replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-release/Flash.md>) · Host 7c5fb89 resolved the isolated flash offline. Qualify a build 349 host package and recovery runner against the preserved checkpoint before installation. Get fresh attendance and verify the unchanged position, clearance and OFF before resuming. Keep the hand-clearance limit strictly under 200 ms.
 
-Internal free space was 45.19 GB at 00:10 PST. A separate host copy at the prior 361 MiB size plus a 3 GB trial exceeds the space above the 42 GB reserve. Recheck actual APFS allocation and the trial budget before installing. No cleanup was authorized.
+[December 18 storage audit](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/audit-20261218/Report.md>) · At 00:21 PST internal free space was 44.48 GB with Time Machine copying. The verified T9 had 3.08 TB free. Recheck capacity before installation. The prior-size estimate of 45.56 GB includes the 42 GB reserve, 3 GB trial and 0.56 GB for a separate host copy with overhead. No originals or snapshots were removed. Preserve the O11 decision and first fault.
 
 ## December 18 — Preflight before White N11 acceptance
 
