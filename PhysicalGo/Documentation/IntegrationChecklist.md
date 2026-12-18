@@ -6,6 +6,8 @@ Nine fresh views matched all 361 intersections across three readiness gates. Nat
 
 Keep O11 empty and retain the decision, SGF, clocks, calibration and first fault. [O11 relative area replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-release/SpotSize.md>) · Source 16e305c passed the archived failures and 20% boundary tests. Qualify the build 349 host package and paused recovery runner before installation. Get fresh attendance and verify the unchanged position, clearance and OFF before resuming. Keep hand clearance strictly under 200 ms.
 
+[Automatic T9 copies](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/Guide.md#automatic-t9-copies>) · A local background job checks new completed sessions hourly and on queue changes. It copies and verifies eligible attended recordings after safe closure. Keep the game, active recording, unresolved evidence and rollback inputs internal. Originals require separate retirement approval. O11 remains protected.
+
 [Capacity after snapshot removal](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/execute-20261218/Report.md>) · The Mac had 70.57 GB free at 01:16 PST. macOS reclaimed the older snapshot. Dave approved removal of the December 18 00:11:17 local snapshot, releasing 26.13 GB. The 01:06:08 external backup remains. Recompute the release and play budget before activation. Keep the 42 GB reserve plus expected writes.
 
 ## December 18 — Preflight before White N11 acceptance

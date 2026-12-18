@@ -1,3 +1,7 @@
+## December 18 — Automatic closed-session copies enabled
+
+[Automatic T9 copies](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/Guide.md#automatic-t9-copies>) · A local background job checks new completed sessions hourly and on queue changes. It copies and verifies eligible attended recordings after safe closure. Keep the game, active recording, unresolved evidence and rollback inputs internal. Originals require separate retirement approval. O11 remains protected. The existing internal capture root remains unchanged. Native incident and diagnostic tickets still require review.
+
 ## December 18 — Offline cleanup and recovery verified
 
 [Capacity after snapshot removal](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/execute-20261218/Report.md>) · The Mac had 70.57 GB free at 01:16 PST. macOS reclaimed the older snapshot. Dave approved removal of the December 18 00:11:17 local snapshot, releasing 26.13 GB. The 01:06:08 external backup remains. Recompute the release and play budget before activation. Keep the 42 GB reserve plus expected writes. Keep live paths internal. The earlier R6 USB reset and R8 recorder backlog remain relevant to any future external-storage trial.
