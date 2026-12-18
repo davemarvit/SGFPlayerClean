@@ -1,6 +1,10 @@
+## December 18 — Automatic removal after verified restore
+
+**December 18 · PG-W17 / DATA-01 retention.** [Automatic image removal](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/Guide.md#automatic-image-removal>) · Enabled at 01:38:27 PST for future sessions. All 39 checks passed. The [T9 restore test](/Volumes/T9/PhysicalGo/Reviews/archive-agent-1hgq1zlp/roundtrip.json) verified two synthetic trials, removal of only older images, preservation of the newer checkpoint and retrieval of the older images. Dave approved T9 as the sole remaining copy for these eligible images. No historical images retired.
+
 ## December 18 — Automatic closed-session copies enabled
 
-[Automatic T9 copies](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/Guide.md#automatic-t9-copies>) · A local background job checks new completed sessions hourly and on queue changes. It copies and verifies eligible attended recordings after safe closure. Keep the game, active recording, unresolved evidence and rollback inputs internal. Originals require separate retirement approval. O11 remains protected. The existing internal capture root remains unchanged. Native incident and diagnostic tickets still require review.
+[Automatic T9 copies](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/Guide.md#automatic-t9-copies>) · A local background job checks new completed sessions hourly and on queue changes. It copies and verifies eligible attended recordings after safe closure. Keep the game, active recording, unresolved evidence and rollback inputs internal. [Automatic image removal](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/Guide.md#automatic-image-removal>) · Dave approved T9 as the sole copy of unneeded images from future clean attended sessions after full restore verification and operational dependency checks. Keep the latest clean checkpoint, incidents, game, calibration, controller receipts and rollback inputs internal. Earlier copy-only approvals remain unchanged. O11 remains protected. The existing internal capture root remains unchanged. Native incident and diagnostic tickets still require review.
 
 ## December 18 — Offline cleanup and recovery verified
 
