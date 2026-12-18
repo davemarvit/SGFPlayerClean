@@ -1,5 +1,9 @@
 # Resume Physical Go
 
+Read the [current integration checkpoint](IntegrationChecklist.md) for the installed release, the verified position and the next attended step. Check the [roadmap](ImplementationRoadmap.md) for the order of remaining work.
+
+Follow the [current controller handoff](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/f7-controller/Handoff.md>) through the history divider. The entries below record earlier sessions.
+
 ## December 16 — D8, E6 and interrupted clocks tested offline
 
 **Paused through White 92 E6.** White D5 stays and Black D6 is captured. Black 93 D8 is the saved reply, still unplaced. Keep D8 empty and hold White 94. The app and driver remain closed. Last shutdown confirmed full OFF without a controller mismatch.

@@ -4,16 +4,17 @@ Resume Physical Go calibration-to-play integration in PG-W07 and PG-W05. The nex
 
 Read these files first.
 
+- [Design principles](DesignPrinciples.md).
 - `/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/ImplementationRoadmap.md`, especially PG-W07.
 - `/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/IntegrationChecklist.md` and `/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/NextPhysicalTestPlan.md` for current installation, closed hardware evidence and the attended gate.
 - `/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/AdaptiveBoardMapSpecification.md`, `/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/DesignAndDecisionHistory.md` and `/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/AgentGuide/Architecture.md` for the contracts and prior decisions.
 - Before accessing camera captures, follow `/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/CaptureStorage.md` and resolve the current root with `python3 -B /Users/Dave/SGFPlayerClean/PhysicalGo/scripts/capture_storage.py --root`. Use camera-only evidence for board work. Dave requires advance notice for a desktop screenshot. Active calibration files, recordings, setup/game files, and the installed release stay outside the separate T9 archive work.
 
-## Starting evidence
+## December 10 calibration evidence
 
-- The installed pair is signed native Physical Go 0.322 build 323, native commit `5efe3b45386125b7f71cd71676db5c5102c0c878`, host `da06a14f1953108ca8d63e27b91f5e34f9197419`, and controller v44. The installed host's response binding is for historical setup `1abc969f25bc0666`. The measured ray/plane candidate is for setup `27da7e5c6f07662c`. Treat their startup admission and transfer as open. The installed adaptive runtime uses its affine path.
-- The earlier game was archived and the fresh empty-board setup was selected. The latest calibration run closed with healthy full OFF, both serial endpoints released and protected setup/game files preserved. The new guided game has yet to begin. Treat that receipt as historical closure evidence and verify current conditions before any physical action.
-- The three separately timed clean sparse stages totaled 110.650 seconds across camera check, stationary admission and sparse collection. The 82.073-second sparse wrapper collected nine fitting points and three separately held-out, in-support landings. Median held-out error was 0.028 cells. Offline fit and scoring replay took 19 ms. Actual in-app startup and gameplay have yet to be timed.
+- The pair at the December 10 calibration checkpoint was signed native Physical Go 0.322 build 323, native commit `5efe3b45386125b7f71cd71676db5c5102c0c878`, host `da06a14f1953108ca8d63e27b91f5e34f9197419`, and controller v44. That host's response binding was for historical setup `1abc969f25bc0666`. The measured ray/plane candidate is for setup `27da7e5c6f07662c`. Treat their startup admission and transfer as open. That release used the affine path. Use the integration checklist and roadmap for the current release and PG-W07 status.
+- The earlier game was archived and the fresh empty-board setup was selected. The latest calibration run closed with healthy full OFF, both serial endpoints released and protected setup/game files preserved. The guided game had yet to begin at that checkpoint. Treat that receipt as historical closure evidence and verify current conditions before any physical action.
+- The three separately timed clean sparse stages totaled 110.650 seconds across camera check, stationary admission and sparse collection. The 82.073-second sparse wrapper collected nine fitting points and three separately held-out, in-support landings. Median held-out error was 0.028 cells. Offline fit and scoring replay took 19 ms. That calibration run omitted in-app startup and gameplay timing.
 - The frozen fit scored a median of 0.108 cells and a maximum of 0.378 across all nine planned regional endpoints. These are representative physical checks. Runtime inverse proposals remain bounded by their admitted measured-pose support. After reconnect, the laser-off hold observed pan 2565–2566 and tilt 2142. The fresh dot at the exact prior pose 2566/2142 differed by 0.00752 cells. Reuse the retained evidence while its setup and provenance remain applicable.
 
 Use evidence from this base directory:

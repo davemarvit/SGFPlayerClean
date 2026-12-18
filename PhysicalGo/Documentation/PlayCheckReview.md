@@ -1,5 +1,7 @@
 # Which checks does Physical Go need to keep playing?
 
+The entries below record earlier investigations. See the [current integration checkpoint](IntegrationChecklist.md) for the installed release and the [roadmap](ImplementationRoadmap.md) for pending work.
+
 **White 102 ready offline.** Signed 0.343 build 344 (8e0902a) and host c398dcc are staged and inactive. Build 343 and host 73edfcf remain installed with AimControl v44. The accepted B6 save and paused clock balances are unchanged. [White 102 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/w102-ready/Result.md>) · [Attended procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/w102-ready/Attended.md>)
 
 **B6 accepted.** Two scheduled refreshes restored B6. The thermal proof fault did not recur. The specific interrupted-write path was exercised offline only. The trial observer timed out during cleanup. Three paused views matched the final board. After separate approval, three fresh views matched again and native camera-only Resume saved the capture once, then paused. [B6 physical and camera results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/b6-ack/Trial.md>) Nine GA commands followed the cue without a capture point request. The White 102 runner now gives confirmed capture cleanup its own bounded window.

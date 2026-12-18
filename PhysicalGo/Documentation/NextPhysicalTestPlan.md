@@ -1,5 +1,9 @@
 # Next attended Physical Go test
 
+Read the [current integration checkpoint](IntegrationChecklist.md) for the installed release, the verified position and the next attended step. Check the [roadmap](ImplementationRoadmap.md) for the order of remaining work.
+
+Follow the [current controller handoff](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/f7-controller/Handoff.md>) through the history divider. The entries below record earlier sessions.
+
 ## December 16 — White 96 F8 accepted, Black 97 E7 paused
 
 **Black 93 D8, White 94 E5, Black 95 B5 and White 96 F8 were each accepted once.** Black 97 E7 is saved and unplaced. Leave E7 vacant and hold White 98. No captures or cleanup. Three final views matched all 361 points. Clocks paused, app and driver closed, full OFF confirmed, no controller mismatch or reset.

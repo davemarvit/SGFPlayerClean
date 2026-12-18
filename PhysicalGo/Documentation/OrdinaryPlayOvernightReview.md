@@ -1,5 +1,7 @@
 # Ordinary play: evidence and overnight repair review
 
+The entries below record earlier investigations. See the [current integration checkpoint](IntegrationChecklist.md) for the installed release and the [roadmap](ImplementationRoadmap.md) for pending work.
+
 <!-- manual-placement-0280-installed:start -->
 **Current checkpoint — November 30 morning: 0.280/build281 is installed, pinned and independently verified. Firmware remains v44. App/camera/driver are CLOSED; physical laser power remains DISCONNECTED per Dave. No active READY. Preserve 18 physical stones / 18 logical moves: White D6 is already placed, with acceptance still pending. Do not place D6 again, aim at it, or start Black before attended acceptance.** Paused clocks remain Black 2602.56209045765 / White 95.67349762585945 seconds.
 

@@ -1,3 +1,11 @@
+## December 18 — White N11 trial closed
+
+Internal APFS had 45.43 GB free at closure, below the 100 GB review threshold. The storage check reported no pending or failed transfers. Keep the 42 GB reserve plus budgeted writes. Active release, rollback, live trial receipts and the O11 incident remain on internal APFS. [Verified controller shutdown](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/n11-349-2/session/closed.json>) · [N11 and O11 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-release/Trial.md>)
+
+## December 18 — Build 349 installed and registered
+
+The active release and build 348 rollback are registered on internal APFS. The original staging and isolated rollback evidence stay on the verified T9. Keep active records and the first observed mismatch internal. [Release and rollback registration](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-release/registration.json>)
+
 ## December 17 — Signed 349 staged on T9
 
 [Signed 349 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-release/Qualification.md>) · Installed 348 and staged 349 both resolve to the internal ActiveCaptures registry. The app and host rehearsal used T9 copies. No migration or cleanup. Internal space remains below 100 GB. Budget installation plus 3 GB of monitored play and preserve the 42 GB reserve. Keep continuous recording off. Start closure at 42.5 GB free or a 2.5 GB decline.
@@ -263,7 +271,7 @@ The first sandboxed root query failed because DiskManagement was inaccessible. T
 
 ---
 
-# Current status — December 6, 2026, verified T9 history and active T9 recording root
+# Historical checkpoint — December 6, 2026, verified T9 history and active T9 recording root
 
 Dave approved new recordings at `/Volumes/T9/PhysicalGo/Captures` and requested consolidating the existing library there. Root acknowledges the capture contract as app/release and laser/analysis owner and coordinates all writers. Game, clocks, calibration and live bridge state stay outside this recording move. Cloud transfer and Drive changes remain deferred.
 
@@ -356,9 +364,9 @@ Evidence: /Users/Dave/Documents/SGF PLayer/work/game-position-install-20261202/i
 
 ---
 
-# Capture storage contract
+# Historical capture storage contract — December 1, 2026
 
-Status: preparation only, December 1, 2026. Dave identified
+Status at preparation, December 1, 2026. For the current root and installed verification, use the latest checkpoint at the top of this page. Dave identified
 `/Users/Dave/SGFPlayerClean/PhysicalGo/Captures` as the data to eventually store
 in Google Drive. He explicitly requires application and agent coordination before
 moving anything. No capture has been moved, deleted, uploaded or redirected by
@@ -443,7 +451,7 @@ its timing checks.
    moves, deletions, symlink replacements or background transfers are authorized
    by this preparation request.
 
-## Current acknowledgement ledger
+## Acknowledgement ledger at preparation
 
 - Storage preparation: published in the canonical app instructions, agent guide,
   integration checklist, continuation handoff, laser instructions/shared outgoing
