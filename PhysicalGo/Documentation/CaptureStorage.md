@@ -1,3 +1,7 @@
+## December 17 — Build 346 installed
+
+The installed app passed the capture registry check. The active host and rollback inputs are catalogued. Keep the unresolved Q14 evidence on internal APFS. T9 was verified and internal free space was about 81 GB at closure.
+
 ## December 17 — Build 346 staged
 
 [346 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/a2-finish/Readiness.md>) · Installed 345 and signed candidate 346 both resolved the same registered internal ActiveCaptures root, APFS volume and configuration digest. Offline recognition and White 104 rehearsal used the verified T9. Available internal space was about 83 GB against a 62.7 GB activation budget including the recorder reserve. Recheck before installation and play. No migration or deletion occurred.
