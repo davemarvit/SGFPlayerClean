@@ -106,6 +106,38 @@ import Foundation
         func json(_ r:R) throws -> [String:Any] {
             try JSONSerialization.jsonObject(with:encoder.encode(r)) as! [String:Any]
         }
+        // S9. The stone can be recognized while a hand is still crossing
+        // the camera, or after a clear frame has restored ordinary standby.
+        for covered in [true,false] {
+            let rig=try Rig()
+            rig.send(.prepareAlignment(session:rig.session.session,moveNumber:rig.target.moveNumber,size:19))
+            let preparation=try require(rig.request.alignmentPreparation)
+            check(rig.request.action=="point","Aiming keeps the prepared position")
+            try rig.deliver("adequate")
+            rig.now+=0.01
+            rig.send(.suppress("verified_dot_changed"))
+            if covered {rig.camera(hand:true)}
+            let before=rig.request!
+            check(before.action=="standby" && before.retainOnly==covered,"Stop the beam on placement")
+            rig.now+=0.05
+            try rig.deliver("holding")
+            if covered {rig.camera(hand:nil,valid:false)}
+            rig.send(.suppress("stone_seen_at_target"))
+            let after=rig.request!
+            check(before.reason=="verified_dot_changed" && after.reason != before.reason,
+                  "Change the placement reason while stopped")
+            check(after.sequence==before.sequence,"Seeing the stone updates the existing standby")
+            func command(_ request:R) throws -> NSDictionary {
+                var fields=try json(request)
+                for key in ["sentAtUnix","expiresAtUnix","reason"] {fields.removeValue(forKey:key)}
+                return fields as NSDictionary
+            }
+            let first=try command(before),last=try command(after)
+            check(first==last,"A change of reason cannot mutate a standby command")
+            check(after.alignmentPreparation==(covered ? nil:preparation) && after.target==nil,
+                  "Retain-only never requests alignment work")
+            check(rig.coordinator.alignmentPreparation==preparation,"Keep the original turn for a possible withdrawal")
+        }
         // A2. An empty withdrawal resumes pointing. A positive sighting
         // must instead preserve the same bounded dark hold until saved.
         for accept in [true,false] {

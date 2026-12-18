@@ -1536,7 +1536,9 @@ final class PhysicalGuidanceCoordinator {
         let request=Request(schemaVersion:wireSchema,producer:producer,sequence:sequence,sentAtUnix:wall,expiresAtUnix:wall+0.6,
                             action:action,reason:requestReason,
                             target:(wireSchema==2 && action=="off") || action=="standby" || target?.purpose=="capture" && !capable ? nil:target,cameraContext:cameraContext,streamEpoch:streamEpoch,
-                            alignmentPreparation:enabled && reason != "verified_dot_changed" && !(wireSchema==2 && action=="off") ? alignmentPreparation:nil,
+                            // Preparation is part of the immutable command. A new explanation for
+                            // the same standby must never add or remove it during a heartbeat.
+                            alignmentPreparation:enabled && retainOnly != true && !(wireSchema==2 && action=="off") ? alignmentPreparation:nil,
                             playSession:wireSchema==2 ? playSession:nil,retainOnly:retainOnly,
                             cameraRecovery:recoveryTarget != nil ? true:nil,cameraRecoveryTarget:recoveryTarget,
                             completedTarget:action=="standby" ? acceptedCompletion?.cameraRecoveryIdentity:nil)
