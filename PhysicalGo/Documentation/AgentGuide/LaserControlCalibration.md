@@ -1,3 +1,7 @@
+## December 17 — Placement command renewal
+
+[S9 diagnosis and recovery](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/s9-placement/Result.md>) · Build 348 keeps alignment preparation out of retain-only commands. The original preparation stays with the turn. Explanatory changes must not change any immutable command field. Check request-watch and the production LeaseGate before interpreting an unclassified fault as a controller fault.
+
 # Laser control, calibration and thermal holding
 
 ## December 17 — Accepted placement during dark camera recovery · offline

@@ -1,3 +1,11 @@
+## December 17 — Signed 348 staged on T9
+
+[Offline verification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/s9-host/offline.json>) · T9 UUID and mounted APFS image verified. The image label retains the staging helper’s PG347 prefix. The signed app inside is build 348. 347 is installed. Budget 0.687 GB for internal copies plus 10 GB recording and 42 GB reserve. About 80.88 GB free at qualification, below the review threshold. No pending copies or transfer failures. Register the installation and its 347 rollback after activation.
+
+## December 17 — Signed 347 installed
+
+[M16 and R10 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/shared-board/Trial.md>) · The installed capture registry matched the protected internal root. Host 7552783 and the 346 rollback are registered. The S9 incident stays local. Verified T9 receives reproducible staging. About 83 GB remained internally after full OFF with zero pending transfer bytes or failures.
+
 ## December 17 — Build 346 installed
 
 The installed app passed the capture registry check. The active host and rollback inputs are catalogued. Keep the unresolved Q14 evidence on internal APFS. T9 was verified and internal free space was about 81 GB at closure.
