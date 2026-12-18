@@ -1,3 +1,7 @@
+## December 17 — Signed 349 staged on T9
+
+[Signed 349 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-release/Qualification.md>) · Installed 348 and staged 349 both resolve to the internal ActiveCaptures registry. The app and host rehearsal used T9 copies. No migration or cleanup. Internal space remains below 100 GB. Budget installation plus 3 GB of monitored play and preserve the 42 GB reserve. Keep continuous recording off. Start closure at 42.5 GB free or a 2.5 GB decline.
+
 ## December 17 — Host 17b0dad installed and registered
 
 [P14 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/p14/Trial.md>) · [Registration](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/p14/release/registration.json>) protects the internal host and rollback dependencies. P14 evidence remains internal. Idle queue had no pending copies or transfer failures. Internal space fell to 65.4 GB after closure, below the review threshold. Recheck the full budget before another session.
