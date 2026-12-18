@@ -2,7 +2,7 @@
 
 Internal free space recovered from 10.4222 GB to 102.7786 GB after Dave authorized removal of eight verified download caches. Dave then authorized removal of redundant local copies. Removed 4,199 generated December 7 replay PNGs (9.554 GB) after complete T9 comparison and independent APFS reconstruction from 29 retained inputs. All camera originals remain local. The immediate free-space reading stayed at 102.2 GB with a pre-cleanup snapshot present. [Replay cleanup](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/local-cleanup/Result.md>) Use T9 whenever possible for completed work and notify Dave. Live recording stays on internal APFS. [Storage recovery](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/Result.md>)
 
-**White 104 F17 accepted. Black 105 Q14 decided, saved and unplaced. Hold White 106.** Keep Black A2 and White F17 in place, Q14 empty and everything else unchanged. No captures at Q14. Signed 0.345 build 346 (e7b92e5), host 3e14a6b and AimControl v44 installed. App paused after an optical fault, laser recheck pending. Full OFF verified and both ports free. Black 461.10826691433977 s and White 10246.567584876939 s paused. Preserve game, decision, evidence, SGF, calibration and the exclusive 200 ms safety limit.
+**White 104 F17 accepted. Black 105 Q14 decided, saved and unplaced. Hold White 106.** Keep Black A2 and White F17 in place, Q14 empty and everything else unchanged. No captures at Q14. Signed 0.345 build 346 (e7b92e5), host d158772 and AimControl v44 installed. App paused after request 64, laser recheck pending. Full OFF verified and both ports free. Black 461.10826691433977 s and White 10263.129666960253 s paused. Preserve game, decision, evidence, SGF, calibration and the exclusive 200 ms safety limit.
 
 ## Ordered active work
 
@@ -10,7 +10,7 @@ Internal free space recovered from 10.4222 GB to 102.7786 GB after Dave authoriz
 
 | Order / ID | Status and next bounded step | Exit evidence |
 | --- | --- | --- |
-| PG-W05 / GEO-03 / LAS-02 / TEST-01, Black 105 Q14 | [Q14 action checks](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/q14-action/Result.md>) · d158772 staged, build 346 paused. Confirm attendance and board before activation. | Verify laser recheck, original decision, sustained placement and native acceptance. Continue attended play on authorization. |
+| PG-W05 / GEO-03 / LAS-02 / TEST-01, Black 105 Q14 | [Q14 fringe replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/q14-fringe/Result.md>) · fae8317 staged. Build 346 paused on d158772 after sequence 64. | Fresh attendance for installation. Verify recheck, board, sustained Q14 indication and acceptance. Continue attended play on authorization. |
 | PG-W05 / HOLD-01 / THERM-01, repeated motor starts | Human standby entered correctly but four starts occurred. Requests 29, 39 and 45 went OFF during camera uncertainty. | Replay admission, interruption and lease timing before changing recovery. Preserve thermal, controller and 200 ms boundaries. |
 | PG-W05 / HOLD-01 / ARCH-02, placement during dark recovery | The A2 camera save used no driver. Q14 failed before the cue. | Verify exact target handoff during a future guided placement. |
 | PG-W15 / PLAY-02 / TEST-01, restart from history | [A2 retry and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/a2-ready/Trial.md>) · A3 again had all labels matching but only three grid marks. Three new views passed. The bridge checkbox also needed a repeat after camera startup. | Test delayed controls and history comparison with the retained A3 view and a real changed stone. |
@@ -92,6 +92,8 @@ Dave accepted the simplified closed-loop direction and asked root to execute wit
 | PG-W05 / TIME-01 / CAM-03, faster return after an empty reach | **Low priority at Dave’s request.** [A2 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/a2-continuous/Trial.md>) · New point request to TRACK was 2.78 s. Physical withdrawal time was not recorded. | Measure from the first clear view to verified relight. Reduce delay without weakening vacancy, optical confirmation or 200 ms safety. |
 
 ## Completed or removed from the active queue
+
+**December 17 · PG-W05 / PG-W15 / GEO-03 / LAS-02 / TEST-01.** [Trial on d158772](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/q14-action/Trial.md>) · d158772 installed, paused marker corrected, Q14 still pending. Retire first live attempt and reproduce the two distinct fringe refusals offline. [Q14 fringe replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/q14-fringe/Result.md>) · Physical success remains open.
 
 **December 17 · PG-W05 / PG-W15 / GEO-03 / LAS-02 / TEST-01.** [Q14 action checks](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/q14-action/Result.md>) · Retire isolated-core replay, common-action implementation, affected source/package checks and Q14 runner preparation. Physical validation remains open.
 
