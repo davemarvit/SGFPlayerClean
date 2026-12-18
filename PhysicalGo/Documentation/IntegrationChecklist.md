@@ -6,7 +6,7 @@ Nine fresh views matched all 361 intersections across three readiness gates. Nat
 
 Keep O11 empty and retain the decision, SGF, clock balances, calibration and first fault. [O11 flash replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-release/Flash.md>) · Host 7c5fb89 resolved the isolated flash offline. Qualify a build 349 host package and recovery runner against the preserved checkpoint before installation. Get fresh attendance and verify the unchanged position, clearance and OFF before resuming. Keep the hand-clearance limit strictly under 200 ms.
 
-[Verified cleanup and restore results](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/execute-20261218/Report.md>) · At 00:51 PST the Mac had 42.49 GB free, compared with 44.31 GB before normal quit (-1.82 GB net across all activity). T9 had 3.05 TB free. The two removal windows alone showed a 45.42 MB net decrease. The 29.95 GB of removed allocation cannot be counted as recovered capacity. Recheck capacity after backup. Preserve the 42 GB reserve plus worst-case writes. The prior trial and installation estimate was 45.56 GB.
+[Post-backup reading](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/execute-20261218/post-backup.json>) · 01:09 PST on December 18. Time Machine stopped after post-backup thinning. The destination has a new 01:06:08 backup. Both local snapshots remain. Internal free space is 42.02 GB, 2.30 GB below the pre-cleanup value. Keep Physical Go closed. The prior play allowance plus the measured host estimate requires 45.56 GB before concurrent writes. [Cleanup report](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/execute-20261218/Report.md>)
 
 ## December 18 — Preflight before White N11 acceptance
 
