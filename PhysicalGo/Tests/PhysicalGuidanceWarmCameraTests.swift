@@ -86,6 +86,25 @@ import Foundation
             return capturedAt
         }
 
+        @discardableResult func exposure(_ id:UInt64,age:Double=0,hand:Bool?=false,valid:Bool=true)->Double {
+            let stamp=now-age
+            send(.cameraFrame(.init(streamEpoch:coordinator.streamEpoch,frameID:id,
+                capturedAtUptime:stamp,arrivedAtUptime:now,capturedAtUnix:wall-age,
+                timestampSource:"cameraPresentation",presentationSeconds:stamp),
+                hand:hand,valid:valid,now:now,context:context))
+            return stamp
+        }
+
+        func verifiedCue() throws {
+            var lit=try driver("adequate")
+            lit.opticalEvidence = .init(policy:"captured_optical_result_v1",producer:coordinator.producer,
+                requestSequence:request.sequence,target:target,cameraContext:context,streamEpoch:coordinator.streamEpoch,
+                frameID:frameID,capturedAtUptime:now,arrivedAtUptime:now,capturedAtUnix:wall,
+                publishedAtUnix:wall,expiresAtUptime:now+1,expiresAtUnix:wall+1,
+                controllerSession:"ABCDEF01",controllerGeneration:1)
+            status=lit;send(.tick)
+        }
+
         @discardableResult func verify(_ capture:Double,asOf:Double?=nil) -> R? {
             send(.verify(target.purpose=="centering" ? .centering:target.purpose=="capture" ? .capture:.move,capturedAt:capture,now:asOf ?? now))
         }
@@ -469,6 +488,131 @@ import Foundation
             rig.camera(hand:nil,valid:false)
             check(rig.request.action=="off" && rig.request.cameraRecovery==nil && rig.coordinator.target==rig.target,
                   "Online camera uncertainty emits full OFF and retains the pending move")
+        }
+        // O11 and N10. Known hands on invalid combined evidence interrupted a
+        // verified cue before the board could show whether a stone was placed.
+        for (frame,age) in [(UInt64(334),0.07530),(371,0.09023)] {
+            let rig=try Rig(),point=rig.request!
+            try rig.verifiedCue()
+            check(rig.coordinator.dotProof != nil,"Start on a verified stationary point")
+            rig.now+=0.2
+            let stamp=rig.exposure(frame,age:age,hand:true,valid:false)
+            let hold=rig.request!
+            check(hold.action=="standby" && hold.retainOnly==true && hold.cameraRecovery==true &&
+                  hold.cameraRecoveryTarget==point.target?.cameraRecoveryIdentity && hold.target==nil &&
+                  hold.streamEpoch==point.streamEpoch,"Invalid reach immediately withdraws point authority into dark-only recovery")
+            rig.send(.verify(.empty,capturedAt:stamp,now:rig.now))
+            check(rig.request.sequence==hold.sequence,"Hand verdict cannot supply vacancy")
+            let dark=rig.wall,start=rig.now
+            for (offset,id) in [(0.40,frame+1),(0.65,frame+2),(0.90,frame+3)] {
+                rig.now=start+offset
+                try rig.deliver("holding",offSince:dark,watermark:frame)
+                rig.verify(rig.exposure(id))
+            }
+            check(rig.request.sequence==hold.sequence,"Ordinary move inference cannot substitute for fresh post-hand vacancy")
+            rig.send(.verify(.empty,capturedAt:rig.now,now:rig.now))
+            check(rig.request.action=="point" && rig.request.target==point.target,"Verified empty withdrawal recovers the same target")
+        }
+        // O12 and N13. The same invalid-positive verdict can arrive while the
+        // dark standby has no pending laser target.
+        for (frame,age) in [(UInt64(365),0.12981),(434,0.11312)] {
+            let rig=try Rig()
+            rig.send(.target(nil,allowTargetlessStandby:true))
+            try rig.deliver("holding")
+            let parked=rig.request!
+            rig.now+=0.2
+            rig.exposure(frame,age:age,hand:true,valid:false)
+            let hold=rig.request!
+            check(hold.action=="standby" && hold.retainOnly==true && hold.cameraRecovery != true &&
+                  hold.target==nil && hold.streamEpoch==parked.streamEpoch,"Existing human-turn hold stays dark without granting a target")
+            let began=rig.now
+            rig.now=began+0.2
+            try rig.deliver("holding")
+            rig.exposure(frame+1,hand:true,valid:false)
+            check(rig.request.sequence==hold.sequence,"Repeated invalid hand does not renew the bounded episode")
+            rig.now=began+2.51
+            try rig.deliver("holding")
+            check(rig.request.action=="off","Invalid standby evidence has a bounded recovery window")
+        }
+        // N10. Healthy standby is already acknowledged, but the most recent
+        // clear exposure predates its 300 ms dark-scene floor.
+        do {
+            let rig=try Rig()
+            rig.send(.target(nil,allowTargetlessStandby:true))
+            rig.now+=0.105
+            try rig.deliver("holding",offSince:rig.wall-0.10)
+            rig.liveFrames=true;rig.tracing=true
+            let prior=rig.exposure(514,age:0.09)
+            check(!rig.coordinator.acceptsObservation(capturedAt:prior,now:rig.now,requireDarkEvidence:true),
+                  "The turn starts without usable prior board proof")
+            let old=rig.request!,previous=rig.target
+            let next=C.Target(source:"ai",session:rig.session.session,moveNumber:117,size:19,
+                row:9,col:11,black:true,decisionReceivedAtUnix:rig.wall)
+            rig.send(.target(next))
+            check(rig.request.action=="standby" && rig.request.streamEpoch==old.streamEpoch &&
+                  rig.coordinator.target==next && rig.coordinator.target != previous,
+                  "Retargeting preserves the authenticated dark hold and camera epoch")
+            check(rig.effects.contains {
+                if case let .trace("ordinary_turn_standby_retained",fields,_) = $0 {
+                    return fields["priorDarkObservationUsable"]=="false"
+                }
+                return false
+            },"Trace the board-proof predicate separately from the retained motor receipt")
+            rig.verify(prior)
+            check(rig.request.action=="standby","Pre-turn exposure must not authorize the new point")
+            rig.now+=0.31
+            try rig.deliver("holding")
+            rig.verify(rig.exposure(515))
+            check(rig.request.action=="point" && rig.request.target==next,"Only a fresh post-turn observation can authorize the point")
+        }
+        // M11. A late 611 result, a busy 612 and fresh 613 followed RS while
+        // POSE was in flight. A warm origin can request SB, never grant it.
+        for control in ["warm","RS successor","cold","controller generation","controller session","illumination","thermal","fault"] {
+            let rig=try Rig(),point=rig.request!
+            var approaching=try rig.driver("approaching")
+            if control=="cold" {
+                rig.send(.prepareAlignment(session:rig.session.session,moveNumber:rig.target.moveNumber,size:19))
+                approaching=try rig.driver("approaching")
+            }
+            if control=="RS successor" {approaching.thermal?.controllerGeneration=2}
+            if control=="controller generation" {approaching.thermal?.controllerGeneration=3}
+            if control=="controller session" {approaching.thermal?.controllerSession="ABCDEF02"}
+            if control=="illumination" {approaching.illuminationConfirmed=true}
+            if control=="thermal" {approaching.thermal?.sampleAgeUpperMs=5001}
+            rig.status=approaching;rig.send(.tick)
+            rig.now+=0.40
+            let late=rig.exposure(611,age:0.201018,hand:nil,valid:false)
+            if ["cold","controller generation","controller session","illumination","thermal"].contains(control) {
+                check(rig.request.action=="off" && rig.request.cameraRecovery != true,
+                      "M11 deadline loss cannot retain from \(control)")
+                continue
+            }
+            let recovery=rig.request!
+            check(recovery.action=="standby" && recovery.retainOnly==true && recovery.cameraRecovery==true &&
+                  recovery.cameraRecoveryTarget==point.target?.cameraRecoveryIdentity && recovery.target==nil,
+                  "A warm dark handoff can request bounded same-target standby on deadline loss")
+            rig.verify(late)
+            check(rig.request.sequence==recovery.sequence,"Late frame grants no point authority")
+            if control=="fault" {
+                var fault=try rig.driver("fault",reason:"controller_fault",sequence:point.sequence)
+                fault.requiresNewRevision=true;rig.status=fault;rig.send(.tick)
+                check(rig.request.action=="off" && rig.coordinator.controllerResetRequired,
+                      "An authentic racing controller fault ends retained recovery")
+                continue
+            }
+            let start=rig.now
+            rig.now=start+0.000371
+            rig.exposure(612,age:0.10833,hand:nil,valid:false)
+            rig.now=start+0.17487
+            rig.verify(rig.exposure(613,age:0.18939))
+            check(rig.request.sequence==recovery.sequence,"Busy and then clear safety cannot revive a point without a dark receipt")
+            let dark=rig.wall
+            for (offset,id) in [(0.35,UInt64(614)),(0.60,615),(0.85,616)] {
+                rig.now=start+0.17487+offset
+                try rig.deliver("holding",offSince:dark,watermark:613)
+                rig.verify(rig.exposure(id))
+            }
+            check(rig.request.action=="point" && rig.request.target==point.target,"Fresh post-receipt evidence suffices for the exact interrupted point")
         }
         // D8 #39. An adequate source advanced while capture 1773 was
         // in flight. Only an exact new comparison may bridge that update.

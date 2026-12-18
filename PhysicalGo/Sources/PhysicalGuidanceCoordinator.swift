@@ -328,6 +328,11 @@ final class PhysicalGuidanceCoordinator {
     // host acknowledges a retain-only revision. Only that exact handoff is
     // eligible to carry an already confirmed dark hold.
     private var retainOnlyPredecessor:(from:Int,to:Int)?
+    private var standbyCameraGapBeganAt:Double?
+    // Only the exact point dispatched from authenticated dark standby can
+    // ask the host to interrupt a pre-travel handoff and recheck the pose.
+    private var warmPointOrigin:(revision:Int,controllerSession:String,generation:Int)?
+    private var retainedCameraSourceRevision:Int?
     private var cameraAt: Double?
     private var cameraHand: Bool?
     private var heldComparison:StationaryDot?
@@ -495,15 +500,14 @@ final class PhysicalGuidanceCoordinator {
               let stamp=clearAt,(0..<0.2).contains(now-stamp) else {return false}
         return acceptsObservation(capturedAt:stamp,now:now,requireDarkEvidence:true,wall:wall)
     }
-    private func continuesDarkObservation(_ next:Target?)->Bool {
+    private func continuesColdCaptureObservation(_ next:Target?)->Bool {
         guard monitoredBoardPlay,belongsToBoardPlay(next),let driver,matchedStandby(driver),
               let stamp=clearAt else {return false}
-        let held=lastAction=="standby" && driver.state=="holding"
         // A prisoner can also be discovered before the first motor start.
         // Keep the camera identity there without granting motor authority.
         let coldCapture=(target?.purpose=="capture" || next?.purpose=="capture") &&
             lastAction=="off" && fullOff(driver,wall:clockWall)
-        return (held || coldCapture) && acceptsObservation(capturedAt:stamp,now:clockNow,requireDarkEvidence:true)
+        return coldCapture && acceptsObservation(capturedAt:stamp,now:clockNow,requireDarkEvidence:true)
     }
     private func setTarget(_ value: Target?, accepting:Target?=nil,allowTargetlessStandby:Bool=false) {
         let allowsStandby=value==nil && allowTargetlessStandby
@@ -518,15 +522,24 @@ final class PhysicalGuidanceCoordinator {
         let completionChanged=acceptedCompletion != accepting
         acceptedCompletion=accepting
         let previousScope=recoveryScope
-        let sameObservation=continuesDarkObservation(value)
+        let held=monitoredBoardPlay && belongsToBoardPlay(value) &&
+            driver.map { d in
+                (d.sequence==sequence || d.sequence==retainOnlyPredecessor?.from) &&
+                    confirmsExistingDarkStandby(d,wall:clockWall)
+            }==true
+        let coldCapture=continuesColdCaptureObservation(value)
+        let oldDarkObservation=(held || coldCapture) && input.tracing && clearAt.map {
+            acceptsObservation(capturedAt:$0,now:clockNow,requireDarkEvidence:true)
+        }==true
         resetSafetyFrameScope()
-        // The capture-time floor rejects queued pre-turn results. Only a
-        // verified dark, same-session transition keeps the broker epoch.
-        if mayPublishFrames && !sameObservation {revokeWorkerPublication()}
-        if sameObservation && input.tracing {
+        // Standing authority belongs to the same game and setup. The
+        // capture-time floor and empty-evidence reset belong to the new target.
+        if mayPublishFrames && !held && !coldCapture {revokeWorkerPublication()}
+        if (held || coldCapture) && input.tracing {
             let capture=target?.purpose=="capture" || value?.purpose=="capture"
             effects.append(.trace(capture ? "capture_dark_observation_retained":"ordinary_turn_standby_retained",
-                fields:["streamEpoch":streamEpoch.uuidString,"move":String(value?.moveNumber ?? 0)],
+                fields:["streamEpoch":streamEpoch.uuidString,"move":String(value?.moveNumber ?? 0),
+                        "priorDarkObservationUsable":String(oldDarkObservation)],
                 metrics:["captureFloor":cameraScopeBeganAt]))
         }
         let retarget=transientRecovery.retarget(previousScope,operation:recoveryOperation(value),
@@ -1064,7 +1077,8 @@ final class PhysicalGuidanceCoordinator {
               !suppressed || (Self.placementInterruptions+["capture_evidence_changed","driver_link_lost"]+Self.transientReasons).contains(reason) ||
                   placementStop && reason=="stone_seen_at_target" else {return}
         if wireSchema==2 {guard currentHardFaultScope(d,wall:wall,revision:placementStop ? d.sequence:nil) != nil else {return}}
-        let hostCameraStop=cause == .camera && wireSchema==2 && lastAction=="point" &&
+        let hostCameraStop=(cause == .camera || cause == .hand && ordinaryAIPlacement != nil) &&
+            wireSchema==2 && lastAction=="point" &&
             ["transitioning","holding","cooling","off"].contains(d.state)
         guard d.state=="fault" || d.requiresNewRevision==true || hostCameraStop ||
                 (d.state=="off" && (reason=="driver_link_lost" || standbyFault=="driver_link_lost")) else {return}
@@ -1076,6 +1090,7 @@ final class PhysicalGuidanceCoordinator {
         let eligiblePose=hostCameraStop && (joiningTransition || joiningHold)
         var thermalRejection:ThermalStatus.Rejection?
         let retainWarm=eligiblePose && canRetainCameraHold(d,wall:wall,
+            allowKnownHand:ordinaryAIPlacement != nil,
             observeThermalRejection:input.tracing ? {thermalRejection=$0}:nil)
         // Retry deliberately leaves a fault-paused game targetless until the
         // user resumes. Its OFF heartbeat can still expire in that interval.
@@ -1093,45 +1108,60 @@ final class PhysicalGuidanceCoordinator {
     /// the status mailbox. Classify that local event BEFORE changing revision,
     /// so both orderings use the same receipt/witness/target recovery state machine.
     private func beginLocalCameraRecovery(now:Double,wall:Double) {
-        guard wireSchema==2,lastAction=="point",target != nil,!suppressed,
+        let knownHandGap=cameraAt==nil && cameraHand==true && reason=="hand_entered_board" &&
+            ordinaryAIPlacement != nil && !currentFrameFencedByLateHazard &&
+            currentFrame.map {
+                $0.timestampSource=="cameraPresentation" && (0..<0.2).contains(now-$0.capturedAtUptime)
+            }==true
+        guard wireSchema==2,lastAction=="point",target != nil,(!suppressed || knownHandGap),
               !transientRecovery.isPending,!gameFaultNeedsRecheck,!controllerResetRequired,
-              standbyFault==nil,!closingStandby,blockedMove==nil,cameraHand != true,
+              standbyFault==nil,!closingStandby,blockedMove==nil,
               let d=driver,currentHardFaultScope(d,wall:wall) != nil,
               d.reasonCode==nil,d.requiresNewRevision != true,
               ["approaching","adequate","refining","spot_not_found","holding"].contains(d.state) else {return}
         let stale=cameraHand==false && cameraAt.map {now-$0>=0.7}==true
-        // An explicit unknown/invalid verdict revokes clearance immediately.
-        // A verified prisoner cue can enter dark recovery. It never gets
-        // the ordinary placement exception for a hand outside the dot.
+        // A known hand on an invalid frame can only request darkness. A
+        // stationary cue still needs its current optical source to join SB.
         let lostStationaryCue=target.map { point in
             let capture=point.purpose=="capture" && belongsToBoardPlay(point) &&
                 d.capabilities?.contains("capturedStoneIndication")==true
-            return cameraAt==nil && (localCueEligible || capture) && d.state=="adequate" && d.laserOn &&
-                d.illuminationConfirmed==true &&
+            return cameraAt==nil && (localCueEligible || capture || knownHandGap && dotProof != nil) &&
+                d.state=="adequate" && d.laserOn && d.illuminationConfirmed==true &&
                 d.opticalEvidence?.current(now:now,wall:wall,producer:producer,sequence:sequence,
                     target:point,context:cameraContext,epoch:streamEpoch,thermal:d.thermal,schema:wireSchema)==true
         } ?? false
-        guard stale || lostStationaryCue else {return}
-        let eligiblePose=d.state != "holding" || (!d.laserOn && d.motorsHeld==true)
+        // A dark point startup status is not proof of a stationary pose.
+        // It can request a bounded interruption of its exact warm handoff.
+        // The host must check that travel hasn't started and confirm SB.
+        let lostWarmHandoff=cameraAt==nil && ordinaryAIPlacement != nil && !d.laserOn &&
+            d.illuminationConfirmed==false && ["holding","approaching"].contains(d.state) &&
+            warmPointOrigin.map {
+                d.sequence==$0.revision && d.thermal?.controllerSession==$0.controllerSession &&
+                    (d.thermal?.controllerGeneration==$0.generation || d.thermal?.controllerGeneration==$0.generation+1)
+            }==true
+        guard stale || lostStationaryCue || lostWarmHandoff else {return}
+        let eligiblePose=d.state != "holding" || confirmsDarkHold(d,wall:wall)
         var thermalRejection:ThermalStatus.Rejection?
-        let retainWarm=eligiblePose && canRetainCameraHold(d,wall:wall,
+        let retainWarm=eligiblePose && canRetainCameraHold(d,wall:wall,allowKnownHand:knownHandGap,
             observeThermalRejection:input.tracing ? {thermalRejection=$0}:nil)
         traceCameraRecoveryAdmission(d,wall:wall,trigger:"native",retainWarm:retainWarm,thermalRejection:thermalRejection,
                                      preconditionRejection:eligiblePose ? "standby_precondition":"invalid_held_pose")
         enterTransientRecovery(cause:.camera,setup:d.setupId,now:now,retainWarm:retainWarm)
     }
-    private func canRetainCameraHold(_ d:DriverStatus,wall:Double,
+    private func canRetainCameraHold(_ d:DriverStatus,wall:Double,allowKnownHand:Bool=false,
                                     observeThermalRejection:((ThermalStatus.Rejection?) -> Void)?)->Bool {
         standbyEnabled && standbyReady && standbyFault==nil && target != nil &&
-            (cameraHand==false || (cameraHand==nil && playSession?.source=="ai")) &&
+            (cameraHand==false || (cameraHand==nil || allowKnownHand) && playSession?.source=="ai") &&
             matchedStandby(d) && d.mode=="hardware" && d.requiresNewRevision != true &&
             d.motorBusPowered==true && d.thermal?.policy=="warm_hold" &&
             d.thermal?.admissible(statusAge:wall-d.updatedAtUnix,updatedAtUnix:d.updatedAtUnix,
                                   observeRejection:observeThermalRejection)==true
     }
     private func confirmsExistingDarkStandby(_ d:DriverStatus,wall:Double)->Bool {
-        lastAction=="standby" && playSession?.source=="ai" && mayHaveMotorSession && matchedStandby(d) &&
-            d.producer==producer && d.mode=="hardware" &&
+        lastAction=="standby" && playSession?.source=="ai" && mayHaveMotorSession && confirmsDarkHold(d,wall:wall)
+    }
+    private func confirmsDarkHold(_ d:DriverStatus,wall:Double)->Bool {
+        matchedStandby(d) && d.producer==producer && d.mode=="hardware" &&
             (0..<PhysicalGuidanceContract.driverStatusMaxAgeSeconds).contains(wall-d.updatedAtUnix) &&
             d.state=="holding" && !d.laserOn && d.illuminationConfirmed != true &&
             d.motorsHeld==true && d.motorBusPowered==true && d.requiresNewRevision != true &&
@@ -1162,6 +1192,7 @@ final class PhysicalGuidanceCoordinator {
             handReturnNeedsVacancy=true
         }
         if retainWarm {
+            retainedCameraSourceRevision=driver?.sequence
             transientRecovery.reduce(.beginRetainedCamera(recoveryScope,recoveryOperation(target),setup:setup,at:now))
         } else {
             transientRecovery.reduce(.begin(recoveryScope,recoveryOperation(target),setup:setup,cause:cause,at:now))
@@ -1270,7 +1301,9 @@ final class PhysicalGuidanceCoordinator {
         }
         let faultScope=currentHardFaultScope(driver,wall:wall)
         var interruptedScope:PlaySession?
-        if Self.placementStops.contains(reason) || recoveringPlacementCoverage,
+        if transientRecovery.isRetainedCameraPending,let revision=retainedCameraSourceRevision {
+            interruptedScope=currentHardFaultScope(driver,wall:wall,revision:revision)
+        } else if Self.placementStops.contains(reason) || recoveringPlacementCoverage,
            let revision=interruptedPlacementRevision,driver?.setupId==interruptedPlacement?.setup {
             interruptedScope=currentHardFaultScope(driver,wall:wall,revision:revision)
         }
@@ -1410,6 +1443,7 @@ final class PhysicalGuidanceCoordinator {
             }
             if let d=driver,fullOff(d,wall:wall) {
                 motorAdmission.reduce(.confirmedFullOFF)
+                standbyCameraGapBeganAt=nil
                 if closingStandby || !wantsStandby {
                     motors = .legacy;sequence+=1
                 } else if standbyAvailable,d.playSession==playSession,
@@ -1506,10 +1540,12 @@ final class PhysicalGuidanceCoordinator {
                 transientRecovery:transientRecovery.isPending,gameRecheck:gameFaultNeedsRecheck,
                 controllerReset:controllerResetRequired,closing:closingStandby,ready:standbyReady,
                 available:standbyAvailable,fault:standbyFault,cameraFresh:cameraFresh,matchedTarget:matchedTarget))
+            if cameraFresh {standbyCameraGapBeganAt=nil}
             if admissionBlocker == .cameraStale,matchedTarget,let d=driver,
                d.sequence==sequence || d.sequence==retainOnlyPredecessor?.from,
                confirmsExistingDarkStandby(d,wall:wall) {
-                retainDarkStandbyForGap=true
+                if standbyCameraGapBeganAt==nil {standbyCameraGapBeganAt=now}
+                retainDarkStandbyForGap=standbyCameraGapBeganAt.map {now-$0<Recovery.retainedDarkRecoverySeconds}==true
                 // Drop any vacancy proof associated with the earlier clear
                 // view. The retained receipt grants no placement authority.
                 targetEmptyAt=nil;emptyEvidenceAfter=now
@@ -1543,6 +1579,10 @@ final class PhysicalGuidanceCoordinator {
         } else if !enabled {phase = .disabled}
         else {phase = .waitingForEvidence(reason)}
         let action=phase.action
+        let warmOrigin=driver.flatMap { d -> ThermalStatus? in
+            guard action=="point",d.sequence==sequence,confirmsExistingDarkStandby(d,wall:wall) else {return nil}
+            return d.thermal
+        }
         let retainOnly:Bool?
         let recoveryTarget:String?
         switch phase {
@@ -1563,6 +1603,11 @@ final class PhysicalGuidanceCoordinator {
             sequence+=1;lastAction=action
         }
         if action != "standby" || retainOnly != true {retainOnlyPredecessor=nil}
+        if action != "point" || warmPointOrigin?.revision != sequence {warmPointOrigin=nil}
+        if let token=warmOrigin?.controllerSession,let generation=warmOrigin?.controllerGeneration,
+           (1...0xffffffff).contains(generation) {
+            warmPointOrigin=(sequence,token,generation)
+        }
         if action == "point" {
             mayHaveIlluminated=true
             handReturnNeedsVacancy=false

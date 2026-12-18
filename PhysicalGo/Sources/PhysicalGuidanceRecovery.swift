@@ -3,6 +3,8 @@ import Foundation
 /// One owner for a classified transient's OFF barrier and camera witnesses.
 /// Inputs are immutable values; the facade authenticates receipts and performs IO.
 struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equatable> {
+    static var retainedDarkRecoverySeconds:Double {2.5}
+
     enum Cause:String,CaseIterable {
         case hand="hand_obstructed",evidence="camera_evidence_unavailable"
         case camera="camera_frame_stale",lease="request_lease_expired"
@@ -87,7 +89,7 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
         var qualifiedFrames=[Double]()
         var retainsWarmHold=false
         // Fixed dark-only budget shared with bridge_lease. No frame or light lease changes.
-        var deadline:Double {began+2.5}
+        var deadline:Double {began+PhysicalGuidanceRecovery.retainedDarkRecoverySeconds}
         mutating func resetWitnesses() {first=nil;last=nil;count=0;qualifiedFrames.removeAll(keepingCapacity:true)}
         var ready:Bool {count>=3 && first != nil && last != nil && last!-first!>=0.45}
     }
