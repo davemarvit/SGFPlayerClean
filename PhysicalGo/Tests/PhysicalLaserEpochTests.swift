@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import CoreGraphics
 
 @main struct EpochCacheTests {
@@ -104,6 +105,90 @@ import CoreGraphics
         let current=try JSONDecoder().decode(PhysicalLaserFrameBroker.Manifest.self,from:Data(contentsOf:ioRoot.appendingPathComponent("latest.json")))
         check(current.frame==replacement && current.handObstructed==true,"reset during pixel IO published obsolete verdict")
         check(!FileManager.default.fileExists(atPath:ioRoot.appendingPathComponent("\(obsolete.streamEpoch)-\(obsolete.frameID).png").path),"cancelled PNG leaked")
+        let boardDir = root.appendingPathComponent("board")
+        var boardTime = 42.5, dropManifest = false
+        let boardBroker = PhysicalLaserFrameBroker(directory:boardDir,qualificationLoss:nil,boardNow:{boardTime},
+            writeFile:{data,url in
+                if dropManifest && url.lastPathComponent == "board.json" {throw CocoaError(.fileWriteOutOfSpace)}
+                try EphemeralAtomicFile.write(data,to:url)
+            })
+        let grid = BoardCalibration(size:9,corners:[.init(x:0.1,y:0.1),.init(x:0.9,y:0.1),
+            .init(x:0.9,y:0.9),.init(x:0.1,y:0.9)])!
+        var raw = BoardObservation(readings:(0..<81).map {
+            .init(row:$0/9,col:$0%9,occupancy:$0==0 ? .white:.empty,confidence:0.93,delta:0.24)
+        },size:9)
+        let shape = StoneFootprint(row:0,col:0,center:.init(x:0.03,y:0.07),radiusCol:0.48,radiusRow:0.49,quality:0.97)
+        raw.footprints = [shape];raw.placementFits = [shape]
+        var adapted = raw;adapted.readings[0] = .init(row:0,col:0,occupancy:.uncertain,confidence:0,delta:0)
+        func capture(_ age:Double = 0.4, recovering:Bool = false)->PhysicalLaserFrameBroker.WorkerTicket {
+            let t=boardTime-age
+            let stamp=CameraFrameTimestamp(capturedAt:t,arrivedAt:t+0.01,source:"cameraPresentation",presentationSeconds:t)
+            let f=boardBroker.frame(capturedAt:t,timestamp:stamp,now:boardTime,wall:1_000+boardTime)
+            return boardBroker.workerTicket(frame:f,cameraID:"synthetic",context:"grid",reference:grid,alignmentNeedsRecovery:recovering)!
+        }
+        func emit(_ ticket:PhysicalLaserFrameBroker.WorkerTicket, hand:Bool? = false, shifted:Bool = false,
+                  aligned:Bool = true, litFailure:Bool = false, timestampOffset:Double = 0,
+                  printed:CameraAnalysisPipeline.PrintedGridCheck = .optional) {
+            let t=ticket.frame.capturedAtUptime+timestampOffset
+            let input=CameraAnalysisPipeline.Input(target:newImage,calibration:grid,threshold:0.13,reference:nil,
+                referenceCalibration:grid,straighten:false,longAxisRows:false,checkStoneAspect:false,previousStoneCount:0,
+                pendingAxis:nil,trackingAnchor:nil,alignmentExpected:[],checkAlignment:true,trackingState:EstablishedStoneTracker(),
+                trackingExpected:[],trackingContext:"grid",trackingManualPoints:[],trackingFresh:true,trackingTime:t,
+                checkHands:true,printedGridCheck:printed,originalCaptureUptime:t)
+            let output=CameraAnalysisPipeline.Output(handPose:nil,handObstructed:hand,handOutline:nil,handTracking:HandOutlineTracker(),
+                frame:nil,exposureFailure:litFailure,alignmentReport:[:],aligned:aligned ? grid:nil,result:adapted,
+                trackedObservation:adapted,trackingResult:EstablishedStoneTracker(),stoneAspect:nil,applyAspect:false,
+                geometry:nil,corrected:nil,emptyLighting:KnownEmptyLighting(),rawResult:raw,preparedReferenceBytes:0,
+                safetyMovementDetected:shifted)
+            boardBroker.offerBoard(input,ticket:ticket,analysis:output)
+            boardBroker.flushForTesting()
+        }
+        let boardFile=boardDir.appendingPathComponent("board.json")
+        func readBoard() throws -> PhysicalLaserFrameBroker.Manifest {
+            try JSONDecoder().decode(PhysicalLaserFrameBroker.Manifest.self,from:Data(contentsOf:boardFile))
+        }
+        let ticket = capture()
+        // The optical lane has advanced beyond this full worker. Publishing
+        // its original 400 ms-old analysis must never renew either safety lane.
+        let fast = capture(0.02)
+        boardBroker.offer(oldImage,frame:fast.frame,cameraID:"synthetic",context:"grid",reference:grid,current:grid,hand:false,aligned:true)
+        boardBroker.flushForTesting()
+        let safetyURL=boardDir.appendingPathComponent("safety.json"),latestURL=boardDir.appendingPathComponent("latest.json")
+        let safetyBytes=try Data(contentsOf:safetyURL),latestBytes=try Data(contentsOf:latestURL)
+        emit(ticket)
+        let board=try readBoard(),analysis=board.boardAnalysis!
+        let pixels=try Data(contentsOf:boardDir.appendingPathComponent(board.imageFile))
+        check(board.frame == ticket.frame && analysis.frame == ticket.frame && board.currentCalibration == grid &&
+              board.referenceCalibration == grid && board.cameraID == "synthetic" && board.cameraContext == "grid",
+              "Original capture identity or calibration changed")
+        check(analysis.schemaVersion == 1 && analysis.readings == raw.readings && analysis.footprints == [shape] &&
+              analysis.placementFits == [shape],"Did not publish original raw detector output")
+        check(board.imageFile == "board-\(ticket.frame.streamEpoch)-\(ticket.frame.frameID).png" &&
+              pixels.starts(with:[137,80,78,71,13,10,26,10]) &&
+              analysis.imageSHA256 == SHA256.hash(data:pixels).map {String(format:"%02x",$0)}.joined(),
+              "Analysis not bound to exact published PNG bytes")
+        let firstBoardBytes=try Data(contentsOf:boardFile)
+        emit(capture(),hand:true);emit(capture(),hand:nil);emit(capture(),shifted:true);emit(capture(),aligned:false)
+        emit(capture(),litFailure:true);emit(capture(),timestampOffset:0.1);emit(capture(),printed:.required)
+        emit(capture(1.5));emit(capture(-0.1));emit(capture(recovering:true))
+        adapted.lightingBlocked=true;emit(capture());adapted.lightingBlocked=false
+        raw.lightingBlocked=true;emit(capture());raw.lightingBlocked=false
+        dropManifest=true;emit(capture());dropManifest=false
+        check(try Data(contentsOf:latestURL)==latestBytes,"Board publication replaced independent fast optics")
+        let obsoleteBoard = capture()
+        boardBroker.resetStream();emit(obsoleteBoard)
+        check(try Data(contentsOf:boardFile)==firstBoardBytes && Data(contentsOf:boardDir.appendingPathComponent(board.imageFile))==pixels,
+              "Invalid evidence or a manifest failure replaced the usable pair")
+        check(try Data(contentsOf:safetyURL)==safetyBytes,"Board publication altered independent safety")
+        // The ordinary broker retires latest.json on reset; before resetting it
+        // contained only the independent fast exposure and no board data.
+        let fastMetadata=try JSONDecoder().decode(PhysicalLaserFrameBroker.Manifest.self,from:latestBytes)
+        check(fastMetadata.frame == fast.frame && fastMetadata.boardAnalysis == nil,"Board payload leaked into fast optical IPC")
+        for _ in 0..<5 {boardTime+=0.1;emit(capture())}
+        let currentBoard=try readBoard(),boardFiles=try FileManager.default.contentsOfDirectory(at:boardDir,includingPropertiesForKeys:nil)
+        check(currentBoard.frame.streamEpoch == boardBroker.streamEpoch && boardFiles.filter {
+            $0.pathExtension == "png" && $0.lastPathComponent.hasPrefix("board-")
+        }.count == 3,"Board retention or epoch reset failed")
         print("PASS",checks,"broker epoch/cache checks with actual app types")
     }
 }

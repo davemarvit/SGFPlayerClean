@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers
@@ -22,6 +23,14 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         let referenceFrame:UInt64
         let referenceUptime:Double
     }
+    struct BoardAnalysis: Codable {
+        let schemaVersion: Int
+        let frame: Frame
+        let imageSHA256: String
+        let readings: [IntersectionReading]
+        let footprints: [StoneFootprint]
+        let placementFits: [StoneFootprint]
+    }
     struct Manifest: Codable {
         let schemaVersion: Int
         let frame: Frame
@@ -40,6 +49,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         // PNG only. This explains absence of a verdict during OFF startup.
         // Neither this tag nor this image can establish clearance.
         var cameraUnavailableReason:CameraAnalysisPipeline.AnalysisUnavailable?
+        var boardAnalysis: BoardAnalysis? = nil
     }
     /// Clearance supervision only. No image locator: consumers must continue
     /// to read the independently timestamped PNG manifest for optical evidence.
@@ -82,6 +92,19 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     let directory: URL
     private let lock=NSLock()
     private let queue=DispatchQueue(label:"PhysicalGo.laserFrames",qos:.userInitiated)
+    private let boardQueue = DispatchQueue(label:"PhysicalGo.boardPublication",qos:.utility)
+    private struct BoardItem {
+        let image: CGImage
+        let ticket: WorkerTicket
+        let grid: BoardCalibration
+        let observation: BoardObservation
+    }
+    private var pendingBoard: BoardItem?
+    private let boardNow: () -> Double
+    private let boardWallNow: () -> Double
+    private var boardWorking = false
+    private var latestBoardID: UInt64 = 0 // lock-owned, independent of the faster safety stream
+    private var retainedBoards: [URL]? // boardQueue-owned
     private let safetyQueue=DispatchQueue(label:"PhysicalGo.laserSafety",qos:.userInitiated)
     private let mirrorQueue=DispatchQueue(label:"PhysicalGo.laserSafetyMirror",qos:.userInitiated)
     private struct MirrorItem {
@@ -110,9 +133,13 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     private var retained=[URL]() // queue-owned; at most four published PNGs
     init(directory: URL,encodeImage:((CGImage)->Data?)?=nil,
          qualificationLoss:QualificationLossCapture?=QualificationLossCapture.shared,
+         boardNow:@escaping ()->Double = {ProcessInfo.processInfo.systemUptime},
+         boardWallNow:@escaping ()->Double = {Date().timeIntervalSince1970},
          writeFile:@escaping (Data,URL)throws->Void = {try EphemeralAtomicFile.write($0,to:$1)}) {
         self.directory=directory;self.encodeImage=encodeImage;self.writeFile=writeFile
         self.qualificationLoss=qualificationLoss
+        self.boardNow=boardNow
+        self.boardWallNow=boardWallNow
     }
     var streamEpoch: UUID {lock.lock();defer {lock.unlock()};return epoch}
     var hasRevocableFrames:Bool {lock.lock();defer {lock.unlock()};return workerAuthorityIssued || nextID>0}
@@ -131,7 +158,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     private func resetStream(onlyIfWorkerAuthority:Bool,newEpoch:UUID=UUID())->Bool {
         lock.lock()
         if onlyIfWorkerAuthority && !workerAuthorityIssued && nextID==0 {lock.unlock();return false}
-        epoch=newEpoch;nextID=0;pending=nil;pendingPreparation=nil
+        epoch=newEpoch;nextID=0;pending=nil;pendingPreparation=nil;pendingBoard=nil;latestBoardID=0
         workerAuthorityIssued=false;safetyPending=nil;mirrorPending=nil;lastOffered=nil;lock.unlock()
         // Leave any old safety file to fail its epoch/age checks. Removing it
         // could make a reader mistake a failed new producer for a legacy one.
@@ -259,6 +286,92 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         if safetyStart {safetyQueue.async {[self] in drainSafety()}}
         if start {queue.async {[self] in drain()}}
     }
+    /// This slower result cannot update the safety stream. Its age is always
+    /// measured from the exposure shared by the detector and the PNG.
+    func offerBoard(_ input: CameraAnalysisPipeline.Input, ticket: WorkerTicket,
+                    analysis: CameraAnalysisPipeline.Output) {
+        let frame = ticket.frame
+        guard input.trackingFresh, input.checkHands, input.checkAlignment,
+              input.originalCaptureUptime == frame.capturedAtUptime,
+              !ticket.alignmentNeedsRecovery, !analysis.exposureFailure,
+              analysis.handObstructed == false, !analysis.safetyMovementDetected,
+              !analysis.trackingResult.report.possibleBoardShift,
+              input.printedGridCheck != .required || analysis.printedGridReady,
+              let grid = analysis.aligned, let observation = analysis.rawResult,
+              !observation.lightingBlocked, analysis.result?.lightingBlocked == false,
+              frame.capturedAtUptime >= ticket.capturedAfterUptime,
+              (0..<1.5).contains(boardNow()-frame.capturedAtUptime),
+              observation.size == grid.size, observation.readings.count == grid.size * grid.size else {return}
+        lock.lock()
+        guard frame.streamEpoch == epoch, frame.frameID > latestBoardID else { lock.unlock(); return }
+        latestBoardID = frame.frameID
+        pendingBoard = BoardItem(image:input.target,ticket:ticket,grid:grid,observation:observation)
+        let start = !boardWorking
+        boardWorking = true
+        lock.unlock()
+        if start { boardQueue.async { [self] in drainBoard() } }
+    }
+
+    private func drainBoard() {
+        while true {
+            lock.lock()
+            guard let item = pendingBoard else { boardWorking = false; lock.unlock(); return }
+            pendingBoard = nil
+            lock.unlock()
+            autoreleasepool { publishBoard(item) }
+        }
+    }
+
+    private func publishBoard(_ item: BoardItem) {
+        let ticket = item.ticket, frame = ticket.frame
+        func current() -> Bool {
+            frame.streamEpoch == streamEpoch &&
+                (0..<1.5).contains(boardNow()-frame.capturedAtUptime)
+        }
+        guard current(), let pixels = encode(item.image), current() else {return}
+        let name = "board-\(frame.streamEpoch)-\(frame.frameID).png"
+        let file = directory.appendingPathComponent(name)
+        let manifestURL = directory.appendingPathComponent("board.json")
+        var unpublished: URL?
+        defer { if let unpublished {try? FileManager.default.removeItem(at:unpublished)} }
+        do {
+            if retainedBoards == nil {
+                try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
+                let files = try FileManager.default.contentsOfDirectory(at:directory,includingPropertiesForKeys:nil)
+                // Keep the current manifest's image even after a process died
+                // between writing another PNG and committing its manifest.
+                let active = (try? Data(contentsOf:manifestURL)).flatMap {try? JSONDecoder().decode(Manifest.self,from:$0)}?.imageFile
+                let previous = files.filter {
+                    let parts = $0.deletingPathExtension().lastPathComponent.split(separator:"-")
+                    return $0.pathExtension == "png" && parts.count == 7 && parts.first == "board" &&
+                        UInt64(parts.last!) != nil && UUID(uuidString:parts.dropFirst().dropLast().joined(separator:"-")) != nil
+                }
+                retainedBoards = previous.filter {$0.lastPathComponent != active} + previous.filter {$0.lastPathComponent == active}
+            }
+            while let files = retainedBoards, files.count >= 3 {
+                do { try FileManager.default.removeItem(at:files[0]) }
+                catch let error as CocoaError where error.code == .fileNoSuchFile {}
+                retainedBoards?.removeFirst()
+            }
+            unpublished = file
+            try writeFile(pixels,file)
+            let digest = SHA256.hash(data:pixels).map {String(format:"%02x",$0)}.joined()
+            let analysis = BoardAnalysis(schemaVersion:1,frame:frame,imageSHA256:digest,readings:item.observation.readings,
+                footprints:item.observation.footprints,placementFits:item.observation.placementFits)
+            let manifest = Manifest(schemaVersion:1,frame:frame,publishedAtUnix:boardWallNow(),
+                imageFile:name,encoding:"PNG",width:item.image.width,height:item.image.height,
+                cameraID:ticket.cameraID,cameraContext:ticket.context,referenceCalibration:ticket.reference,
+                currentCalibration:item.grid,handObstructed:false,alignmentValid:true,boardAnalysis:analysis)
+            let metadata = try JSONEncoder().encode(manifest)
+            guard current() else {return}
+            try writeFile(metadata,manifestURL)
+            unpublished = nil
+            retainedBoards?.append(file)
+        } catch {
+            PhysicalLatencyTrace.shared?.record("board_analysis_publication_failed",fields:["frameID":String(frame.frameID)],metrics:[:])
+        }
+    }
+
     private func drainSafety() {
         while true {
             lock.lock()
@@ -413,5 +526,5 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         }
     }
     func flushSafetyForTesting() {safetyQueue.sync {};mirrorQueue.sync {}}
-    func flushForTesting() {flushSafetyForTesting();queue.sync {}}
+    func flushForTesting() {flushSafetyForTesting();queue.sync {};boardQueue.sync {}}
 }

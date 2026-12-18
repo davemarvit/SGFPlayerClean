@@ -1939,6 +1939,12 @@ enum PhysicalPlayMode: String, CaseIterable {
                     clockRunning:self.recorder.clock.running,settings:self.recorder.clock.sounds)
             }
             if self.playMode == .ai {
+                // Publish the detector's original readings and grid for this
+                // exposure, before game-state tracking or manual corrections.
+                if let safetyTicket, freshView, !self.alignmentNeedsRecovery, !self.lightingNeedsRecovery,
+                   safetyGuidance.belongsToCurrentTarget(safetyTicket.frame.capturedAtUptime) {
+                    safetyBroker.offerBoard(analysisInput,ticket:safetyTicket,analysis:analysis)
+                }
                 // Geometry is canonical camera-grid order; display rotation is unrelated.
                 let valid=freshView && aligned != nil && !exposureFailure && !self.alignmentNeedsRecovery && result?.lightingBlocked == false
                 if safetyTicket == nil,freshView,let captureUptime {
