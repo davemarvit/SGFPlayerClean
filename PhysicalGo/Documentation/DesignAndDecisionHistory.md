@@ -1,3 +1,9 @@
+## December 18 — HOLD-01 / LAS-02 / ARCH-02 / GEO-03 / REC-02 / TEST-01 · occupied capture
+
+[M11 capture recovery](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-capture/Qualification.md>) · The request 34 failure reproduces on 350 when a camera gap overtakes the first capture status. Host 91b80ab fails six orderings of the same handoff. Native 6cfa9a1 and host b4684f2 apply the verified stationary origin to the AI capture too. A brief gap can preserve a supervised, beam-dark hold even before the optical worker starts. Require the same scope, bounded work and current receipts. A positive saved removal retires just that prisoner. Genuine cold arming still fails closed on lost evidence.
+
+Request 51 had matching live encoders but failed at an outdated starting reference. Use the calibrated model from the measured start and require current evidence of the correct prisoner before travel, before light and on the illuminated frame. Decline conflicting or missing evidence. The recorded image supports the new occupancy test. The actual landing remains untested. No firmware, thermal or clearance-limit change.
+
 ## December 18 — HOLD-01 / LAS-02 / ARCH-02 / REC-02 / GEO-03 / TIME-01
 
 [M11 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/m11/Trial.md>) · M11 exposed a separate occupied-target path. The capture tag excluded ordinary calibrated startup. Camera interruptions during cleanup released the warm session. The unchanged encoder readings then failed the historical starting reference. Test the same verified departure principle for capture with its own occupied-target safeguards. Keep full OFF on lost control and all clearance limits. The trace confirms placement and automatic relight, with a visible interruption. The offline copy accepts only the one N11 removal.

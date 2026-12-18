@@ -2,6 +2,10 @@
 
 Use the [integration checklist](IntegrationChecklist.md) for the current installation, position, controller state and attended checks. The [restart and play map](RestartAndPlay.md) traces the checks on each turn.
 
+## Verified origin during AI capture cleanup in build 351
+
+[M11 capture recovery](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-capture/Qualification.md>) · The game supplies prisoner identity and color, the camera supplies current readings and outlines, and the controller supplies a verified stationary origin. During a brief camera gap the beam goes dark. A supervised motor hold can persist at a proven stationary position. Resuming guidance needs fresh, matching evidence with clearance younger than 200 ms. The existing 2.5 s unknown-camera budget still applies. After a real power loss, require fresh cold admission. Preserve the full OFF paths for faults and explicit stops.
+
 [M11 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/m11/Trial.md>) · Installed 350 and 91b80ab detected Black M11 and asked for White N11 removal. After loss of standby, capture startup checked an older optical origin and paused. The save still expects M11 placement until capture acceptance. Preserve the physical M11 stone and use the pending capture checkpoint. No duplicate placement or White 120 before cleanup.
 
 ## Dark standby and aiming in the installed 350 pair

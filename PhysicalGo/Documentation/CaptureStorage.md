@@ -1,3 +1,7 @@
+## December 18 — N11 capture recovery
+
+[M11 capture recovery](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-capture/Qualification.md>) · The T9 staging volume PG351N11-b16bdff1560e holds the reproducible build and camera replay. Dark frame 834, the first mismatch and all M11 incident evidence remain in their original internal locations. Keep live data and rollback inputs internal and check the 42 GB floor after budgeting installation and 3 GB for this bounded capture.
+
 ## December 18 — 350 installed · M11 incident
 
 [M11 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/m11/Trial.md>) · Both attempts stay internal. The new and rollback releases are registered, and 350 matched the internal registry. T9 verified, no transfers pending or failed. Internal 61.66 GB free. Recheck the 42 GB reserve plus projected writes before new work.
