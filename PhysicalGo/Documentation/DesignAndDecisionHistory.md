@@ -1,3 +1,7 @@
+## December 18 — GEO-03 / HOLD-01 / REC-02 / TEST-01 · O11 package and restart
+
+[O11 qualification and attended sequence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/o11/Qualification.md>) · Host 16e305c retained the first refusal and resolved the seven-frame O11 hold on both source and package. The 200 ms boundary, historical controls and simulated single O11 acceptance passed. A rehearsal found that rewriting child paths left the exact release directory argument pointing at 87cda9e. The installer and play monitor now reject this mismatch even when the launcher agrees with the selector. The corrected command passed both checks. Build 349 and host 87cda9e remain installed, the app closed and last full OFF verified. Await fresh attendance. Physical validation is pending.
+
 ## December 18 — GEO-03 / HOLD-01 / TEST-01 · size of a possible competing dot
 
 [O11 relative area replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-release/SpotSize.md>) · Dave selected a relative threshold after the G8 patch measured three near-white pixels against 35 at O11. Host 16e305c permits only an isolated weak event strictly below 20% in the same exposure and dark comparison during the seven-frame retry. Equal or larger, strong, repeated and latest-only contenders remain unresolved. Seven diffuse observations on White B2 lacked a near-white core, so the ratio applies only to secondary patches during a verified compact hold. All historical and boundary checks passed offline. No activation.

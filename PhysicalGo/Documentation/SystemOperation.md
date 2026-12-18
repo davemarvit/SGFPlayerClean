@@ -2,7 +2,9 @@
 
 Use the [integration checklist](IntegrationChecklist.md) for the current installation, position, controller state and attended checks. The [restart and play map](RestartAndPlay.md) traces the checks on each turn.
 
-## Optical hold retry · source 16e305c, offline only
+## Optical hold retry · host 16e305c qualified offline
+
+[O11 qualification and attended sequence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/o11/Qualification.md>) · Check the published launcher against the selected release directory, entry point, manifest and runtime before activation. Reconstructing a command for the package alone missed a stale release directory in rehearsal.
 
 [Detection](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/point_vision.py>) · [Brightness comparison](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/host/Firmware/feedback_spot_gain.py>) · [O11 flash replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-release/Flash.md>). The five-frame hold still requests another observation on a second saturated patch. The seven-frame stationary retry may resolve one weak early patch that appears in only one comparison with the dark views. The secondary near-white component must contain less than 20% of the connected primary core in the same exposure and unlit comparison. A missing or ambiguous primary cannot clear the warning. Both added exposures must clear it. [O11 relative area replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-release/SpotSize.md>). All seven placements of the primary center must agree. Never fall back to a weaker estimate when clearing that patch. Strong, late, repeated and corroborated competitors still prevent clearance. Camera safety, hand clearance strictly below 200 ms, geometry and actuation rules are unchanged.
 

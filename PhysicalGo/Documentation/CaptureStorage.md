@@ -1,3 +1,7 @@
+## December 18 — Inactive O11 staging
+
+[O11 qualification and attended sequence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/o11/Qualification.md>) · Verified the T9 staging image and the installed build 349 capture resolver. Internal APFS had 70.11 GB free and 66.27 GB projected after installation and play. Recheck before activation. The active release, rollback inputs, game, captures and unresolved O11 incident stay internal.
+
 ## December 18 — Automatic removal after verified restore
 
 **December 18 · PG-W17 / DATA-01 retention.** [Automatic image removal](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/Guide.md#automatic-image-removal>) · Enabled at 01:38:27 PST for future sessions. All 39 checks passed. The [T9 restore test](/Volumes/T9/PhysicalGo/Reviews/archive-agent-1hgq1zlp/roundtrip.json) verified two synthetic trials, removal of only older images, preservation of the newer checkpoint and retrieval of the older images. Dave approved T9 as the sole remaining copy for these eligible images. No historical images retired.
