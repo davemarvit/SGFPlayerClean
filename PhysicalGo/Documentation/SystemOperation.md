@@ -2,7 +2,11 @@
 
 Use the [integration checklist](IntegrationChecklist.md) for the current installation, position, controller state and attended checks. The [restart and play map](RestartAndPlay.md) traces the checks on each turn.
 
-## Optical hold retry · host 16e305c qualified offline
+## Timing and standby in build 349 with host 16e305c
+
+[O11 through M11 and motor timing](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/o11/Trial.md>) · Keep motors ready allows a supervised hold. The app can still choose full OFF on a lost camera verdict or target change. The host can independently refuse invalid alignment with a known hand, even during retained standby. Distinguish these from an unknown hand and a late camera result. Trace actual power admissions, point requests, light replies and camera verification separately. The click followed optical verification in this run.
+
+## Optical hold retry · host 16e305c installed
 
 [O11 qualification and attended sequence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/o11/Qualification.md>) · Check the published launcher against the selected release directory, entry point, manifest and runtime before activation. Reconstructing a command for the package alone missed a stale release directory in rehearsal.
 

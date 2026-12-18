@@ -1,3 +1,7 @@
+## December 18 — Installed O11 host and M11 incident
+
+[O11 through M11 and motor timing](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/o11/Trial.md>) · The installed host and rollback graph are registered internally. M11 is unresolved. Preserve the complete incident locally. Verified T9, zero pending bytes and no transfer failures at the idle scan. Internal space was 68.96 GB. Keep the active game, calibration, controller evidence and rollback inputs internal.
+
 ## December 18 — Inactive O11 staging
 
 [O11 qualification and attended sequence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/o11/Qualification.md>) · Verified the T9 staging image and the installed build 349 capture resolver. Internal APFS had 70.11 GB free and 66.27 GB projected after installation and play. Recheck before activation. The active release, rollback inputs, game, captures and unresolved O11 incident stay internal.

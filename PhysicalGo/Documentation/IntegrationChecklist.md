@@ -1,4 +1,14 @@
-## December 18 — White 114 N11 accepted, Black 115 O11 interrupted and paused
+## December 18 — Build 349 and host 16e305c · M11 pending
+
+**White 118 N13 accepted. Black 119 M11 is saved, pending and physically empty. Hold White 120.** Dave confirmed M11 empty and stepped away for the night. Signed 0.348 build 349, host 16e305c and AimControl v44 are installed. The app was open and paused at last readback. Verified full OFF and released ports at 02:05:50 PST. Black elapsed 491.76890708106293 s and White 11140.411703876955 s. [M11 checkpoint](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/o11/m11-checkpoint.json>) · [O11 through M11 and motor timing](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/o11/Trial.md>)
+
+Nine matching camera views preceded Resume. Native saved Black O11, White O12, Black N10 and White N13 without captures. M11 reached a steady cue. Request 67 then reported a second saturated patch before placement. Both recorded refusals reproduced offline. The three-pixel patch passed the size check against a 36-pixel core. One or two other pixels in its neighborhood blocked clearance. Preserve this first fault and the earlier reference-cache mismatch. Keep the original save, decision, SGF, clocks, calibration and evidence.
+
+The motor log shows seven starts for three Black turns. Four restarts followed a detected hand with invalid overall evidence. N10 reset camera continuity on the turn change. M11 retained it, then a 201 ms result interrupted the handoff. Black decision to controller light confirmation took 17.73 s at N10 and 18.00 s at M11. Dave wants to play at the board without per-move chat delays. The diagnosis is offline. No new safety, motor or detection policy is installed.
+
+Do not reuse the O11 attendance, launch or trial directory. Qualify any recovery offline against this checkpoint. Wait for fresh attendance and explicit authorization before app or hardware work. Confirm unchanged equipment, controller powered with beam dark, hands clear, White N13 and Black N10 in place and M11 empty. Verify the full board before Resume. Preserve the strict 200 ms safety limit.
+
+## December 18 — Earlier checkpoint before O11 installation
 
 **White 114 N11 accepted. Black 115 O11 is saved and physically empty. Hold White 116.** Signed Physical Go 0.348 build 349, host 87cda9e and AimControl v44 are installed. The app paused with `laser_operation_fault` and then quit normally for offline storage work. It remains closed. The saved game, clocks, calibration and first fault were verified again after cleanup. Full OFF and both serial ports released at 00:02:25 PST. Black elapsed 488.2078627893534 s and White 10916.93462887701 s. [Verified installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-release/installed-receipt.json>) · [Paused save](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/n11-349-2/session/paused-save.json>) · [Verified controller shutdown](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/attended/n11-349-2/session/closed.json>)
 
