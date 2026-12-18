@@ -10,7 +10,7 @@ Internal free space recovered from 10.4222 GB to 102.7786 GB after Dave authoriz
 
 | Order / ID | Status and next bounded step | Exit evidence |
 | --- | --- | --- |
-| PG-W05 / GEO-03 / LAS-02 / TEST-01, Black 105 Q14 | [A2 acceptance and Q14 evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/a2-finish/Trial.md>) · ba4c88d accepts the recorded single broad spot offline. Verify downstream surface and hold behavior, package parity and a fresh pending-move runner. | Install only after attendance. Recheck the laser, verify Q14 empty and resume the saved decision. Prove indication and acceptance. |
+| PG-W05 / GEO-03 / LAS-02 / TEST-01, Black 105 Q14 | [Q14 action checks](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/q14-action/Result.md>) · d158772 staged, build 346 paused. Confirm attendance and board before activation. | Verify laser recheck, original decision, sustained placement and native acceptance. Continue attended play on authorization. |
 | PG-W05 / HOLD-01 / THERM-01, repeated motor starts | Human standby entered correctly but four starts occurred. Requests 29, 39 and 45 went OFF during camera uncertainty. | Replay admission, interruption and lease timing before changing recovery. Preserve thermal, controller and 200 ms boundaries. |
 | PG-W05 / HOLD-01 / ARCH-02, placement during dark recovery | The A2 camera save used no driver. Q14 failed before the cue. | Verify exact target handoff during a future guided placement. |
 | PG-W15 / PLAY-02 / TEST-01, restart from history | [A2 retry and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/a2-ready/Trial.md>) · A3 again had all labels matching but only three grid marks. Three new views passed. The bridge checkbox also needed a repeat after camera startup. | Test delayed controls and history comparison with the retained A3 view and a real changed stone. |
@@ -92,6 +92,8 @@ Dave accepted the simplified closed-loop direction and asked root to execute wit
 | PG-W05 / TIME-01 / CAM-03, faster return after an empty reach | **Low priority at Dave’s request.** [A2 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/a2-continuous/Trial.md>) · New point request to TRACK was 2.78 s. Physical withdrawal time was not recorded. | Measure from the first clear view to verified relight. Reduce delay without weakening vacancy, optical confirmation or 200 ms safety. |
 
 ## Completed or removed from the active queue
+
+**December 17 · PG-W05 / PG-W15 / GEO-03 / LAS-02 / TEST-01.** [Q14 action checks](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/q14-action/Result.md>) · Retire isolated-core replay, common-action implementation, affected source/package checks and Q14 runner preparation. Physical validation remains open.
 
 **December 17 · PG-W05 / PG-W15 / PLAY-02 / REC-02 / TEST-01.** Retire paired 346 installation, camera acceptance of A2, and White 104 restart. [A2 acceptance and Q14 evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/a2-finish/Trial.md>) · Three fresh views confirmed A2, Pause retained White to play, native F17 acceptance and the original Q14 decision are sealed.
 
