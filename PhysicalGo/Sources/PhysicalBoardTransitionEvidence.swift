@@ -273,6 +273,25 @@ enum PhysicalBoardTransitionEvidence {
         return .inwardBlack
     }
 
+    // Wood outside the line excludes a second disk on the edge. Require
+    // visible ink through the crossing as well, since wood alone cannot
+    // distinguish an empty point from a stone displaced into the board.
+    private static func exposedPerimeter(_ frame:GrayFrame,grid:BoardCalibration,edge:Int,inward:Int)->Bool {
+        guard let profile=edgeProfile(frame,grid:grid,edge:edge,stone:inward),
+              profile == .wood || profile == .inwardBlack else {return false}
+        let x=edge%grid.size,y=edge/grid.size
+        let dx=Double(inward%grid.size-x),dy=Double(inward/grid.size-y)
+        func light(_ along:Double,_ depth:Double)->Double? {
+            frame.patchMean(grid.point(col:Double(x)+along*dy+depth*dx,row:Double(y)-along*dx+depth*dy))
+        }
+        return [-0.05,-0.025,0,0.025,0.05].contains { depth in
+            [-0.16,0,0.16].allSatisfy { along in
+                guard let ink=light(along,depth),let wood=light(along,-0.20) else {return false}
+                return ink>=0.45 && wood-ink>=0.025
+            }
+        }
+    }
+
     static func reconcile(observation:BoardObservation,expected:[String],accepted:[String]?,
                           pendingPoint:Int?,expectedPlacementColor:Occupancy?,
                           quarantined:Set<Int>=[],weakWhiteChallenges:Set<Int>=[],
@@ -644,6 +663,27 @@ enum PhysicalBoardTransitionEvidence {
                 $0.row*size+$0.col != p && $0.contains(crossing,padding:0.08)
             }) else {return false}
             let orthogonal=abs(crossing.x-other.x)+abs(crossing.y-other.y)==1
+            // Two consecutive crossings on the perimeter. The established
+            // inward stone can darken the neighbor's sample without covering
+            // its printed line. Check the exposed edge in the current frame.
+            let end=size-1
+            let horizontal=p/size==q/size && (q/size==0 || q/size==end)
+            let vertical=p%size==q%size && (q%size==0 || q%size==end)
+            if orthogonal && (horizontal || vertical) {
+                let inward=horizontal ? (q/size==0 ? size:-size):(q%size==0 ? 1:-1)
+                let inner=q+inward
+                guard pendingPoint==p,target.occupancy == .black,target.confidence>=0.90,
+                      own.count==1,let disk=own.first,separatedOutline(disk,at:p),
+                      !observation.coveredGridPoints.contains(p),!geometricChallenges.contains(q),
+                      result.changedPoints.isSubset(of:[p]),
+                      accepted?[inner]=="black",expected[inner]=="black",positive(inner),
+                      byPoint[inner]?.occupancy == .black,!result.ambiguousPoints.contains(inner),
+                      !result.challengePoints.contains(inner),!aliases.contains(inner),
+                      let body=image.frame.patchMean(image.grid.point(col:crossing.x,row:crossing.y)),body<0.35,
+                      exposedPerimeter(image.frame,grid:image.grid,edge:q,inward:inner) else {return false}
+                locatedPlacement=p
+                return true
+            }
             // Preserve the direct dark-center proof for strong pending Black
             // moves, including cases with no fitted rim. For either color or
             // turn an independent body measurement can replace a missing fit.

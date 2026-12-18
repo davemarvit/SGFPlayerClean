@@ -320,6 +320,73 @@ import Foundation
             }
         }
         do {
+            // A2 next to empty A3. B3 projects toward A3, but the edge line
+            // and the wood beyond it remain visible. Rotate around all edges.
+            let grid=BoardCalibration(size:9,corners:[.init(x:0.1,y:0.1),.init(x:0.9,y:0.1),
+                .init(x:0.9,y:0.9),.init(x:0.1,y:0.9)])!
+            for (q,step,inside) in [(2,1,9),(78,1,-9),(18,9,1),(26,9,-1)] {
+                let p=q-step,inner=q+inside
+                let dx=Double(step%9),dy=Double(step/9)
+                let nx=Double(inside%9),ny=Double(inside/9)
+                for kind in ["visible","lowEmpty","additional","secondBlack","secondWhite","covered","noLine","blank","darkExterior",
+                             "brightExterior","wrong","ambiguous","weak","noFit","vacant","manual","changed",
+                             "alias","noHistory","missingInner","quarantine","hand","lighting","prisoner","contradiction"] {
+                    var previous=Array(repeating:"empty",count:81)
+                    previous[inner]="black"
+                    var cells=previous
+                    cells[p]="black"
+                    var o=frame(previous)
+                    o.readings[p] = .init(row:p/9,col:p%9,occupancy:kind=="wrong" ? .white:.black,
+                        confidence:kind=="weak" ? 0.84:0.9375,delta:-0.535)
+                    o.readings[q] = .init(row:q/9,col:q%9,occupancy:kind=="lowEmpty" ? .empty:.uncertain,
+                        confidence:kind=="lowEmpty" ? 0.75:0,delta:-0.417)
+                    let along=kind=="ambiguous" ? 0.50:-0.20
+                    o.footprints=[.init(row:p/9,col:p%9,
+                        center:.init(x:Double(p%9)+dx*along-0.32*nx,y:Double(p/9)+dy*along-0.32*ny),
+                        radiusCol:dx==1 ? 0.46:0.4876,radiusRow:dy==1 ? 0.46:0.4876,quality:0.88964)]
+                    var changes=Policy.AppearanceComparison()
+                    switch kind {
+                    case "additional":o.footprints.append(shape(q))
+                    case "secondBlack":reading(&o,q,.black,1)
+                    case "secondWhite":reading(&o,q,.white,1)
+                    case "covered":o.coveredGridPoints=[q]
+                    case "manual":o.manualPoints=[q]
+                    case "alias":o.trackedAssignments=[p:q]
+                    case "changed":changes.possibleChanges=[q]
+                    case "hand":o.handObstructed=true
+                    case "lighting":o.lightingBlocked=true
+                    case "vacant":reading(&o,p,.empty,1)
+                    case "noFit":o.footprints=[]
+                    case "missingInner":reading(&o,inner,.uncertain,0)
+                    default:break
+                    }
+                    var pixels=Array(repeating:UInt8(173),count:401*401)
+                    let x=(q%9+1)*40,y=(q/9+1)*40
+                    for a in -48...16 {
+                        for b in -20...48 {
+                            let i=(y+a*Int(dy)+b*Int(ny))*401+x+a*Int(dx)+b*Int(nx)
+                            if abs(b)<2 && kind != "noLine" {pixels[i]=141}
+                            if abs(a+40)<7 && abs(b)<7 && kind != "blank" {pixels[i]=36}
+                            if abs(a)<10 && b>3 {pixels[i]=42}
+                            if abs(a)<12 && b < -3 && kind=="darkExterior" {pixels[i]=35}
+                            if abs(a)<12 && b < -3 && kind=="brightExterior" {pixels[i]=240}
+                        }
+                    }
+                    let image=GrayFrame(width:401,height:401,pixels:pixels)
+                    let r=Policy.reconcile(observation:o,expected:cells,accepted:kind=="noHistory" ? nil:previous,
+                        pendingPoint:p,expectedPlacementColor:.black,quarantined:kind=="quarantine" ? [q]:[],
+                        independentlyOccupied:kind=="contradiction" ? [q]:[],appearance:changes,
+                        placementImage:(image,grid),prisonerPoints:kind=="prisoner" ? [q]:[])
+                    let resolved=r.freshPoints.contains(p) && r.values[p]=="black" && r.values[q]=="empty" &&
+                        r.unresolvedPlacementNeighbors[p]==nil && r.uniquelyLocatedPoints.contains(p)
+                    if kind=="secondBlack" || kind=="secondWhite" {
+                        check(r.values[q] != "empty","Preserve the second stone on the edge")
+                    }
+                    check(resolved==(kind=="visible" || kind=="lowEmpty"),"Neighbor on same edge \(kind) at \(p)")
+                }
+            }
+        }
+        do {
             // Black 67 E3. The crossing is inside the disk despite the
             // 0.36-cell displacement toward an uncertain, previously empty D3.
             var previous=Array(repeating:"empty",count:361)
