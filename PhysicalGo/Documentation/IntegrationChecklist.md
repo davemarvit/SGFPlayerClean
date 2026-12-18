@@ -1,10 +1,10 @@
-## December 17 — 346 installed, White F17 saved and Black Q14 pending
+## December 17 — Q14 saved, C17 on board awaiting recognition
 
-**White 104 F17 accepted. Black 105 Q14 decided, saved and unplaced. Hold White 106.** Keep Black A2 and White F17 in place, Q14 empty and everything else unchanged. No captures at Q14. Signed 0.345 build 346 (e7b92e5), host a16b00d and AimControl v44 installed. App paused. Laser recheck cleared. Full OFF verified and both ports free. Black 461.10826691433977 s and White 10280.023779376912 s paused. Preserve game, decision, evidence, SGF, calibration and the exclusive 200 ms safety limit.
+**Black 105 Q14 accepted. White 106 C17 physically placed by Dave, awaiting native recognition. Hold Black 107.** Leave the stones in place. Build 346 (e7b92e5), host a16b00d and AimControl v44 installed. Paused with Black 461.10826691433977 s and White 10337.819584168647 s. Preserve the game, SGF, clocks, calibration, evidence and exclusive 200 ms limit.
 
-[Q14 admission](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/q14-corroboration/Admission.md>) · a16b00d installed. All three recorded optical refusals pass offline. Retry laser already succeeded. The runner first refused an expired clear verdict, then a missing monitor startup record interrupted Resume before aiming. Both fixes passed 17 offline tests. Physical aiming on this host is still untested.
+[Q14 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/q14-corroboration/Trial.md>) · The sustained cue and native Q14 placement succeeded without capture. During White’s turn, the laser was dark. One unavailable status triggered OFF. A report returned 108 ms later, then confirmed OFF at 129 ms. The app paused for driver_link_lost before recording C17. No controller fault reported. Full OFF verified and both ports free.
 
-Dave wants laser guidance. Retain the exact Q14 choice. Use the [monitor continuation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/q14-corroboration/runner/Attended.md>) with fresh confirmation, the same paused app, hands clear and unchanged board and equipment. No installation or repeated Retry laser needed. Compare the board and verify live OFF and current clearance before Resume. Preserve the first mismatch. Require a sustained cue and native acceptance before White 106.
+[C17 procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c17-continue/runner/Attended.md>) · All 16 offline checks passed. With fresh attendance, unchanged equipment and clear hands, use the same paused app and installed helper. Compare the board against the save plus one legal White C17. Verify OFF, Retry laser if present, recheck the board and fresh clearance before Resume. Require native C17 acceptance before a sustained Black 107 cue. Preserve the first mismatch.
 
 ## December 17 — Thermal acknowledgment repaired offline in 73edfcf
 
