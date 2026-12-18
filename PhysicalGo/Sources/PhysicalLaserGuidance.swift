@@ -165,6 +165,9 @@ import CoreGraphics
         send(.target(value,allowTargetlessStandby:allowTargetlessStandby))
     }
     func confirmAcceptedPoint(_ value:Target) {send(.acceptedPoint(value))}
+    func confirmAcceptedCapture(_ value:Target,next:Target?,capturedAt:Double,now:Double) {
+        send(.acceptedCapture(value,next:next,capturedAt:capturedAt,now:now))
+    }
     func hasSteadyPlacementCue(at stamp:Double)->Bool {
         control.hasSteadyPlacementCue(at:stamp)
     }

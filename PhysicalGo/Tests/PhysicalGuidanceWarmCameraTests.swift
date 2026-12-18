@@ -407,6 +407,72 @@ import Foundation
                 check(dark.action=="off","Expired or mismatched prisoner proof cannot authorize powered recovery")
             }
         }
+        // M11 -> N11. The capture can lose clearance before a point status
+        // replaces the parked receipt, or after the host begins dark checks.
+        for mode in ["parked","approaching","host hand","wrong controller","old revision","thermal","pause"] {
+            let rig=try Rig(capture:true),point=rig.request!
+            rig.now+=0.207
+            if mode=="host hand" {
+                try rig.deliver("transitioning",reason:"hand_obstructed")
+            } else if mode != "parked" {
+                var status=try rig.driver(mode=="old revision" || mode=="thermal" ? "holding":"approaching",
+                    sequence:mode=="old revision" ? point.sequence-4 : mode=="thermal" ? rig.status?.sequence : nil)
+                if mode=="wrong controller" {status.thermal?.controllerSession="FEDCBA10"}
+                if mode=="thermal" {status.thermal?.sampleAgeUpperMs=5001}
+                rig.status=status
+            }
+            if mode=="pause" {rig.send(.enabled(false))}
+            else if mode != "host hand" {rig.camera(hand:nil,valid:false)}
+            if ["parked","approaching","host hand"].contains(mode) {
+                let standby=rig.request!
+                check(standby.action=="standby" && standby.retainOnly==true && standby.cameraRecovery==true &&
+                    standby.target==nil && standby.cameraRecoveryTarget==point.target?.cameraRecoveryIdentity,
+                    "A capture gap must interrupt only its exact verified warm handoff: \(mode)")
+                let dark=rig.wall,watermark=rig.frameID
+                for offset in [0.31,0.55,0.79] {
+                    rig.now=100.207+offset
+                    try rig.deliver("holding",offSince:dark,watermark:watermark)
+                    let stamp=rig.camera()
+                    if offset<0.79 {rig.verify(stamp)}
+                    check(rig.request.sequence==standby.sequence,"Keep the capture parked until the fresh prisoner streak")
+                }
+                rig.verify(rig.now)
+                check(rig.request.action=="point" && rig.request.target==point.target,
+                    "Resume only the same verified prisoner after the blackout")
+            } else {
+                check(rig.request.action=="off","No powered capture recovery with \(mode)")
+            }
+        }
+        for mode in ["removed","next prisoner","unflushed","wrong prisoner","deadline"] {
+            let rig=try Rig(capture:true),point=rig.request!
+            rig.now+=0.207
+            rig.camera(hand:nil,valid:false)
+            let standby=rig.request!,dark=rig.wall,watermark=rig.frameID
+            let next=C.Target(source:rig.target.source,session:rig.target.session,moveNumber:rig.target.moveNumber,
+                size:rig.target.size,row:rig.target.row+1,col:rig.target.col,black:rig.target.black,
+                decisionReceivedAtUnix:rig.target.decisionReceivedAtUnix,purpose:"capture")
+            let began=rig.now
+            for offset in mode=="unflushed" ? [0.03,0.06,0.09] : [0.31,0.55,0.79] {
+                rig.now=began+offset
+                try rig.deliver("holding",offSince:dark,watermark:watermark)
+                rig.camera()
+            }
+            let stamp=rig.now
+            if mode=="deadline" {rig.now=began+2.501;try rig.deliver("holding",offSince:dark,watermark:watermark)}
+            rig.send(.acceptedCapture(mode=="wrong prisoner" ? next : rig.target,
+                next:mode=="next prisoner" ? next : nil,capturedAt:stamp,now:rig.now))
+            if ["removed","next prisoner"].contains(mode) {
+                check(rig.request.action=="standby" && rig.request.retainOnly==false &&
+                    rig.request.reason=="point_accepted" && rig.request.completedTarget==point.target?.cameraRecoveryIdentity &&
+                    rig.request.cameraRecovery==nil && rig.request.target==nil &&
+                    rig.coordinator.target==(mode=="next prisoner" ? next : nil),
+                    "A confirmed removal completes only the exact prisoner and carries no new aiming authority")
+            } else {
+                check(rig.request.completedTarget==nil && rig.coordinator.target==rig.target &&
+                    (mode=="deadline" ? rig.request.action=="off" : rig.request.sequence==standby.sequence),
+                    "A \(mode) removal cannot cancel the bounded capture hold")
+            }
+        }
         for mode in ["steady","changed","expired","wrong point","wrong proof","misaligned",
                      "unknown","unknown-invalid","unknown-unverified","unknown-expired","unknown-thermal",
                      "no crop","stale","manual"] {

@@ -1954,13 +1954,26 @@ final class AIHandClock: @unchecked Sendable {
         let verified=captureGuidance.observe(identity:.init(session:saved.id,moveNumber:saved.moves.count),
             values:positive,stamp:stamp,now:now,context:context)
         if saved.captureIndication?.removed != captureGuidance.removed.sorted() {
+            let previouslyRemoved=saved.captureIndication?.removed ?? []
             saved.captureIndication?.removed=captureGuidance.removed.sorted()
             do {try save(saved)} catch {fail(error.localizedDescription);return}
+            if let target=laser.target,target.purpose=="capture" {
+                let point=target.row*size+target.col
+                if captureGuidance.removed.contains(point),!previouslyRemoved.contains(point) {
+                    laser.confirmAcceptedCapture(target,next:captureLaserTarget,capturedAt:stamp,now:now)
+                }
+            }
         }
         syncGuidance()
         if let verified,let target=laser.target,target.purpose=="capture",target.row*size+target.col==verified {
             laser.verifyCaptureTarget(capturedAt:stamp,now:now)
         }
+    }
+    private var captureLaserTarget:PhysicalGuidanceContract.Target? {
+        guard let s=snapshot,let saved=s.captureIndication,let point=captureGuidance.selected,
+              captureGuidance.placementConfirmed,let color=captureGuidance.prisoners[point] else {return nil}
+        return .init(source:"ai",session:s.id,moveNumber:s.moves.count,size:size,
+            row:point/size,col:point%size,black:color=="black",decisionReceivedAtUnix:saved.acceptedAtUnix,purpose:"capture")
     }
     private func syncGuidance() {
         if let offer=manualPlacementOffer,!manualOfferMatches(offer,orientation:offer.orientation) {cancelManualPlacement()}
@@ -1986,10 +1999,8 @@ final class AIHandClock: @unchecked Sendable {
         if captureGuidance.pending {
             // Switch on the dark receipt that confirmed placement. Retiring
             // preparation first would advance the revision and orphan it.
-            if let s=snapshot,let saved=s.captureIndication,let point=captureGuidance.selected,
-               captureGuidance.placementConfirmed,let color=captureGuidance.prisoners[point] {
-                laser.setTarget(.init(source:"ai",session:s.id,moveNumber:s.moves.count,size:size,
-                    row:point/size,col:point%size,black:color=="black",decisionReceivedAtUnix:saved.acceptedAtUnix,purpose:"capture"))
+            if let captureLaserTarget {
+                laser.setTarget(captureLaserTarget)
                 if active {status="Remove captured stones · \(captureGuidance.remainingCount) remaining."}
             } else {laser.setTarget(nil)}
             laser.clearAlignmentPreparation()
