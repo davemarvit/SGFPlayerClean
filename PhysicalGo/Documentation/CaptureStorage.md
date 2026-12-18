@@ -1,8 +1,10 @@
-## December 18 — T9 and frame audit
+## December 18 — Offline cleanup and recovery verified
 
-[December 18 storage audit](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/audit-20261218/Report.md>) · At 00:21 PST internal free space was 44.48 GB with Time Machine copying. The verified T9 had 3.08 TB free. Recheck capacity before installation. The prior-size estimate of 45.56 GB includes the 42 GB reserve, 3 GB trial and 0.56 GB for a separate host copy with overhead. No originals or snapshots were removed. Preserve the O11 decision and first fault.
+[Verified cleanup and restore results](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/execute-20261218/Report.md>) · At 00:51 PST the Mac had 42.49 GB free, compared with 44.31 GB before normal quit (-1.82 GB net across all activity). T9 had 3.05 TB free. The two removal windows alone showed a 45.42 MB net decrease. The 29.95 GB of removed allocation cannot be counted as recovered capacity. Recheck capacity after backup. Preserve the 42 GB reserve plus worst-case writes. The prior trial and installation estimate was 45.56 GB.
 
-The proposed first copy batch contains 26.079 GB of November backups and 1.427 GB of R23 and R32 recordings before companions. Preserve the original timing and evidence. A separate 3.845 GB of reproducible test output and compiler caches showed zero APFS private bytes during the scan. Check again after backup and review specific removal with Dave. The 0.079 Vision distance between dark and illuminated O11 demonstrates why similarity cannot authorize deletion.
+The November 8 histories are registered under `physical-go-before-0.121` through `physical-go-before-0.124`. Each passed APFS restore from T9 and from separate internal recovery objects. Both copies must remain available. The four source folders and 42 approved generated paths were removed after verification. Mac snapshots stayed intact. [Restore guide](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/execute-20261218/RestoreGuide.md>)
+
+R23, R32 and their companions passed T9 and APFS verification. Keep their original paths for historical readers. The 35.088 GB of older mirrors remain under retention review. Preserve the local controller history and the O11 incident. The verified log archive deduplicates exact content and reconstructs only byte-proven arrays. The 0.079 Vision distance between dark and lit O11 frames rules out automated removal by visual similarity. [Original storage audit](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/audit-20261218/Report.md>)
 
 ## December 18 — White N11 trial closed
 
