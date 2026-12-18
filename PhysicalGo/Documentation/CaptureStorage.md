@@ -1,3 +1,7 @@
+## December 17 — Host 17b0dad installed and registered
+
+[P14 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/p14/Trial.md>) · [Registration](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/p14/release/registration.json>) protects the internal host and rollback dependencies. P14 evidence remains internal. Idle queue had no pending copies or transfer failures. Internal space fell to 65.4 GB after closure, below the review threshold. Recheck the full budget before another session.
+
 ## December 17 — P14 host staged on verified T9
 
 [P14 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/p14/Qualification.md>) · Inactive package on T9 APFS image PG348P14-7a5eb979194f. Keep active recordings, receipts and rollback dependencies internal. Preflight reported 81.55 GB available with 70.72 GB projected after installation and trial. Keep the 42 GB reserve.
