@@ -171,11 +171,11 @@ import Foundation
    check(ai.phase == .paused && ai.snapshot!.guidanceInterruption==code && !l.controllerResetRequired,"Explicit reviewed non-controller hard reason pauses without claiming firmware reset: \(code)")
   }
 
-  func v2status(_ l:PhysicalLaserGuidance,state:String="off",sequence:Int?=nil,laserOn:Bool=false,offSince:Double?=nil,
+  func v2status(_ l:PhysicalLaserGuidance,state:String="off",sequence:Int?=nil,laserOn:Bool=false,offSince:Double?=nil,updatedAt:Double?=nil,
                 mutate:((inout PhysicalLaserGuidance.DriverStatus)->Void)?=nil)throws {
    let r=try request(l),dark=state=="holding"
    let evidence=PhysicalLaserGuidance.EvidenceAfter(streamEpoch:l.frames.streamEpoch,frameID:0,timestampSource:"cameraPresentation")
-   var d=PhysicalLaserGuidance.DriverStatus(schemaVersion:r.schemaVersion,producer:l.producer,sequence:sequence ?? r.sequence,updatedAtUnix:wall,mode:"hardware",state:state,laserOn:laserOn,offSinceUnix:state=="off" ? offSince ?? wall-1:nil,detail:state,evidenceAfter:state=="off" ? evidence:nil,setupId:"setup",reasonCode:state=="fault" ? "controller_fault":nil,requiresNewRevision:state=="fault",capabilities:["darkMotorStandbyV1"],playSession:r.playSession,cameraContext:r.cameraContext,streamEpoch:r.streamEpoch,motorsHeld:dark,motorBusPowered:dark,beamOffSinceUnix:dark ? wall-1:nil,darkEvidenceAfter:dark ? evidence:nil,thermal:.init(policy:"warm_hold",sampleSequence:1,receivedAtUnix:wall,sampleAgeUpperMs:100,baseC:20,tiltC:20,unavailableReason:dark || laserOn ? nil:"power_off"))
+   var d=PhysicalLaserGuidance.DriverStatus(schemaVersion:r.schemaVersion,producer:l.producer,sequence:sequence ?? r.sequence,updatedAtUnix:updatedAt ?? wall,mode:"hardware",state:state,laserOn:laserOn,offSinceUnix:state=="off" ? offSince ?? wall-1:nil,detail:state,evidenceAfter:state=="off" ? evidence:nil,setupId:"setup",reasonCode:state=="fault" ? "controller_fault":nil,requiresNewRevision:state=="fault",capabilities:["darkMotorStandbyV1"],playSession:r.playSession,cameraContext:r.cameraContext,streamEpoch:r.streamEpoch,motorsHeld:dark,motorBusPowered:dark,beamOffSinceUnix:dark ? wall-1:nil,darkEvidenceAfter:dark ? evidence:nil,thermal:.init(policy:"warm_hold",sampleSequence:1,receivedAtUnix:wall,sampleAgeUpperMs:100,baseC:20,tiltC:20,unavailableReason:dark || laserOn ? nil:"power_off"))
    mutate?(&d);try JSONEncoder().encode(d).write(to:l.directory.appendingPathComponent("status.json"),options:.atomic);l.tick()
   }
   for humanBlack in [false,true] {
@@ -692,6 +692,149 @@ import Foundation
      cameraContext:r.cameraContext,streamEpoch:r.streamEpoch)
    mutate?(&d);try JSONEncoder().encode(d).write(to:l.directory.appendingPathComponent("status.json"),options:.atomic);l.tick()
   }
+  func darkHumanStandby(_ name:String)throws->PhysicalAI {
+   let ai=try fixture(name),l=ai.laser
+   l.setStandbyEnabled(true);l.setEnabled(true);camera(l,paired:true)
+   try v2status(l);try v2status(l)
+   for _ in 0..<3 where ai.phase == .checking {
+    camera(l,paired:true);consume(ai,ai.cells)
+   }
+   check(try ai.phase == .human && l.target==nil && request(l).action=="standby","Verified human turn enters dark standby: \(name)")
+   try v2status(l,state:"holding")
+   return ai
+  }
+  func advance(_ seconds:Double) {now+=seconds;wall+=seconds}
+  func unreadable(_ l:PhysicalLaserGuidance,bytes:Data?)throws {
+   let file=l.directory.appendingPathComponent("status.json")
+   if let bytes {try bytes.write(to:file,options:.atomic)}
+   else {try FileManager.default.removeItem(at:file)}
+   l.tick()
+  }
+  // Reproduce the published OFF handshakes at the observed offsets. The raw
+  // unavailable samples were lost, so exercise both possible input failures.
+  for (name,transitionAfter,offAfter,bytes) in [
+   ("q14",0.10791,0.12883,Data?.none),
+   ("p14",0.06686,0.17118,Data([0x7b,0x22])),
+  ] {
+   let ai=try darkHumanStandby("brief-gap-"+name),l=ai.laser
+   let held=try request(l)
+   if name=="q14" {camera(l,after:0.04,hand:true,paired:true)}
+   else {
+    // Let the prior safety verdict expire, then refresh just the held
+    // status. The safe retain-only successor may not have been echoed yet.
+    advance(0.71);try v2status(l,state:"holding",sequence:held.sequence)
+   }
+   let retained=try request(l)
+   check(retained.action=="standby" && retained.retainOnly==true && retained.sequence>held.sequence,
+         "Incident starts from a retain-only successor of verified dark standby: \(name)")
+   let before=ai.snapshot!, timing=ai.timing
+   var actions=[String]()
+   l.onRequestPublished={actions.append($0.action)}
+   defer {l.onRequestPublished=nil}
+   advance(name=="q14" ? 0.09605:0.0996)
+   let offRequestedAfter=wall
+   try unreadable(l,bytes:bytes)
+   let off=try request(l)
+   check(off.action=="off" && off.sequence>retained.sequence && ai.phase == .human &&
+         off.sentAtUnix==offRequestedAfter,"Unavailable input publishes new full OFF in the same turn: \(name)")
+   check(!l.acceptsObservation(capturedAt:now,now:now),"Pending OFF grants no observation authority: \(name)")
+   advance(transitionAfter);try transition(l)
+   check(try ai.phase == .human && request(l).sequence==off.sequence &&
+         !l.acceptsObservation(capturedAt:now,now:now),"Scoped transition grants no darkness: \(name)")
+   advance(offAfter-transitionAfter)
+   let fullyOffAt=wall-0.01
+   try v2status(l,offSince:fullyOffAt) {d in
+    d.illuminationConfirmed=false
+    if name=="p14" {d.evidenceAfter=nil}
+   }
+   check(try ai.phase == .human && !l.gameFaultNeedsRecheck && !l.holdingInterrupted &&
+         request(l).action=="off","Matching fresh full OFF clears the brief standby interruption: \(name)")
+   check(ai.timing==timing && ai.snapshot!.moves.map(\.point)==before.moves.map(\.point) &&
+         ai.snapshot!.guidanceInterruption==nil && ai.snapshot!.laserRecheckReason==nil,
+         "Recovery preserves the turn, clock anchor and saved history: \(name)")
+   camera(l,after:0.1,paired:true)
+   check(try request(l).action=="off","No cold motor admission before the normal dark flush: \(name)")
+   if name=="p14" {
+    camera(l,after:0.25,paired:true)
+    check(try request(l).action=="off","Full OFF without a watermark cannot restart motors")
+   }
+   try v2status(l,offSince:fullyOffAt) {
+    $0.illuminationConfirmed=false
+    $0.evidenceAfter = .init(streamEpoch:l.frames.streamEpoch,frameID:frameID,timestampSource:"cameraPresentation")
+   }
+   camera(l,after:0.3,paired:true,age:0.201)
+   check(try request(l).action=="off","Clearance over 200 ms cannot start motors after link recovery: \(name)")
+   camera(l,after:0.05,paired:true)
+   check(try request(l).action=="standby" && actions.allSatisfy {["off","standby"].contains($0)},
+         "Fresh post-OFF clearance restores dark standby only: \(name)")
+   for _ in 0..<100 where !FileManager.default.fileExists(atPath:l.firstHealthSnapshotURL.path) {
+    try await Task.sleep(nanoseconds:2_000_000)
+   }
+   let captured=try JSONDecoder().decode(PhysicalLaserGuidance.FirstHealthSnapshot.self,
+                                        from:Data(contentsOf:l.firstHealthSnapshotURL))
+   check(captured.reason==(bytes==nil ? "driver_status_missing":"driver_status_undecodable") &&
+         captured.statusBytes==bytes && captured.originalStatusByteCount==(bytes?.count ?? 0),
+         "First unreadable input and its available bytes are preserved: \(name)")
+  }
+
+  for mode in ["deadline","late","never","second-gap","old-off-time","old-reading","owner","epoch","powered","contradictory-dark","controller","pause","changed-stream"] {
+   let ai=try darkHumanStandby("brief-gap-control-"+mode),l=ai.laser
+   advance(0.001);let lostWall=wall
+   try unreadable(l,bytes:nil)
+   advance(mode=="deadline" ? 0.2:mode=="late" ? 0.201:0.05)
+   switch mode {
+   case "never":advance(0.16);l.tick()
+   case "second-gap":try transition(l);advance(0.01);try unreadable(l,bytes:nil)
+   case "controller":try v2status(l,state:"fault")
+   case "pause":ai.pause();try v2status(l,offSince:wall)
+   case "changed-stream":l.cameraStreamChanged();try v2status(l,offSince:wall)
+   default:
+    let offSince=mode=="old-off-time" || mode=="old-reading" ? lostWall-0.01:wall
+    try v2status(l,offSince:offSince,updatedAt:mode=="old-reading" ? lostWall-0.005:nil) {d in
+     d.illuminationConfirmed=false
+     if mode=="owner" {d.playSession = .init(source:"ai",session:UUID(),size:9)}
+     if mode=="epoch" {d.streamEpoch=UUID()}
+     if mode=="powered" {d.motorBusPowered=true}
+     if mode=="contradictory-dark" {d.beamOffSinceUnix=wall}
+    }
+   }
+   check(try ai.phase == .paused && request(l).action=="off","Unsafe or cancelled gap cannot recover standby: \(mode)")
+   if mode=="controller" {
+    check(l.controllerResetRequired && ai.snapshot!.guidanceInterruption=="controller_fault","Explicit controller fault outranks link recovery")
+   } else if mode=="pause" {
+    check(ai.snapshot!.guidanceInterruption==nil,"Explicit pause does not become a link fault")
+   } else {
+    check(ai.snapshot!.guidanceInterruption=="driver_link_lost" || ai.snapshot!.guidanceInterruption=="invalid_off_status",
+          "Unproved full OFF requires native recheck: \(mode)")
+   }
+  }
+
+  do {
+   let ai=try fixture("brief-gap-while-lit",pending:true),l=ai.laser
+   l.setStandbyEnabled(true);l.setEnabled(true);camera(l)
+   try v2status(l);try v2status(l);try v2status(l,state:"holding")
+   l.verifyMoveTarget(capturedAt:now,now:now)
+   check(try request(l).action=="point","Lit control starts an owned point")
+   try v2status(l,state:"approaching",laserOn:true) {
+    $0.illuminationConfirmed=true;$0.motorBusPowered=true
+   }
+   advance(0.001);let lostWall=wall
+   try unreadable(l,bytes:Data([0x7b]))
+   let off=try request(l)
+   check(off.action=="off" && off.sentAtUnix==lostWall && l.holdingInterrupted,
+         "Unreadable status while lit still requests full OFF immediately")
+   advance(0.067);try transition(l)
+   advance(0.04);try v2status(l,offSince:wall-0.01) {$0.illuminationConfirmed=false}
+   check(try ai.phase == .paused && ai.snapshot!.guidanceInterruption=="driver_link_lost" &&
+         ai.snapshot!.pendingPlacement && request(l).action=="off",
+         "Fast full OFF while previously lit still pauses and preserves the pending placement")
+  }
+  do {
+   let live=PhysicalGuidanceCoordinator.Input(now:now,wall:wall,driver:nil,streamEpoch:UUID(),
+      frameAuthorityActive:false,statusBytes:nil,provenance:nil,liveStatusInvalidated:true)
+   check(live.statusReadOutcome=="live_invalidated","Rejected live packet differs from missing file bytes")
+  }
+
   let handoff=try fixture("warm-handoff",pending:true),hl=handoff.laser
   hl.setStandbyEnabled(true);hl.setEnabled(true);camera(hl)
   try v2status(hl);try v2status(hl);try v2status(hl,state:"holding")

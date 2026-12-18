@@ -53,7 +53,16 @@ final class PhysicalGuidanceCoordinator {
         let streamEpoch:UUID,frameAuthorityActive:Bool
         let statusBytes:Data?
         let provenance:FileReadProvenance?
+        var liveStatusInvalidated=false
         var tracing:Bool=false
+        var statusReadOutcome:String {
+            Self.statusReadOutcome(driver:driver,bytes:statusBytes,liveInvalidated:liveStatusInvalidated)
+        }
+        static func statusReadOutcome(driver:DriverStatus?,bytes:Data?,liveInvalidated:Bool)->String {
+            if driver != nil {return "decoded"}
+            if bytes != nil {return "undecodable"}
+            return liveInvalidated ? "live_invalidated":"missing"
+        }
     }
     enum Effect {
         case resetFrames(UUID),timer(Bool),reader(Bool)
@@ -115,6 +124,7 @@ final class PhysicalGuidanceCoordinator {
            comparison.referenceUptime==renewal.capturedAt {
             dotProof=renewal
         }
+        let previousDriver=driver
         driver=input.driver
         var confirmed=false
         switch event {
@@ -192,7 +202,7 @@ final class PhysicalGuidanceCoordinator {
         // A queued cancellation can invalidate an intent before its first IO
         // effect runs. Even without possible light or an active timer, its newer
         // OFF must be emitted; otherwise the adapter only drops the old request.
-        if dirty {reconcile(force:hasPendingPublication && sequence != previousSequence)}
+        if dirty {reconcile(previousDriver:previousDriver,force:hasPendingPublication && sequence != previousSequence)}
         if input.tracing,priorEpoch != streamEpoch {
             let trigger:String,cause:String
             switch event {
@@ -303,6 +313,16 @@ final class PhysicalGuidanceCoordinator {
     private var awaitingFaultResume=false
     private var standbyFault: String?
     private var unresolvedLinkLoss: (session:PlaySession,sequence:Int,since:Double)?
+    private struct StandbyLinkRecovery {
+        let scope:Recovery.Scope
+        let setup:String
+        let heldRevision:Int
+        let startedAtWall:Double
+        var offRevision:Int?
+        var sawTransition=false
+    }
+    private var standbyLinkRecovery:StandbyLinkRecovery?
+    private static let standbyLinkRecoverySeconds=0.2
     private var lastRetainOnly: Bool?
     // Status may still name the immediately preceding standby while the
     // host acknowledges a retain-only revision. Only that exact handoff is
@@ -440,7 +460,7 @@ final class PhysicalGuidanceCoordinator {
         if let value,let barrier=manualDarkBarrier,barrier.session != value {refreshManualDarkBarrier(session:value)}
         playSession=value;revokeMotorReadiness()
         if value != nil {awaitingFaultResume=false}
-        motorAdmission.reduce(.playSessionChanged);unresolvedLinkLoss=nil
+        motorAdmission.reduce(.playSessionChanged);unresolvedLinkLoss=nil;standbyLinkRecovery=nil
         targetEmptyAt=nil;emptyEvidenceAfter=clockNow;sequence+=1;requestReconcile()
     }
     private func setEnabled(_ value: Bool) {
@@ -450,7 +470,7 @@ final class PhysicalGuidanceCoordinator {
         if value {manualDarkBarrier=nil}
         resetHandRecoveryEvidence()
         targetEmptyAt=nil;emptyEvidenceAfter=clockNow
-        if !value {closeMotorLifecycle()}
+        if !value {closeMotorLifecycle();standbyLinkRecovery=nil}
         enabled=value;sequence+=1;reason=value ? "waiting_for_clear_camera":"disabled"
         if !timerActive,automatic {timerActive=true;effects.append(.timer(true))}
         requestReconcile()
@@ -953,6 +973,7 @@ final class PhysicalGuidanceCoordinator {
     /// camera, setup and optical watermark. A request is never an acknowledgement.
     func acceptsObservation(capturedAt:Double,now:Double,requireDarkEvidence:Bool=false,wall:Double?=nil,
                             allowCurrentInvalidFrame:Bool=false)->Bool {
+        guard standbyLinkRecovery==nil else {return false}
         if !enabled,manualDarkBarrier != nil {return manualDarkFrame(capturedAt:capturedAt,now:now) != nil}
         var observationFrame=currentFrame
         if hasPairedCameraEvidence {
@@ -1192,7 +1213,47 @@ final class PhysicalGuidanceCoordinator {
         suppressed=false;reason=cause.recoveredReason
         targetEmptyAt=nil;emptyEvidenceAfter=stamp;resetHandRecoveryEvidence()
     }
-    private func reconcile(force:Bool=false) {
+    private func advanceStandbyLinkRecovery(now:Double,wall:Double)->HardFault? {
+        guard let recovery=standbyLinkRecovery,let lost=unresolvedLinkLoss else {return nil}
+        func fail()->HardFault {
+            standbyLinkRecovery=nil
+            return .init(session:lost.session,requestSequence:lost.sequence,
+                         reason:"driver_link_lost",detectedAtUptime:now)
+        }
+        guard recovery.scope==recoveryScope,recovery.setup==standbySetup,
+              enabled,standbyEnabled,!closingStandby,allowsTargetlessStandby,target==nil,alignmentPreparation==nil,
+              !gameFaultNeedsRecheck,!controllerResetRequired,standbyFault=="driver_link_lost",
+              lastAction=="off",recovery.offRevision==sequence,
+              now>=lost.since,now<lost.since+Self.standbyLinkRecoverySeconds else {return fail()}
+        guard let d=driver else {return recovery.sawTransition ? fail():nil}
+        // The host may still expose the qualified predecessor until it consumes
+        // OFF. That status conveys no authority during this handshake.
+        if d.sequence==recovery.heldRevision,d.producer==producer,matchedStandby(d),
+           d.state=="holding",!d.laserOn,d.illuminationConfirmed != true,d.reasonCode==nil,
+           d.requiresNewRevision != true,!recovery.sawTransition {return nil}
+        guard matchedStandby(d),d.producer==producer,d.sequence==sequence,d.mode=="hardware",
+              (0..<Self.standbyLinkRecoverySeconds).contains(wall-d.updatedAtUnix),
+              d.updatedAtUnix>=recovery.startedAtWall,d.reasonCode==nil,d.requiresNewRevision != true else {return fail()}
+        if d.state=="transitioning",d.laserOn,d.illuminationConfirmed==false,
+           d.offSinceUnix==nil,d.evidenceAfter==nil,d.beamOffSinceUnix==nil,d.darkEvidenceAfter==nil {
+            standbyLinkRecovery?.sawTransition=true
+            return nil
+        }
+        guard fullOff(d,wall:wall),d.illuminationConfirmed==false,
+              d.beamOffSinceUnix==nil,d.darkEvidenceAfter==nil,
+              let offSince=d.offSinceUnix,offSince>=recovery.startedAtWall,
+              d.evidenceAfter.map({$0.streamEpoch==streamEpoch}) != false else {return fail()}
+        standbyLinkRecovery=nil;unresolvedLinkLoss=nil;standbyFault=nil;holdingInterrupted=false
+        clearAt=nil;resetSafetyFrameScope()
+        reason="standby_status_recovered"
+        if input.tracing {
+            effects.append(.trace("standby_status_recovered",fields:["producer":producer.uuidString,
+                "sequence":String(sequence),"streamEpoch":streamEpoch.uuidString],
+                metrics:["recoverySeconds":now-lost.since]))
+        }
+        return nil
+    }
+    private func reconcile(previousDriver:DriverStatus?,force:Bool=false) {
         guard force || enabled || mayHaveIlluminated || mayHaveMotorSession || awaitingFaultResume || timerActive else {
             // An already-published dark operation needs no further IO. Its UI
             // lifecycle must still reflect a queued disable or startup fault.
@@ -1217,7 +1278,7 @@ final class PhysicalGuidanceCoordinator {
         var currentHealthFault:String?
         var admissionMonitor:PhysicalMotorAdmission.Monitor?
         var localLinkFault:HardFault?
-        func hardHealth(_ code:String) {
+        func recordHealth(_ code:String) {
             let thermalRejection=driver.map {d in
                 d.thermal?.rejection(statusAge:wall-d.updatedAtUnix,updatedAtUnix:d.updatedAtUnix)?.rawValue
                     ?? (d.thermal==nil ? "missingThermal":nil)
@@ -1228,6 +1289,9 @@ final class PhysicalGuidanceCoordinator {
                 automatic:automatic,cache:input.provenance,statusBytes:input.statusBytes.map {Data($0.prefix(131072))},
                 originalStatusByteCount:count,statusBytesTruncated:count>131072)
             effects.append(.healthSnapshot(snapshot))
+        }
+        func hardHealth(_ code:String) {
+            recordHealth(code)
             currentHealthFault=code;latchStandby(code)
         }
         // Unexpected or uncertain light still contaminates buffered camera
@@ -1250,6 +1314,16 @@ final class PhysicalGuidanceCoordinator {
             if !transientRecovery.isPending,mayHaveMotorSession,!connected {
                 if unresolvedLinkLoss==nil,enabled,let session=playSession,session.valid {
                     unresolvedLinkLoss=(session,sequence,now)
+                    if driver==nil {
+                        recordHealth("driver_status_"+input.statusReadOutcome)
+                        if monitoredBoardPlay,allowsTargetlessStandby,target==nil,alignmentPreparation==nil,
+                           let prior=previousDriver,
+                           prior.sequence==sequence || prior.sequence==retainOnlyPredecessor?.from,
+                           confirmsExistingDarkStandby(prior,wall:wall),let setup=standbySetup {
+                            standbyLinkRecovery = .init(scope:recoveryScope,setup:setup,heldRevision:prior.sequence,
+                                                        startedAtWall:wall)
+                        }
+                    }
                 }
                 latchStandby("driver_link_lost")
                 suppressed=target != nil;reason="driver_link_lost";resetHandRecoveryEvidence()
@@ -1257,8 +1331,10 @@ final class PhysicalGuidanceCoordinator {
             // A returned classified camera/lease fault enters the existing
             // recovery path above. An unexplained OFF or prolonged absence
             // cannot leave the game clock running behind a permanent OFF latch.
+            if transientRecovery.isPending {standbyLinkRecovery=nil}
+            else if standbyLinkRecovery?.offRevision != nil {localLinkFault=advanceStandbyLinkRecovery(now:now,wall:wall)}
             if standbyFault != "driver_link_lost" {unresolvedLinkLoss=nil}
-            if let lost=unresolvedLinkLoss,enabled,playSession==lost.session,
+            if localLinkFault==nil,let lost=unresolvedLinkLoss,enabled,playSession==lost.session,
                !transientRecovery.isPending,!gameFaultNeedsRecheck,
                now-lost.since>=3 || (faultScope==lost.session && driver.map {fullOff($0,wall:wall)}==true) {
                 localLinkFault = .init(session:lost.session,requestSequence:lost.sequence,
@@ -1533,6 +1609,7 @@ final class PhysicalGuidanceCoordinator {
         if action=="standby",acceptedCompletion != nil {requestReason="point_accepted"}
         else if action=="standby",reason=="verified_dot_changed" {requestReason=reason}
         else {requestReason = !clear && !stationary && enabled ? "camera_unverified":enabled && target==nil && alignmentPreparation != nil ? "ai_thinking":reason}
+        if action=="off",standbyLinkRecovery?.offRevision==nil {standbyLinkRecovery?.offRevision=sequence}
         let request=Request(schemaVersion:wireSchema,producer:producer,sequence:sequence,sentAtUnix:wall,expiresAtUnix:wall+0.6,
                             action:action,reason:requestReason,
                             target:(wireSchema==2 && action=="off") || action=="standby" || target?.purpose=="capture" && !capable ? nil:target,cameraContext:cameraContext,streamEpoch:streamEpoch,

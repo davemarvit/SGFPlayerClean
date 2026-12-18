@@ -272,6 +272,7 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
     private var events=[Coordinator.Event]()
     private var effects=[PendingEffect]()
     private var lastStatusBytes:Data?
+    private var lastLiveStatusInvalidated=false
     private var lastStatusProvenance:FileReadProvenance?
     private var lastDriver:DriverStatus?
     private var lastLatencyDriverKey:String?
@@ -400,11 +401,14 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
     private func snapshot(readStatus:Bool)->PhysicalGuidanceCoordinator.Input {
         if readStatus {
             let began=ProcessInfo.processInfo.systemUptime
+            lastLiveStatusInvalidated=false
             if automatic {
                 let exchange=fileExchange
                 // This lookup is independent of any already-blocked file read.
                 if let liveExchange,case let .received(bytes)=liveExchange.latestStatus {
                     lastStatusBytes=bytes;lastStatusProvenance=nil
+                    // The live receiver already discarded any rejected payload.
+                    lastLiveStatusInvalidated=bytes==nil
                 } else {
                     let value=exchange.latestWithProvenance()
                     lastStatusBytes=value.data;lastStatusProvenance=value.provenance
@@ -414,12 +418,14 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
             if let trace=PhysicalLatencyTrace.shared {
                 let d=lastDriver
                 let source=d?.opticalEvidence.map{String($0.frameID)} ?? "none"
-                let key="\(source)/\(d?.producer.uuidString ?? "none")/\(d?.sequence ?? -1)/\(d?.state ?? "unavailable")/\(d?.reasonCode ?? "")/\(d?.illuminationConfirmed == true)"
+                let readOutcome=PhysicalGuidanceCoordinator.Input.statusReadOutcome(
+                    driver:d,bytes:lastStatusBytes,liveInvalidated:lastLiveStatusInvalidated)
+                let key="\(readOutcome)/\(source)/\(d?.producer.uuidString ?? "none")/\(d?.sequence ?? -1)/\(d?.state ?? "unavailable")/\(d?.reasonCode ?? "")/\(d?.illuminationConfirmed == true)"
                 let duration=ProcessInfo.processInfo.systemUptime-began
                 if key != lastLatencyDriverKey || duration>=0.02 {
                     trace.record("driver_status_observed",fields:["producer":d?.producer.uuidString ?? producer.uuidString,
                         "opticalSource":source,"sequence":String(d?.sequence ?? -1),"state":d?.state ?? "unavailable",
-                        "reason":d?.reasonCode ?? "none","illuminationConfirmed":String(d?.illuminationConfirmed == true)],
+                        "reason":d?.reasonCode ?? "none","readOutcome":readOutcome,"illuminationConfirmed":String(d?.illuminationConfirmed == true)],
                         metrics:["readSeconds":duration,"statusWallAgeSeconds":d.map {wallTime()-$0.updatedAtUnix} ?? -1])
                     lastLatencyDriverKey=key
                 }
@@ -427,7 +433,7 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
         }
         return .init(now:uptime(),wall:wallTime(),driver:lastDriver,streamEpoch:frames.streamEpoch,
             frameAuthorityActive:frames.hasRevocableFrames,statusBytes:lastStatusBytes,provenance:lastStatusProvenance,
-            tracing:PhysicalLatencyTrace.shared != nil)
+            liveStatusInvalidated:lastLiveStatusInvalidated,tracing:PhysicalLatencyTrace.shared != nil)
     }
 
     @discardableResult func send(_ incoming:[Coordinator.Event],manualView:((ViewState)->Void)?=nil,
