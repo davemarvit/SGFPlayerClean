@@ -6,6 +6,38 @@ import Foundation
   var now=100.0,wall=1000.0,checks=0
   var frameID:UInt64=0
   func check(_ value:Bool,_ message:String){precondition(value,message);checks+=1}
+  // The host once emitted null detail on a real fault and its OFF receipt.
+  // Status prose can be absent, while required wire fields stay strict.
+  do {
+   typealias Status = PhysicalLaserGuidance.DriverStatus
+   let producer=UUID()
+   func decode(_ fields:[String:Any]) throws -> Status {
+    try JSONDecoder().decode(Status.self,from:JSONSerialization.data(withJSONObject:fields))
+   }
+   for state in ["fault","off","holding"] {
+    let base:[String:Any]=["schemaVersion":2,"producer":producer.uuidString,"sequence":74,
+      "updatedAtUnix":wall,"mode":"hardware","state":state,"laserOn":state=="fault",
+      "requiresNewRevision":state != "holding"]
+    for detail:Any? in [nil,NSNull(),"  ","explicit diagnostic"] {
+     var fields=base
+     fields["detail"]=detail
+     let report=try decode(fields)
+     check(report.displayDetail==((detail as? String)=="explicit diagnostic" ? "explicit diagnostic":state),
+           "Missing diagnostic falls back to the reported state")
+     check(report.state==state && report.producer==producer && report.sequence==74 &&
+           report.laserOn==(state=="fault") && report.requiresNewRevision==(state != "holding"),
+           "Diagnostic fallback preserves the actual flags and identity")
+    }
+    for key in ["schemaVersion","producer","sequence","updatedAtUnix","mode","state","laserOn"] {
+     var fields=base
+     fields[key]=nil
+     check((try? decode(fields))==nil,"Missing required status field still rejected")
+    }
+    var malformed=base
+    malformed["detail"]=42
+    check((try? decode(malformed))==nil,"Invalid field type remains a decode failure")
+   }
+  }
   func fixture(_ name:String,pending:Bool=false,capture:Int=0,humanBlack:Bool=false,generate:PhysicalAI.Generate?=nil)throws->PhysicalAI {
    let folder=root.appendingPathComponent(name);try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
    var settings=PhysicalAISettings();settings.size=9;settings.humanBlack=humanBlack
@@ -19,8 +51,8 @@ import Foundation
   func request(_ l:PhysicalLaserGuidance)throws->PhysicalLaserGuidance.Request {
    try JSONDecoder().decode(PhysicalLaserGuidance.Request.self,from:Data(contentsOf:l.directory.appendingPathComponent("request.json")))
   }
-  func status(_ l:PhysicalLaserGuidance,reason:String?="controller_fault",state:String="fault",sequence:Int?=nil,producer:UUID?=nil,age:Double=0,mode:String="hardware",tick:Bool=true)throws {
-   let s=PhysicalLaserGuidance.DriverStatus(schemaVersion:1,producer:producer ?? l.producer,sequence:sequence ?? l.sequence,updatedAtUnix:wall-age,mode:mode,state:state,laserOn:false,offSinceUnix:state=="off" ? wall-1:nil,detail:state,evidenceAfter:state=="off" ? .init(streamEpoch:l.frames.streamEpoch,frameID:0,timestampSource:"cameraPresentation"):nil,reasonCode:reason,requiresNewRevision:state=="fault")
+  func status(_ l:PhysicalLaserGuidance,reason:String?="controller_fault",state:String="fault",sequence:Int?=nil,producer:UUID?=nil,age:Double=0,mode:String="hardware",tick:Bool=true,omitDetail:Bool=false)throws {
+   let s=PhysicalLaserGuidance.DriverStatus(schemaVersion:1,producer:producer ?? l.producer,sequence:sequence ?? l.sequence,updatedAtUnix:wall-age,mode:mode,state:state,laserOn:false,offSinceUnix:state=="off" ? wall-1:nil,detail:omitDetail ? nil:state,evidenceAfter:state=="off" ? .init(streamEpoch:l.frames.streamEpoch,frameID:0,timestampSource:"cameraPresentation"):nil,reasonCode:reason,requiresNewRevision:state=="fault")
    try JSONEncoder().encode(s).write(to:l.directory.appendingPathComponent("status.json"),options:.atomic);if tick {l.tick()}
   }
   func camera(_ l:PhysicalLaserGuidance,after interval:Double=0.25,hand:Bool?=false,valid:Bool=true,paired:Bool=false,age:Double=0) {
@@ -169,6 +201,13 @@ import Foundation
   for code in ["laser_transport_fault","serial_authority_expired","laser_setup_fault","laser_optical_fault","laser_operation_fault"] {
    let ai=try fixture("hard-"+code,pending:true),l=ai.laser;l.setEnabled(true);camera(l);try status(l,reason:code)
    check(ai.phase == .paused && ai.snapshot!.guidanceInterruption==code && !l.controllerResetRequired,"Explicit reviewed non-controller hard reason pauses without claiming firmware reset: \(code)")
+  }
+
+  do {
+   let ai=try fixture("fault-without-prose",pending:true),l=ai.laser
+   l.setEnabled(true);camera(l);try status(l,omitDetail:true)
+   check(ai.phase == .paused && ai.snapshot!.guidanceInterruption=="controller_fault",
+         "A fault without display text keeps its original cause and pauses")
   }
 
   func v2status(_ l:PhysicalLaserGuidance,state:String="off",sequence:Int?=nil,laserOn:Bool=false,offSince:Double?=nil,updatedAt:Double?=nil,

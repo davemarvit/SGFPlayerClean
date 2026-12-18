@@ -1622,7 +1622,7 @@ final class PhysicalGuidanceCoordinator {
         hasPendingPublication=true;effects.append(.publish(request))
         if let driver,driver.schemaVersion==wireSchema,driver.producer==producer,driver.sequence==sequence,
            (0..<PhysicalGuidanceContract.driverStatusMaxAgeSeconds).contains(wall-driver.updatedAtUnix) {
-            message=(driver.mode == "simulation" ? "Simulation · ":"Laser · ")+driver.detail
+            message=(driver.mode == "simulation" ? "Simulation · ":"Laser · ")+driver.displayDetail
         } else {message=enabled ? "Waiting for laser driver · screen marker available":"Laser off requested · waiting for acknowledgement"}
         if recoveringCamera {message=reason=="request_lease_expired"
             ? "Laser heartbeat interrupted · checking fresh clear frames to restore the pending move"

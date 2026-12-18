@@ -163,7 +163,15 @@ enum PhysicalGuidanceContract {
         let state: String // off, approaching, adequate, refining, spot_not_found, fault
         let laserOn: Bool
         let offSinceUnix: Double?
-        let detail: String
+        // Only presentation may use this field. Never infer state or safety
+        // evidence from the wording, or discard a fault for missing prose.
+        let detail: String?
+        var displayDetail: String {
+            guard let detail, !detail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return state
+            }
+            return detail
+        }
         var evidenceAfter: EvidenceAfter?
         var setupId: String?
         var reasonCode: String?
