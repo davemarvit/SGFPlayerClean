@@ -536,6 +536,14 @@ final class PhysicalGuidanceCoordinator {
         guard let target,target==value,target.purpose==nil,value.source=="ai",
               let session=playSession,session.source==value.source,session.session==value.session,
               session.size==value.size else {return}
+        // A sighting is only an inhibition. The saved, accepted move is the
+        // terminal event for this exact dark camera recovery. Release it before
+        // changing target so a verified stationary hold keeps its camera epoch.
+        if transientRecovery.isRetainedCameraPending,ordinaryAIPlacement==value,
+           let driver,let receipt=retainedCameraReceipt(driver,wall:clockWall),
+           transientRecovery.canCompleteHeldTarget(value,scope:recoveryScope,receipt:receipt,now:clockNow) {
+            transientRecovery.reduce(.cancel)
+        }
         // Retire the preparation and its accepted target in one standby revision.
         alignmentPreparation=nil
         setTarget(nil,accepting:value)
@@ -706,6 +714,9 @@ final class PhysicalGuidanceCoordinator {
             if capturedAt>=emptyEvidenceAfter,matchingClearAt != nil {resetHandRecoveryEvidence()}
             return
         }
+        // A stone already seen on the target must never turn a pending
+        // recovery into permission to point at the occupied intersection.
+        if suppressed && reason=="stone_seen_at_target" {return}
         if transientRecovery.isPending {
             let now=transientRecovery.isRetainedCameraPending ? clockNow:now
             let effect=transientRecovery.reduce(.verify(.init(enabled:enabled,hasTarget:target != nil,
@@ -1151,8 +1162,12 @@ final class PhysicalGuidanceCoordinator {
         if receipt == nil,transientRecovery.isRetainedCameraPending,let d=driver {
             receipt=retainedCameraReceipt(d,wall:wall)
         }
+        // Keep the original bounded dark hold until the board controller
+        // confirms the move. A provisional sighting grants no new authority.
+        let occupiedHold=transientRecovery.isRetainedCameraPending && ordinaryAIPlacement != nil &&
+            suppressed && reason=="stone_seen_at_target"
         let effect=transientRecovery.reduce(.observe(.init(scope:recoveryScope,target:target,enabled:enabled,
-            cause:Recovery.Cause(rawValue:reason),receipt:receipt,clearAt:clearAt,
+            cause:occupiedHold ? .camera:Recovery.Cause(rawValue:reason),receipt:receipt,clearAt:clearAt,
             frameAdmissible:enabled && clearAt.map {acceptsObservation(capturedAt:$0,now:now,requireDarkEvidence:true)}==true,now:now)))
         if effect == .scopeChanged {
             suppressed=target != nil;reason="recovery_scope_changed"

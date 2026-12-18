@@ -95,6 +95,12 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
     var isPending:Bool {pending != nil}
     var isRetainedCameraPending:Bool {pending?.retainsWarmHold == true}
 
+    func canCompleteHeldTarget(_ target:Target,scope:Scope,receipt:Receipt,now:Double)->Bool {
+        guard let p=pending,p.retainsWarmHold,p.operation.target==target,p.scope==scope,
+              receipt.retainedHold,receipt.scope==scope,receipt.setup==p.setup else {return false}
+        return now<p.deadline
+    }
+
     mutating func retarget(_ scope:Scope,operation:Operation,cause:Cause?,permitted:Bool,
                            at:Double,replacementScope:Scope?=nil)->Effect {
         guard var p=pending,permitted,let cause,p.scope.sameCameraSession(as:scope),

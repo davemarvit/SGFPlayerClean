@@ -18,6 +18,7 @@ import Foundation
         var frameID:UInt64=10
         var request:R!
         var tracing=false
+        var liveFrames=false
         private(set) var effects=[C.Effect]()
 
         init(centering:Bool=false,capture:Bool=false,source:String="ai") throws {
@@ -42,7 +43,7 @@ import Foundation
 
         @discardableResult func send(_ event:C.Event) -> R? {
             let result=coordinator.reduce(event,input:.init(now:now,wall:wall,driver:status,
-                streamEpoch:coordinator.streamEpoch,frameAuthorityActive:false,statusBytes:nil,provenance:nil,tracing:tracing))
+                streamEpoch:coordinator.streamEpoch,frameAuthorityActive:liveFrames,statusBytes:nil,provenance:nil,tracing:tracing))
             effects=result.effects
             for effect in effects {
                 if case let .publish(value)=effect {request=value;return value}
@@ -104,6 +105,42 @@ import Foundation
         func check(_ ok:Bool,_ message:String) {precondition(ok,message);checks+=1}
         func json(_ r:R) throws -> [String:Any] {
             try JSONSerialization.jsonObject(with:encoder.encode(r)) as! [String:Any]
+        }
+        // A2. An empty withdrawal resumes pointing. A positive sighting
+        // must instead preserve the same bounded dark hold until saved.
+        for accept in [true,false] {
+            let rig=try Rig()
+            let (point,hold,began)=try rig.interrupt("native")
+            let dark=rig.wall,watermark=rig.frameID
+            rig.liveFrames=true
+            for offset in [0.4,0.7,1.1,1.68] {
+                rig.now=began+offset
+                try rig.deliver("holding",offSince:dark,watermark:watermark)
+                rig.frameID+=1
+                let stamp=rig.now
+                rig.send(.cameraFrame(.init(streamEpoch:rig.coordinator.streamEpoch,frameID:rig.frameID,
+                    capturedAtUptime:stamp,arrivedAtUptime:stamp,capturedAtUnix:rig.wall,
+                    timestampSource:"cameraPresentation",presentationSeconds:stamp),
+                    hand:false,valid:true,now:stamp,context:rig.context,stationaryDot:nil))
+                check(rig.coordinator.acceptsObservation(capturedAt:stamp,now:stamp,requireDarkEvidence:true),
+                      "A matching, post-dark observation must reach recognition")
+                rig.send(.suppress("stone_seen_at_target"))
+                rig.verify(stamp)
+                check(rig.request.sequence==hold.sequence && rig.request.cameraRecovery==true &&
+                    rig.request.retainOnly==true && rig.request.cameraRecoveryTarget==point.target?.cameraRecoveryIdentity &&
+                    rig.request.target==nil && rig.request.action=="standby","A sighting cannot relight or drop the target binding")
+            }
+            if accept {
+                rig.send(.acceptedPoint(rig.target))
+                check(rig.request.action=="standby" && rig.request.retainOnly==false && rig.request.sequence>hold.sequence &&
+                    rig.request.streamEpoch==hold.streamEpoch && rig.request.completedTarget==hold.cameraRecoveryTarget &&
+                    rig.request.cameraRecovery==nil && rig.request.reason=="point_accepted" &&
+                    rig.request.target==nil,"The saved move completes the same dark hold")
+            } else {
+                rig.now=began+2.501
+                try rig.deliver("holding",offSince:dark,watermark:watermark)
+                check(rig.request.action=="off" && rig.request.completedTarget==nil,"No extension of the dark recovery deadline")
+            }
         }
         var wire=[[String:[String:Any]]]()
         for entry in ["native","transitioning","holding"] {
