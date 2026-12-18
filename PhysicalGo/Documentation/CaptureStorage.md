@@ -1,3 +1,7 @@
+## December 17 — P14 host staged on verified T9
+
+[P14 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/p14/Qualification.md>) · Inactive package on T9 APFS image PG348P14-7a5eb979194f. Keep active recordings, receipts and rollback dependencies internal. Preflight reported 81.55 GB available with 70.72 GB projected after installation and trial. Keep the 42 GB reserve.
+
 ## December 17 — 348 installed and registered
 
 [S9 through P14](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/s9-placement/Trial.md>) · Active recording, first fault and rollback remain on internal APFS. T9 verified. About 80 GB internal free at review, below the 100 GB review threshold. No pending transfer bytes or failures. No deletions or migration.
