@@ -1,3 +1,7 @@
+## December 17 — Build 346 staged
+
+[346 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/a2-finish/Readiness.md>) · Installed 345 and signed candidate 346 both resolved the same registered internal ActiveCaptures root, APFS volume and configuration digest. Offline recognition and White 104 rehearsal used the verified T9. Available internal space was about 83 GB against a 62.7 GB activation budget including the recorder reserve. Recheck before installation and play. No migration or deletion occurred.
+
 ## December 16 — Internal writer replay cleanup
 
 Dave then authorized removal of redundant local copies. Removed 4,199 generated December 7 replay PNGs (9.554 GB) after complete T9 comparison and independent APFS reconstruction from 29 retained inputs. All camera originals remain local. The immediate free-space reading stayed at 102.2 GB with a pre-cleanup snapshot present. [Replay cleanup](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/local-cleanup/Result.md>)
