@@ -2,7 +2,9 @@
 
 Use the [integration checklist](IntegrationChecklist.md) for the current installation, position, controller state and attended checks. The [restart and play map](RestartAndPlay.md) traces the checks on each turn.
 
-## Dark standby and aiming in the staged 350 pair
+[M11 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/m11/Trial.md>) · Installed 350 and 91b80ab detected Black M11 and asked for White N11 removal. After loss of standby, capture startup checked an older optical origin and paused. The save still expects M11 placement until capture acceptance. Preserve the physical M11 stone and use the pending capture checkpoint. No duplicate placement or White 120 before cleanup.
+
+## Dark standby and aiming in the installed 350 pair
 
 [M11 qualification and activation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/m11/Qualification.md>) · Native owns the current game, target, camera stream and intent. The host checks current controller telemetry and inhibits movement and light on lost clearance. The same verified stationary hold can persist through a temporary camera gap or AI turn change. A pre-travel interruption must still match the original pose. Any travel invalidates this recovery. Keep the strict under-200 ms clearance and existing thermal, transport and OFF rules. A recent independent dark route fit can be checked on new frames for the first landing. Optical confirmation retains the seven-frame retry and rejects a second connected core, including one supported across comparisons. The app’s placement cue follows verification.
 
