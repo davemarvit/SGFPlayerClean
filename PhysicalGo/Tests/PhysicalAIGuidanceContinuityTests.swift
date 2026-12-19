@@ -217,6 +217,46 @@ import Foundation
    var d=PhysicalLaserGuidance.DriverStatus(schemaVersion:r.schemaVersion,producer:l.producer,sequence:sequence ?? r.sequence,updatedAtUnix:updatedAt ?? wall,mode:"hardware",state:state,laserOn:laserOn,offSinceUnix:state=="off" ? offSince ?? wall-1:nil,detail:state,evidenceAfter:state=="off" ? evidence:nil,setupId:"setup",reasonCode:state=="fault" ? "controller_fault":nil,requiresNewRevision:state=="fault",capabilities:["darkMotorStandbyV1"],playSession:r.playSession,cameraContext:r.cameraContext,streamEpoch:r.streamEpoch,motorsHeld:dark,motorBusPowered:dark,beamOffSinceUnix:dark ? wall-1:nil,darkEvidenceAfter:dark ? evidence:nil,thermal:.init(policy:"warm_hold",sampleSequence:1,receivedAtUnix:wall,sampleAgeUpperMs:100,baseC:20,tiltC:20,unavailableReason:dark || laserOn ? nil:"power_off"))
    mutate?(&d);try JSONEncoder().encode(d).write(to:l.directory.appendingPathComponent("status.json"),options:.atomic);l.tick()
   }
+  for bootstrap in ["fault","off"] {
+   let ai=try fixture("deferred-cold-standby-"+bootstrap),l=ai.laser
+   feed(ai,ai.cells)
+   l.setStandbyEnabled(true);l.setEnabled(true);camera(l,paired:true)
+   try v2status(l);try v2status(l)
+   camera(l,paired:true)
+   let standby=try request(l)
+   check(standby.action=="standby" && standby.retainOnly==false && l.target==nil && ai.phase == .human,
+         "The cold standby is scoped to the human turn")
+   try v2status(l,state:bootstrap) {$0.reasonCode="camera_evidence_unavailable";$0.requiresNewRevision=true}
+   let recovery=try request(l)
+   check(recovery.action=="off" && recovery.sequence>standby.sequence && l.recoveringCamera &&
+         ai.phase == .human && !l.gameFaultNeedsRecheck,"A classified cold refusal first needs a new verified OFF")
+   try v2status(l,sequence:standby.sequence) {$0.reasonCode="camera_evidence_unavailable";$0.requiresNewRevision=true}
+   camera(l,paired:true)
+   check(!l.acceptsObservation(capturedAt:now,now:now),"Old OFF cannot supply a camera witness")
+   let confirmedOff=wall
+   let boundary=frameID
+   var white=ai.cells;white[41]="white"
+   for count in 0..<3 {
+    try v2status(l,offSince:confirmedOff) {
+     $0.evidenceAfter = .init(streamEpoch:l.frames.streamEpoch,frameID:boundary,timestampSource:"cameraPresentation")
+    }
+    camera(l,after:count==0 ? 0.34:0.24,paired:true)
+    check(try request(l).action=="off" && l.sequence==recovery.sequence &&
+          l.acceptsObservation(capturedAt:now,now:now),"Fresh post-OFF exposure is admitted without a standby revision")
+    if count<2 {consume(ai,white)}
+   }
+   check(!l.recoveringCamera && ai.phase == .human && ai.snapshot!.moves.count==1,
+         "Settled targetless deferral keeps the human turn active")
+   if bootstrap=="off" {
+    consume(ai,white)
+    check(ai.snapshot!.moves.count==2 && ai.snapshot!.moves.last?.point==41,
+          "Third stable camera frame commits the human move without cold standby")
+   } else {
+    try v2status(l) {$0.reasonCode="laser_optical_fault";$0.requiresNewRevision=true}
+    check(ai.phase == .paused && ai.snapshot!.guidanceInterruption=="laser_optical_fault" && l.gameFaultNeedsRecheck,
+          "A subsequent same-scope hard fault is still reported and pauses the game")
+   }
+  }
   for humanBlack in [false,true] {
    let ai=try fixture("first-active-turn-\(humanBlack)",humanBlack:humanBlack),l=ai.laser
    l.setStandbyEnabled(true);l.setEnabled(true);camera(l,paired:true)

@@ -286,6 +286,12 @@ final class PhysicalGuidanceCoordinator {
     private typealias Recovery=PhysicalGuidanceRecovery<PlaySession,Target,EvidenceAfter>
     private static let transientReasons=Recovery.Cause.allCases.map(\.rawValue)
     private var transientRecovery=Recovery()
+    private var deferredColdStandby:(scope:Recovery.Scope,setup:String)?
+    private var deferringColdStandby:Bool {
+        guard let deferredColdStandby else {return false}
+        return enabled && standbyEnabled && target==nil &&
+            deferredColdStandby.scope==recoveryScope && deferredColdStandby.setup==standbySetup
+    }
     private var recoveryScope:Recovery.Scope {
         .init(schema:wireSchema,session:playSession,context:cameraContext,epoch:streamEpoch)
     }
@@ -446,6 +452,7 @@ final class PhysicalGuidanceCoordinator {
         interruptedPlacement=nil
         standbyEnabled=value
         if !value {
+            deferredColdStandby=nil
             if transientRecovery.isRetainedCameraPending {transientRecovery.reduce(.cancel)}
             closeMotorLifecycle()
         }
@@ -456,6 +463,7 @@ final class PhysicalGuidanceCoordinator {
         guard value != playSession else {return}
         interruptedPlacement=nil
         acceptedCompletion=nil
+        deferredColdStandby=nil
         allowsTargetlessStandby=false
         resetSafetyFrameScope()
         revokeWorkerPublication()
@@ -480,7 +488,7 @@ final class PhysicalGuidanceCoordinator {
         if value {manualDarkBarrier=nil}
         resetHandRecoveryEvidence()
         targetEmptyAt=nil;emptyEvidenceAfter=clockNow
-        if !value {closeMotorLifecycle();standbyLinkRecovery=nil}
+        if !value {closeMotorLifecycle();standbyLinkRecovery=nil;deferredColdStandby=nil}
         enabled=value;sequence+=1;reason=value ? "waiting_for_clear_camera":"disabled"
         if !timerActive,automatic {timerActive=true;effects.append(.timer(true))}
         requestReconcile()
@@ -500,7 +508,7 @@ final class PhysicalGuidanceCoordinator {
     }
     private var allowsTargetlessStandby=false
     private func canStartTargetlessStandby(now:Double,wall:Double)->Bool {
-        guard allowsTargetlessStandby,target==nil,lastAction=="off",
+        guard allowsTargetlessStandby,!deferringColdStandby,target==nil,lastAction=="off",
               let driver,matchedStandby(driver),fullOff(driver,wall:wall),driver.illuminationConfirmed != true,
               let stamp=clearAt,(0..<0.2).contains(now-stamp) else {return false}
         return acceptsObservation(capturedAt:stamp,now:now,requireDarkEvidence:true,wall:wall)
@@ -521,6 +529,7 @@ final class PhysicalGuidanceCoordinator {
             requestReconcile()
         }
         guard target != value else {return}
+        if value != nil {deferredColdStandby=nil}
         interruptedPlacement=nil
         handReturnNeedsVacancy=false
         calibrationCompletion=nil
@@ -858,7 +867,7 @@ final class PhysicalGuidanceCoordinator {
             controllerResetRequired=false;gameFaultNeedsRecheck=false;gameFaultRecheckReason=nil;activeHardFault=nil
         }
         if standbyFault != nil {standbyFault=nil;holdingInterrupted=false;closeMotorLifecycle()}
-        transientRecovery.reduce(.cancel);targetEmptyAt=nil;emptyEvidenceAfter=clockNow
+        transientRecovery.reduce(.cancel);deferredColdStandby=nil;targetEmptyAt=nil;emptyEvidenceAfter=clockNow
         interruptedPlacement=nil
         resetHandRecoveryEvidence()
         blockedMove=nil;suppressed=false;reason="explicit_show_again";sequence+=1;requestReconcile()
@@ -1035,11 +1044,16 @@ final class PhysicalGuidanceCoordinator {
                 observationFrame=exact
             }
         }
-        guard mayHaveIlluminated || mayHaveMotorSession || requireDarkEvidence || monitoredBoardPlay else {return true}
+        let deferredStandby=deferringColdStandby
+        guard mayHaveIlluminated || mayHaveMotorSession || requireDarkEvidence || monitoredBoardPlay || deferredStandby else {return true}
         let wall=wall ?? clockWall
         guard let driver,driver.producer==producer,driver.sequence==sequence,
               driver.schemaVersion==wireSchema,(0..<PhysicalGuidanceContract.driverStatusMaxAgeSeconds).contains(wall-driver.updatedAtUnix),
               !driver.laserOn else {return false}
+        if deferredStandby {
+            guard matchedStandby(driver),fullOff(driver,wall:wall),driver.requiresNewRevision != true,
+                  driver.illuminationConfirmed != true else {return false}
+        }
         if recoveringPlacementCoverage {
             guard capturedAt>=emptyEvidenceAfter,matchedStandby(driver),fullOff(driver,wall:wall),
                   driver.setupId==interruptedPlacement?.setup,
@@ -1132,6 +1146,14 @@ final class PhysicalGuidanceCoordinator {
         if cause == .camera {
             traceCameraRecoveryAdmission(d,wall:wall,trigger:"host",retainWarm:retainWarm,thermalRejection:thermalRejection,
                                          preconditionRejection:eligiblePose ? "standby_precondition":"no_retained_host_handoff")
+        }
+        if cause == .evidence,wireSchema==2,playSession?.source=="ai",target==nil,allowsTargetlessStandby,
+           lastAction=="standby",lastRetainOnly==false,motorAdmission.armingStartedAt != nil,
+           d.requiresNewRevision==true,(d.state=="fault" || fullOff(d,wall:wall)),let setup=d.setupId {
+            // An inconclusive cold fit shouldn't repeatedly interrupt the board
+            // witness. Keep this game and camera scope on an independently
+            // confirmed full OFF until it needs a point or the scope changes.
+            deferredColdStandby=(recoveryScope,setup)
         }
         if placementStop {handReturnNeedsVacancy=true}
         enterTransientRecovery(cause:cause,setup:d.setupId,now:now,retainWarm:retainWarm)
@@ -1380,7 +1402,7 @@ final class PhysicalGuidanceCoordinator {
         if wireSchema==2 {
             if connected,driver?.sequence==sequence,
                driver?.state=="fault" || driver?.requiresNewRevision==true {latchStandby(driver?.reasonCode ?? "driver_interrupted")}
-            if !transientRecovery.isPending,mayHaveMotorSession,!connected {
+            if (!transientRecovery.isPending && mayHaveMotorSession || deferringColdStandby),!connected {
                 if unresolvedLinkLoss==nil,enabled,let session=playSession,session.valid {
                     unresolvedLinkLoss=(session,sequence,now)
                     if driver==nil {
@@ -1603,6 +1625,8 @@ final class PhysicalGuidanceCoordinator {
         else if retainDarkStandbyForGap {phase = .standby(retainOnly:true)}
         else if negotiating || (wireSchema==2 && admissionBlocker != nil) {
             phase = .waitingForOFF(admissionBlocker?.code ?? "schema_negotiation")
+        } else if deferringColdStandby {
+            phase = .waitingForEvidence("cold_standby_deferred")
         } else if monitoredBoardPlay && !mayHaveMotorSession {
             // Check a pending point under full OFF before admitting motors.
             // A verified human turn or engine wait may start dark and targetless.
