@@ -30,6 +30,7 @@ final class CameraAnalysisPipeline {
         let checkAlignment: Bool
         let trackingState: EstablishedStoneTracker
         var safetyMovement:EstablishedStoneTracker?=nil
+        var priorStationaryAnchorCheck:EstablishedStoneTracker.StationaryAnchorCheck?=nil
         let trackingExpected: [Occupancy]
         let trackingContext: String
         let trackingManualPoints: Set<Int>
@@ -139,6 +140,7 @@ final class CameraAnalysisPipeline {
         let rawEntry:RawDetectorEntry?
         let cacheOutcome:String
         let movementState:EstablishedStoneTracker
+        var stationaryAnchorCheck:EstablishedStoneTracker.StationaryAnchorCheck?=nil
     }
     private var rawDetectorEntry:RawDetectorEntry?
     private var rawDetectorCacheHits=0
@@ -226,6 +228,9 @@ final class CameraAnalysisPipeline {
     // state remains the immutable main-accepted snapshot (lit frames cannot
     // silently become a new lighting/reference baseline).
     private var handContinuation:(scope:String,capturedAt:Double,tracking:HandOutlineTracker,movement:EstablishedStoneTracker)?
+    // Only a timely, still-current direct result can carry forward an anchor
+    // check. The full worker never refreshes this live optical continuity.
+    private var anchorContinuation:(scope:String,check:EstablishedStoneTracker.StationaryAnchorCheck)?
     private func continuing(_ input:Input,scope:String?)->Input {
         var value=input
         if let scope,let previous=handContinuation,previous.scope==scope,
@@ -263,19 +268,27 @@ final class CameraAnalysisPipeline {
             traceJob(job.input,route:"pending",outcome:"started",submitted:submitted)
             guard job.current(),let captured=job.input.originalCaptureUptime else {
                 traceJob(job.input,route:"pending",outcome:"revoked_or_missing_capture",submitted:submitted)
-                self.rawDetectorEntry=nil;return
+                self.rawDetectorEntry=nil
+                if anchorContinuation?.scope==job.scope {anchorContinuation=nil}
+                return
             }
             let began=ProcessInfo.processInfo.systemUptime
             let age=began-captured
             guard age.isFinite,age>=0,age<Self.directLifetime else {
                 traceJob(job.input,route:"pending",outcome:"capture_age_rejected",submitted:submitted)
-                self.rawDetectorEntry=nil;return
+                self.rawDetectorEntry=nil
+                if anchorContinuation?.scope==job.scope {anchorContinuation=nil}
+                return
             }
             if let previous=handContinuation,previous.scope==job.scope,previous.capturedAt>=captured {
                 traceJob(job.input,route:"pending",outcome:"already_analyzed",submitted:submitted)
                 self.rawDetectorEntry=nil;return
             }
             var input=continuing(job.input,scope:job.scope)
+            if let previous=anchorContinuation,previous.scope==job.scope {
+                input.priorStationaryAnchorCheck=previous.check
+            }
+            anchorContinuation=nil
             if let prepared=self.preparedReference,
                prepared.patchIdentity==input.reference?.patchIdentity {input.reference=prepared}
             let candidate=self.takeRawDetectorEntry(image:input.target,scope:job.scope,capturedAt:captured)
@@ -296,6 +309,7 @@ final class CameraAnalysisPipeline {
                 if let entry=processed.rawEntry {self.rawDetectorEntry=entry}
                 self.recordRawDetectorCache(processed.cacheOutcome,input:input)
                 rememberHand(processed.output.handTracking,input:input,scope:job.scope,movement:processed.movementState)
+                if let check=processed.stationaryAnchorCheck {anchorContinuation=(job.scope,check)}
             }
         }
     }
@@ -482,6 +496,7 @@ final class CameraAnalysisPipeline {
         var heartbeatSample:HandOutlineFrame?
         var heartbeatDetail=concurrentPose ? "prerequisite" : "not_requested"
         var joinedPose=false
+        var stationaryAnchorCheck:EstablishedStoneTracker.StationaryAnchorCheck?
         func stableScene(_ frame:GrayFrame,_ aligned:BoardCalibration,
                          _ reference:GrayFrame,_ referenceCalibration:BoardCalibration)->Bool {
             heartbeatDetail="lighting"
@@ -489,10 +504,13 @@ final class CameraAnalysisPipeline {
                referenceCalibration:referenceCalibration,checkAnchors:{ correction,shift in
                    if !trackingState.needsSafetyFits(at:trackingTime) {heartbeatDetail="no_active_anchors";return true}
                    heartbeatDetail="manual_points"
-                   return trackingManualPoints.isEmpty && trackingState.stationaryAnchors(
+                   guard trackingManualPoints.isEmpty else {return false}
+                   stationaryAnchorCheck=trackingState.stationaryAnchors(
                        frame:frame,reference:reference,grid:aligned,refGrid:referenceCalibration,
                        expected:trackingExpected,context:trackingContext,at:trackingTime,
-                       correction:correction,shift:shift,diagnostic:{ heartbeatDetail=$0 })
+                       correction:correction,shift:shift,after:input.priorStationaryAnchorCheck,
+                       diagnostic:{ heartbeatDetail=$0 })
+                   return stationaryAnchorCheck != nil
                })
         }
         if concurrentPose,heartbeatEnabled,trackingFresh,checkAlignment,!exposureFailure,
@@ -663,7 +681,10 @@ final class CameraAnalysisPipeline {
                 emptyLighting:emptyLighting,rawResult:rawResult,preparedReferenceBytes:reference?.preparedPatchBytes ?? 0)
             output.safetyMovementDetected=input.checkAlignment && movementHazard
             output.printedGridChecked=printedGridChecked;output.printedGridReady=printedGrid != nil
-            return Processed(output:output,rawEntry:reusedEntry ?? newEntry,cacheOutcome:cacheOutcome,movementState:movement)
+            let anchorCheck=heartbeat && handObstructed==false && lightingBlocked==false &&
+                !possibleBoardShift && (input.printedGridCheck != .required || printedGrid != nil) ? stationaryAnchorCheck:nil
+            return Processed(output:output,rawEntry:reusedEntry ?? newEntry,cacheOutcome:cacheOutcome,
+                movementState:movement,stationaryAnchorCheck:anchorCheck)
         }
         let post=CameraStageTiming.start("camera_post_safety_stages",capturedAt:input.originalCaptureUptime,fields:input.traceFields)
         let stoneAspect:StoneAspectEstimator.Estimate?

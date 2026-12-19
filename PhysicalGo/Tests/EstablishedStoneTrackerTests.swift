@@ -113,6 +113,55 @@ import Foundation
         conflict[0]=StoneFootprint(row:referenceAnchor.row,col:referenceAnchor.col,
             center:.init(x:referenceAnchor.center.x+0.1,y:referenceAnchor.center.y),radiusCol:0.45,radiusRow:0.45,quality:1)
         check(!steady(conflict),"A single displaced outline bypassed the full check")
+        do {
+            let grid=BoardCalibration(size:9,corners:[.init(x:0.1,y:0.1),.init(x:0.9,y:0.1),
+                .init(x:0.9,y:0.9),.init(x:0.1,y:0.9)])!
+            func cameraFrame(stones:[Int:Occupancy],shift:Double=0)->GrayFrame {
+                let side=401
+                var pixels=[UInt8](repeating:136,count:side*side)
+                var colors=[UInt8](repeating:255,count:side*side*4)
+                for y in 0..<side {for x in 0..<side {
+                    let i=y*side+x
+                    let col=Double(x)/40-1-shift,row=Double(y)/40-1
+                    let color=stones.first {
+                        hypot(col-Double($0.key%9),row-Double($0.key/9))<0.43
+                    }?.value
+                    switch color {
+                    case .black: pixels[i]=16;colors[i*4]=16;colors[i*4+1]=16;colors[i*4+2]=16
+                    case .white: pixels[i]=242;colors[i*4]=242;colors[i*4+1]=242;colors[i*4+2]=242
+                    default: colors[i*4]=184;colors[i*4+1]=133;colors[i*4+2]=80
+                    }
+                }}
+                return GrayFrame(width:side,height:side,pixels:pixels,colorBytes:colors)
+            }
+            let empty=cameraFrame(stones:[:]),unchanged=cameraFrame(stones:group)
+            let moved=cameraFrame(stones:group,shift:0.2)
+            func verify(_ now:Double,after prior:EstablishedStoneTracker.StationaryAnchorCheck?=nil,
+                        frame:GrayFrame=unchanged,reference:GrayFrame=empty,context:String="guard",
+                        expected:[Occupancy]=expectedGroup,source:EstablishedStoneTracker=anchor)
+                ->EstablishedStoneTracker.StationaryAnchorCheck? {
+                source.stationaryAnchors(frame:frame,reference:reference,grid:grid,refGrid:grid,
+                    expected:expected,context:context,at:now,correction:0,shift:.init(red:0,green:0),after:prior)
+            }
+            let first=verify(1.90)
+            check(first != nil,"Current anchor fits did not begin optical continuity")
+            check(verify(2.30)==nil,"An old dark snapshot began optical continuity after the gap")
+            let next=verify(2.30,after:first)
+            check(next != nil,"Continuous current anchor refits unnecessarily needed full detection")
+            check(verify(2.30,after:first,frame:moved)==nil,"Previously accepted anchors hid current movement")
+            check(verify(2.30,after:first,frame:empty)==nil,"Previously accepted anchors hid missing current stones")
+            check(verify(2.30,after:first,reference:cameraFrame(stones:[:]))==nil,"Continuity crossed a new reference")
+            check(verify(2.30,after:first,context:"new game")==nil,"Continuity crossed a new context")
+            var changed=expectedGroup;changed[0] = .black
+            check(verify(2.30,after:first,expected:changed)==nil,"Continuity crossed an altered expected board")
+            var refreshed=anchor
+            _=refreshed.observe(view(group),expected:expectedGroup,context:"guard",now:1.08)
+            check(verify(2.30,after:first,source:refreshed)==nil,"Continuity crossed a different dark snapshot")
+            check(verify(2.30,after:next)==nil,"A repeated capture extended continuity")
+            check(verify(2.901,after:first)==nil,"A gap over one second extended continuity")
+            check(verify(3.02,after:next) != nil,"The existing two-second boundary was reduced")
+            check(verify(3.021,after:next)==nil,"Safety refits extended the original track expiry")
+        }
         // 30 of 43 is below 70 percent. A missing rim may be remeasured,
         // while even one contradictory measurement still requires full work.
         do {

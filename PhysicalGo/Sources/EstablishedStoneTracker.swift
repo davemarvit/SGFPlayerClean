@@ -3,7 +3,7 @@ import Foundation
 /// Physical geometry is separate from the authoritative game position. This
 /// value type runs on the camera analysis queue and never changes SGF or OGS.
 struct EstablishedStoneTracker {
-    struct Track: Codable {
+    struct Track: Codable, Equatable {
         let point:Int
         let color:Occupancy
         var shape:StoneFootprint
@@ -33,6 +33,16 @@ struct EstablishedStoneTracker {
     // Keep the eligibility test and the motion test on the same limits.
     private static let minimumMotionTracks=4
     private static let anchorLifetime=2.0
+    struct StationaryAnchorCheck {
+        fileprivate let context:String
+        fileprivate let expected:[Occupancy]
+        fileprivate let sourceTime:Double
+        fileprivate let sourceTracks:[Int:Track]
+        fileprivate let referenceIdentity:UUID
+        fileprivate let referenceGrid:BoardCalibration
+        fileprivate let checkedAt:Double
+    }
+
     func needsSafetyFits(at now:Double)->Bool {
         tracks.values.lazy.filter {now-$0.lastSeen<=Self.anchorLifetime}.prefix(Self.minimumMotionTracks).count
             == Self.minimumMotionTracks
@@ -43,24 +53,37 @@ struct EstablishedStoneTracker {
     // fits count against the quorum. A disagreement requests the full path.
     func stationaryAnchors(frame:GrayFrame,reference:GrayFrame,grid:BoardCalibration,refGrid:BoardCalibration,
                            expected:[Occupancy],context key:String,at now:Double,
-                           correction:Double,shift:BoardChroma?,diagnostic:((String)->Void)?=nil)->Bool {
+                           correction:Double,shift:BoardChroma?,after previous:StationaryAnchorCheck?=nil,
+                           diagnostic:((String)->Void)?=nil)->StationaryAnchorCheck? {
         diagnostic?("anchor_context")
-        guard let shift,key==context,let lastFrame,now>lastFrame,now-lastFrame<=1,
-              expected.count==grid.size*grid.size else {return false}
+        guard let shift,key==context,let lastFrame,now>lastFrame,
+              expected.count==grid.size*grid.size else {return nil}
+        // Each successful optical check can establish continuity of checking
+        // this same dark-approved snapshot. Track ages still come from the
+        // original dark frames, and every anchor is fitted again below.
+        let continued=previous.map {
+            $0.context==key && $0.expected==expected && $0.sourceTime==lastFrame &&
+            $0.sourceTracks==tracks && $0.referenceIdentity==reference.patchIdentity &&
+            $0.referenceGrid==refGrid && now>$0.checkedAt && now-$0.checkedAt<=1
+        } ?? false
+        guard now-lastFrame<=1 || continued else {return nil}
         let anchors=tracks.values.filter {now-$0.lastSeen<=Self.anchorLifetime}
         guard anchors.count>=Self.minimumMotionTracks,
               anchors.allSatisfy({now>=$0.lastSeen && expected.indices.contains($0.point) &&
-                                    expected[$0.point]==$0.color}) else {return false}
+                                    expected[$0.point]==$0.color}) else {return nil}
         // Zero confidence identifies search seeds. They never enter a board
         // observation, the detector cache, or the saved position.
         let seeds=anchors.map {IntersectionReading(row:$0.point/grid.size,col:$0.point%grid.size,
                                                   occupancy:$0.color,confidence:0,delta:0)}
         let (fits,_)=StoneGeometry.independentFits(seeds,frame:frame,reference:reference,calibration:grid,
             referenceCalibration:refGrid,correction:correction,colorShift:shift)
-        return Self.stationary(anchors:anchors,fits:fits,size:grid.size,diagnostic:diagnostic) {
+        let stationary=Self.stationary(anchors:anchors,fits:fits,size:grid.size,diagnostic:diagnostic) {
             StoneGeometry.refitTouchingAnchors(seeds,fits:fits,frame:frame,reference:reference,
                 calibration:grid,referenceCalibration:refGrid,correction:correction,colorShift:shift)
         }
+        guard stationary else {return nil}
+        return StationaryAnchorCheck(context:key,expected:expected,sourceTime:lastFrame,sourceTracks:tracks,
+            referenceIdentity:reference.patchIdentity,referenceGrid:refGrid,checkedAt:now)
     }
 
     // Never retry a disagreement, a duplicate or a sparse set. Refit only
