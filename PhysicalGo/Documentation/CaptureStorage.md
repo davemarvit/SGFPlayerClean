@@ -1,3 +1,7 @@
+## December 18 — Black 129 S14 saved · White G16 reported on board
+
+[S14 standby recovery](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/s14-standby/Result.md>) · Preserve white126-353-5, the failed preflash check, the actual upload, both prior startup incidents, game, calibration, controller receipts and rollback inputs internally. Verified T9 used for offline scratch. Idle queue had zero issues and 53.76 GB free internally, below the review threshold. Maintain 42 GB plus planned writes.
+
 ## December 18 — White 126 · startup fixes qualified offline
 
 [White 126 startup](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/white126-startup/Qualification.md>) · The earlier D15 and White 126 incidents, game, calibration, controller receipts and rollback inputs remain internal. Use verified T9 for builds and replay scratch. Internal free space is below the 100 GB review point. Retain 42 GB plus planned writes.

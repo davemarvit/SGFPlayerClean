@@ -1,8 +1,8 @@
-## December 18 — White 126 · startup fixes qualified offline
+## December 18 — Black 129 S14 saved · White G16 reported on board
 
-**White 126 · startup fixes qualified offline** [White 126 startup](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/white126-startup/Qualification.md>) · Build 353, host 3a04d2e and controller 8b3fa36 remain installed. Paired host and firmware 46caca0 staged with rollback. D15 accepted once. Black 509.32956820594336 s, White 11751.718261335314 s. Both stops preserved. Full OFF verified with fault latched. Hold White 126 until fresh attendance, two-cable reset, upload and healthy OFF checks, native Recheck, verified setup, board and stationary hold. No change to 200 ms.
+**Black 129 S14 saved · White G16 reported on board** [S14 standby recovery](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/s14-standby/Result.md>) · Build 353 with 46caca0 host and controller installed, registered and physically exercised. One motor start and four accepted moves. Targetless standby 101 reported a hard grid-fit fault. Paused, verified full OFF, both ports released. No controller fault. White 130 G16 reported physically present, timing relative to Pause uncertain. Leave G16 in place. The game has 129 moves, Black 511.89044524760175 s and White 11932.298426418718 s. Host 2d3c310 passed offline only. Preserve the first interruption. No further play until fresh attendance, calibration, board and OFF verification, Retry laser and confirmation of G16 by camera. Strict 200 ms cutoff unchanged.
 
-The earlier D15 and White 126 incidents, game, calibration, controller receipts and rollback inputs remain internal. Use verified T9 for builds and replay scratch. Internal free space is below the 100 GB review point. Retain 42 GB plus planned writes.
+Preserve white126-353-5, the failed preflash check, the actual upload, both prior startup incidents, game, calibration, controller receipts and rollback inputs internally. Verified T9 used for offline scratch. Idle queue had zero issues and 53.76 GB free internally, below the review threshold. Maintain 42 GB plus planned writes.
 
 ## Earlier December 18 — 352 before D17 activation
 
