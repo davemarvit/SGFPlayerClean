@@ -1,3 +1,7 @@
+## December 18 — CAM-03 / REC-02 / HOLD-01 / GEO-05 / TEST-01 · White 142 E16 saved · Black 143 E15 pending
+
+[G12 clearance and Black 141](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/g12/Result.md>) · Three preflight and three Resume views matched. The monitor used printed grid and visible wood for previously verified unchanged empty points. Replayed all 32 first-attempt views and 4,032 occupied controls. Fast placement without a cue log passed. White 142 E16 and only F16 removal saved live. The controller moved dark and refused an uncertain E15. F15 appeared 0.40 grid spaces toward E15, versus 0.24 in earlier views. Preserve the independent current target requirement. An external diagnostic cannot authorize illumination. One motor start, no light commands, full OFF verified.
+
 ## December 18 — CAM-03 / REC-02 / HOLD-01 / GEO-05 / TEST-01 · Build 354 installed · F16 saved, White E16 physically complete
 
 [G12 clearance and Black 141](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/g12/Result.md>) · 354 installed and reached F16 from the G12 checkpoint. The 200.286 ms hand reading became unknown as required. A fresh clear reading followed. One motor start. A separate cue log can lag a legitimate placement. Preserve it as timing evidence without requiring it for acceptance. The first E16 check saw the correct change but was uncertain at E14 in all 32 samples. Controller never opened.
