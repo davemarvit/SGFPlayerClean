@@ -1,3 +1,7 @@
+## December 18 — 352 installed and verified through White 122
+
+[352 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/screen352/Trial.md>) · Both live admissions matched the shared internal capture root. Preserve both runs as evidence of standby interruptions, the pending D17 checkpoint and all active and rollback dependencies. The idle checks after both closures found zero failures or unreviewed transfers. Internal free space was 55.33 GB after play. No cleanup or migration in this release.
+
 ## December 18 — build 352 offline release
 
 [352 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/screen352/Qualification.md>) · Verified the installed capture contract and the candidate resolver. Staged the signed candidate, test logs and isolated rollback exercise on the verified T9 image recorded in [volume.json](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/screen352/volume.json>). Keep both N11 incidents, game, calibration, current installation, controller receipts and rollback inputs internal. Internal free space remains below the 100 GB review threshold. Check the 3 GB per-session allowance and 42 GB reserve at each admission.

@@ -1,6 +1,6 @@
 # Physical Go design principles
 
-**Let people play an uninterrupted game of Go on a real board.** People place the stones. The camera follows play. When the other player is KataGo or a remote opponent, a visible dot shows where to put the reply. Two local players can record a game without guidance. Players should be able to keep their attention on the board.
+**Let people play an uninterrupted game of Go on a real board.** People place the stones. The camera follows play. When the other player is KataGo or a remote opponent, a visible dot shows where to put the reply. Two local players can record a game without guidance. Players should be able to keep their attention on the board. During attended play, let players follow a steady verified placement dot, the on-screen capture prompt and the app’s turn confirmation without answering chat questions between moves. Interrupt for a mismatch, a safety stop or the end of the supervised interval. See PLAY-02 and TEST-01.
 
 This page records the intended experience. The [integration checklist](IntegrationChecklist.md) records what actually works. Read both and the [roadmap](ImplementationRoadmap.md) at the start of every Physical Go session.
 

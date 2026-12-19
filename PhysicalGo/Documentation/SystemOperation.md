@@ -1,5 +1,7 @@
 # Physical Go system operation
 
+**Attended play on build 352.** [352 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/screen352/Trial.md>) · M11 recovery and its separate continuation are complete. Check the [current checkpoint](IntegrationChecklist.md) before any Resume. Within an authorized interval follow the app without a per-move chat exchange. Play White when the turn is confirmed. Place Black only at the requested empty point with a steady matching dot. Follow screen-only capture prompts with the beam dark. Wait for camera acceptance. Stop on mismatch, Pause or interval expiry.
+
 Use the [integration checklist](IntegrationChecklist.md) for the current installation, position, controller state and attended checks. The [restart and play map](RestartAndPlay.md) traces the checks on each turn.
 
 ## Placement laser and screen-only captures
