@@ -1,0 +1,2542 @@
+{
+  "source": "White 142 E16, build 355, feedback-23 before retrying E15. Same camera grid and empty reference as metadata.json.",
+  "frame": {
+    "streamEpoch": "D110CC2D-6295-4BF0-87E7-7F448B7FD4D3",
+    "presentationSeconds": 707009.2596666666,
+    "frameID": 283,
+    "capturedAtUptime": 707009.2596669587,
+    "arrivedAtUptime": 707009.2931752917,
+    "timestampSource": "cameraPresentation",
+    "capturedAtUnix": 1797657731.6154785
+  },
+  "boardSHA256": "345a0c80b71a012f43d218f4b2bc0c8dfc6cc7ddf6a38ce9291c3279bd35ae06",
+  "readings": [
+    {
+      "delta": 0.021350762527233114,
+      "row": 0,
+      "confidence": 1,
+      "occupancy": "empty",
+      "col": 0
+    },
+    {
+      "delta": -0.5468409586056644,
+      "row": 0,
+      "confidence": 0.96875,
+      "occupancy": "black",
+      "col": 1
+    },
+    {
+      "delta": -0.4261437908496732,
+      "row": 0,
+      "confidence": 0.75,
+      "occupancy": "empty",
+      "col": 2
+    },
+    {
+      "delta": 0.005664488017429248,
+      "row": 0,
+      "confidence": 0.9666666666666667,
+      "occupancy": "empty",
+      "col": 3
+    },
+    {
+      "delta": 0.011328976034858385,
+      "row": 0,
+      "confidence": 0.9666666666666667,
+      "occupancy": "empty",
+      "col": 4
+    },
+    {
+      "delta": 0.005228758169934733,
+      "row": 0,
+      "confidence": 0.9354838709677419,
+      "occupancy": "empty",
+      "col": 5
+    },
+    {
+      "delta": 0.005664488017429248,
+      "row": 0,
+      "confidence": 0.8620689655172413,
+      "occupancy": "empty",
+      "col": 6
+    },
+    {
+      "delta": -0.0039215686274510775,
+      "row": 0,
+      "confidence": 0.9354838709677419,
+      "occupancy": "empty",
+      "col": 7
+    },
+    {
+      "delta": -0.0034858387799564516,
+      "row": 0,
+      "confidence": 1,
+      "occupancy": "empty",
+      "col": 8
+    },
+    {
+      "delta": 0.0008714596949890296,
+      "row": 0,
+      "confidence": 1,
+      "occupancy": "empty",
+      "col": 9
+    },
+    {
+      "delta": -0.0034858387799564516,
+      "row": 0,
+      "confidence": 0.9375,
+      "occupancy": "empty",
+      "col": 10
+    },
+    {
+      "delta": -0.0065359477124183885,
+      "row": 0,
+      "confidence": 1,
+      "occupancy": "empty",
+      "col": 11
+    },
+    {
+      "delta": 0,
+      "row": 0,
+      "confidence": 1,
+      "occupancy": "empty",
+      "col": 12
+    },
+    {
+      "delta": -0.002614379084967311,
+      "row": 0,
+      "confidence": 1,
+      "occupancy": "empty",
+      "col": 13
+    },
+    {
+      "delta": -0.008278867102396559,
+      "row": 0,
+      "confidence": 1,
+      "occupancy": "empty",
+      "col": 14
+    },
+    {
+      "delta": 1.1102230246251565e-16,
+      "row": 0,
+      "confidence": 0.96875,
+      "occupancy": "empty",
+      "col": 15
+    },
+    {
+      "delta": -0.0017429193899782813,
+      "row": 0,
+      "confidence": 1,
+      "occupancy": "empty",
+      "col": 16
+    },
+    {
+      "delta": 0.0008714596949891407,
+      "row": 0,
+      "confidence": 1,
+      "occupancy": "empty",
+      "col": 17
+    },
+    {
+      "delta": 0.005664488017429137,
+      "row": 0,
+      "confidence": 1,
+      "occupancy": "empty",
+      "col": 18
+    },
+    {
+      "delta": 0.02788671023965139,
+      "row": 1,
+      "confidence": 0.9375,
+      "occupancy": "empty",
+      "col": 0
+    },
+    {
+      "delta": 0.261437908496732,
+      "row": 1,
+      "confidence": 1,
+      "occupancy": "white",
+      "col": 1
+    },
+    {
+      "delta": -0.5986928104575164,
+      "row": 1,
+      "confidence": 1,
+      "occupancy": "black",
+      "col": 2
+    },
+    {
+      "delta": -0.6113289760348584,
+      "row": 1,
+      "confidence": 1,
+      "occupancy": "black",
+      "col": 3
+    },
+    {
+      "delta": -0.5965141612200435,
+      "row": 1,
+      "confidence": 1,
+      "occupancy": "black",
+      "col": 4
+    },
+    {
+      "delta": -0.6309368191721133,
+      "row": 1,
+      "confidence": 1,
+      "occupancy": "black",
+      "col": 5
+    },
+    {
+      "delta": -0.5769063180827888,
+      "row": 1,
+      "confidence": 1,
+      "occupancy": "black",
+      "col": 6
+    },
+    {
+      "delta": -0.005664488017429248,
+      "row": 1,
+      "confidence": 0.9655172413793104,
+      "occupancy": "empty",
+      "col": 7
+    },
+    {
+      "delta": -0.0008714596949890296,
+      "row": 1,
+      "confidence": 0.9642857142857143,
+      "occupancy": "empty",
+      "col": 8
+    },
+    {
+      "delta": 0,
+      "row": 1,
+      "confidence": 1,
+      "occupancy": "empty",
+      "col": 9
+    },
+    {
+      "delta": 0.006100217864923763,
+      "row": 1,
+      "confidence": 0.9,
+      "occupancy": "empty",
+      "col": 10
+    },
+    {
+      "delta": -0.0008714596949891407,
+      "row": 1,
+      "confidence": 0.9354838709677419,
+      "occupancy": "empty",
+      "col": 11
+    },
+    {
+      "delta": 0.2505446623093682,
+      "row": 1,
+      "confidence": 0.9310344827586207,
+      "occupancy": "white",
+      "col": 12
+    },
+    {
+      "delta": 0,
+      "row": 1,
+      "confidence": 0.967741935483871,
+      "occupancy": "empty",
+      "col": 13
+    },
+    {
+      "delta": 0,
+      "row": 1,
+      "confidence": 1,
+      "occupancy": "empty",
+      "col": 14
+    },
+    {
+      "delta": -0.002614379084967311,
+      "row": 1,
+      "confidence": 1,
+      "occupancy": "empty",
+      "col": 15
+    },
+    {
+      "delta": 0.0017429193899782813,
+      "row": 1,
+      "confidence": 0.9333333333333333,
+      "occupancy": "empty",
+      "col": 16
+    },
+    {
+      "delta": 0.002614379084967311,
+      "row": 1,
+      "confidence": 1,
+      "occupancy": "empty",
+      "col": 17
+    },
+    {
+      "delta": -0.0008714596949890296,
+      "row": 1,
+      "confidence": 1,
+      "occupancy": "empty",
+      "col": 18
+    },
+    {
+      "delta": -0.002178649237472796,
+      "row": 2,
+      "confidence": 1,
+      "occupancy": "empty",
+      "col": 0
+    },
+    {
+      "delta": 0.27668845315904134,
+      "row": 2,
+      "confidence": 1,
+      "occupancy": "white",
+      "col": 1
+    },
+    {
+      "delta": -0.5551198257080611,
+      "row": 2,
+      "confidence": 1,
+      "occupancy": "black",
+      "col": 2
+    },
+    {
+      "delta": 0.003050108932461826,
+      "row": 2,
+      "confidence": 0.8928571428571429,
+      "occupancy": "empty",
+      "col": 3
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.003050108932461826,
+      "confidence": 0.9583333333333334,
+      "row": 2,
+      "col": 4
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.004793028322440107,
+      "confidence": 1,
+      "row": 2,
+      "col": 5
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.6265795206971678,
+      "confidence": 1,
+      "row": 2,
+      "col": 6
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0034858387799564516,
+      "confidence": 0.8148148148148148,
+      "row": 2,
+      "col": 7
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.002614379084967422,
+      "confidence": 1,
+      "row": 2,
+      "col": 8
+    },
+    {
+      "occupancy": "empty",
+      "delta": 1.1102230246251565e-16,
+      "confidence": 0.8,
+      "row": 2,
+      "col": 9
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0013071895424836555,
+      "confidence": 1,
+      "row": 2,
+      "col": 10
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.002614379084967311,
+      "confidence": 0.875,
+      "row": 2,
+      "col": 11
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.005664488017429137,
+      "confidence": 0.9666666666666667,
+      "row": 2,
+      "col": 12
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.2496732026143791,
+      "confidence": 1,
+      "row": 2,
+      "col": 13
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0034858387799564516,
+      "confidence": 1,
+      "row": 2,
+      "col": 14
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.306318082788671,
+      "confidence": 1,
+      "row": 2,
+      "col": 15
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.2596949891067538,
+      "confidence": 0.84375,
+      "row": 2,
+      "col": 16
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.006100217864923763,
+      "confidence": 1,
+      "row": 2,
+      "col": 17
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0008714596949891407,
+      "confidence": 1,
+      "row": 2,
+      "col": 18
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.003050108932461937,
+      "confidence": 0.96875,
+      "row": 3,
+      "col": 0
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.27450980392156865,
+      "confidence": 1,
+      "row": 3,
+      "col": 1
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.6052287581699347,
+      "confidence": 1,
+      "row": 3,
+      "col": 2
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5054466230936819,
+      "confidence": 1,
+      "row": 3,
+      "col": 3
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.005664488017429248,
+      "confidence": 1,
+      "row": 3,
+      "col": 4
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5067538126361655,
+      "confidence": 1,
+      "row": 3,
+      "col": 5
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0030501089324617148,
+      "confidence": 1,
+      "row": 3,
+      "col": 6
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5616557734204793,
+      "confidence": 0.9642857142857143,
+      "row": 3,
+      "col": 7
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0,
+      "confidence": 1,
+      "row": 3,
+      "col": 8
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.18126361655773415,
+      "confidence": 0.9354838709677419,
+      "row": 3,
+      "col": 9
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.003050108932461937,
+      "confidence": 0.9259259259259259,
+      "row": 3,
+      "col": 10
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.008278867102396559,
+      "confidence": 0.8064516129032258,
+      "row": 3,
+      "col": 11
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0017429193899781703,
+      "confidence": 0.96875,
+      "row": 3,
+      "col": 12
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.005664488017429137,
+      "confidence": 0.96875,
+      "row": 3,
+      "col": 13
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5716775599128541,
+      "confidence": 1,
+      "row": 3,
+      "col": 14
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5320261437908498,
+      "confidence": 1,
+      "row": 3,
+      "col": 15
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5189542483660131,
+      "confidence": 1,
+      "row": 3,
+      "col": 16
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.003050108932461937,
+      "confidence": 1,
+      "row": 3,
+      "col": 17
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.002178649237472796,
+      "confidence": 1,
+      "row": 3,
+      "col": 18
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.026579520697167736,
+      "confidence": 0.9375,
+      "row": 4,
+      "col": 0
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.27668845315904145,
+      "confidence": 1,
+      "row": 4,
+      "col": 1
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.515032679738562,
+      "confidence": 0.9259259259259259,
+      "row": 4,
+      "col": 2
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.002178649237472685,
+      "confidence": 0.9310344827586207,
+      "row": 4,
+      "col": 3
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.004357298474945592,
+      "confidence": 0.9259259259259259,
+      "row": 4,
+      "col": 4
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.006971677559912792,
+      "confidence": 0.8846153846153846,
+      "row": 4,
+      "col": 5
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5664488017429194,
+      "confidence": 1,
+      "row": 4,
+      "col": 6
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.21089324618736394,
+      "confidence": 0.8275862068965517,
+      "row": 4,
+      "col": 7
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.005664488017429359,
+      "confidence": 0.8928571428571429,
+      "row": 4,
+      "col": 8
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.01089324618736398,
+      "confidence": 0.8125,
+      "row": 4,
+      "col": 9
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0091503267973857,
+      "confidence": 0.896551724137931,
+      "row": 4,
+      "col": 10
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.00043572984749462584,
+      "confidence": 0.9642857142857143,
+      "row": 4,
+      "col": 11
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.002614379084967422,
+      "confidence": 1,
+      "row": 4,
+      "col": 12
+    },
+    {
+      "occupancy": "uncertain",
+      "delta": -0.008278867102396448,
+      "confidence": 0.6875,
+      "row": 4,
+      "col": 13
+    },
+    {
+      "occupancy": "uncertain",
+      "delta": -0.0017429193899782813,
+      "confidence": 0.75,
+      "row": 4,
+      "col": 14
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.2732026143790849,
+      "confidence": 1,
+      "row": 4,
+      "col": 15
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0039215686274509665,
+      "confidence": 0.96875,
+      "row": 4,
+      "col": 16
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.003050108932461937,
+      "confidence": 0.96875,
+      "row": 4,
+      "col": 17
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0,
+      "confidence": 1,
+      "row": 4,
+      "col": 18
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0,
+      "confidence": 1,
+      "row": 5,
+      "col": 0
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.268409586056645,
+      "confidence": 0.9375,
+      "row": 5,
+      "col": 1
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.2196078431372548,
+      "confidence": 0.8076923076923077,
+      "row": 5,
+      "col": 2
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5311546840958606,
+      "confidence": 1,
+      "row": 5,
+      "col": 3
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.6052287581699347,
+      "confidence": 1,
+      "row": 5,
+      "col": 4
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.4806100217864924,
+      "confidence": 1,
+      "row": 5,
+      "col": 5
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.49847494553376903,
+      "confidence": 1,
+      "row": 5,
+      "col": 6
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.21568627450980393,
+      "confidence": 1,
+      "row": 5,
+      "col": 7
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0039215686274509665,
+      "confidence": 1,
+      "row": 5,
+      "col": 8
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.010021786492374729,
+      "confidence": 0.8125,
+      "row": 5,
+      "col": 9
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0039215686274509665,
+      "confidence": 0.9615384615384616,
+      "row": 5,
+      "col": 10
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.002178649237472796,
+      "confidence": 0.9354838709677419,
+      "row": 5,
+      "col": 11
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.005228758169934733,
+      "confidence": 0.96875,
+      "row": 5,
+      "col": 12
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5647058823529412,
+      "confidence": 1,
+      "row": 5,
+      "col": 13
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.26013071895424844,
+      "confidence": 1,
+      "row": 5,
+      "col": 14
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.008714596949891074,
+      "confidence": 0.9375,
+      "row": 5,
+      "col": 15
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.23921568627450973,
+      "confidence": 0.90625,
+      "row": 5,
+      "col": 16
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0,
+      "confidence": 1,
+      "row": 5,
+      "col": 17
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0008714596949891407,
+      "confidence": 1,
+      "row": 5,
+      "col": 18
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5185185185185185,
+      "confidence": 1,
+      "row": 6,
+      "col": 0
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.24139433551198253,
+      "confidence": 0.875,
+      "row": 6,
+      "col": 1
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.2265795206971677,
+      "confidence": 0.8461538461538461,
+      "row": 6,
+      "col": 2
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.2544662309368191,
+      "confidence": 0.9259259259259259,
+      "row": 6,
+      "col": 3
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5607843137254902,
+      "confidence": 1,
+      "row": 6,
+      "col": 4
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.2196078431372549,
+      "confidence": 1,
+      "row": 6,
+      "col": 5
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0004357298474945148,
+      "confidence": 0.9615384615384616,
+      "row": 6,
+      "col": 6
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.22135076252723318,
+      "confidence": 1,
+      "row": 6,
+      "col": 7
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.004357298474945481,
+      "confidence": 1,
+      "row": 6,
+      "col": 8
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.002614379084967311,
+      "confidence": 0.90625,
+      "row": 6,
+      "col": 9
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.002178649237472685,
+      "confidence": 0.967741935483871,
+      "row": 6,
+      "col": 10
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.2169934640522876,
+      "confidence": 1,
+      "row": 6,
+      "col": 11
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0004357298474944038,
+      "confidence": 0.9375,
+      "row": 6,
+      "col": 12
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.22527233115468415,
+      "confidence": 1,
+      "row": 6,
+      "col": 13
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5403050108932462,
+      "confidence": 1,
+      "row": 6,
+      "col": 14
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.2501089324618736,
+      "confidence": 0.90625,
+      "row": 6,
+      "col": 15
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0034858387799563406,
+      "confidence": 1,
+      "row": 6,
+      "col": 16
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0013071895424835445,
+      "confidence": 1,
+      "row": 6,
+      "col": 17
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0013071895424836555,
+      "confidence": 1,
+      "row": 6,
+      "col": 18
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0008714596949891407,
+      "confidence": 1,
+      "row": 7,
+      "col": 0
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.4784313725490195,
+      "confidence": 1,
+      "row": 7,
+      "col": 1
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5272331154684096,
+      "confidence": 1,
+      "row": 7,
+      "col": 2
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.23921568627450984,
+      "confidence": 0.9642857142857143,
+      "row": 7,
+      "col": 3
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5856209150326797,
+      "confidence": 1,
+      "row": 7,
+      "col": 4
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.22570806100217855,
+      "confidence": 1,
+      "row": 7,
+      "col": 5
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.002178649237472796,
+      "confidence": 1,
+      "row": 7,
+      "col": 6
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.21830065359477124,
+      "confidence": 1,
+      "row": 7,
+      "col": 7
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0039215686274509665,
+      "confidence": 1,
+      "row": 7,
+      "col": 8
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.004357298474945481,
+      "confidence": 0.9354838709677419,
+      "row": 7,
+      "col": 9
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0008714596949891407,
+      "confidence": 0.9629629629629629,
+      "row": 7,
+      "col": 10
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0039215686274509665,
+      "confidence": 0.96875,
+      "row": 7,
+      "col": 11
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0008714596949890296,
+      "confidence": 1,
+      "row": 7,
+      "col": 12
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.22570806100217866,
+      "confidence": 1,
+      "row": 7,
+      "col": 13
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.567755991285403,
+      "confidence": 1,
+      "row": 7,
+      "col": 14
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5420479302832245,
+      "confidence": 1,
+      "row": 7,
+      "col": 15
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5363834422657953,
+      "confidence": 1,
+      "row": 7,
+      "col": 16
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0008714596949891407,
+      "confidence": 1,
+      "row": 7,
+      "col": 17
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0,
+      "confidence": 1,
+      "row": 7,
+      "col": 18
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5368191721132897,
+      "confidence": 1,
+      "row": 8,
+      "col": 0
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0,
+      "confidence": 1,
+      "row": 8,
+      "col": 1
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.48888888888888893,
+      "confidence": 0.9230769230769231,
+      "row": 8,
+      "col": 2
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.514161220043573,
+      "confidence": 1,
+      "row": 8,
+      "col": 3
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.2217864923747277,
+      "confidence": 1,
+      "row": 8,
+      "col": 4
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.004357298474945592,
+      "confidence": 0.9259259259259259,
+      "row": 8,
+      "col": 5
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0,
+      "confidence": 0.9615384615384616,
+      "row": 8,
+      "col": 6
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0026143790849672,
+      "confidence": 1,
+      "row": 8,
+      "col": 7
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0004357298474945148,
+      "confidence": 1,
+      "row": 8,
+      "col": 8
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.002614379084967311,
+      "confidence": 0.9375,
+      "row": 8,
+      "col": 9
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0034858387799565627,
+      "confidence": 1,
+      "row": 8,
+      "col": 10
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0,
+      "confidence": 0.90625,
+      "row": 8,
+      "col": 11
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0039215686274509665,
+      "confidence": 1,
+      "row": 8,
+      "col": 12
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5564270152505446,
+      "confidence": 1,
+      "row": 8,
+      "col": 13
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.2474945533769063,
+      "confidence": 1,
+      "row": 8,
+      "col": 14
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0013071895424836555,
+      "confidence": 1,
+      "row": 8,
+      "col": 15
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0013071895424836555,
+      "confidence": 1,
+      "row": 8,
+      "col": 16
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0034858387799564516,
+      "confidence": 1,
+      "row": 8,
+      "col": 17
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0034858387799564516,
+      "confidence": 1,
+      "row": 8,
+      "col": 18
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.43093681917211324,
+      "confidence": 1,
+      "row": 9,
+      "col": 0
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0008714596949891407,
+      "confidence": 0.96875,
+      "row": 9,
+      "col": 1
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.002614379084967311,
+      "confidence": 1,
+      "row": 9,
+      "col": 2
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5712418300653594,
+      "confidence": 1,
+      "row": 9,
+      "col": 3
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.2056644880174292,
+      "confidence": 0.8846153846153846,
+      "row": 9,
+      "col": 4
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5468409586056644,
+      "confidence": 0.9615384615384616,
+      "row": 9,
+      "col": 5
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.002614379084967311,
+      "confidence": 1,
+      "row": 9,
+      "col": 6
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.002178649237472685,
+      "confidence": 1,
+      "row": 9,
+      "col": 7
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0013071895424836555,
+      "confidence": 1,
+      "row": 9,
+      "col": 8
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0,
+      "confidence": 0.9655172413793104,
+      "row": 9,
+      "col": 9
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0017429193899782813,
+      "confidence": 1,
+      "row": 9,
+      "col": 10
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.004357298474945592,
+      "confidence": 0.8709677419354839,
+      "row": 9,
+      "col": 11
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0,
+      "confidence": 1,
+      "row": 9,
+      "col": 12
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.006535947712418277,
+      "confidence": 1,
+      "row": 9,
+      "col": 13
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0004357298474945148,
+      "confidence": 1,
+      "row": 9,
+      "col": 14
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.3045751633986927,
+      "confidence": 1,
+      "row": 9,
+      "col": 15
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.28409586056644875,
+      "confidence": 1,
+      "row": 9,
+      "col": 16
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.003050108932461937,
+      "confidence": 0.96875,
+      "row": 9,
+      "col": 17
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0013071895424836555,
+      "confidence": 0.96875,
+      "row": 9,
+      "col": 18
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.4296296296296297,
+      "confidence": 1,
+      "row": 10,
+      "col": 0
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.002178649237472796,
+      "confidence": 0.90625,
+      "row": 10,
+      "col": 1
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.002614379084967422,
+      "confidence": 1,
+      "row": 10,
+      "col": 2
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.555119825708061,
+      "confidence": 1,
+      "row": 10,
+      "col": 3
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.23224400871459705,
+      "confidence": 1,
+      "row": 10,
+      "col": 4
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.004357298474945592,
+      "confidence": 0.9230769230769231,
+      "row": 10,
+      "col": 5
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.22832244008714597,
+      "confidence": 1,
+      "row": 10,
+      "col": 6
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0,
+      "confidence": 1,
+      "row": 10,
+      "col": 7
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.002178649237472685,
+      "confidence": 1,
+      "row": 10,
+      "col": 8
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0017429193899782813,
+      "confidence": 0.90625,
+      "row": 10,
+      "col": 9
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.007407407407407418,
+      "confidence": 0.8461538461538461,
+      "row": 10,
+      "col": 10
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0008714596949890296,
+      "confidence": 1,
+      "row": 10,
+      "col": 11
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0013071895424836555,
+      "confidence": 1,
+      "row": 10,
+      "col": 12
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0013071895424836555,
+      "confidence": 1,
+      "row": 10,
+      "col": 13
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0039215686274509665,
+      "confidence": 1,
+      "row": 10,
+      "col": 14
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.002614379084967422,
+      "confidence": 1,
+      "row": 10,
+      "col": 15
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0034858387799564516,
+      "confidence": 1,
+      "row": 10,
+      "col": 16
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0004357298474945148,
+      "confidence": 1,
+      "row": 10,
+      "col": 17
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.002614379084967311,
+      "confidence": 1,
+      "row": 10,
+      "col": 18
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.004793028322440107,
+      "confidence": 0.8125,
+      "row": 11,
+      "col": 0
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.4945533769063181,
+      "confidence": 1,
+      "row": 11,
+      "col": 1
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5145969498910675,
+      "confidence": 1,
+      "row": 11,
+      "col": 2
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.24793028322440092,
+      "confidence": 1,
+      "row": 11,
+      "col": 3
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.2588235294117647,
+      "confidence": 1,
+      "row": 11,
+      "col": 4
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0039215686274509665,
+      "confidence": 1,
+      "row": 11,
+      "col": 5
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.004793028322439996,
+      "confidence": 0.9230769230769231,
+      "row": 11,
+      "col": 6
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0,
+      "confidence": 1,
+      "row": 11,
+      "col": 7
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0,
+      "confidence": 1,
+      "row": 11,
+      "col": 8
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.005228758169934622,
+      "confidence": 0.875,
+      "row": 11,
+      "col": 9
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.48671023965141613,
+      "confidence": 1,
+      "row": 11,
+      "col": 10
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.004357298474945481,
+      "confidence": 1,
+      "row": 11,
+      "col": 11
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0017429193899781703,
+      "confidence": 0.96875,
+      "row": 11,
+      "col": 12
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0,
+      "confidence": 0.96875,
+      "row": 11,
+      "col": 13
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0013071895424836555,
+      "confidence": 0.96875,
+      "row": 11,
+      "col": 14
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.46710239651416124,
+      "confidence": 1,
+      "row": 11,
+      "col": 15
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0017429193899781703,
+      "confidence": 0.90625,
+      "row": 11,
+      "col": 16
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0026143790849672,
+      "confidence": 0.9375,
+      "row": 11,
+      "col": 17
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.002178649237472685,
+      "confidence": 0.9375,
+      "row": 11,
+      "col": 18
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.005664488017429248,
+      "confidence": 1,
+      "row": 12,
+      "col": 0
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.009150326797385588,
+      "confidence": 0.96875,
+      "row": 12,
+      "col": 1
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5298474945533769,
+      "confidence": 1,
+      "row": 12,
+      "col": 2
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.49847494553376914,
+      "confidence": 1,
+      "row": 12,
+      "col": 3
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.24183006535947715,
+      "confidence": 1,
+      "row": 12,
+      "col": 4
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.55119825708061,
+      "confidence": 1,
+      "row": 12,
+      "col": 5
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.002614379084967311,
+      "confidence": 1,
+      "row": 12,
+      "col": 6
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.006100217864923652,
+      "confidence": 1,
+      "row": 12,
+      "col": 7
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.00043572984749462584,
+      "confidence": 1,
+      "row": 12,
+      "col": 8
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5481481481481482,
+      "confidence": 1,
+      "row": 12,
+      "col": 9
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.003050108932461937,
+      "confidence": 1,
+      "row": 12,
+      "col": 10
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.48148148148148145,
+      "confidence": 1,
+      "row": 12,
+      "col": 11
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.23093681917211328,
+      "confidence": 1,
+      "row": 12,
+      "col": 12
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.003050108932461826,
+      "confidence": 1,
+      "row": 12,
+      "col": 13
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0039215686274509665,
+      "confidence": 1,
+      "row": 12,
+      "col": 14
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.002178649237472796,
+      "confidence": 1,
+      "row": 12,
+      "col": 15
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0017429193899781703,
+      "confidence": 1,
+      "row": 12,
+      "col": 16
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0017429193899782813,
+      "confidence": 1,
+      "row": 12,
+      "col": 17
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.002178649237472796,
+      "confidence": 1,
+      "row": 12,
+      "col": 18
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0,
+      "confidence": 0.96875,
+      "row": 13,
+      "col": 0
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0,
+      "confidence": 0.875,
+      "row": 13,
+      "col": 1
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.47102396514161227,
+      "confidence": 1,
+      "row": 13,
+      "col": 2
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.2474945533769064,
+      "confidence": 1,
+      "row": 13,
+      "col": 3
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.4514161220043572,
+      "confidence": 1,
+      "row": 13,
+      "col": 4
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.2588235294117648,
+      "confidence": 1,
+      "row": 13,
+      "col": 5
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5002178649237473,
+      "confidence": 1,
+      "row": 13,
+      "col": 6
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0008714596949891407,
+      "confidence": 1,
+      "row": 13,
+      "col": 7
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.4657952069716776,
+      "confidence": 1,
+      "row": 13,
+      "col": 8
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.006535947712418277,
+      "confidence": 0.9666666666666667,
+      "row": 13,
+      "col": 9
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.45925925925925926,
+      "confidence": 1,
+      "row": 13,
+      "col": 10
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.24923747276688457,
+      "confidence": 1,
+      "row": 13,
+      "col": 11
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.19259259259259254,
+      "confidence": 0.84375,
+      "row": 13,
+      "col": 12
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.49150326797385624,
+      "confidence": 1,
+      "row": 13,
+      "col": 13
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0008714596949891407,
+      "confidence": 0.9375,
+      "row": 13,
+      "col": 14
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.004357298474945592,
+      "confidence": 1,
+      "row": 13,
+      "col": 15
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.003050108932461826,
+      "confidence": 1,
+      "row": 13,
+      "col": 16
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0017429193899781703,
+      "confidence": 0.9375,
+      "row": 13,
+      "col": 17
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0008714596949891407,
+      "confidence": 0.96875,
+      "row": 13,
+      "col": 18
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.005228758169934511,
+      "confidence": 1,
+      "row": 14,
+      "col": 0
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5037037037037038,
+      "confidence": 1,
+      "row": 14,
+      "col": 1
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.002614379084967422,
+      "confidence": 0.9629629629629629,
+      "row": 14,
+      "col": 2
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.2679738562091504,
+      "confidence": 1,
+      "row": 14,
+      "col": 3
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0008714596949890296,
+      "confidence": 0.9615384615384616,
+      "row": 14,
+      "col": 4
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.24662309368191726,
+      "confidence": 1,
+      "row": 14,
+      "col": 5
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.002178649237472796,
+      "confidence": 1,
+      "row": 14,
+      "col": 6
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.006100217864923763,
+      "confidence": 1,
+      "row": 14,
+      "col": 7
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.01612200435729838,
+      "confidence": 0.75,
+      "row": 14,
+      "col": 8
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0008714596949891407,
+      "confidence": 1,
+      "row": 14,
+      "col": 9
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0008714596949891407,
+      "confidence": 1,
+      "row": 14,
+      "col": 10
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.002614379084967311,
+      "confidence": 0.96875,
+      "row": 14,
+      "col": 11
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.28366013071895435,
+      "confidence": 1,
+      "row": 14,
+      "col": 12
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5311546840958605,
+      "confidence": 1,
+      "row": 14,
+      "col": 13
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0004357298474945148,
+      "confidence": 1,
+      "row": 14,
+      "col": 14
+    },
+    {
+      "occupancy": "empty",
+      "delta": 1.1102230246251565e-16,
+      "confidence": 1,
+      "row": 14,
+      "col": 15
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.008278867102396337,
+      "confidence": 0.96875,
+      "row": 14,
+      "col": 16
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.004793028322439996,
+      "confidence": 0.9375,
+      "row": 14,
+      "col": 17
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0017429193899782813,
+      "confidence": 0.96875,
+      "row": 14,
+      "col": 18
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.005664488017429248,
+      "confidence": 1,
+      "row": 15,
+      "col": 0
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.2623093681917211,
+      "confidence": 1,
+      "row": 15,
+      "col": 1
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.2601307189542482,
+      "confidence": 1,
+      "row": 15,
+      "col": 2
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.23965141612200436,
+      "confidence": 0.90625,
+      "row": 15,
+      "col": 3
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.2287581699346406,
+      "confidence": 0.9230769230769231,
+      "row": 15,
+      "col": 4
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.245751633986928,
+      "confidence": 1,
+      "row": 15,
+      "col": 5
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5886710239651416,
+      "confidence": 1,
+      "row": 15,
+      "col": 6
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0039215686274509665,
+      "confidence": 1,
+      "row": 15,
+      "col": 7
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0039215686274508554,
+      "confidence": 1,
+      "row": 15,
+      "col": 8
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.004357298474945592,
+      "confidence": 1,
+      "row": 15,
+      "col": 9
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.007407407407407418,
+      "confidence": 1,
+      "row": 15,
+      "col": 10
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.004793028322440107,
+      "confidence": 1,
+      "row": 15,
+      "col": 11
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.28366013071895424,
+      "confidence": 1,
+      "row": 15,
+      "col": 12
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5224400871459696,
+      "confidence": 1,
+      "row": 15,
+      "col": 13
+    },
+    {
+      "occupancy": "empty",
+      "delta": -1.1102230246251565e-16,
+      "confidence": 1,
+      "row": 15,
+      "col": 14
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.4387799564270151,
+      "confidence": 1,
+      "row": 15,
+      "col": 15
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0,
+      "confidence": 1,
+      "row": 15,
+      "col": 16
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0008714596949890296,
+      "confidence": 1,
+      "row": 15,
+      "col": 17
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0,
+      "confidence": 1,
+      "row": 15,
+      "col": 18
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.004357298474945592,
+      "confidence": 0.96875,
+      "row": 16,
+      "col": 0
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.28366013071895424,
+      "confidence": 1,
+      "row": 16,
+      "col": 1
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.48932461873638355,
+      "confidence": 1,
+      "row": 16,
+      "col": 2
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.4714596949891068,
+      "confidence": 1,
+      "row": 16,
+      "col": 3
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.004357298474945592,
+      "confidence": 1,
+      "row": 16,
+      "col": 4
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.4814814814814816,
+      "confidence": 1,
+      "row": 16,
+      "col": 5
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5215686274509803,
+      "confidence": 1,
+      "row": 16,
+      "col": 6
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.003050108932461826,
+      "confidence": 1,
+      "row": 16,
+      "col": 7
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.002614379084967311,
+      "confidence": 1,
+      "row": 16,
+      "col": 8
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.27233115468409586,
+      "confidence": 1,
+      "row": 16,
+      "col": 9
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.27233115468409586,
+      "confidence": 1,
+      "row": 16,
+      "col": 10
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0008714596949890296,
+      "confidence": 0.9375,
+      "row": 16,
+      "col": 11
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0034858387799563406,
+      "confidence": 1,
+      "row": 16,
+      "col": 12
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.3037037037037037,
+      "confidence": 1,
+      "row": 16,
+      "col": 13
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.47363834422657947,
+      "confidence": 1,
+      "row": 16,
+      "col": 14
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.006535947712418277,
+      "confidence": 1,
+      "row": 16,
+      "col": 15
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0013071895424837665,
+      "confidence": 0.9375,
+      "row": 16,
+      "col": 16
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.004357298474945592,
+      "confidence": 0.9333333333333333,
+      "row": 16,
+      "col": 17
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.003050108932461937,
+      "confidence": 1,
+      "row": 16,
+      "col": 18
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.002178649237472796,
+      "confidence": 1,
+      "row": 17,
+      "col": 0
+    },
+    {
+      "occupancy": "white",
+      "delta": 0.2666666666666666,
+      "confidence": 1,
+      "row": 17,
+      "col": 1
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0017429193899782813,
+      "confidence": 1,
+      "row": 17,
+      "col": 2
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.5159041394335512,
+      "confidence": 1,
+      "row": 17,
+      "col": 3
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0017429193899782813,
+      "confidence": 1,
+      "row": 17,
+      "col": 4
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0017429193899781703,
+      "confidence": 1,
+      "row": 17,
+      "col": 5
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0034858387799564516,
+      "confidence": 1,
+      "row": 17,
+      "col": 6
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0,
+      "confidence": 0.9230769230769231,
+      "row": 17,
+      "col": 7
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.515032679738562,
+      "confidence": 1,
+      "row": 17,
+      "col": 8
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.4396514161220044,
+      "confidence": 1,
+      "row": 17,
+      "col": 9
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0039215686274509665,
+      "confidence": 0.84,
+      "row": 17,
+      "col": 10
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0117647058823529,
+      "confidence": 0.8076923076923077,
+      "row": 17,
+      "col": 11
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0013071895424837665,
+      "confidence": 1,
+      "row": 17,
+      "col": 12
+    },
+    {
+      "occupancy": "black",
+      "delta": -0.44052287581699345,
+      "confidence": 1,
+      "row": 17,
+      "col": 13
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.006100217864923763,
+      "confidence": 0.9629629629629629,
+      "row": 17,
+      "col": 14
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.002614379084967311,
+      "confidence": 1,
+      "row": 17,
+      "col": 15
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0013071895424835445,
+      "confidence": 1,
+      "row": 17,
+      "col": 16
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0008714596949891407,
+      "confidence": 1,
+      "row": 17,
+      "col": 17
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0034858387799563406,
+      "confidence": 1,
+      "row": 17,
+      "col": 18
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.002178649237472685,
+      "confidence": 1,
+      "row": 18,
+      "col": 0
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.002178649237472796,
+      "confidence": 0.96875,
+      "row": 18,
+      "col": 1
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0,
+      "confidence": 1,
+      "row": 18,
+      "col": 2
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0013071895424836555,
+      "confidence": 0.96875,
+      "row": 18,
+      "col": 3
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0013071895424836555,
+      "confidence": 1,
+      "row": 18,
+      "col": 4
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.005228758169934622,
+      "confidence": 1,
+      "row": 18,
+      "col": 5
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.003050108932461826,
+      "confidence": 1,
+      "row": 18,
+      "col": 6
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.002178649237472796,
+      "confidence": 0.9666666666666667,
+      "row": 18,
+      "col": 7
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0,
+      "confidence": 1,
+      "row": 18,
+      "col": 8
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.015686274509803977,
+      "confidence": 0.9655172413793104,
+      "row": 18,
+      "col": 9
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.006100217864923652,
+      "confidence": 0.9310344827586207,
+      "row": 18,
+      "col": 10
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.0008714596949890296,
+      "confidence": 0.9655172413793104,
+      "row": 18,
+      "col": 11
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.002178649237472685,
+      "confidence": 0.896551724137931,
+      "row": 18,
+      "col": 12
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0,
+      "confidence": 0.8928571428571429,
+      "row": 18,
+      "col": 13
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.010457516339869244,
+      "confidence": 0.9310344827586207,
+      "row": 18,
+      "col": 14
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.006100217864923763,
+      "confidence": 0.9285714285714286,
+      "row": 18,
+      "col": 15
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0,
+      "confidence": 0.9629629629629629,
+      "row": 18,
+      "col": 16
+    },
+    {
+      "occupancy": "empty",
+      "delta": -0.002178649237472685,
+      "confidence": 1,
+      "row": 18,
+      "col": 17
+    },
+    {
+      "occupancy": "empty",
+      "delta": 0.0004357298474945148,
+      "confidence": 1,
+      "row": 18,
+      "col": 18
+    }
+  ]
+}

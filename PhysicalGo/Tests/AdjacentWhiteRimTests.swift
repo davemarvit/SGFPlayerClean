@@ -19,6 +19,26 @@ import ImageIO
         let board = photo("board.png")
         let frame = GrayFrame(image: board)!.preparingPatchSamples()
         let reference = GrayFrame(image: photo("empty.png"))!.preparingPatchSamples()
+        struct Retry: Decodable {
+            let readings: [IntersectionReading]
+            struct Frame: Decodable { let capturedAtUptime: Double }
+            let frame: Frame
+        }
+        let retry = try JSONDecoder().decode(Retry.self, from: Data(contentsOf: root.appendingPathComponent("strong-line.json")))
+        let retryFrame = GrayFrame(image: photo("strong-line.png"))!.preparingPatchSamples()
+        precondition(retry.readings[90].occupancy == .uncertain)
+        var result = BoardDetector.detect(frame: retryFrame, reference: reference, calibration: meta.currentCalibration,
+                                          threshold: 0.13, referenceCalibration: meta.referenceCalibration,
+                                          capturedAt: retry.frame.capturedAtUptime)!
+        result.handObstructed = false
+        precondition(result.readings[90].occupancy == .empty && result.hasFreshEmptyCrossingEvidence(at: 90))
+        let proof = result.emptyCrossingEvidence[90]!
+        precondition(proof.support.railMatches == [4, 2] && proof.support.railSamples == [4, 2])
+        precondition(proof.whiteOccluders?.map { $0.reading.row * 19 + $0.reading.col } == [109])
+        precondition(result.readings[109] == retry.readings[109])
+        for i in retry.readings.indices where i != 90 {
+            precondition(result.readings[i].occupancy == retry.readings[i].occupancy, "Other reading changed at index \(i)")
+        }
         let failures = run(original: board, frame: frame, calibration: meta.currentCalibration,
                            manifestReadings: meta.readings, requireFix: true) { image, time in
             var result = BoardDetector.detect(frame: image, reference: reference, calibration: meta.currentCalibration,

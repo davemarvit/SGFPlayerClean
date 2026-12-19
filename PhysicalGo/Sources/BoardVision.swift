@@ -710,6 +710,14 @@ enum BoardDetector {
         }.count
         let shadowAgreement=Double(shadowMatches)/Double(wood.count)
         guard woodAgreement>=0.75 || (!shadowNeighbors.isEmpty && shadowAgreement>=0.90) else {return nil}
+        // A covered arm leaves just two probes on one axis. Coarse sampling
+        // can miss the center of the printed line in the reference while the
+        // live patch lands squarely on it. Sample both more finely in the same
+        // windows. Keep the peak contrast bounds and require all six probes.
+        let fineReference:[Double]=[-0.08,-0.06,-0.04,-0.02,0,0.02,0.04,0.06,0.08]
+        let fineLive:[Double]=[-0.04,-0.02,0,0.02,0.04]
+        let referenceOffsets=occludedArm == nil ? [-0.08,-0.04,0,0.04,0.08] : fineReference
+        let liveOffsets=occludedArm == nil ? [-0.04,0,0.04] : fineLive
         var found=[0,0],matched=[0,0],shadowFound=[0,0],shadowMatched=[0,0]
         for axis in 0..<2 { for along in [-0.24,-0.12,0.12,0.24] {
             if let arm=occludedArm,along*Double(axis==0 ? arm.dc:arm.dr)>0 {continue}
@@ -725,20 +733,20 @@ enum BoardDetector {
             }
             // Normalize ink contrast by the wood immediately beside that rail.
             // Multiplicative shading should not erase a still-visible grid line.
-            let relativeProbes=(shadowNeighbors.isEmpty ? [] : [-0.08,-0.06,-0.04,-0.02,0,0.02,0.04,0.06,0.08]).compactMap { offset -> (Double,Double)? in
+            let relativeProbes=(shadowNeighbors.isEmpty ? [] : fineReference).compactMap { offset -> (Double,Double)? in
                 contrast(reference,referenceCalibration,offset,relative:true).map{(offset,$0)}
             }
             if let best=relativeProbes.max(by:{$0.1<$1.1}),best.1>0.07 {
                 shadowFound[axis] += 1
-                let live=[-0.04,-0.02,0,0.02,0.04].compactMap{contrast(frame,calibration,best.0+$0,relative:true)}.max() ?? 0
+                let live=fineLive.compactMap{contrast(frame,calibration,best.0+$0,relative:true)}.max() ?? 0
                 if live>0.07 && live>=best.1*0.55 && live<=best.1*1.8 {shadowMatched[axis] += 1}
             }
-            let probes=[-0.08,-0.04,0,0.04,0.08].compactMap { offset -> (Double,Double)? in
+            let probes=referenceOffsets.compactMap { offset -> (Double,Double)? in
                 contrast(reference,referenceCalibration,offset).map{(offset,$0)}
             }
             guard let best=probes.max(by:{$0.1<$1.1}),best.1>0.035 else { continue }
             found[axis] += 1
-            let live=[-0.04,0,0.04].compactMap{contrast(frame,calibration,best.0+$0)}.max() ?? 0
+            let live=liveOffsets.compactMap{contrast(frame,calibration,best.0+$0)}.max() ?? 0
             if live>0.035 && live>=best.1*0.55 && live<=best.1*1.8 { matched[axis] += 1 }
         } }
         if found.allSatisfy({$0>=2}),woodAgreement>=0.75 {
