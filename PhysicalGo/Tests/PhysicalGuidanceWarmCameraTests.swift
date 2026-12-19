@@ -129,7 +129,7 @@ import Foundation
         // established a stationary hold. That transition cannot retain power.
         for mode in ["holding","transitioning","off"] {
             let rig=try Rig()
-            rig.now+=0.196
+            rig.now+=0.25
             try rig.deliver("approaching")
             _=rig.exposure(309,age:0.196,hand:true)
             let hand=rig.request!
