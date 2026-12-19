@@ -1,3 +1,7 @@
+## December 18 — Build 354 qualified offline · resume at Black 141
+
+[G12 clearance and Black 141](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/g12/Result.md>) · [T9 relocation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/g12/storage/Result.md>) · Dave authorized safe moves. Verified T9 copies and APFS restores of two old source exports and eight superseded compiler caches before retiring 5.421 GB locally. Immediate recovery was negligible. Internal free space measured 53.19 GB at readback, below the 100 GB review threshold. A local backup snapshot remains. Preserve 42 GB plus planned writes. No recordings removed. Marked the G12 timeout for incident review, verified discovery and kept the save, calibration, rollback and controller records internal.
+
 ## December 18 — Paused at White 140 G12 · Black 141 undecided
 
 [F14 recovery and White 140](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/f14/Result.md>) · After verified OFF the idle check reported 54.90 GB free internally, below the 100 GB review threshold. No queued bytes or transfer errors. Keep G16, F14 and G12 incident evidence, current game, calibration, receipts and rollback inputs internal. Replays used verified T9. Review space and preserve the 42 GB reserve before another trial.
