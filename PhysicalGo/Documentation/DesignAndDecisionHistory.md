@@ -1,3 +1,7 @@
+## December 18 — REC-02 / CAM-03 / HOLD-01 / TEST-01 · Black D15 accepted · White 126 held for motor startup fault
+
+[D15 continuation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d15-standby/Continuation.md>) · Black 125 D15 accepted once with the controller closed. Switch to native camera evidence when disabled guidance stops exporting. The two-cable reset cleared the original fault. Healthy OFF and a newer acknowledged revision establish recheck, while the alternate camera-only button may remain visible. Thirty monitor checks passed. A second motor 1 cold start stopped on adjacent recapture, a distinct fault from the earlier speed refusal. Both attempts had one motor start and zero light. No steady hold yet to exercise 3a04d2e physically. No relaxation of startup or exposure limits.
+
 ## December 18 — REC-02 / CAM-03 / HOLD-01 / TEST-01 · D15 still pending after the guidance switch
 
 [D15 continuation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d15-standby/Continuation.md>) · The native Disable action rotates the camera stream. Discard earlier views and compare fresh frames within the new stream. Require the same producer, equipment, camera context, disabled OFF and original history. The runner stopped before Resume on an invalid continuity assumption. The first refusal is preserved. Fifteen offline controls passed for retry.

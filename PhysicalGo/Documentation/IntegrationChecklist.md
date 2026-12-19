@@ -1,8 +1,8 @@
-## December 18 — D15 still pending after the guidance switch
+## December 18 — Black D15 accepted · White 126 held for motor startup fault
 
-**D15 still pending after the guidance switch** [D15 continuation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d15-standby/Continuation.md>) · Build 353 and host 3a04d2e installed and registered. Black 125 D15 physically present. Hold White 126. First session stopped before Resume. New disabled stream 75F52069, request 37. Full OFF and both ports released. The original save, SGF and clocks are unchanged. Get fresh attendance and verify the new stream before reconnecting. The standby change still needs live evidence.
+**Black D15 accepted · White 126 held for motor startup fault** [D15 continuation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d15-standby/Continuation.md>) · Build 353 and host 3a04d2e installed and registered. D15 saved once by camera with no light or captures. Final session white126-353-4 paused before White 126. New motor 1 enable_shift after a verified reset. Full OFF with fault latched at 17:39:36 PST, exit 1, both ports free. Leave stones in place. Black 509.32956820594336 s, White 11751.718261335314 s. Preserve the current checkpoint. Investigate both startup failures offline first. Require a new physical reset, healthy OFF, native Recheck after reset, setup and calibration verification, board comparison and fresh attendance before another supervised attempt. No change to 200 ms.
 
-D15 first activation retained internally with all original mismatch evidence. Verified idle queue, no issues. Internal free 56.28 GB at retry review. T9 verified. Preserve the 42 GB reserve.
+Retain d15-353-1 through -4 and white126-353-1 through -4 internally as incidents or recovery evidence, including controller logs and rollback. T9 verified. Final idle queue had zero issues. Internal free 55.19 GB, below review threshold. Keep the 42 GB reserve plus planned writes.
 
 ## Earlier December 18 — 352 before D17 activation
 

@@ -1,3 +1,7 @@
+## December 18 — Black D15 accepted · White 126 held for motor startup fault
+
+[D15 continuation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d15-standby/Continuation.md>) · Retain d15-353-1 through -4 and white126-353-1 through -4 internally as incidents or recovery evidence, including controller logs and rollback. T9 verified. Final idle queue had zero issues. Internal free 55.19 GB, below review threshold. Keep the 42 GB reserve plus planned writes.
+
 ## December 18 — D15 still pending after the guidance switch
 
 [D15 continuation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d15-standby/Continuation.md>) · D15 first activation retained internally with all original mismatch evidence. Verified idle queue, no issues. Internal free 56.28 GB at retry review. T9 verified. Preserve the 42 GB reserve.
