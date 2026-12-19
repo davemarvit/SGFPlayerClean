@@ -1,3 +1,7 @@
+## December 18 — CAM-03 / REC-02 / HOLD-01 / GEO-05 / TEST-01 · Build 355 qualified for E15 · F15 stays in place
+
+[E15 beside an offset White stone](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e15/Result.md>) · Build 355 signed and staged on verified T9. Camera regression and independent host check passed including four grid orientations. 24 native suites and the wire check passed. B6 shows the same failures on both builds. All 40 publication and rollback checks and seven registration checks passed. The installation and monitored trial remain separate steps.
+
 ## December 18 — CAM-03 / REC-02 / HOLD-01 / GEO-05 / TEST-01 · E15 beside White F15 · leave F15 in place
 
 [E15 beside an offset White stone](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e15/Result.md>) · Dave withdrew the recentering plan. If a White stone belongs unambiguously to its crossing, use visible wood and all three remaining grid arms when its fitted bright edge covers one arm. The new branch runs only when ordinary same-frame checks fail. Avoid treating hidden samples as contradictory or choosing which side to ignore based on the best score. All six surviving rail tests must pass. Require separate clearance at the actual laser landing. Frame 191 and eleven controls resolve E15, with no new false empties among occupied points. Other boards, materials and illumination remain to be tried.
