@@ -1,4 +1,13 @@
-## December 18 — 352 and e377265 · Black 123 D17 pending
+## December 18 — 353 and 6e12f44 installed · D15 present and pending
+
+**Black 123 D17 and White 124 C16 are accepted. Black 125 D15 is physically present per Dave and pending in the app. Leave D15 in place. Hold White 126.** [D17 trial and D15 stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d15-standby/Trial.md>) · [Pinned save and closure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d15-standby/checkpoint.json>)
+
+Signed Physical Go 0.352 build 353 d51ce18 and host 6e12f44 installed and registered. The app was left open paused. Verified AimControl v44 full OFF with both ports released at 16:49:29 PST. Paused Black 509.32956820594336 s, White 11733.613569918707 s. One engagement across both Black indications. Frame 804 produced a combined invalid view with no hand in confirmed dark standby. A broad exception failed the explicit shutdown regression and was rejected. No evidence proves board movement.
+
+[Copied D15 replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d15-standby/replay.json>) passed offline with the stone present. Preserve the pending decision, first mismatch, clocks, calibration and physical board. Require an already-placed recovery procedure, fresh attendance, unchanged equipment, hands clear and board verification before live work. Keep the 200 ms exclusive limit. Do not reuse the completed D17 activation or runner. Screen-only captures remain in force. Internal storage 53.28 GB, verified T9, idle queue clean. Budget writes above the 42 GB reserve.
+
+## Earlier December 18 — 352 before D17 activation
+
 
 **White 122 O13 is saved. Black 123 D17 is decided, unplaced and confirmed empty by Dave. Hold White 124.** [352 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/screen352/Trial.md>) · [D17 checkpoint](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/screen352/continuation/checkpoint.json>) · SHA-256 `c9fdfbe577f16e16edc162c5edce7b45b708b46a27e70ac24af54646f28ab18f`. Preserve decision 1797639226.455301, game, clocks, SGF, calibration and both sessions. The saved move list includes the pending decision. The verified position ends at White O13.
 

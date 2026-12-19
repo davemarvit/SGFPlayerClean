@@ -1,3 +1,7 @@
+## December 18 — D15 interruption retained
+
+[D17 trial and D15 stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d15-standby/Trial.md>) · Installed 353 matched the configured internal capture root. Keep this incident internal, including the first interruption, controller closure, original save and protected rollback. Verified T9 and idle queue after closure. 53.28 GB free internally, no failed transfers.
+
 ## December 18 — D17 preparation
 
 [Build receipt](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d17/build.json>) · Stage build 353 and paired host on verified T9. The opening review found under 100 GB available internally. The [stage allowance](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d17/stage-receipt.json>) includes 889 MB for internal publication and 3 GB of trial writes with about 50.9 GB projected free, above the 42 GB reserve. Check again before launch. Keep active data, unresolved 352 evidence, controller state and rollbacks internal. The rejected compiler output remains on T9. No archive deletions authorized here.

@@ -1,3 +1,7 @@
+## December 18 — HOLD-01 / REC-02 / CAM-03 / TEST-01 · D15 invalid alignment
+
+[D17 trial and D15 stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d15-standby/Trial.md>) · One physical motor start through D17 and D15. A 106 ms clear-hand sample with a negative combined alignment verdict stopped verified stationary darkness. The older hard-stop control caught an overbroad attempted exception. Keep that control until the producer distinguishes measurement unavailable from evidence of displacement or other hazards. No time limit changed. Actual D15 acceptance remains pending.
+
 ## December 18 — HOLD-01 / REC-02 / CAM-03 / LAS-02 / TEST-01 · observed hands and late first light
 
 [Seven starts and two points](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d17/timing/Timing.md>) · [D17 candidate](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d17/Qualification.md>) · Build 352 retained the motors on ordinary point transitions. Positive hand evidence with an invalid board view still exhausted the host's unknown-camera allowance on sequences 51 and 67. The new premise is a supervised, verified stationary dark receipt with current evidence of obstruction. Permit only continued darkness and holding. Missing evidence expires after 2.5 seconds. Neither a duplicate nor an app tick restarts it. Preserve hazard handling during arming and travel. D17 moved before the interruption. Never assume that it stayed at the earlier pose.

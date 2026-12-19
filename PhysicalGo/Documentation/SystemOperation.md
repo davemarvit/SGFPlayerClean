@@ -1,8 +1,10 @@
 # Physical Go system operation
 
+**Build 353 installed.** [D17 trial and D15 stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d15-standby/Trial.md>) · Hold White 126 pending camera acceptance of the existing Black D15.
+
 **D17 timing and recovery.** [Decision to dot](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d17/Qualification.md>) · A virtual Black move records the decision. Wait for a verified steady indication before reaching. An actual hand during dark travel cancels the move and can require a cold start. The D17 candidate distinguishes that case from a hand over an already stationary dark hold. Positive obstruction may maintain that hold, never initiate movement or light. Camera permission for action must be younger than 200 ms. See the checklist for the installed release.
 
-**Attended play on build 352.** [352 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/screen352/Trial.md>) · M11 recovery and its separate continuation are complete. Check the [current checkpoint](IntegrationChecklist.md) before any Resume. Within an authorized interval follow the app without a per-move chat exchange. Play White when the turn is confirmed. Place Black only at the requested empty point with a steady matching dot. Follow screen-only capture prompts with the beam dark. Wait for camera acceptance. Stop on mismatch, Pause or interval expiry.
+**Earlier build 352 trial.** [352 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/screen352/Trial.md>) · M11 recovery and its separate continuation are complete. Check the [current checkpoint](IntegrationChecklist.md) before any Resume. Within an authorized interval follow the app without a per-move chat exchange. Play White when the turn is confirmed. Place Black only at the requested empty point with a steady matching dot. Follow screen-only capture prompts with the beam dark. Wait for camera acceptance. Stop on mismatch, Pause or interval expiry.
 
 Use the [integration checklist](IntegrationChecklist.md) for the current installation, position, controller state and attended checks. The [restart and play map](RestartAndPlay.md) traces the checks on each turn.
 
