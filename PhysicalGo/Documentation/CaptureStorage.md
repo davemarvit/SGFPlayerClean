@@ -1,3 +1,7 @@
+## December 18 — K18 physically placed · camera acceptance pending
+
+[K18 and the E17 delay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/k18/Result.md>) · [Verified T9](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/Guide.md>) holds bulk replays, staged material and the separate development worktree. Free internal space was 47.82 GB at closure, below the 100 GB review threshold. There were no transfer failures or queued bytes. Preserve 42 GB plus the expected writes. Keep active saves, recording, evidence, controller receipts, calibration and rollback inputs internal. Recheck before any attended session.
+
 ## December 18 — Black 143 E15 pending · host 01d6937 qualified offline
 
 [E15 host qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e15/FlashQualification.md>) · The host package and bulk tests are on verified T9. Internal free space at qualification was 49.53 GB, below the 100 GB review threshold. Allow 0.57 GB for installation and 3 GB for play, leaving 45.96 GB projected against the 42 GB reserve. Recheck at attendance. Two local snapshots remain. No pending transfers, archive errors or removals during qualification. Preserve the game, evidence, calibration and rollback inputs internally. [Earlier T9 relocation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/g12/storage/Result.md>).
