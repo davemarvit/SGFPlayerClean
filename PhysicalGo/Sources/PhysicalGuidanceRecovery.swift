@@ -48,6 +48,7 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
         let clearAt:Double?
         let frameAdmissible:Bool
         let now:Double
+        var positiveHandAt:Double?=nil
     }
     struct Verification {
         let enabled:Bool
@@ -88,8 +89,12 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
         var count=0
         var qualifiedFrames=[Double]()
         var retainsWarmHold=false
-        // Fixed dark-only budget shared with bridge_lease. No frame or light lease changes.
-        var deadline:Double {began+PhysicalGuidanceRecovery.retainedDarkRecoverySeconds}
+        var lastPositiveHandAt:Double?
+        // A verified dark hold can outwait a positively observed hand. Only
+        // the time without fresh hand evidence consumes the unknown budget.
+        var deadline:Double {
+            max(began,lastPositiveHandAt.map {$0+0.2} ?? began)+PhysicalGuidanceRecovery.retainedDarkRecoverySeconds
+        }
         mutating func resetWitnesses() {first=nil;last=nil;count=0;qualifiedFrames.removeAll(keepingCapacity:true)}
         var ready:Bool {count>=3 && first != nil && last != nil && last!-first!>=0.45}
     }
@@ -146,6 +151,12 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
             }
             guard let cause=o.cause else {pending=nil;return .none}
             p.cause=cause
+            if p.retainsWarmHold,let receipt=o.receipt,receipt.retainedHold,
+               receipt.scope==p.scope,receipt.setup==p.setup,
+               let hand=o.positiveHandAt,(0..<0.2).contains(o.now-hand),
+               hand>(p.lastPositiveHandAt ?? p.began) {
+                p.lastPositiveHandAt=hand
+            }
             guard let receipt=o.receipt,receipt.setup==p.setup,
                   p.scope.schema==1 || receipt.scope.sameCameraSession(as:p.scope),
                   (!p.retainsWarmHold || receipt.retainedHold),

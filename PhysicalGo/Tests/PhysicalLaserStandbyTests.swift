@@ -111,6 +111,20 @@ import Foundation
    x.verifyEmptyTarget(capturedAt:clock.now-0.170316,now:clock.now)
    check(request(x).action=="standby","First clear view cannot use a retained revision's dark receipt to start guidance")
   }
+  // White's turn has no placement target. An invalid overall reading still
+  // blocks all actions even when its fresh hand verdict is positive.
+  for positive in [true,false] {
+   let x=fixture("targetless-dark-hand-\(positive)");try activate(x)
+   for index in 0..<18 {
+    safetyFrame(x,id:UInt64(400+index),after:0.16,age:0.095,hand:positive ? true:nil,valid:false)
+    if request(x).action=="standby" {try status(x,state:"holding")}
+    check(!x.acceptsObservation(capturedAt:clock.now-0.095,now:clock.now),
+          "A hand on an invalid view grants no recognition authority")
+   }
+   let r=request(x)
+   check(r.target==nil && r.action==(positive ? "standby":"off"),
+         "A fresh positive hand maintains targetless standby. Unknown camera evidence expires.")
+  }
   do {
    let x=fixture("online-dark-gap")
    let online=PhysicalLaserGuidance.PlaySession(source:"online",session:UUID(),size:9)

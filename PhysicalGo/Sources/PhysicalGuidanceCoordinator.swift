@@ -693,6 +693,12 @@ final class PhysicalGuidanceCoordinator {
         lastHazardFrameID=max(frame.frameID,lastHazardFrameID ?? 0)
         if hand==true {lastPositiveHandFrameID=frame.frameID}
     }
+    private func freshPositiveHandAt(now:Double)->Double? {
+        guard cameraHand==true,!currentFrameFencedByLateHazard,let frame=currentFrame,
+              frame.frameID==lastPositiveHandFrameID,frame.timestampSource=="cameraPresentation",
+              (0..<0.2).contains(now-frame.capturedAtUptime) else {return nil}
+        return frame.capturedAtUptime
+    }
     private func resetSafetyFrameScope() {
         heldComparison=nil
         clearSafetyFrames.removeAll(keepingCapacity:true)
@@ -1236,7 +1242,8 @@ final class PhysicalGuidanceCoordinator {
             suppressed && reason=="stone_seen_at_target"
         let effect=transientRecovery.reduce(.observe(.init(scope:recoveryScope,target:target,enabled:enabled,
             cause:occupiedHold ? .camera:Recovery.Cause(rawValue:reason),receipt:receipt,clearAt:clearAt,
-            frameAdmissible:enabled && clearAt.map {acceptsObservation(capturedAt:$0,now:now,requireDarkEvidence:true)}==true,now:now)))
+            frameAdmissible:enabled && clearAt.map {acceptsObservation(capturedAt:$0,now:now,requireDarkEvidence:true)}==true,
+            now:now,positiveHandAt:ordinaryAIPlacement != nil ? freshPositiveHandAt(now:now):nil)))
         if effect == .scopeChanged {
             suppressed=target != nil;reason="recovery_scope_changed"
             if wireSchema==2 {latchStandby("recovery_scope_changed")}
@@ -1245,12 +1252,7 @@ final class PhysicalGuidanceCoordinator {
     private func retainedCameraReceipt(_ d:DriverStatus,wall:Double)->Recovery.Receipt? {
         guard transientRecovery.isRetainedCameraPending,
            !gameFaultNeedsRecheck,!controllerResetRequired,standbyFault==nil,
-           matchedStandby(d),d.mode=="hardware",d.sequence==sequence,
-           (0..<PhysicalGuidanceContract.driverStatusMaxAgeSeconds).contains(wall-d.updatedAtUnix),d.state=="holding",d.laserOn==false,
-           d.motorsHeld==true,d.motorBusPowered==true,d.requiresNewRevision != true,
-           d.reasonCode==nil,d.thermal?.policy=="warm_hold",d.offSinceUnix==nil,d.evidenceAfter==nil,
-           d.thermal?.admissible(statusAge:wall-d.updatedAtUnix,updatedAtUnix:d.updatedAtUnix)==true,
-           let since=d.beamOffSinceUnix,since.isFinite,since<=d.updatedAtUnix,
+           d.sequence==sequence,confirmsDarkHold(d,wall:wall),let since=d.beamOffSinceUnix,
            let watermark=d.darkEvidenceAfter else {return nil}
         return .init(scope:.init(schema:d.schemaVersion,session:d.playSession,context:d.cameraContext,
             epoch:d.streamEpoch),setup:d.setupId,offSince:since,watermark:watermark,retainedHold:true)
@@ -1560,8 +1562,12 @@ final class PhysicalGuidanceCoordinator {
             if admissionBlocker == .cameraStale,matchedTarget,let d=driver,
                d.sequence==sequence || d.sequence==retainOnlyPredecessor?.from,
                confirmsExistingDarkStandby(d,wall:wall) {
-                if standbyCameraGapBeganAt==nil {standbyCameraGapBeganAt=now}
-                retainDarkStandbyForGap=standbyCameraGapBeganAt.map {now-$0<Recovery.retainedDarkRecoverySeconds}==true
+                // A new positive hand on an invalid overall view still
+                // fences all actions. Only a confirmed stationary dark hold
+                // may distinguish it from a gap with no usable hand reading.
+                if freshPositiveHandAt(now:now) != nil {standbyCameraGapBeganAt=nil}
+                else if standbyCameraGapBeganAt==nil {standbyCameraGapBeganAt=now}
+                retainDarkStandbyForGap=standbyCameraGapBeganAt.map {now-$0<Recovery.retainedDarkRecoverySeconds} ?? true
                 // Drop any vacancy proof associated with the earlier clear
                 // view. The retained receipt grants no placement authority.
                 targetEmptyAt=nil;emptyEvidenceAfter=now

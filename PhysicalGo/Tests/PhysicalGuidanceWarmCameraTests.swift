@@ -125,6 +125,50 @@ import Foundation
         func json(_ r:R) throws -> [String:Any] {
             try JSONSerialization.jsonObject(with:encoder.encode(r)) as! [String:Any]
         }
+        // D17. The hand can interrupt an approach before the controller has
+        // established a stationary hold. That transition cannot retain power.
+        for mode in ["holding","transitioning","off"] {
+            let rig=try Rig()
+            rig.now+=0.196
+            try rig.deliver("approaching")
+            _=rig.exposure(309,age:0.196,hand:true)
+            let hand=rig.request!
+            check(hand.action=="standby" && hand.retainOnly==true && hand.cameraRecovery==nil,
+                  "A hand requests immediate darkness during the approach")
+            rig.now+=0.126
+            rig.status=try rig.driver(mode,offSince:rig.wall,watermark:309)
+            let missing=rig.exposure(310,hand:nil,valid:false)
+            check(rig.request.action==(mode=="holding" ? "standby":"off"),
+                  "Only verified stationary darkness can retain the hold after clearance is lost: \(mode)")
+            check(!rig.coordinator.acceptsObservation(capturedAt:missing,now:rig.now),
+                  "An unavailable view cannot authorize recognition")
+        }
+        // O14. Fresh positive hand samples keep the beam dark through a
+        // placement reach. Unknown or duplicate frames cannot renew that hold.
+        for proof in ["positive","unknown","duplicate","expired","unconfirmed"] {
+            let rig=try Rig()
+            _=try rig.interrupt("native")
+            let standby=rig.request!,began=rig.now,dark=rig.wall,watermark=rig.frameID
+            for (index,offset) in [0.6,1.2,1.8,2.4,2.6].enumerated() {
+                rig.now=began+offset
+                try rig.deliver(proof=="unconfirmed" ? "transitioning":"holding",offSince:dark,watermark:watermark)
+                let id=UInt64(proof=="duplicate" ? 100:100+index)
+                let stamp=rig.exposure(id,age:proof=="expired" ? 0.2001:0.095,
+                                       hand:proof=="unknown" ? nil:true,valid:false)
+                check(!rig.coordinator.acceptsObservation(capturedAt:stamp,now:rig.now),
+                      "An obstructed view cannot authorize recognition")
+            }
+            if proof=="positive" {
+                check(rig.request.action=="standby" && rig.request.sequence==standby.sequence &&
+                      rig.request.cameraRecovery==true && rig.coordinator.target==rig.target,
+                      "Current hand observations retain the same O14 darkness and pending decision")
+                rig.now=began+5.3
+                try rig.deliver("holding",offSince:dark,watermark:watermark)
+                check(rig.request.action=="off","Unknown camera still expires after the last fresh hand")
+            } else {
+                check(rig.request.action=="off","Unconfirmed hold and unqualified hand evidence keep the original budget: \(proof)")
+            }
+        }
         // S9. The stone can be recognized while a hand is still crossing
         // the camera, or after a clear frame has restored ordinary standby.
         for covered in [true,false] {
