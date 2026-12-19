@@ -1,3 +1,7 @@
+## December 18 — Paused at White 140 G12 · Black 141 undecided
+
+[F14 recovery and White 140](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/f14/Result.md>) · After verified OFF the idle check reported 54.90 GB free internally, below the 100 GB review threshold. No queued bytes or transfer errors. Keep G16, F14 and G12 incident evidence, current game, calibration, receipts and rollback inputs internal. Replays used verified T9. Review space and preserve the 42 GB reserve before another trial.
+
 ## December 18 — White G16 ready for attended recovery · host 2d3c310 staged
 
 [White G16 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/g16/Qualification.md>) · Verified T9 holds the inactive candidate and offline test outputs. At qualification the Mac had 53.67 GB free, below the 100 GB review threshold. Projected 50.10 GB after installation and the bounded trial preserves 42 GB. No pending transfer or storage error. Recheck before activation. Keep the game, calibration, white126-353-5 incident, controller receipts, earlier startup failures, original upload and rollback inputs internal.
