@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import ImageIO
 
 /// Spatial checks of the failed frame. Altered pixels and simulated acquisition
 /// times are controls for the detector only.
