@@ -1,3 +1,7 @@
+## December 18 — CAM-03 / REC-02 / HOLD-01 / GEO-05 / TEST-01 · Build 354 installed · F16 saved, White E16 physically complete
+
+[G12 clearance and Black 141](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/g12/Result.md>) · 354 installed and reached F16 from the G12 checkpoint. The 200.286 ms hand reading became unknown as required. A fresh clear reading followed. One motor start. A separate cue log can lag a legitimate placement. Preserve it as timing evidence without requiring it for acceptance. The first E16 check saw the correct change but was uncertain at E14 in all 32 samples. Controller never opened.
+
 ## December 18 — CAM-03 / REC-02 / HOLD-01 / GEO-05 / TEST-01 · Build 354 qualified offline · resume at Black 141
 
 [G12 clearance and Black 141](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/g12/Result.md>) · Captured G12 replay on 353 persisted despite zero detected hands. In 354 the shallow crossing must show preserved local wood and grid texture on the board through the normal withdrawal check. Outside changes alone cannot prove obstruction or clearance. 40 repetitions per mode cleared on observation two with simulated later timestamps. Earlier recordings, G12 controls, motion, independent safety, clocks and host interoperability passed. No controller or clock change. Signed 354 ddc07e9 includes production 12b4401. Rollback rehearsed offline. Physical validation pending.
