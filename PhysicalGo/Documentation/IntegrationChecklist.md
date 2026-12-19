@@ -1,8 +1,8 @@
-## December 18 — Black D15 accepted · White 126 held for motor startup fault
+## December 18 — White 126 · startup fixes qualified offline
 
-**Black D15 accepted · White 126 held for motor startup fault** [D15 continuation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d15-standby/Continuation.md>) · Build 353 and host 3a04d2e installed and registered. D15 saved once by camera with no light or captures. Final session white126-353-4 paused before White 126. New motor 1 enable_shift after a verified reset. Full OFF with fault latched at 17:39:36 PST, exit 1, both ports free. Leave stones in place. Black 509.32956820594336 s, White 11751.718261335314 s. Preserve the current checkpoint. Investigate both startup failures offline first. Require a new physical reset, healthy OFF, native Recheck after reset, setup and calibration verification, board comparison and fresh attendance before another supervised attempt. No change to 200 ms.
+**White 126 · startup fixes qualified offline** [White 126 startup](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/white126-startup/Qualification.md>) · Build 353, host 3a04d2e and controller 8b3fa36 remain installed. Paired host and firmware 46caca0 staged with rollback. D15 accepted once. Black 509.32956820594336 s, White 11751.718261335314 s. Both stops preserved. Full OFF verified with fault latched. Hold White 126 until fresh attendance, two-cable reset, upload and healthy OFF checks, native Recheck, verified setup, board and stationary hold. No change to 200 ms.
 
-Retain d15-353-1 through -4 and white126-353-1 through -4 internally as incidents or recovery evidence, including controller logs and rollback. T9 verified. Final idle queue had zero issues. Internal free 55.19 GB, below review threshold. Keep the 42 GB reserve plus planned writes.
+The earlier D15 and White 126 incidents, game, calibration, controller receipts and rollback inputs remain internal. Use verified T9 for builds and replay scratch. Internal free space is below the 100 GB review point. Retain 42 GB plus planned writes.
 
 ## Earlier December 18 — 352 before D17 activation
 

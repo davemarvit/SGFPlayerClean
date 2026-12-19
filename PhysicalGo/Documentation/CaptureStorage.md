@@ -1,3 +1,7 @@
+## December 18 — White 126 · startup fixes qualified offline
+
+[White 126 startup](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/white126-startup/Qualification.md>) · The earlier D15 and White 126 incidents, game, calibration, controller receipts and rollback inputs remain internal. Use verified T9 for builds and replay scratch. Internal free space is below the 100 GB review point. Retain 42 GB plus planned writes.
+
 ## December 18 — Black D15 accepted · White 126 held for motor startup fault
 
 [D15 continuation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d15-standby/Continuation.md>) · Retain d15-353-1 through -4 and white126-353-1 through -4 internally as incidents or recovery evidence, including controller logs and rollback. T9 verified. Final idle queue had zero issues. Internal free 55.19 GB, below review threshold. Keep the 42 GB reserve plus planned writes.
