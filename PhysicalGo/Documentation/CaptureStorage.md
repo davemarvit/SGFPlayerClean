@@ -1,3 +1,7 @@
+## December 18 — D17 preparation
+
+[Build receipt](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d17/build.json>) · Stage build 353 and paired host on verified T9. The opening review found under 100 GB available internally. The [stage allowance](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d17/stage-receipt.json>) includes 889 MB for internal publication and 3 GB of trial writes with about 50.9 GB projected free, above the 42 GB reserve. Check again before launch. Keep active data, unresolved 352 evidence, controller state and rollbacks internal. The rejected compiler output remains on T9. No archive deletions authorized here.
+
 ## December 18 — 352 installed and verified through White 122
 
 [352 trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/screen352/Trial.md>) · Both live admissions matched the shared internal capture root. Preserve both runs as evidence of standby interruptions, the pending D17 checkpoint and all active and rollback dependencies. The idle checks after both closures found zero failures or unreviewed transfers. Internal free space was 55.33 GB after play. No cleanup or migration in this release.
