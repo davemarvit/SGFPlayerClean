@@ -1,10 +1,8 @@
-## December 18 — 353 and 6e12f44 installed · D15 present and pending
+## December 18 — D15 still pending after the guidance switch
 
-**Black 123 D17 and White 124 C16 are accepted. Black 125 D15 is physically present per Dave and pending in the app. Leave D15 in place. Hold White 126.** [D17 trial and D15 stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d15-standby/Trial.md>) · [Pinned save and closure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d15-standby/checkpoint.json>)
+**D15 still pending after the guidance switch** [D15 continuation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d15-standby/Continuation.md>) · Build 353 and host 3a04d2e installed and registered. Black 125 D15 physically present. Hold White 126. First session stopped before Resume. New disabled stream 75F52069, request 37. Full OFF and both ports released. The original save, SGF and clocks are unchanged. Get fresh attendance and verify the new stream before reconnecting. The standby change still needs live evidence.
 
-Signed Physical Go 0.352 build 353 d51ce18 and host 6e12f44 installed and registered. The app was left open paused. Verified AimControl v44 full OFF with both ports released at 16:49:29 PST. Paused Black 509.32956820594336 s, White 11733.613569918707 s. One engagement across both Black indications. Frame 804 produced a combined invalid view with no hand in confirmed dark standby. A broad exception failed the explicit shutdown regression and was rejected. No evidence proves board movement.
-
-[D15 parked recovery](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d15-standby/Qualification.md>) · Host 3a04d2e qualified offline with signed build 353. Host 6e12f44 remains installed until fresh attendance. Leave Black D15 in place and hold White 126. Verify all 361 points. Under verified full OFF, disable guidance and let the camera confirm the existing stone once. Pause, reconnect guidance and repeat the board and clearance checks before supervised play. No repeat placement. The 310 s interval starts at the first Resume. Internal free 57.19 GB at qualification. Verified T9. Preserve the 42 GB recorder reserve and the original incident.
+D15 first activation retained internally with all original mismatch evidence. Verified idle queue, no issues. Internal free 56.28 GB at retry review. T9 verified. Preserve the 42 GB reserve.
 
 ## Earlier December 18 — 352 before D17 activation
 

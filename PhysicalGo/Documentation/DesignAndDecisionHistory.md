@@ -1,3 +1,7 @@
+## December 18 — REC-02 / CAM-03 / HOLD-01 / TEST-01 · D15 still pending after the guidance switch
+
+[D15 continuation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d15-standby/Continuation.md>) · The native Disable action rotates the camera stream. Discard earlier views and compare fresh frames within the new stream. Require the same producer, equipment, camera context, disabled OFF and original history. The runner stopped before Resume on an invalid continuity assumption. The first refusal is preserved. Fifteen offline controls passed for retry.
+
 ## December 18 — HOLD-01 / REC-02 / CAM-03 / TEST-01 · D15 invalid alignment
 
 [D17 trial and D15 stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d15-standby/Trial.md>) · One physical motor start through D17 and D15. A 106 ms clear-hand sample with a negative combined alignment verdict stopped verified stationary darkness. The older hard-stop control caught an overbroad attempted exception. Originally keep that control pending a more specific camera verdict. Superseded for verified dark standby only by the following decision.

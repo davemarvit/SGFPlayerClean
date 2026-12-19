@@ -1,3 +1,7 @@
+## December 18 — D15 still pending after the guidance switch
+
+[D15 continuation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d15-standby/Continuation.md>) · D15 first activation retained internally with all original mismatch evidence. Verified idle queue, no issues. Internal free 56.28 GB at retry review. T9 verified. Preserve the 42 GB reserve.
+
 ## December 18 — D15 interruption retained
 
 [D17 trial and D15 stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d15-standby/Trial.md>) · Installed 353 matched the configured internal capture root. Keep this incident internal, including the first interruption, controller closure, original save and protected rollback. Verified T9 and idle queue after closure. 53.28 GB free internally, no failed transfers.

@@ -1,6 +1,6 @@
 # Physical Go system operation
 
-[D15 parked recovery](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d15-standby/Qualification.md>) · Host 3a04d2e qualified offline with signed build 353. Host 6e12f44 remains installed until fresh attendance. Leave Black D15 in place and hold White 126. Verify all 361 points. Under verified full OFF, disable guidance and let the camera confirm the existing stone once. Pause, reconnect guidance and repeat the board and clearance checks before supervised play. No repeat placement. The 310 s interval starts at the first Resume.
+**D15 still pending after the guidance switch** [D15 continuation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d15-standby/Continuation.md>) · Build 353 and host 3a04d2e installed and registered. Black 125 D15 physically present. Hold White 126. First session stopped before Resume. New disabled stream 75F52069, request 37. Full OFF and both ports released. The original save, SGF and clocks are unchanged. Get fresh attendance and verify the new stream before reconnecting. The standby change still needs live evidence.
 
 **Holding position.** An invalid board view can wait only in verified, stationary darkness. No steering or light during uncertainty. A newer clear aligned exposure under 200 ms is required before release. Missing evidence expires after 2.5 s. Preserve independent fault, movement, shutdown and observed hand handling.
 
