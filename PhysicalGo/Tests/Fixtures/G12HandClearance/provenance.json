@@ -1,0 +1,9 @@
+{
+  "description": "Build 353, after White 140 G12. Exact sampled colors, white stone masks, physical perimeter and frozen background. Exact active tracking state apart from pre-entry reference history older than the live retention window. The fixture omits the wrapper metadata and contains no camera image, source identifier or game record. Subsequent views and adverse controls are counterfactual.",
+  "source": "work/observed-play-20261211/execution/f14/hand140/hand-clearance-stall.json",
+  "sourceSHA256": "80ceb5da0c4550f4c08de24a0dff488fc0c6916f69217ccc39ae17f89f074d0f",
+  "file": "hand-clearance-stall.json.gz",
+  "gzipSHA256": "2c6caec8dda9f8059323a52d12e464d5ab932403a004136b7b942b84a6c3ac6f",
+  "compressedBytes": 1288689,
+  "removedReferenceCount": 9
+}

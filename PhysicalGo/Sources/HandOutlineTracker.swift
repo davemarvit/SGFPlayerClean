@@ -307,7 +307,16 @@ struct HandOutlineTracker {
         }
         let mask=foreground(frame,background:background,direction:direction,
                             whiteStones:hand==false ? frame.verifiedWhiteStones:[])
-        let solidComponents=hand==false ? components(mask.core,core:mask.core,frame:frame):[]
+        var solidComponents=hand==false ? components(mask.core,core:mask.core,frame:frame):[]
+        // Outside changes can join a shallow color shift at the rim to
+        // unrelated interior pixels when the mask closes small gaps. Check
+        // the actual solid crossing before using it to support that outline.
+        if direction==nil,appearance==nil,pose?.reliable==true,pose?.hands.isEmpty==true,
+           clearPoseSamples>=2,source=="cameraPresentation" {
+            solidComponents.removeAll { crossing in
+                shallowRimTextureVisible(crossing,frame:frame,background:background)
+            }
+        }
         let crossingCore=Set(solidComponents.filter {c in
             guard c.minimum<0,hasSolidExteriorCore(c,frame:frame,edge:edge) else {return false}
             return hasInteriorSupport(c,frame:frame)
@@ -372,7 +381,7 @@ struct HandOutlineTracker {
             // shadow to the two-stone silhouette used for removal evidence.
             let broad=direction==nil ? mask:foreground(frame,background:background,direction:nil,
                 whiteStones:frame.verifiedWhiteStones,retainDiagonal:false)
-            let solids=self.components(broad.core,core:broad.core,frame:frame).filter(\.coreInside)
+            let solids=(direction==nil ? solidComponents:self.components(broad.core,core:broad.core,frame:frame)).filter(\.coreInside)
             for c in solids {
                 // Only a continuous solid path from outside the rim into the
                 // grid, beyond the footprint of a single edge stone, can override
@@ -906,6 +915,54 @@ struct HandOutlineTracker {
             return original.valid && current.valid && abs(y[i]-slope*x[i]-offset)<=0.025 &&
                 r*r+g*g+(r+g)*(r+g)<=0.025*0.025
         }
+    }
+    /// A weak color change over visible wood may touch a much larger
+    /// exterior change. Prove that the original texture survives locally.
+    /// This never clears a pose or bypasses the two-view withdrawal check.
+    private func shallowRimTextureVisible(_ crossing:Component,frame:HandOutlineFrame,
+                                          background:HandOutlineFrame)->Bool {
+        guard crossing.coreInside,crossing.minimum<0,crossing.maximum<=0.35,
+              let boundary=frame.boundary,hasSolidExteriorCore(crossing,frame:frame,edge:edge) else {return false}
+        var lo=Double.infinity,hi = -Double.infinity
+        for i in crossing.indices {
+            let (x,y)=frame.grid(i)
+            guard boundary.contains(x:x,y:y) else {continue}
+            guard boundary.depth(x:x,y:y,edge:edge)<=0.35 else {return false}
+            let along=boundary.along(x:x,y:y,edge:edge)
+            lo=min(lo,along);hi=max(hi,along)
+        }
+        guard lo<=hi else {return false}
+        // Include neighboring wood and the outer grid line. Exterior samples
+        // contribute neither contrast nor evidence of clearance.
+        var patch=[Int](),rim=[Int]()
+        var light:Float=0,red:Float=0,green:Float=0
+        for i in frame.pixels.indices {
+            let (x,y)=frame.grid(i)
+            guard boundary.depth(x:x,y:y,edge:edge)<=0.6,
+                  (lo-1.5...hi+1.5).contains(boundary.along(x:x,y:y,edge:edge)),
+                  boundary.contains(x:x,y:y) else {continue}
+            let p=frame.pixels[i],b=background.pixels[i]
+            guard p.valid,b.valid else {return false}
+            if boundary.depth(x:x,y:y,edge:edge)<=0.5 {
+                let r=p.red-b.red,g=p.green-b.green
+                guard abs(p.light-b.light)<=0.10,r*r+g*g+(r+g)*(r+g)<=0.04*0.04 else {return false}
+                rim.append(i);light+=p.light-b.light;red+=r;green+=g
+            }
+            patch.append(i)
+        }
+        // A local fingertip must not borrow unchanged texture from the
+        // neighboring grid. Require one consistent lighting shift across
+        // the wood, down to each individual sample of the inner rim.
+        guard rim.count>=50 else {return false}
+        let count=Float(rim.count)
+        for i in rim {
+            let p=frame.pixels[i],b=background.pixels[i]
+            let r=p.red-b.red-red/count,g=p.green-b.green-green/count
+            guard abs(p.light-b.light-light/count)<=0.04,
+                  r*r+g*g+(r+g)*(r+g)<=0.025*0.025 else {return false}
+        }
+        let strip=Component(indices:patch,x:crossing.x,y:crossing.y,minimum:0,maximum:0.6)
+        return preservesBackground(strip,frame:frame,background:background)
     }
     private func preservesEntryRim(_ component:Component,frame:HandOutlineFrame,background:HandOutlineFrame,entryEdge:Int?=nil)->Bool {
         // An interior stone can change while a hand's shadow remains connected

@@ -109,5 +109,138 @@ import Foundation
         for name in ["HandOutline","A18HandOutline"] {
             _=try HandOutlineRecordedTests.run(folder:URL(fileURLWithPath:"PhysicalGo/Tests/Fixtures/\(name)"),boundary:perimeter)
         }
+        try G12HandClearanceTests.run()
+    }
+}
+
+private enum G12HandClearanceTests {
+    static func run() throws {
+        let fixture = URL(fileURLWithPath:"PhysicalGo/Tests/Fixtures/G12HandClearance/hand-clearance-stall.json.gz")
+        let gzip = Process(), output = Pipe()
+        gzip.executableURL = URL(fileURLWithPath:"/usr/bin/gzip")
+        gzip.arguments = ["-dc", fixture.path]
+        gzip.standardOutput = output
+        try gzip.run()
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        gzip.waitUntilExit()
+        precondition(gzip.terminationStatus == 0, "G12 fixture must decompress")
+        let evidence = try JSONDecoder().decode(T2HandClearanceTests.Saved.self, from:data).evidence
+        guard let perimeter = evidence.frame.boundary, let pose = evidence.pose else {
+            preconditionFailure("G12 fixture requires the measured perimeter and Vision result")
+        }
+        let frame = evidence.frame, checkpoint = evidence.checkpoint, side = checkpoint.edge
+        precondition(checkpoint.active && checkpoint.background != nil && checkpoint.temporal != nil && side == 2)
+        precondition(pose.reliable && pose.hands.isEmpty)
+        precondition(evidence.result.obstructed == true && evidence.result.clearanceDelayed &&
+                     evidence.result.reason == "Tracking the visible hand outline")
+        let center = checkpoint.center[0]
+        var checks = 0
+        func check(_ value: Bool, _ message: String) {
+            checks += 1
+            precondition(value, message)
+        }
+        func replacingPixels(_ transform: (Int, Double, Double) -> HandOutlineFrame.Pixel?) -> HandOutlineFrame {
+            let pixels = frame.pixels.enumerated().map { index, pixel in
+                let (x, y) = frame.grid(index)
+                return transform(index, x, y) ?? pixel
+            }
+            return HandOutlineFrame(width:frame.width, cells:frame.cells, pixels:pixels,
+                                    whiteStones:frame.whiteStones, boundary:perimeter)
+        }
+
+        // Only the first capture time and these unmodified original samples are recorded.
+        // Subsequent exposure times and adverse inputs are simulated.
+        let step = 0.15
+        func observe(_ tracker: inout HandOutlineTracker, _ view: HandOutlineFrame, _ index: Int,
+                     pose: HandMotionPose?, source: String? = nil,
+                     requireResolvedPose: Bool = true) -> HandOutlineTracker.Result {
+            tracker.observe(view, pose:pose, at:evidence.time + Double(index) * step,
+                            source:source ?? evidence.source, requireResolvedPose:requireResolvedPose)
+        }
+        var tracker = HandOutlineTracker(checkpoint:checkpoint)
+        for requireResolvedPose in [false, true] {
+            tracker = HandOutlineTracker(checkpoint:checkpoint)
+            let first = observe(&tracker, frame, 0, pose:pose, requireResolvedPose:requireResolvedPose)
+            check(first.obstructed == true && first.estimate == nil,
+                  "G12 must stay blocked until a distinct view confirms the visible wood and grid")
+            let duplicate = observe(&tracker, frame, 0, pose:pose, requireResolvedPose:requireResolvedPose)
+            check(duplicate.obstructed == true && duplicate.estimate == nil && duplicate.reason == "Duplicate frame",
+                  "G12 duplicate exposure cannot confirm clearance")
+            var cleared = false
+            for index in 1...3 {
+                let result = observe(&tracker, frame, index, pose:pose, requireResolvedPose:requireResolvedPose)
+                check(result.estimate == nil, "Rejecting a false G12 outline cannot estimate a clock press")
+                if cleared { check(result.obstructed == false, "G12 must remain clear on subsequent fresh views") }
+                cleared = cleared || result.obstructed == false
+            }
+            check(cleared, "Independent views of unobstructed G12 must clear within four fresh observations")
+        }
+
+        let unreliable = HandMotionPose(hands:[], reliable:false)
+        let invisible = replacingPixels { _, _, _ in .invalid }
+        let shifted = replacingPixels { _, x, y in
+            // The same camera mapping now sees the board translated by half a cell.
+            guard let index = frame.index(x:x, y:y - 0.5) else { return .invalid }
+            return frame.pixels[index]
+        }
+        for (label, input, inputPose) in [("unreliable pose", frame, unreliable as HandMotionPose?),
+                                         ("missing pose", frame, nil),
+                                         ("invisible board", invisible, pose),
+                                         ("board movement", shifted, pose)] {
+            tracker = HandOutlineTracker(checkpoint:checkpoint)
+            _ = observe(&tracker, frame, 0, pose:pose)
+            let result = observe(&tracker, input, 1, pose:inputPose)
+            check(result.obstructed != false && result.estimate == nil, "G12 must refuse \(label)")
+            let next = observe(&tracker, frame, 2, pose:pose)
+            check(next.obstructed != false && next.estimate == nil,
+                  "G12 must rebuild confirmation after \(label)")
+        }
+        for (label, offset, source) in [("a long gap", 5, evidence.source),
+                                        ("a changed source", 1, "replacement-camera")] {
+            tracker = HandOutlineTracker(checkpoint:checkpoint)
+            _ = observe(&tracker, frame, 0, pose:pose)
+            let result = observe(&tracker, frame, offset, pose:pose, source:source)
+            check(result.obstructed != false && result.estimate == nil, "G12 must refuse confirmation across \(label)")
+        }
+
+        // Cover the existing crossing with novel material while preserving the rest
+        // of the incident. Vision still misses the synthetic fingertip or sleeve.
+        let finger = HandOutlineFrame.Pixel(red:0.23, green:-0.03, light:0.45)
+        let sleeve = HandOutlineFrame.Pixel(red:0.01, green:-0.01, light:0.12)
+        for (label, width, penetration, material) in [("shallow fingertip", 0.5, 0.25, finger),
+                                                      ("finger", 0.8, 0.8, finger),
+                                                      ("dark sleeve", 1.4, 0.8, sleeve)] {
+            // Test the outline centroid and its shallow crossing at the lower left.
+            for position in [center, 0.4] {
+                let covered = replacingPixels { _, x, y in
+                    let depth = perimeter.depth(x:x, y:y, edge:side)
+                    return abs(x-position) <= width/2 && (-0.9...penetration).contains(depth) ? material : nil
+                }
+                for precedingClear in [false, true] {
+                    tracker = HandOutlineTracker(checkpoint:checkpoint)
+                    let start = precedingClear ? 1 : 0
+                    if precedingClear { _ = observe(&tracker, frame, 0, pose:pose) }
+                    for index in start..<start+4 {
+                        let result = observe(&tracker, covered, index, pose:pose)
+                        check(result.obstructed == true && result.estimate == nil,
+                              "G12 must keep a missed \(label) at the same rim crossing blocked")
+                    }
+                    let next = observe(&tracker, frame, start+4, pose:pose)
+                    check(next.obstructed != false && next.estimate == nil,
+                          "G12 must rebuild confirmation after the \(label) leaves")
+                }
+            }
+        }
+
+        let joint = HandMotionPose.Point(id:"VNHLKWRI", x:center, y:17.4, confidence:0.95)
+        let detected = HandMotionPose(hands:[[joint]])
+        tracker = HandOutlineTracker(checkpoint:checkpoint)
+        _ = observe(&tracker, frame, 0, pose:pose)
+        for index in 1...4 {
+            let result = observe(&tracker, frame, index, pose:detected)
+            check(result.obstructed == true && result.estimate == nil,
+                  "G12 visual proof cannot override a reliable positive pose on the board")
+        }
+        print("PASS: \(checks) G12 checkpoint and synthetic continuation checks")
     }
 }
