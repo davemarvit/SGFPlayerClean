@@ -61,6 +61,14 @@ import AVFoundation
         } else if recorder.state == .finished {
             title="Game finished";detail="\(recorder.moveCount) moves saved. \(clocks)"
             nextStep=recorder.hasUnfinishedReviews ? "Resolve the remaining reviews before exporting the complete game.":"The saved game is ready for scoring or export."
+        } else if recorder.isCheckingTakeBack,let verification=recorder.takeBackVerification {
+            title="Match the physical board"
+            detail="Move \(recorder.moveCount) is the target. \(clocks)"
+            let size=recorder.game.boardSize
+            let status=verification.status()
+            nextStep=status == .ready
+                ? "The camera confirms the target. Press Resume for \(recorder.nextPlayer.rawValue.capitalized) to play."
+                : status.guidance {BoardCoordinates.name(point:$0,size:size,orientation:orientation)}
         } else if let correction=presentation.correction {
             title=correction.title.replacingOccurrences(of:"…",with:"")
             detail="\(clocks) The saved game is preserved.";nextStep=correction.guidance
@@ -313,7 +321,12 @@ struct LocalClockPanel:View {
     }
     // One shared transport: recognizing a move, not pressing this button,
     // switches players. Keep the clock-review gate on every resume path.
-    private var transport:some View {
+    @ViewBuilder private var transport:some View {
+        if recorder.isCheckingTakeBack {
+            TimelineView(.periodic(from:.now,by:0.5)) { _ in clockTransport }
+        } else {clockTransport}
+    }
+    private var clockTransport:some View {
         let presentation=LocalPlayPresentation(recorder:recorder,clock:clock)
         let waiting=presentation.automaticHold,holding=presentation.captureHold,correction=presentation.correction
         let reviewing = recorder.playFlow == .clockReview
@@ -345,7 +358,7 @@ struct LocalClockPanel:View {
                     .contentShape(Rectangle())
             }.buttonStyle(.borderedProminent).tint(reviewing ? .red:waiting || holding || correction != nil ? .orange:.accentColor)
                 .actionAttention(reviewing || correction != nil ? .required:.none)
-                .disabled([.idle,.finished,.storageBlocked].contains(recorder.playFlow))
+                .disabled([.idle,.finished,.storageBlocked].contains(recorder.playFlow) || !recorder.takeBackResumeReady())
                 .accessibilityLabel(correction?.title ?? (holding ? "\(title). Pause automatic checking":waiting ? "Pause board checking and keep clocks stopped":reviewing ? "Review clocks and resume" : pausing ? "Pause clock and recording":recorder.awaitingFirstStart ? "Start game and clocks":"Resume clock and recording"))
                 .help(correction?.guidance ?? (holding ? "Both clocks are stopped for this capture. Removal is checked automatically. Click to pause checking and prevent automatic resumption.":waiting ? "Clocks are stopped while the board is checked. Pause checking prevents automatic resumption when the view recovers.":reviewing ? "Check both times before resuming." : "Pauses or resumes both the clock and recording. Recognized moves switch players automatically."))
             Spacer(minLength:0)
@@ -432,8 +445,12 @@ struct LocalClockCorrection:View {
         VStack(alignment:.leading,spacing:16) {
             Text(resumeAfterReview ? "Review clocks before resuming":"Adjust clocks").font(.title2.bold())
             Text("Check both times and overtime allowances. Keep them unchanged if both players agree, or edit them below. The next player follows the live board.")
-            if resumeAfterReview {Text("After confirmation, the camera checks the board. Clocks stay stopped until verification succeeds; no second Resume is needed.").font(.callout)}
-            else {Text("Clocks stay paused after saving.").font(.callout)}
+            if resumeAfterReview {
+                Text(recorder.isCheckingTakeBack
+                     ? "Resume requires a current camera match. If the board changed, match the target and press Resume."
+                     : "After confirmation, the camera checks the board. Clocks stay stopped until verification succeeds; no second Resume is needed.")
+                    .font(.callout)
+            } else {Text("Clocks stay paused after saving.").font(.callout)}
             if !recorder.hasDeferredMoves,recorder.pendingMoveCount>0 {
                 Text("These times include the \(recorder.pendingMoveCount) pending moves already on the board. Their placements can be reviewed separately.").font(.callout)
             }

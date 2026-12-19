@@ -200,6 +200,9 @@ import CoreGraphics
         control.inspect {$0.manualPlacementAuthority(session:session,now:control.uptime(),capturedAt:capturedAt)}
     }
     func readyToResumeFaultPausedGame(session:UUID)->Bool {control.inspect {$0.readyToResumeFaultPausedGame(session:session,now:control.uptime(),wall:control.wallTime())}}
+    func takeBackAuthority(session:PlaySession,capturedAt:Double)->PhysicalGuidanceCoordinator.TakeBackAuthority? {
+        control.inspect {$0.takeBackAuthority(session:session,capturedAt:capturedAt,now:control.uptime(),wall:control.wallTime())}
+    }
     func acceptsObservation(capturedAt:Double,now:Double,requireDarkEvidence:Bool=false,
                             allowCurrentInvalidFrame:Bool=false)->Bool {
         if control.automatic {

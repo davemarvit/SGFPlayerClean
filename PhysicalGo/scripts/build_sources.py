@@ -11,7 +11,8 @@ DEPENDENCIES = {
     'Sources/AIRecognitionTrace.swift': ('Sources/HandOutlineTracker.swift','Sources/BoardVision.swift','Sources/PlacementAmbiguityDiagnostic.swift'),
     'Sources/PhysicalBoardTransitionEvidence.swift': ('Sources/KnownPendingWhiteEvidence.swift',),
     'Sources/KnownPendingWhiteEvidence.swift': ('Sources/BoardVision.swift','Sources/HistoryAppearancePatch.swift'),
-    'Sources/PhysicalAI.swift': ('Sources/EdgeBlackPlacementEvidence.swift','Sources/AppearanceAnchorRecovery.swift','Sources/HistoryAppearancePatch.swift','Sources/KnownPendingWhiteEvidence.swift','Sources/PhysicalAICheckingProgress.swift','Sources/AIRecognitionTrace.swift','Sources/PhysicalCaptureGuidance.swift','Sources/PhysicalLatencyTrace.swift','Sources/PhysicalIllegalMoveWarning.swift','Sources/PhysicalAIPracticePosition.swift'),
+    'Sources/PhysicalAI.swift': ('Sources/EdgeBlackPlacementEvidence.swift','Sources/AppearanceAnchorRecovery.swift','Sources/HistoryAppearancePatch.swift','Sources/KnownPendingWhiteEvidence.swift','Sources/PhysicalAICheckingProgress.swift','Sources/AIRecognitionTrace.swift','Sources/PhysicalCaptureGuidance.swift','Sources/PhysicalLatencyTrace.swift','Sources/PhysicalIllegalMoveWarning.swift','Sources/PhysicalAIPracticePosition.swift','Sources/PhysicalAITakeBack.swift'),
+    'Sources/PhysicalAITakeBack.swift': ('Sources/BoardRestorationPlan.swift',),
     'Sources/ExperimentModel.swift': ('Sources/PhysicalAIMoveClick.swift','Sources/WoodenBoardPerimeter.swift'),
     'Sources/PhysicalAIMoveClick.swift': ('Sources/StonePlacementAudio.swift','Sources/PhysicalLatencyTrace.swift'),
     'Sources/AutomaticCapture.swift': ('Sources/PlacementAlternatives.swift','Sources/CandidateMoveHistory.swift','Sources/StoneTurnAppearance.swift'),
@@ -38,7 +39,7 @@ DEPENDENCIES = {
         'RecordingStoneLedger.swift',
         'ReviewRevision.swift', 'LivePositionIssue.swift', 'LocalPlayFlow.swift', 'PlacementAmbiguity.swift', 'ProvisionalPlay.swift', 'RecordingRecoveryGuidance.swift', 'ReviewObservationEdit.swift', 'HistoricalMoveCorrection.swift', 'RecordingIdentity.swift', 'RecordingStore.swift', 'ReviewHistoryCoordinator.swift',
         'AutomaticCapture.swift', 'ShadowEvidence.swift', 'ObservationEvidence.swift', 'HandOutlineTracker.swift', 'AccidentalStoneWithdrawal.swift', 'CaptureReviewPlan.swift', 'CheckedReviewPhoto.swift', 'BoardRestorationPlan.swift', 'BoardAdjustmentMonitor.swift', 'LocalClockEngine.swift',
-        'LocalGameClock.swift', 'LocalClockAudio.swift', 'DeferredMoveHistory.swift', 'ReviewOrderRecovery.swift', 'RetainedTurnPosition.swift')),
+        'LocalGameClock.swift', 'LocalClockAudio.swift', 'LocalTakeBackVerification.swift', 'DeferredMoveHistory.swift', 'ReviewOrderRecovery.swift', 'RetainedTurnPosition.swift')),
     'Sources/LocalGameClock.swift': ('Sources/DiagnosticSettings.swift','Sources/RecordingStorage.swift'),
     'Sources/LocalClockAudio.swift': ('Sources/KokoroSpeech.swift',),
     'Sources/PhysicalScoring.swift': tuple('../SGFPlayerClean/' + name for name in (

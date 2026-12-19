@@ -17,7 +17,6 @@ struct RecordingView: View {
     @State private var recoveryFirstPoint:BoardPosition?
     @State private var reviewRecoveryClocks=false
     @State private var showRecoveryClockReview=false
-    @State private var undoPlan:UndoMovePlan?
     @State private var correctionSelection:HistoricalMoveSelection?
     @State private var issueSelection:LiveIssueSelection?
     @State private var correctionAfterIssue:Int?
@@ -94,7 +93,7 @@ struct RecordingView: View {
             if view == .saved {recorder.browse(recorder.moveCount)}
             else if view == .live {recorder.returnToLatest()}
         }
-        .onChange(of:recorder.autosaveURL) {_,_ in display = .live;model.reviewPresentation.close();undoPlan=nil;correctionSelection=nil;correctionAfterIssue=nil;issueSelection=nil;pendingPlacement=nil;recovery=nil;observationEdit=nil;convertCaptureAfterDismiss=false;inspectCapture=false}
+        .onChange(of:recorder.autosaveURL) {_,_ in display = .live;model.reviewPresentation.close();correctionSelection=nil;correctionAfterIssue=nil;issueSelection=nil;pendingPlacement=nil;recovery=nil;observationEdit=nil;convertCaptureAfterDismiss=false;inspectCapture=false}
         .onChange(of:recorder.state) {_,state in
             if state == .verifying || (state == .recording && display == .saved) {display = .live}
         }
@@ -108,9 +107,6 @@ struct RecordingView: View {
             }
         }
         .sheet(isPresented:$showRecoveryClockReview) {LocalClockCorrection(clock:recorder.clock,recorder:recorder,resumeAfterReview:true)}
-        .sheet(item:$undoPlan) {plan in
-            UndoMoveView(model:model,recorder:recorder,plan:plan,onClose:{undoPlan=nil})
-        }
         .sheet(item:$correctionSelection) {selection in
             HistoricalMoveCorrectionView(recorder:recorder,orientation:model.orientation,number:selection.number,onClose:{correctionSelection=nil},initialDestination:selection.destination)
         }
@@ -193,16 +189,19 @@ struct RecordingView: View {
                 HStack {
                     Text("Board interpretation").font(.system(size:14*model.interfaceScale,weight:.semibold))
                     Spacer()
-                    if recorder.hasGame && !onlineBoard.enabled {
-                        Button("Undo move…",systemImage:"arrow.uturn.backward") {beginUndo()}
-                            .disabled(UndoMovePlan.unavailableReason(recorder) != nil)
-                            .help(UndoMovePlan.unavailableReason(recorder) ?? "Pause and review the last saved move before undoing it.")
+                    if recorder.hasGame && model.playMode == .local {
+                        Button("Take Back") {
+                            correctionError=recorder.takeBack()
+                            if recorder.isCheckingTakeBack {display = .live}
+                        }.fixedSize().disabled(recorder.takeBackUnavailableReason != nil)
+                            .help(recorder.takeBackUnavailableReason ?? "Remove the last saved move and pause to match the physical board.")
+                            .accessibilityIdentifier("local-take-back")
                     }
                 }
                 if recorder.hasGame && !onlineBoard.enabled {
                     RecordedTurnIndicator(recorder:recorder,textScale:model.interfaceScale)
                     Picker("Board display",selection:$display) {
-                        Text("Live position").tag(Display.live)
+                        Text(recorder.isCheckingTakeBack ? "Target position":"Live position").tag(Display.live)
                         Text("Saved moves").tag(Display.saved)
                         Text("Live feed").tag(Display.feed)
                         if model.showDiagnostics {Text("Inspect detection").tag(Display.inspect)}
@@ -213,28 +212,31 @@ struct RecordingView: View {
         }
     }
     private var interpretedBoard:some View {
-SquareBoardLayout {
-                        RecordedBoard(recorder:recorder,orientation:model.orientation,showsLivePosition:display == .live,
-                                      observation:display == .live ? model.visibleObservation : nil,
-                                      allowsLiveSelection:display == .live && recorder.state != .finished,
-                                      onDrag:beginCorrection) {point in
-                            if display == .live {
-                                let index=point.row*recorder.game.boardSize+point.col
-                                if checkPoints.contains(index) {reviewMarkedStone(index)}
-                                else {beginRecovery(at:point)}
-                            } else {manualPoint=point}
-                        }
-                        }
+        SquareBoardLayout {
+            if recorder.isCheckingTakeBack,display == .live {
+                TimelineView(.periodic(from:.now,by:0.5)) { _ in
+                    RecordedBoard(recorder:recorder,orientation:model.orientation,boardOverride:recorder.positions.last,
+                                  highlightedPoints:recorder.takeBackVerification?.differences() ?? [],highlightColor:.orange,onPoint:{_ in})
+                        .accessibilityLabel("Target position after move \(recorder.moveCount). Orange rings show camera disagreements.")
+                }
+            } else {
+                RecordedBoard(recorder:recorder,orientation:model.orientation,showsLivePosition:display == .live,
+                              observation:display == .live ? model.visibleObservation : nil,
+                              allowsLiveSelection:display == .live && recorder.state != .finished,
+                              onDrag:beginCorrection) {point in
+                    if display == .live {
+                        let index=point.row*recorder.game.boardSize+point.col
+                        if checkPoints.contains(index) {reviewMarkedStone(index)}
+                        else {beginRecovery(at:point)}
+                    } else {manualPoint=point}
+                }
+            }
+        }
     }
     private var recordingDetails:some View {
         VStack(alignment:.leading,spacing:8) {
                 if recorder.hasGame && !onlineBoard.enabled {
                     if model.showDiagnostics {confidenceDetails}
-                    HStack {
-                        if let reason=UndoMovePlan.unavailableReason(recorder),recorder.moveCount>0 {
-                            Text("Undo move: \(reason)").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
                     if let error=recorder.diagnosticError {Text(error).foregroundStyle(.red)}
                     if let error=recorder.reviewSaveError,recorder.reviewHistory.reviews.isEmpty {
                         Text(error).foregroundStyle(.red)
@@ -272,7 +274,7 @@ SquareBoardLayout {
                         VStack(alignment:.leading,spacing:10) {
                             interpretationControls
                             if let correctionError {Text(correctionError).foregroundStyle(.orange)}
-                            if display == .live {liveBoardActions}
+                            if display == .live && !recorder.isCheckingTakeBack {liveBoardActions}
                             if display == .saved {reviewControls}
                             if display == .feed {
                                 Text("Live camera · same orientation as the board.").font(.callout).foregroundStyle(.secondary)
@@ -280,7 +282,7 @@ SquareBoardLayout {
                             recordingDetails
                             if !recorder.reviewHistory.reviews.isEmpty {ReviewQueueRail(recorder:recorder,onReview:openReview)}
                             DisclosureGroup("Board help & camera") {
-                                Text("Drag a wrongly recorded stone to its intended intersection. Use Saved moves to find earlier stones. Undo removes the last move; browsing does not change history.").font(.callout)
+                                Text("Drag a wrongly recorded stone to its intended intersection. Use Saved moves to find earlier stones. Take Back removes the last saved move.").font(.callout)
                                 Text("Red marks indicate pending or unrecorded stones. Orange marks indicate a camera disagreement or placement question. Confirming a move saves that decision; a later orange ring can still report a camera disagreement.").font(.callout)
                                 if model.showDiagnostics {DetectionTuningView(model:model,recorder:recorder)}
                                 CameraControlsView(model:model)
@@ -312,12 +314,14 @@ SquareBoardLayout {
                     Text("Drag a wrongly recorded stone to its intended intersection. Use Saved moves to find earlier stones. Review and confirm several corrections together.").font(.callout)
                     if let correctionError {Text(correctionError).foregroundStyle(.orange)}
                     ZStack(alignment:.topLeading) {
-                        liveBoardActions.opacity(display == .live ? 1:0)
-                            .allowsHitTesting(display == .live).accessibilityHidden(display != .live)
+                        if !recorder.isCheckingTakeBack {
+                            liveBoardActions.opacity(display == .live ? 1:0)
+                                .allowsHitTesting(display == .live).accessibilityHidden(display != .live)
+                        }
                         VStack(alignment:.leading,spacing:10) {
                             reviewControls.frame(maxWidth:520)
                             if recorder.canEdit {
-                                Text("To enter a missed move, click its empty intersection above. Undo removes the last move; browsing does not change history.")
+                                Text("To enter a missed move, click its empty intersection above. Take Back removes the last saved move.")
                                     .font(.system(size:12*model.interfaceScale)).foregroundStyle(.secondary)
                             }
                         }.opacity(display == .saved ? 1:0)
@@ -364,11 +368,6 @@ SquareBoardLayout {
                 .font(.system(size:13*model.interfaceScale).monospacedDigit())
             }
         }
-    }
-    private func beginUndo() {
-        guard let plan=UndoMovePlan(recorder:recorder) else {return}
-        recorder.pause();recorder.returnToLatest()
-        undoPlan=plan
     }
     private var reviewControls:some View {
         VStack(alignment:.leading,spacing:6) {
@@ -725,7 +724,11 @@ struct RecordingStatusBanner: View {
                 Label(message.title,systemImage:warning ? "pause.circle.fill":"checkmark.circle.fill")
                     .font(.system(size:17*textScale,weight:.semibold)).foregroundStyle(tint)
                 Spacer()
-                if !clock.enabled || (clock.running && recorder.state == .paused) {transport}
+                if !clock.enabled || (clock.running && recorder.state == .paused) {
+                    if recorder.isCheckingTakeBack {
+                        TimelineView(.periodic(from:.now,by:0.5)) { _ in transport }
+                    } else {transport}
+                }
             }
             Text(message.detail).font(.system(size:13*textScale))
             if model.alignmentNeedsRecovery {
@@ -738,7 +741,14 @@ struct RecordingStatusBanner: View {
             } else if model.lightingNeedsRecovery {
                 Text("Light the board evenly and reduce glare or strong shadows. Keep the stones in place while the view is checked.")
             }
-            Text(message.nextStep).font(.system(size:13*textScale,weight:.medium))
+            if recorder.isCheckingTakeBack {
+                TimelineView(.periodic(from:.now,by:0.5)) { _ in
+                    let current=LocalPlayStatus(recorder:recorder,orientation:model.orientation)
+                    Text(current.nextStep).font(.system(size:13*textScale,weight:.medium))
+                }
+            } else {
+                Text(message.nextStep).font(.system(size:13*textScale,weight:.medium))
+            }
             if let notice=recorder.reviewNotice {Label(notice,systemImage:"checkmark.circle.fill").foregroundStyle(.green)}
             if recorder.needsTurnConfirmation,LocalPlayPresentation(recorder:recorder,clock:clock).correction==nil {LiveTurnPrompt(recorder:recorder)}
             if recorder.state == .verifying && recorder.game.handicap>0 {

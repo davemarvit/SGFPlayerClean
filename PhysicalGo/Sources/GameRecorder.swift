@@ -333,6 +333,26 @@ enum LocalGameSetup {
         if adjustmentIssues != adjustmentMonitor.visible {adjustmentIssues=adjustmentMonitor.visible}
     }
     @Published private(set) var pausedProblem:String?
+    @Published private(set) var takeBackVerification:LocalTakeBackVerification?
+    var isCheckingTakeBack:Bool {state == .paused && takeBackVerification != nil}
+    func takeBackResumeReady(now:Double=ProcessInfo.processInfo.systemUptime)->Bool {
+        !isCheckingTakeBack || takeBackVerification?.status(now:now) == .ready
+    }
+    var takeBackUnavailableReason:String? {
+        if recoveryReadBlocked {return "Reload the saved recording before taking back a move."}
+        if storageWriter.error != nil || saveError != nil || pendingSaveError != nil ||
+           reviewSaveError != nil || clock.saveError != nil {return "Retry saving the game before taking back another move."}
+        if !hasGame || moveCount == 0 {return "There are no saved moves to take back."}
+        if state == .finished {return "Take Back is available while the game is in progress."}
+        if hasUnfinishedReviews {return "Resolve pending board changes before taking back a saved move."}
+        return nil
+    }
+    @discardableResult func takeBack(now:Double=ProcessInfo.processInfo.systemUptime)->String? {
+        if let reason=takeBackUnavailableReason {return reason}
+        pause()
+        returnToLatest()
+        return undoLastMove(takeBackAt:now)
+    }
     var recordingProblemTitle:String {
         unclearPointCount>unclearLimit ? "Camera cannot read the board reliably"
             : pendingMoveCount>0 ? "Move confirmation is delayed":"The next move could not be verified"
@@ -547,9 +567,9 @@ enum LocalGameSetup {
     var nextPlayer: Stone { player.turn }
     var reviewing: Bool { reviewIndex != moveCount }
     var reviewedBoard: BoardSnapshot? { positions.indices.contains(reviewIndex) ? positions[reviewIndex] : nil }
-    var canEdit: Bool { automaticCapture == nil && !recoveryReadBlocked && !awaitingFirstStart && state == .paused && !reviewing && !hasDeferredMoves }
+    var canEdit: Bool { !isCheckingTakeBack && automaticCapture == nil && !recoveryReadBlocked && !awaitingFirstStart && state == .paused && !reviewing && !hasDeferredMoves }
     var canPass: Bool {
-        guard !recoveryReadBlocked, !awaitingFirstStart else {return false}
+        guard !recoveryReadBlocked, !awaitingFirstStart, !isCheckingTakeBack else {return false}
         if hasDeferredMoves {return reviewHistory.nextColor != nil && !reviewing && (state == .recording || state == .paused)}
         return pendingMoveCount==0 && clock.provisionalMoves.isEmpty && !reviewing && (state == .paused || (state == .recording && synchronized && boardReadyForPass))
     }
@@ -591,6 +611,7 @@ enum LocalGameSetup {
               info?.rules == nil || LocalGameSetup.rules.contains(info!.rules!) else { return }
         // Each new session has a separate file. Never overwrite the previous game.
         if hasGame,saveSession() != nil {return}
+        takeBackVerification=nil
         let ready=handicap == 0 && hasVerifiedEmptyBoard(size:size,now:now)
         reviewNotice=nil;resetAutomaticCapture();handInterruptedTurnOrder=false
         timingNeedsFreshEpoch=true;reviewTriggers=[];reviewStarts=[:]
@@ -671,6 +692,10 @@ enum LocalGameSetup {
         reviewHistory=DeferredMoveHistory();reviewHistory.size=game.boardSize
         reviewSaveError=nil;reviewLoadFailed=false;recoveredReviewCommit=false
         state=player.lastTwoMovesWerePasses ? .finished : .paused
+        takeBackVerification=nil
+        if state == .paused,tree.mainLineNodes.first?.props["PGTAKEBACK"] == ["1"] {
+            takeBackVerification=LocalTakeBackVerification(target:DeferredMoveHistory.states(player.board))
+        }
         clearBlock();resetWarningMonitor();suspendVision("",checkpoint:false)
         status="Restored \(moveCount) recorded moves. Review them, or resume recording when the live board is ready."
         clock.restore(from:url,signature:checkpointSignature,moveCount:moveCount,blackToPlay:nextPlayer == .black)
@@ -888,6 +913,7 @@ enum LocalGameSetup {
     }
     func suspendVision(_ reason:String, preserveObservations:Bool=false, preserveOrder:Bool=false,
                        checkpoint:Bool=true,preservePausedClock:Bool=false) {
+        invalidateTakeBackCamera()
         retainedTurnResumeViews=nil
         stoneLedger?.interrupt();cleanupExcludedPoints=[]
         // Restoration must validate sidecars before any checkpoint can replace them.
@@ -939,14 +965,37 @@ enum LocalGameSetup {
             : "Paused. \(pendingMoveCount) tentative moves are retained; Resume will recheck the physical board."
         trace(event:"paused")
     }
+    func invalidateTakeBackCamera() {
+        guard let verification=takeBackVerification,verification.camera != nil else {return}
+        var cleared=verification
+        cleared.invalidate()
+        takeBackVerification=cleared
+    }
     enum ResumeOutcome { case checking, clockReview, unavailable }
     /// The only recording resume command. All callers get the same review gate,
     /// manual-pause release and fresh-board verification; none starts a clock here.
-    @discardableResult func resume()->ResumeOutcome {
+    @discardableResult func resume(now:Double=ProcessInfo.processInfo.systemUptime)->ResumeOutcome {
         if let blocker=setupPlayBlocker?() {status=blocker;return .unavailable}
         guard !recoveryReadBlocked,storageWriter.error==nil,saveError==nil,pendingSaveError==nil,reviewSaveError==nil,
-              state == .paused else {return .unavailable}
+              state == .paused,takeBackResumeReady(now:now) else {return .unavailable}
         guard !clock.requiresReview else {return .clockReview}
+        if takeBackVerification != nil {
+            guard clock.saveError==nil else {return .unavailable}
+            takeBackVerification=nil
+            persist()
+            guard saveError==nil else {
+                takeBackVerification=LocalTakeBackVerification(target:DeferredMoveHistory.states(player.board),after:now)
+                return .unavailable
+            }
+            returnToLatest();pausedProblem=nil;reviewNotice=nil
+            resetWarningMonitor();resetPending()
+            state = .recording;synchronized=true;boardReadyForPass=true;verificationFrames=5
+            lastEstablishedViewAt=now;timingEpoch=now;timingNeedsFreshEpoch=false
+            clock.requestResume();clock.ready(at:now)
+            status="Recording · \(nextPlayer.rawValue.capitalized) to play."
+            trace(event:"resumed after take back",now:now)
+            return .checking
+        }
         if awaitingFirstStart {onFirstStartRequested?()}
         if journal==nil {beginTrace(append:true,createIfMissing:true)}
         else {journal?.ensureOpen { [weak self] message in self?.diagnosticError=message }}
@@ -1417,6 +1466,7 @@ enum LocalGameSetup {
         handOverBoard=false
     }
     func noteHandObstruction(now:Double = ProcessInfo.processInfo.systemUptime,capturedAt:Double?=nil) {
+        invalidateTakeBackCamera()
         retainedTurnResumeViews=nil
         stoneLedger?.interrupt();cleanupExcludedPoints=[]
         clock.noteCameraObservation(at:capturedAt ?? now,now:now)
@@ -1601,6 +1651,13 @@ enum LocalGameSetup {
             guard stamp.isFinite,stamp<=now,now-stamp<1.5,
                   lastConsumedCaptureTime.map({stamp>$0}) ?? true else {return}
             lastConsumedCaptureTime=stamp
+        }
+        if isCheckingTakeBack,var verification=takeBackVerification {
+            verification.observe(observation,now:now)
+            takeBackVerification=verification
+            trace(event:"take back observation",observation:observation,now:now)
+            onObservationProcessed?(observation,now)
+            return
         }
         let observationID=observationEvidence.append(rawObservation,processedAt:now)
         if observation.handObstructed == true {
@@ -2370,7 +2427,7 @@ enum LocalGameSetup {
         return approveRecovery(draft,certifiedPlacements:identities)
     }
     @discardableResult func approveRecovery(_ draft:MoveRecoveryDraft,allowDeferred:Bool=false,manualMoveNumbers:Set<Int>?=nil,certifiedPlacements:[UUID]?=nil)->String? {
-        guard !recoveryReadBlocked,!awaitingFirstStart,automaticCapture==nil,(canEdit || (!allowDeferred && state == .recording && !hasDeferredMoves && !reviewing) || (allowDeferred && [.paused,.finished].contains(state) && !reviewing)) else {return "Pause recording and return to the latest move before approving."}
+        guard !isCheckingTakeBack,!recoveryReadBlocked,!awaitingFirstStart,automaticCapture==nil,(canEdit || (!allowDeferred && state == .recording && !hasDeferredMoves && !reviewing) || (allowDeferred && [.paused,.finished].contains(state) && !reviewing)) else {return "Pause recording and return to the latest move before approving."}
         guard draft.baseRecord==sgf() else {return "The saved game changed. Cancel and start the sequence again."}
         guard !draft.moves.isEmpty else {return "Select at least one missed move."}
         if let identities=certifiedPlacements {
@@ -2440,6 +2497,9 @@ enum LocalGameSetup {
         return nil
     }
     @discardableResult func undo(expectedSignature:String?=nil)->String? {
+        undoLastMove(expectedSignature:expectedSignature)
+    }
+    private func undoLastMove(expectedSignature:String?=nil,takeBackAt:Double?=nil)->String? {
         guard !hasDeferredMoves else {status="Resolve the review sections before undoing saved moves.";return status}
         guard !recoveryReadBlocked,hasGame,moveCount>0 else { return "There is no editable saved move to undo." }
         if let expectedSignature {
@@ -2459,11 +2519,19 @@ enum LocalGameSetup {
         placementChimes = PlacementChimeMonitor()
         manualMoves.remove(moveCount); game.moves.removeLast(); positions.removeLast(); reviewIndex=moveCount
         resetWarningMonitor()
-        player.load(game:game); player.seek(to:moveCount); state = .paused; suspendVision("")
-        clock.undo(to:moveCount,blackToPlay:nextPlayer == .black)
-        status="Last move undone. Restore the physical board to this position, then Resume recording."; persist()
+        player.load(game:game);player.seek(to:moveCount);state = .paused
+        suspendVision("",checkpoint:false)
+        if let takeBackAt {
+            takeBackVerification=LocalTakeBackVerification(target:DeferredMoveHistory.states(player.board),after:takeBackAt)
+            clock.takeBack(to:moveCount,blackToPlay:nextPlayer == .black)
+            status="Move taken back. Match the physical board to the recorded position, then Resume."
+        } else {
+            clock.undo(to:moveCount,blackToPlay:nextPlayer == .black)
+            status="Last move undone. Restore the physical board to this position, then Resume recording."
+        }
+        persist()
         if !reviewHistory.sections.isEmpty {saveReviewHistory()}
-        trace(event:"undo")
+        trace(event:takeBackAt == nil ? "undo":"take back")
         do {try flushStorage()} catch {return error.localizedDescription}
         return saveError ?? pendingSaveError ?? reviewSaveError ?? clock.saveError
     }
@@ -2480,6 +2548,8 @@ enum LocalGameSetup {
             if let value,!value.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {props[tag]=[value]}
         }
         if game.handicap>0 {props["HA"]=[String(game.handicap)]}
+        // Persist the restoration gate in the same write as the shortened history.
+        if isCheckingTakeBack {props["PGTAKEBACK"]=["1"]}
         for stone in [Stone.black,.white] {
             let points=game.setup.filter {$0.0 == stone}.map {SGFCoordinates.toSGF(x:$0.1,y:$0.2)}
             if !points.isEmpty {props[stone == .black ? "AB":"AW"]=points}

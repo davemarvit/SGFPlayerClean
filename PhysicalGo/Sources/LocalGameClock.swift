@@ -686,6 +686,18 @@ import Combine
         liveEvents=[];provisionalMoves=[];liveReviewActive=false;awaitingTurn=false;reviewedMissingProvisional=nil
         save()
     }
+    /// The recorder has already paused both sides and will bind this clock to the shortened SGF.
+    func takeBack(to moveCount:Int,blackToPlay:Bool) {
+        engine.blackToPlay=blackToPlay
+        guard enabled else {return}
+        baseMove=min(baseMove,moveCount)
+        moves.removeAll{$0.number>moveCount}
+        pressEvidence.removeAll{$0.number>moveCount}
+        pendingResumeAnnouncement=nil
+        liveEvents=[];provisionalMoves=[];liveReviewActive=false;awaitingTurn=false;reviewedMissingProvisional=nil
+        audio.resetAnnouncements(to:engine)
+        notice="Move taken back · clocks paused"
+    }
     func restore(from sgf:URL,signature:String,moveCount:Int,blackToPlay:Bool) {
         configure(.init(kind:.none),blackToPlay:blackToPlay)
         let url=sgf.deletingPathExtension().appendingPathExtension("clock.json")

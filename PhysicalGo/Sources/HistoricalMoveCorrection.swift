@@ -22,6 +22,7 @@ import Foundation
         return try encoder.encode(history)
     }
     static func unavailableReason(_ recorder:GameRecorder)->String? {
+        if recorder.isCheckingTakeBack {return "Match the physical board and resume before correcting saved moves."}
         if recorder.clock.saveError != nil {return "Repair or reload the clock record before correcting a move."}
         if recorder.recoveryReadBlocked {return "Reload the recording before correcting a move."}
         if recorder.autosaveURL == nil || recorder.moveCount==0 {return "There is no saved move to correct."}

@@ -44,7 +44,13 @@ struct PhysicalAIClockPanel:View {
             }
             HStack(spacing:16) {
                 summary(black:!sidesSwitched)
-                transport.fixedSize(horizontal:true,vertical:false)
+                if ai.takeBackAwaitingBoard {
+                    TimelineView(.periodic(from:.now,by:0.5)) { _ in
+                        transport.fixedSize(horizontal:true,vertical:false)
+                    }
+                } else {
+                    transport.fixedSize(horizontal:true,vertical:false)
+                }
                 summary(black:sidesSwitched)
             }
             if large {Text(ai.status).font(.title2)}
@@ -98,6 +104,7 @@ struct PhysicalAIClockPanel:View {
                 .frame(minWidth:210,minHeight:44).contentShape(Rectangle())
         }.buttonStyle(.borderedProminent)
             .disabled(!pausing && ai.phase != .paused && ai.phase != .failed)
+            .disabled(ai.takeBackAwaitingBoard && !ai.canResumeAfterTakeBack)
             .accessibilityLabel(pausing ? "Pause AI game and elapsed clocks":"\(title) AI game and elapsed clocks")
             .help("AI replies, confirmed human moves, and passes switch the active clock. This control pauses or resumes the game.")
     }

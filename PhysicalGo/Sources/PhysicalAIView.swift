@@ -73,7 +73,9 @@ private struct PhysicalAIOffConfirmationButton: View {
                 .disabled(!laser.physicalOffCameraReady)
             Button("Cancel",role:.cancel) {}
         } message: {
-            Text("Keep the stones in place. A fresh clear camera view is required before Resume. Driver acknowledgement and fault status are checked separately.")
+            Text(ai.takeBackAwaitingBoard
+                 ? "Keep the laser switched off while restoring the physical board. The camera will verify the restored position."
+                 : "Keep the stones in place. A fresh clear camera view is required before Resume. Driver acknowledgement and fault status are checked separately.")
         }
     }
 }
@@ -154,34 +156,42 @@ struct PhysicalAIPlayView: View {
         VStack(alignment:.leading,spacing:12) {
             if ai.hasGame {
                 PhysicalAIClockPanel(ai:ai)
+                if ai.canConfirmLaserPhysicallyOff,!ai.hasManualPhysicalOff {
+                    PhysicalAIOffConfirmationButton(ai:ai,laser:ai.laser)
+                }
+                if ai.canManuallyConfirmPendingWhite,!ai.laser.enabled,ai.hasManualPhysicalOff {
+                    Button("Confirm White placement…") {ai.beginManualPlacement(orientation:orientation.turns)}
+                        .disabled(!ai.manualPlacementAvailable)
+                }
                 ViewThatFits(in:.horizontal) {
-                    HStack {
-                        if ai.canConfirmLaserPhysicallyOff,!ai.hasManualPhysicalOff {
-                            PhysicalAIOffConfirmationButton(ai:ai,laser:ai.laser)
-                        }
-                        if ai.canManuallyConfirmPendingWhite,!ai.laser.enabled,ai.hasManualPhysicalOff {
-                            Button("Confirm White placement…") {ai.beginManualPlacement(orientation:orientation.turns)}
-                                .disabled(!ai.manualPlacementAvailable)
-                        }
-                        Button("Pass") {ai.pass()}.disabled(!ai.canPass)
-                        Button("End game…") {ending=true}.disabled(ai.phase == .finished)
-                        Button("Save SGF file") {export()}
-                    }
+                    HStack(spacing:6) {
+                        moveActions
+                        fileActions
+                    }.fixedSize(horizontal:true,vertical:false)
                     VStack(alignment:.leading) {
-                        if ai.canConfirmLaserPhysicallyOff,!ai.hasManualPhysicalOff {
-                            PhysicalAIOffConfirmationButton(ai:ai,laser:ai.laser)
-                        }
-                        if ai.canManuallyConfirmPendingWhite,!ai.laser.enabled,ai.hasManualPhysicalOff {
-                            Button("Confirm White placement…") {ai.beginManualPlacement(orientation:orientation.turns)}
-                                .disabled(!ai.manualPlacementAvailable)
-                        }
-                        Button("Pass") {ai.pass()}.disabled(!ai.canPass)
-                        Button("End game…") {ending=true}.disabled(ai.phase == .finished)
-                        Button("Save SGF file") {export()}
+                        HStack {moveActions}
+                        HStack {fileActions}
                     }
                 }
             }
-            if let point=ai.placementGuidancePoint {
+            if ai.takeBackAwaitingBoard {
+                VStack(alignment:.leading,spacing:5) {
+                    Text("Match the board to move \(ai.snapshot?.moves.count ?? 0)").font(.headline)
+                    if case .different = ai.takeBackVerification,let issue=ai.mismatch {
+                        if !issue.remove.isEmpty {
+                            Text("Remove \(issue.remove.map(coordinate).joined(separator:", "))").foregroundStyle(.orange)
+                        }
+                        if !issue.place.isEmpty {
+                            Text("Restore \(issue.place.map { "\(ai.cells[$0].capitalized) \(coordinate($0))" }.joined(separator:", "))").foregroundStyle(.blue)
+                        }
+                    } else if ai.takeBackVerification == .waitingForCamera {
+                        Text("Wait for the laser to be off and the camera to have a clear view before moving stones.")
+                    } else {
+                        Text(ai.takeBackVerification.guidance(coordinate:coordinate))
+                    }
+                }.accessibilityIdentifier("ai-take-back-board-check")
+            }
+            if !ai.takeBackAwaitingBoard,let point=ai.placementGuidancePoint {
                 Label("Place \(ai.human.opponent.rawValue.capitalized) at \(coordinate(point))",systemImage:"scope")
                     .font(.title.bold()).foregroundStyle(.blue)
             }
@@ -194,7 +204,9 @@ struct PhysicalAIPlayView: View {
             if ai.centeringStone != nil {
                 Label("Center the highlighted stone on the intersection you intended",systemImage:"scope").foregroundStyle(.orange)
             }
-            Text(ai.status).font(.title3).accessibilityIdentifier("ai-game-status")
+            if !ai.takeBackAwaitingBoard || ai.takeBackVerification == .waitingForCamera {
+                Text(ai.status).font(.title3).accessibilityIdentifier("ai-game-status")
+            }
             if let help=ai.checkingHelp {
                 VStack(alignment:.leading,spacing:6) {
                     Label("Board check needs attention",systemImage:"viewfinder").font(.headline)
@@ -211,15 +223,26 @@ struct PhysicalAIPlayView: View {
                 }.foregroundStyle(.orange)
             }
             if let error=ai.error {Text(error).foregroundStyle(.red).textSelection(.enabled)}
-            if ai.hasGame,let issue=ai.mismatch {
+            if ai.hasGame,!ai.takeBackAwaitingBoard,let issue=ai.mismatch {
                 Text("Match the board: \(issue.remove.map{coordinate($0)}.joined(separator:", "))\(issue.remove.isEmpty ? "":" — remove marked stones. ")\(issue.place.map{coordinate($0)}.joined(separator:", "))\(issue.place.isEmpty ? "":" — place required stones.")")
                     .foregroundStyle(.orange)
             }
-            if ai.hasGame {
+            if ai.hasGame,!ai.takeBackAwaitingBoard {
                 Text("Center dot: last move. Blue ring: AI move to place. Red ×: remove or correct. Games save automatically; two passes finish without assigning a score.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
+    }
+    @ViewBuilder private var fileActions: some View {
+        Button("End game…") {ending=true}.disabled(ai.phase == .finished)
+        Button("Save SGF file") {export()}
+    }
+    @ViewBuilder private var moveActions: some View {
+        Button("Pass") {ai.pass()}.disabled(!ai.canPass)
+        Button("Take Back") {ai.takeBack()}.fixedSize()
+            .disabled(!ai.canTakeBack)
+            .help("Pause and take back the last move.")
+            .accessibilityIdentifier("ai-take-back")
     }
     private var starPoints:[Int] {
         let size=ai.size

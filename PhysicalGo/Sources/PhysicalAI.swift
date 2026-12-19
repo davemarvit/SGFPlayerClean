@@ -95,6 +95,9 @@ final class AIHandClock: @unchecked Sendable {
 
 @MainActor final class PhysicalAI: ObservableObject {
     enum Phase: String {case idle, checking, human, thinking, placing, paused, finished, failed}
+    static let stablePositionFrameCount=3
+    static let stablePositionSpan=0.45
+    static let stablePositionMaximumGap=0.6
     struct Failure: LocalizedError {let message: String; var errorDescription: String? {message}}
     struct SavedMove: Codable {let point: Int?; var decisionReceivedAtUnix: Double?}
     struct AppearanceFrame {
@@ -176,6 +179,8 @@ final class AIHandClock: @unchecked Sendable {
         var laserRecheckReason: String?
         // Explicitly synthetic fixture identity and immutable prior-game backup.
         var practiceTest: PhysicalAIPracticeContext?
+        // Camera reconciliation is a persistent Resume gate after changing history.
+        var takeBackNeedsBoardCheck: Bool?
     }
     typealias Generate = @MainActor (SGFGame, PhysicalAISettings) async throws -> String
     @Published var draft = PhysicalAISettings()
@@ -190,6 +195,9 @@ final class AIHandClock: @unchecked Sendable {
     private(set) var lastCapturePoints = [Int]()
     @Published private(set) var mismatch: PhysicalBoardMismatch?
     @Published private(set) var error: String?
+    @Published private(set) var takeBackVerification = ReviewBoardVerification.Status.waitingForCamera
+    private var takeBackEvidence = PhysicalAITakeBackEvidence()
+    private var takeBackAfterUptime = 0.0
     @Published var centeringEnabled=false {
         didSet {
             if persistSettings {UserDefaults.standard.set(centeringEnabled,forKey:"PhysicalGo.laserCentering")}
@@ -380,6 +388,7 @@ final class AIHandClock: @unchecked Sendable {
                 status=saved.ended ? "Game ended. SGF saved.":saved.guidanceInterruption != nil
                     ? "AI game preserved after a laser interruption. Resolve the issue and recheck the laser before Resume."
                     : "AI game restored. Resume to verify the physical board."
+                if takeBackAwaitingBoard {status="Move taken back. Match the physical board to the game before resuming."}
             } catch {self.error="Could not open saved AI game: \(error.localizedDescription)";loadFailed=true;phase = .failed}
         }
     }
@@ -403,7 +412,9 @@ final class AIHandClock: @unchecked Sendable {
     private func save(_ value: Snapshot,clock: PhysicalAITiming? = nil)throws {
         var s=value;s.timing=(clock ?? timing).saved(at:uptime())
         s.laserRecheckReason=laser.gameFaultRecheckReason
-        s.verifiedPosition=verifiedCells.flatMap {cells in verifiedCameraContext.map {VerifiedPosition(cells:cells,cameraContext:$0,manualOrigins:verifiedManualOrigins.isEmpty ? nil:verifiedManualOrigins,historyReason:verifiedHistoryReason)}}
+        s.verifiedPosition=s.takeBackNeedsBoardCheck == true ? nil : verifiedCells.flatMap {cells in
+            verifiedCameraContext.map {VerifiedPosition(cells:cells,cameraContext:$0,manualOrigins:verifiedManualOrigins.isEmpty ? nil:verifiedManualOrigins,historyReason:verifiedHistoryReason)}
+        }
         try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
         // current.json is authoritative. SGF is a derived export and can be retried.
         let data=try JSONEncoder().encode(s)
@@ -542,6 +553,96 @@ final class AIHandClock: @unchecked Sendable {
         status="AI game paused. Resume when the board is ready."
     }
     func shutdown() {pause();humanClockPress=nil;testWorker.stop()}
+    var canTakeBack: Bool {
+        guard let snapshot,!snapshot.ended,!snapshot.moves.isEmpty,!loadFailed else {return false}
+        return active || phase == .paused
+    }
+    var takeBackAwaitingBoard: Bool {snapshot?.takeBackNeedsBoardCheck == true && snapshot?.ended == false}
+    var canResumeAfterTakeBack: Bool {verifiedTakeBackAuthority != nil}
+    private var verifiedTakeBackAuthority: PhysicalGuidanceCoordinator.TakeBackAuthority? {
+        guard takeBackVerification == .ready,let saved=snapshot,let stamp=takeBackEvidence.lastCapture,
+              let authority=laser.takeBackAuthority(session:.init(source:"ai",session:saved.id,size:size),capturedAt:stamp),
+              authority==takeBackEvidence.authority else {return nil}
+        return authority
+    }
+
+    @discardableResult func takeBack() -> Bool {
+        guard canTakeBack else {return false}
+        if active {pause()}
+        guard phase == .paused,var saved=snapshot,let currentSnapshotData else {return false}
+        let current=directory.appendingPathComponent("current.json")
+        let beforeCount=saved.moves.count
+        do {
+            guard try Data(contentsOf:current)==currentSnapshotData else {
+                throw Failure(message:"The saved game changed. Reopen it before taking back a move.")
+            }
+            let backup=directory.appendingPathComponent("Take Backs",isDirectory:true)
+                .appendingPathComponent(UUID().uuidString,isDirectory:true)
+            try FileManager.default.createDirectory(at:backup,withIntermediateDirectories:true)
+            try currentSnapshotData.write(to:backup.appendingPathComponent("before.json"),options:.atomic)
+            try Self.sgf(saved).write(to:backup.appendingPathComponent("before.sgf"),atomically:true,encoding:.utf8)
+        } catch {
+            self.error="Could not preserve the game before take-back. \(error.localizedDescription)"
+            return false
+        }
+
+        saved.moves.removeLast()
+        saved.pendingPlacement=false
+        saved.pendingCaptureCleanup=false
+        saved.captureIndication=nil
+        saved.manualPlacementReceipts=saved.manualPlacementReceipts?.filter {$0.moveNumber<=saved.moves.count}
+        saved.takeBackNeedsBoardCheck=true
+        var stopped=timing.saved
+        stopped.blackToPlay=saved.moves.count%2==0
+        error=nil
+        do {try save(saved,clock:stopped)}
+        catch {
+            if snapshot?.moves.count != beforeCount-1 {
+                self.error="Could not save the take-back. \(error.localizedDescription)"
+                return false
+            }
+            // The authoritative history is already saved. Resume retries the
+            // derived SGF export. Never remove another move for this click.
+            self.error="Take-back saved. Resume will retry writing the SGF. \(error.localizedDescription)"
+        }
+        cancelManualPlacement()
+        humanClockPress=nil;clockPlacementFirstSeen.removeAll()
+        verifiedCells=nil;verifiedCameraContext=nil;verifiedAtUptime=nil;verifiedSource="none"
+        verifiedManualOrigins=[];verifiedHistoryReason=nil;appearanceAnchor=nil
+        observationChallenges.removeAll();observationWeakWhiteChallenges.removeAll()
+        takeBackAfterUptime=uptime()
+        interruptObservation(reason:"take_back")
+        status="Move \(beforeCount) taken back. \(turn.rawValue.capitalized) to play after the board matches."
+        traceRecognition("move_taken_back",details:["removedMoveNumber":beforeCount])
+        return true
+    }
+
+    func observeTakeBack(_ observation: BoardObservation,now: Double) {
+        guard takeBackAwaitingBoard,phase == .paused,let saved=snapshot else {return}
+        guard let stamp=observation.capturedAt,stamp>takeBackAfterUptime,(0..<1.5).contains(now-stamp),
+              observation.size==size,!observation.lightingBlocked,observation.handObstructed==false,
+              observation.manualPoints.isEmpty,observation.readings.count==cells.count,
+              observation.readings.enumerated().allSatisfy({
+                  $0.element.row==$0.offset/size && $0.element.col==$0.offset%size
+              }),let authority=laser.takeBackAuthority(
+                  session:.init(source:"ai",session:saved.id,size:size),capturedAt:stamp) else {
+            invalidateTakeBackEvidence()
+            return
+        }
+        let target=cells.map {Occupancy(rawValue:$0)!}
+        let readings=observation.readings.map {$0.confidence>=0.8 ? $0.occupancy:.uncertain}
+        if let last=takeBackEvidence.lastCapture,stamp<=last {return}
+        takeBackEvidence.observe(readings:readings,target:target,authority:authority,stamp:stamp)
+        let observed=readings.enumerated().map {index,reading in reading == .uncertain ? cells[index]:reading.rawValue}
+        let difference:PhysicalBoardMismatch? = observed == cells ? nil:.init(expected:cells,observed:observed)
+        if mismatch != difference {mismatch=difference}
+        if takeBackVerification != takeBackEvidence.status {takeBackVerification=takeBackEvidence.status}
+    }
+
+    private func invalidateTakeBackEvidence() {
+        takeBackEvidence = .init()
+        if takeBackVerification != .waitingForCamera {takeBackVerification = .waitingForCamera}
+    }
     private var hasPendingWhiteDecision:Bool {
         guard let s=snapshot,!s.ended,s.settings.humanBlack,s.pendingPlacement,
               !s.moves.isEmpty,s.moves.count%2==0,
@@ -551,12 +652,12 @@ final class AIHandClock: @unchecked Sendable {
     }
     /// The unchanged-board assertion applies only to noncapturing White moves.
     var canManuallyConfirmPendingWhite:Bool {
-        hasPendingWhiteDecision && [.paused,.placing].contains(phase) && lastCapturePoints.isEmpty &&
+        !takeBackAwaitingBoard && hasPendingWhiteDecision && [.paused,.placing].contains(phase) && lastCapturePoints.isEmpty &&
             snapshot?.pendingCaptureCleanup != true && snapshot?.captureIndication==nil
     }
     var canConfirmLaserPhysicallyOff:Bool {
         guard phase == .paused,let saved=snapshot else {return false}
-        return saved.guidanceInterruption != nil || hasPendingWhiteDecision ||
+        return takeBackAwaitingBoard || saved.guidanceInterruption != nil || hasPendingWhiteDecision ||
             saved.manualPlacementReceipts?.contains(where:{$0.session==saved.id})==true ||
             saved.verifiedPosition?.historyReason=="pending_target_visually_confirmed_unchanged_cells_from_game_history"
     }
@@ -986,6 +1087,15 @@ final class AIHandClock: @unchecked Sendable {
         if let blocker=setupPlayBlocker?() {status=blocker;return}
         defer {syncGuidance()}
         guard var s=snapshot,[.paused,.failed].contains(phase),!loadFailed else {return}
+        let takeBackAuthority:PhysicalGuidanceCoordinator.TakeBackAuthority?
+        if takeBackAwaitingBoard {
+            guard let authority=verifiedTakeBackAuthority else {
+                invalidateTakeBackEvidence()
+                status="Match the physical board to the game and wait for the camera before resuming."
+                return
+            }
+            takeBackAuthority=authority
+        } else {takeBackAuthority=nil}
         if s.guidanceInterruption != nil,!laser.readyToResumeFaultPausedGame(session:s.id) {
             status="AI game remains paused. Resolve and recheck the laser before Resume, or explicitly continue without laser guidance."
             return
@@ -993,6 +1103,12 @@ final class AIHandClock: @unchecked Sendable {
         let preserveIdle = phase == .paused && s.guidanceInterruption == nil
         s.guidanceInterruption=nil
         cancel(preserveIdleTestWorker:preserveIdle,preserveAppearance:true,preserveHumanClockPress:phase == .paused);error=nil
+        if let takeBackAuthority {
+            verifiedCells=cells;verifiedCameraContext=takeBackAuthority.context;verifiedSource="camera_verified_take_back"
+            verifiedManualOrigins=s.manualPlacementReceipts ?? []
+            verifiedHistoryReason="camera_verified_take_back"
+            s.takeBackNeedsBoardCheck=nil
+        }
         if s.moves.count>=2,s.moves.suffix(2).allSatisfy({$0.point == nil}) {s.ended=true}
         if s.pendingCaptureCleanup == true,lastCapturePoints.count<2 {s.pendingCaptureCleanup=false}
         clockEvidenceSince=uptime()
@@ -1006,17 +1122,24 @@ final class AIHandClock: @unchecked Sendable {
                 testWorker.prewarm(session:s.id,moveNumber:s.moves.count+1)
             }
         }
-        catch {fail(error.localizedDescription)}
+        catch {
+            if takeBackAuthority != nil {
+                self.error="Could not finish resuming after Take Back. \(error.localizedDescription)"
+                status="AI game remains paused."
+            } else {fail(error.localizedDescription)}
+        }
     }
     func finish(resign: Bool = false) {
         defer {syncGuidance()}
         guard var s=snapshot,!s.ended else {return}
         cancel();timing.pause(at:uptime());s.ended=true;s.pendingPlacement=false;s.pendingCaptureCleanup=false;s.captureIndication=nil
+        s.takeBackNeedsBoardCheck=nil
         if resign {s.result=human == .black ? "W+R":"B+R"}
         do {try save(s);phase = .finished;status=resign ? "You resigned. SGF saved.":"Game ended. SGF saved without an agreed score."}
         catch {fail(error.localizedDescription)}
     }
     func interruptObservation(reason:String="state_reset",preserveGuidance:Bool=false) {
+        invalidateTakeBackEvidence()
         resetBoardWitness(reason:reason,preserveGuidance:preserveGuidance)
         emptyRestorationWitnesses.removeAll()
     }
@@ -1041,7 +1164,8 @@ final class AIHandClock: @unchecked Sendable {
         // retain the selected operation until hand/positive-removal OFF occurs.
         if reason != "waiting_for_dark_laser_evidence" {captureGuidance.invalidate(after:uptime())}
         if active {traceRecognition(reason,details:["witnessesBeforeReset":witnesses])}
-        witness=nil;witnessCameraContext=nil;witnessStreamEpoch=nil;witnesses=0;lastFrame=nil;lastMatch=nil;mismatch=nil
+        witness=nil;witnessCameraContext=nil;witnessStreamEpoch=nil;witnesses=0;lastFrame=nil;lastMatch=nil
+        if !takeBackAwaitingBoard || reason=="take_back" {mismatch=nil}
         if !preserveGuidance {laser.resetHandRecoveryEvidence()}
     }
     func noteHandClearanceStall(_ evidence:HandOutlineTracker.StallEvidence,calibration:BoardCalibration) {
@@ -1283,6 +1407,7 @@ final class AIHandClock: @unchecked Sendable {
     }
     func consume(_ observation: BoardObservation, now: Double,appearance:AppearanceFrame?=nil) {
         defer {syncGuidance()}
+        guard !takeBackAwaitingBoard else {return}
         opticalProofCache=nil
         if let anchor=appearanceAnchor,(anchor.context != laser.cameraContext || anchor.session != snapshot?.id) {
             appearanceAnchor=nil
@@ -1326,7 +1451,7 @@ final class AIHandClock: @unchecked Sendable {
             interruptObservation(reason:outcome);return
         }
         if let lastFrame, stamp<=lastFrame {outcome="duplicate_frame";return}
-        if let lastFrame,stamp-lastFrame>0.6 {detail["frameGapSeconds"]=stamp-lastFrame;interruptObservation(reason:"frame_gap")}
+        if let lastFrame,stamp-lastFrame>Self.stablePositionMaximumGap {detail["frameGapSeconds"]=stamp-lastFrame;interruptObservation(reason:"frame_gap")}
         lastFrame=stamp
         let placementColor=pendingPoint.flatMap {Occupancy(rawValue:cells[$0])}
             ?? Occupancy(rawValue:human.rawValue)
@@ -1762,7 +1887,7 @@ final class AIHandClock: @unchecked Sendable {
         if witness != values {detail["changedWitnessPoints"]=witness.map {old in values.indices.filter{old[$0] != values[$0]}} ?? [];witness=values;witnessCameraContext=laser.cameraContext;witnessStreamEpoch=laser.frames.streamEpoch;witnessStart=stamp;witnesses=0}
         witnesses+=1
         detail["stableSeconds"]=stamp-witnessStart
-        guard witnesses>=3,stamp-witnessStart>=0.45 else {outcome="waiting_for_stable_position";return}
+        guard witnesses>=Self.stablePositionFrameCount,stamp-witnessStart>=Self.stablePositionSpan else {outcome="waiting_for_stable_position";return}
         if values == cells {
             // An unchanged board retires an empty withdrawal or the hand
             // used to mirror the AI stone, even if the turn stays the same.

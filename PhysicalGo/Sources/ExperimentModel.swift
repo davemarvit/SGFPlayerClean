@@ -159,6 +159,7 @@ enum PhysicalPlayMode: String, CaseIterable {
             // Preserve the local game's checkpoints; returning requires an explicit Resume.
             ai.shutdown()
             recorder.pause()
+            recorder.invalidateTakeBackCamera()
             recorder.clock.pause("Local clock paused while switching play mode")
             onlineBoard.enabled = playMode == .online
             camera.setTimingClock(playMode == .local ? recorder.clock.engine:nil,laserGuidance:playMode == .ai && ai.laser.enabled)
@@ -2228,6 +2229,16 @@ enum PhysicalPlayMode: String, CaseIterable {
                 }
                 var delivered=trackingCurrent && self.stoneTrackingContext==trackingContext && !result.lightingBlocked ? (trackedObservation ?? result):result
                 delivered.capturedAt=captureUptime;delivered.handObstructed=analysis.handObstructed;delivered.clockPressEstimate=handEstimate
+                if self.playMode == .ai,self.ai.takeBackAwaitingBoard {
+                    // Reconciliation must not use tracked labels or applied
+                    // corrections. Those can hide a remaining physical stone.
+                    if var raw=analysis.rawResult,freshView,let captureUptime,darkForEvidence,
+                       !self.alignmentNeedsRecovery,!self.lightingNeedsRecovery,
+                       self.boardCorrections.values.isEmpty,!self.boardCorrections.isEditing {
+                        raw.capturedAt=captureUptime;raw.handObstructed=analysis.handObstructed
+                        self.ai.observeTakeBack(raw,now:now)
+                    } else {self.ai.interruptObservation(reason:"take_back_waiting_for_camera")}
+                }
                 var historyAppearance:PhysicalAI.AppearanceFrame?
                 if self.playMode == .ai,let frame,let raw=analysis.rawResult,let captureUptime {
                     let valid=trackingFresh && analysis.handObstructed == false && darkForEvidence &&
@@ -2240,7 +2251,16 @@ enum PhysicalPlayMode: String, CaseIterable {
                     delivered=self.applyOccupiedReference(delivered,raw:raw,frame:frame,calibration:aligned,now:captureUptime,valid:valid)
                     self.trackedBoardObservation=delivered
                 }
-                self.deliverLiveObservation(delivered,now:now,appearance:historyAppearance)
+                if self.playMode == .local,self.recorder.isCheckingTakeBack {
+                    if var raw=analysis.rawResult,freshView,let captureUptime,
+                       !self.lightingNeedsRecovery,!self.boardCorrections.isEditing {
+                        raw.capturedAt=captureUptime;raw.handObstructed=analysis.handObstructed
+                        self.recorder.consume(raw,now:now)
+                    } else {self.recorder.invalidateTakeBackCamera()}
+                    diagnosticOutcome="checking the taken-back position"
+                } else {
+                    self.deliverLiveObservation(delivered,now:now,appearance:historyAppearance)
+                }
             }
             if let result, newObservation {
                 if result.lightingBlocked { self.stability.reset(); self.stable=false }
@@ -2279,7 +2299,9 @@ enum PhysicalPlayMode: String, CaseIterable {
         return value.isEmpty || Double(value)?.isFinite == true
     }
     var canStartNewRecording:Bool {validNewGameKomi && newGameClock.validationError==nil && liveBoardReady && recorder.hasVerifiedEmptyBoard(size:size)}
-    var canResumeRecording:Bool {liveBoardReady && recorder.state == .paused && size==recorder.game.boardSize}
+    var canResumeRecording:Bool {
+        liveBoardReady && recorder.state == .paused && size==recorder.game.boardSize && recorder.takeBackResumeReady()
+    }
     var recordingControlReady:Bool {recorder.state == .paused ? canResumeRecording : canStartNewRecording}
     var recordingReadinessTitle:String {
         if recorder.state == .paused {return canResumeRecording ? "Ready to resume recording" : "Not ready to resume recording"}
@@ -2328,6 +2350,9 @@ enum PhysicalPlayMode: String, CaseIterable {
         if let observation, observation.lightingBlocked, let notice=observation.notice {return notice}
         if !liveBoardReady {return "Waiting for a fresh, aligned camera view…"}
         if !forNewGame {
+            if recorder.isCheckingTakeBack && !recorder.takeBackResumeReady() {
+                return "Match the physical board to the recorded position."
+            }
             return canResumeRecording ? "Live grid aligned with the recorded board size." : "Choose the recorded game's board size before resuming."
         }
         if canStartNewRecording {return "Grid aligned and empty board verified."}
@@ -2353,6 +2378,7 @@ enum PhysicalPlayMode: String, CaseIterable {
         } else if playMode == .online {
             onlineBoard.consume(result,quarterTurns:viewQuarterTurns,corrections:boardCorrections)
         } else if !boardCorrections.isEditing {
+            if recorder.isCheckingTakeBack {recorder.invalidateTakeBackCamera();return}
             recorder.consume(boardCorrections.apply(to:result),now:now)
             if canStartNewRecording,hasReference,!startupReferenceCaptured {startupReferenceCaptured=true}
         }

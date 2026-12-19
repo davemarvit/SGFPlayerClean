@@ -909,6 +909,24 @@ final class PhysicalGuidanceCoordinator {
         return .init(confirmationID:barrier.confirmationID,session:session,context:barrier.context,
                      epoch:barrier.epoch,frameID:frame.frameID,capturedAt:frame.capturedAtUptime)
     }
+    struct TakeBackAuthority: Equatable {
+        let context: String
+        let epoch: UUID
+        let revision: Int
+        let physicalOffConfirmation: UUID?
+    }
+    func takeBackAuthority(session:PlaySession,capturedAt:Double,now:Double,wall:Double)->TakeBackAuthority? {
+        guard playSession == nil,target == nil,alignmentPreparation == nil,lastAction == "off",
+              let cameraContext,(0..<1.5).contains(now-capturedAt) else {return nil}
+        if let manual=manualPlacementAuthority(session:session,now:now,capturedAt:capturedAt) {
+            return .init(context:manual.context,epoch:manual.epoch,revision:sequence,physicalOffConfirmation:manual.confirmationID)
+        }
+        guard let driver,driver.mode=="hardware",fullOff(driver,wall:wall),
+              driver.motorsHeld != true,driver.motorBusPowered != true,
+              clearEvidenceAt(capturedAt:capturedAt,now:now) != nil,
+              acceptsObservation(capturedAt:capturedAt,now:now,requireDarkEvidence:true,wall:wall) else {return nil}
+        return .init(context:cameraContext,epoch:streamEpoch,revision:sequence,physicalOffConfirmation:nil)
+    }
     func readyToResumeFaultPausedGame(session:UUID,now:Double,wall:Double)->Bool {
         if !enabled,manualDarkBarrier != nil,let frame=currentFrame {
             return manualDarkFrame(capturedAt:frame.capturedAtUptime,now:now,session:session) != nil
