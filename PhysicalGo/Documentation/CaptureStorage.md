@@ -1,3 +1,7 @@
+## December 18 — Build 357 staged on T9
+
+[Build 357 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/k18/Qualification357.md>) · Configured capture root and APFS identity matched installed 356 and signed 357. The internal budget at qualification was 54.98 GB available and 51.09 GB projected after publication and the 3 GB trial allowance. Review below 100 GB and retain 42 GB. Original game, active captures, setup, calibration, controller receipts and rollback stay internal. Recheck storage before activation and continue monitoring during play. No transfer or removal performed.
+
 ## December 18 — K18 physically placed · camera acceptance pending
 
 [K18 and the E17 delay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/k18/Result.md>) · [Verified T9](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/Guide.md>) holds bulk replays, staged material and the separate development worktree. Free internal space was 47.82 GB at closure, below the 100 GB review threshold. There were no transfer failures or queued bytes. Preserve 42 GB plus the expected writes. Keep active saves, recording, evidence, controller receipts, calibration and rollback inputs internal. Recheck before any attended session.
