@@ -165,6 +165,12 @@ import Foundation
                 rig.now=began+5.3
                 try rig.deliver("holding",offSince:dark,watermark:watermark)
                 check(rig.request.action=="off","Unknown camera still expires after the last fresh hand")
+            } else if proof=="duplicate" {
+                check(rig.request.sequence==standby.sequence,"The first positive hand can spend one bounded gap")
+                rig.now=began+3.3
+                try rig.deliver("holding",offSince:dark,watermark:watermark)
+                _=rig.exposure(100,age:0.095,hand:true,valid:false)
+                check(rig.request.action=="off","Duplicate evidence cannot renew the first hand's budget")
             } else {
                 check(rig.request.action=="off","Unconfirmed hold and unqualified hand evidence keep the original budget: \(proof)")
             }
