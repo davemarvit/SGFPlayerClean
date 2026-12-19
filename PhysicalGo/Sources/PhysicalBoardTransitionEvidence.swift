@@ -746,6 +746,32 @@ enum PhysicalBoardTransitionEvidence {
             if !directBlack {locatedPlacement=p}
             return true
         }
+        // A capture can arrive with a reply before an intermediate board
+        // was seen. Check an unchanged interior vacancy directly in this
+        // image. This proof can neither locate a stone nor clear a prisoner.
+        func visibleCaptureNeighbor(_ neighbor:IntersectionReading,beside p:Int)->Bool {
+            let q=neighbor.row*size+neighbor.col
+            guard p==pendingPoint,!prisonerPoints.isEmpty,!prisonerPoints.contains(q),
+                  accepted?[p]=="empty",accepted?[q]=="empty",expected[p]==expectedPlacementColor?.rawValue,
+                  let stone=byPoint[p],stone.occupancy==expectedPlacementColor,stone.confidence>=0.94,
+                  neighbor.occupancy == .empty,neighbor.confidence>=0.75,abs(neighbor.delta)<=0.065,
+                  neighbor.row>0,neighbor.row<size-1,neighbor.col>0,neighbor.col<size-1,
+                  !result.ambiguousPoints.contains(p),!result.ambiguousPoints.contains(q),
+                  !result.challengePoints.contains(q),appearance?.possibleChanges.contains(q) != true,
+                  !hasObject(q),!aliases.contains(q),!aliases.contains(p),manual.isEmpty,
+                  !observation.coveredGridPoints.contains(p),observation.centeringEvidence.isEmpty,
+                  observation.handObstructed==false,!observation.lightingBlocked,
+                  let image=placementImage,image.grid.size==size,
+                  observation.evidenceFrameID==image.frame.patchIdentity else {return false}
+            let own=shapes.filter {$0.row*size+$0.col==p}
+            guard own.count==1,let disk=own.first,separatedOutline(disk,at:p),
+                  supportsCenteredOutline(disk,at:.init(x:Double(stone.col),y:Double(stone.row))) else {return false}
+            // Check both halves of both lines as well as local wood color,
+            // inner and outer brightness, and contrast on each axis.
+            return KnownPendingWhiteEvidence.showsExposedCrossing(image.frame,image.grid,at:q) &&
+                BoardAppearanceDetector.exposedWoodConfidence(frame:image.frame,calibration:image.grid,
+                    col:neighbor.col,row:neighbor.row) != nil
+        }
         // Keep the original neighbor rule for every new stone, including wrong
         // colors. Only CURRENT unique geometry plus unchallenged accepted empty
         // neighbors permits retention; a missing fit/offset is never unique.
@@ -775,7 +801,8 @@ enum PhysicalBoardTransitionEvidence {
                     }
                     if capturedEdgeEmpty.contains(q) && !geometricChallenges.contains(q) ||
                         neighbor.occupancy == .empty && observation.hasFreshEmptyCrossingEvidence(at:q) &&
-                        !manual.contains(q) && !aliases.contains(q) || exposedNeighbor(q,beside:p,profile:result.edgeProfiles[q]) {
+                        !manual.contains(q) && !aliases.contains(q) ||
+                        visibleCaptureNeighbor(neighbor,beside:p) || exposedNeighbor(q,beside:p,profile:result.edgeProfiles[q]) {
                         result.freshEmptyPlacementNeighbors[p,default:[]].append(q)
                     } else if (result.uniquelyLocatedPoints.contains(p) || (independentlyVerifiedPendingWhite && p==pendingPoint)),accepted?[q]=="empty",
                               !prisonerPoints.contains(q),

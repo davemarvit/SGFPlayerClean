@@ -1668,8 +1668,10 @@ final class AIHandClock: @unchecked Sendable {
         // the same verified position and camera context in both phases.
         let checkingAddition = [.human,.checking].contains(phase) && turn==human &&
             snapshot?.pendingPlacement==false && verifiedCells==cells
-        let placementImage = (checkingAddition || (phase == .placing && pendingPoint != nil)) &&
-            !captureCleanupPending && capturePoints.isEmpty && verifiedCameraContext != nil &&
+        // A pending placement may also need to verify unchanged neighbors
+        // while a prisoner is removed. The prisoner requires its own evidence.
+        let placementImage = ((checkingAddition && capturePoints.isEmpty) || (phase == .placing && pendingPoint != nil)) &&
+            !captureCleanupPending && verifiedCameraContext != nil &&
             verifiedCameraContext==laser.cameraContext
             ? image.map { (frame:$0.frame,grid:$0.calibration) } : nil
         // Only compare pixels from the same qualified physical position.

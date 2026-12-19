@@ -27,6 +27,58 @@ import Foundation
             func uniform(_ value:UInt8)->GrayFrame {
                 GrayFrame(width:401,height:401,pixels:Array(repeating:value,count:401*401))
             }
+            // A capture and reply with one weak, unchanged diagonal vacancy.
+            // The target outline is centered but below the unique-fit cutoff.
+            func printedBoard(_ variant:String)->GrayFrame {
+                var pixels=[UInt8](repeating:165,count:401*401)
+                for y in 180...220 {for x in 180...220 {
+                    if abs(x-200)<=1 || (variant != "oneRail" && abs(y-200)<=1) {
+                        pixels[y*401+x]=55
+                    }
+                }}
+                let color:[UInt8]=variant=="neutral" ? [165,165,165,255]:[198,165,103,255]
+                return GrayFrame(width:401,height:401,pixels:pixels,
+                    colorBytes:Array(repeating:color,count:pixels.count).flatMap{$0})
+            }
+            let printed=printedBoard("both")
+            for (p,prisoner,reply) in [(30,29,48),(50,51,32)] {
+                let q=40
+                for variant in ["visible","oneRail","neutral","wrongFrame","noImage","hand","light",
+                                "white","black","uncertain","covered","manual","alias","quarantine",
+                                "object","changed","missingFit","wrongColor","prisoner","noHistory"] {
+                    let image=["oneRail","neutral"].contains(variant) ? printedBoard(variant):printed
+                    var prior=Array(repeating:"empty",count:81)
+                    prior[prisoner]="white"
+                    var expected=prior
+                    expected[prisoner]="empty";expected[p]="black"
+                    var o=frame(expected)
+                    o.footprints=[shape(reply),shape(p,dx:0.08,quality:0.91)]
+                    o.evidenceFrameID=variant=="wrongFrame" ? UUID():image.patchIdentity
+                    reading(&o,reply,.white,1)
+                    reading(&o,q,Occupancy(rawValue:variant) ?? .empty,0.75)
+                    var changes=Policy.AppearanceComparison()
+                    switch variant {
+                    case "hand":o.handObstructed=true
+                    case "light":o.lightingBlocked=true
+                    case "covered":o.coveredGridPoints.insert(q)
+                    case "manual":o.manualPoints.insert(q)
+                    case "alias":o.trackedAssignments[q]=q+1
+                    case "object":o.placementFits.append(shape(q))
+                    case "changed":changes.possibleChanges.insert(q)
+                    case "missingFit":o.footprints.removeLast()
+                    case "wrongColor":reading(&o,p,.white,1)
+                    default:break
+                    }
+                    let result=Policy.reconcile(observation:o,expected:expected,accepted:variant=="noHistory" ? nil:prior,
+                        pendingPoint:p,expectedPlacementColor:.black,quarantined:variant=="quarantine" ? [q]:[],
+                        appearance:changes,placementImage:variant=="noImage" ? nil:(image,grid),
+                        prisonerPoints:variant=="prisoner" ? [prisoner,q]:[prisoner],earlyReplyColor:.white)
+                    let resolved=result.freshEmptyPlacementNeighbors[p]==[q] && result.freshPoints.contains(p) &&
+                        result.freshPoints.contains(prisoner) && result.earlyReplyPoints==[reply] &&
+                        result.values[q]=="empty" && result.unresolvedPoints.isEmpty
+                    check(resolved == (variant=="visible"),"Pending capture vacancy: "+variant)
+                }
+            }
             let wood=HistoryAppearancePatch.sample(uniform(165),grid,40)!
             for color:Occupancy in [.black,.white] {
                 let current=uniform(color == .black ? 30:240)
