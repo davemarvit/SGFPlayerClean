@@ -1,3 +1,7 @@
+## December 18 — CAM-03 / REC-02 / HOLD-01 / GEO-05 / TEST-01 · Build 355 installed · Black 143 E15 unplaced
+
+[E15 beside an offset White stone](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e15/Result.md>) · 355 passed the board checks with F15 as played but paused before a verified cue. In frame 283 the reference sampling missed the peak of a printed line. One 1.845 ratio exceeded the 1.80 maximum despite 14 of 16 wood matches. The same search at half the spacing resolves that reference peak. Test both original failures and occupied controls without changing the contrast limit. The earlier camera interruption and second motor start remain separate from this optical refusal.
+
 ## December 18 — CAM-03 / REC-02 / HOLD-01 / GEO-05 / TEST-01 · Build 355 qualified for E15 · F15 stays in place
 
 [E15 beside an offset White stone](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/e15/Result.md>) · Build 355 signed and staged on verified T9. Camera regression and independent host check passed including four grid orientations. 24 native suites and the wire check passed. B6 shows the same failures on both builds. All 40 publication and rollback checks and seven registration checks passed. The installation and monitored trial remain separate steps.
