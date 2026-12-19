@@ -1,3 +1,7 @@
+## December 18 — build 352 offline release
+
+[352 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/screen352/Qualification.md>) · Verified the installed capture contract and the candidate resolver. Staged the signed candidate, test logs and isolated rollback exercise on the verified T9 image recorded in [volume.json](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/screen352/volume.json>). Keep both N11 incidents, game, calibration, current installation, controller receipts and rollback inputs internal. Internal free space remains below the 100 GB review threshold. Check the 3 GB per-session allowance and 42 GB reserve at each admission.
+
 ## December 18 — screen-only capture replay
 
 [Screen capture tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/capture-screen/Result.md>) · The test used archived camera analysis bound to nine original images, kept on internal APFS. The isolated replay, simulated save and regression logs used verified T9. The final idle check reported 56.13 GB internal free and no transfer failures or pending bytes. Keep both N11 incidents protected. Recheck the reserve before a new release.
