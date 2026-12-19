@@ -1,6 +1,8 @@
 # Physical Go · Restart and play
 
-**Build 353 installed.** [D17 trial and D15 stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d15-standby/Trial.md>) · Hold White 126 pending camera acceptance of the existing Black D15.
+[D15 parked recovery](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d15-standby/Qualification.md>) · Host 3a04d2e qualified offline with signed build 353. Host 6e12f44 remains installed until fresh attendance. Leave Black D15 in place and hold White 126. Verify all 361 points. Under verified full OFF, disable guidance and let the camera confirm the existing stone once. Pause, reconnect guidance and repeat the board and clearance checks before supervised play. No repeat placement. The 310 s interval starts at the first Resume.
+
+**Holding position.** An invalid board view can wait only in verified, stationary darkness. No steering or light during uncertainty. A newer clear aligned exposure under 200 ms is required before release. Missing evidence expires after 2.5 s. Preserve independent fault, movement, shutdown and observed hand handling.
 
 **D17 timing and recovery.** [Decision to dot](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/d17/Qualification.md>) · A virtual Black move records the decision. Wait for a verified steady indication before reaching. An actual hand during dark travel cancels the move and can require a cold start. The D17 candidate distinguishes that case from a hand over an already stationary dark hold. Positive obstruction may maintain that hold, never initiate movement or light. Camera permission for action must be younger than 200 ms. See the checklist for the installed release.
 
