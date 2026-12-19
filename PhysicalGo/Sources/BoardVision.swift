@@ -633,7 +633,8 @@ enum BoardDetector {
     }
     private static func shadedEmptyEvidence(frame:GrayFrame,reference:GrayFrame,calibration:BoardCalibration,
                                             referenceCalibration:BoardCalibration,col:Double,row:Double,
-                                            correction:Double,colorShift:BoardChroma?,shadowNeighbors:[StoneFootprint]=[],whiteNeighbors:[EmptyCrossingWhiteOccluder]=[])->ExposedWood? {
+                                            correction:Double,colorShift:BoardChroma?,shadowNeighbors:[StoneFootprint]=[],whiteNeighbors:[EmptyCrossingWhiteOccluder]=[],
+                                            occludedArm:(dc:Int,dr:Int)?=nil)->ExposedWood? {
         var usedWhite=[Int:Int]()
         func coveredByNeighbor(_ c:Double,_ r:Double)->Bool {
             if shadowNeighbors.contains(where:{$0.contains(ImagePoint(x:c,y:r),padding:0.04)}) {return true}
@@ -657,9 +658,17 @@ enum BoardDetector {
             }
             return false
         }
+        // A nearby rim can hide a whole arm of the cross. Only exclude that
+        // side after locating a bright part of the fitted disk on the arm.
+        // The crossing itself must remain outside the padded disk.
+        if let arm=occludedArm {
+            guard whiteNeighbors.count==1,abs(arm.dc)+abs(arm.dr)==1,
+                  coveredByNeighbor(col+0.24*Double(arm.dc),row+0.24*Double(arm.dr)) else {return nil}
+        }
         var samples=[Sample](),innerSamples=[Sample]()
         for dy in -4...4 { for dx in -4...4 where dx != 0 && dy != 0 && dx*dx+dy*dy <= 16 {
             let c=col+Double(dx)*0.075,r=row+Double(dy)*0.075
+            if let arm=occludedArm,dx*arm.dc+dy*arm.dr>0 {continue}
             guard !coveredByNeighbor(c,r) else {continue}
             let p=calibration.point(col:c,row:r),q=referenceCalibration.point(col:c,row:r)
             if let current=frame.patchMean(p),let base=reference.patchMean(q) {
@@ -703,6 +712,7 @@ enum BoardDetector {
         guard woodAgreement>=0.75 || (!shadowNeighbors.isEmpty && shadowAgreement>=0.90) else {return nil}
         var found=[0,0],matched=[0,0],shadowFound=[0,0],shadowMatched=[0,0]
         for axis in 0..<2 { for along in [-0.24,-0.12,0.12,0.24] {
+            if let arm=occludedArm,along*Double(axis==0 ? arm.dc:arm.dr)>0 {continue}
             let vertical=axis==1,c=col+(vertical ? 0 : along),r=row+(vertical ? along : 0)
             guard c>=0,r>=0,c<=Double(calibration.size-1),r<=Double(calibration.size-1) else { continue }
             func contrast(_ image:GrayFrame,_ grid:BoardCalibration,_ offset:Double,relative:Bool=false)->Double? {
@@ -1032,10 +1042,31 @@ enum BoardDetector {
                         if let color=gapColors[r*gapSide+c] {colors.append(color)}
                     }
                 }
-                if let wood=shadedEmptyEvidence(frame:frame,reference:reference,calibration:calibration,
-                    referenceCalibration:referenceCalibration,col:Double(reading.col),row:Double(reading.row),
-                    correction:globalCorrection,colorShift:colorCorrection(colors,minimum:4) ?? globalColorCorrection,
-                    whiteNeighbors:whiteNeighbors),wood.support?.isComplete==true,!wood.whiteOccluders.isEmpty {
+                let shift=colorCorrection(colors,minimum:4) ?? globalColorCorrection
+                func exposed(_ masks:[EmptyCrossingWhiteOccluder],arm:(Int,Int)?=nil)->ExposedWood? {
+                    shadedEmptyEvidence(frame:frame,reference:reference,calibration:calibration,
+                        referenceCalibration:referenceCalibration,col:Double(reading.col),row:Double(reading.row),
+                        correction:globalCorrection,colorShift:shift,whiteNeighbors:masks,occludedArm:arm)
+                }
+                var proof=exposed(whiteNeighbors)
+                if proof==nil {
+                    let crossing=ImagePoint(x:Double(reading.col),y:Double(reading.row))
+                    let nearby=whiteNeighbors.filter {$0.shape.contains(crossing,padding:0.24)}
+                    // Never choose the better-looking of two sides. A single
+                    // fitted neighbor must explain the occlusion, with no
+                    // competing fit on the target and all three other arms clear.
+                    if nearby.count==1,let neighbor=nearby.first,
+                       !(geometry.footprints+geometry.placementFits).contains(where: {
+                           ($0.row==reading.row && $0.col==reading.col) || $0.contains(crossing,padding:0.08)
+                       }) {
+                        let arm=(neighbor.shape.col-reading.col,neighbor.shape.row-reading.row)
+                        if let visible=exposed([neighbor],arm:arm),let support=visible.support,
+                           support.railMatches.reduce(0,+)==6 {
+                            proof=visible
+                        }
+                    }
+                }
+                if let wood=proof,wood.support?.isComplete==true,!wood.whiteOccluders.isEmpty {
                     resolved[index] = .init(row:reading.row,col:reading.col,occupancy:.empty,confidence:wood.confidence,delta:reading.delta)
                     exposedWood[index]=wood
                     continue

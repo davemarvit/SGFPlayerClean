@@ -97,6 +97,7 @@ SUITES = {
     'placement-ambiguity-diagnostic-test': Suite('PlacementAmbiguityDiagnosticTests','vision',('Tests/PlacementAmbiguityDiagnosticTests.swift',),extra=('Sources/PlacementAmbiguityDiagnostic.swift','Sources/AIRecognitionTrace.swift'),optimized=False),
     'challenge-transition-diagnostic-test': Suite('ChallengeTransitionDiagnosticTests','vision',('Tests/ChallengeTransitionDiagnosticTests.swift',),extra=('Sources/AIRecognitionTrace.swift',),optimized=False),
     'hand-stall-storage-test': Suite('HandStallStorageTests','vision',('Tests/HandStallStorageTests.swift',),extra=('Sources/AIRecognitionTrace.swift',)),
+    'adjacent-white-rim-test': Suite('AdjacentWhiteRimTests','vision',('Tests/AdjacentWhiteRimTests.swift',)),
     'crowded-empty-target-test': Suite('CrowdedEmptyTargetTests','vision',('Tests/CrowdedEmptyTargetTests.swift',)),
     'ai-white-s4-placement-test': Suite('AIWhiteS4PlacementTests','vision',('Tests/AIWhiteS4PlacementTests.swift',)),
     'occupied-grid-test': Suite('OccupiedGridTests','vision',('Tests/OccupiedGridTests.swift',),extra=('Sources/AutoGridDetector.swift',)),
