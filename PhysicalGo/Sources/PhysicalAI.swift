@@ -102,12 +102,20 @@ final class AIHandClock: @unchecked Sendable {
     struct SavedMove: Codable {let point: Int?; var decisionReceivedAtUnix: Double?}
     struct AppearanceFrame {
         let frame:GrayFrame
+        // The color image carries the detector's pixel identity. Keep it
+        // only during delivery, never in the anchor or manual review.
+        private(set) var currentPixels:GrayFrame?
+        var forHistory:Self {
+            var copy=self
+            copy.currentPixels=nil
+            return copy
+        }
         let calibration:BoardCalibration
         let capturedAt:Double
         let frameID:UInt64
         let epoch:UUID
         init(frame:GrayFrame,calibration:BoardCalibration,metadata:PhysicalLaserFrameBroker.Frame) {
-            // Retain one immutable luminance plane, not color/integral caches.
+            self.currentPixels=frame
             self.frame=GrayFrame(width:frame.width,height:frame.height,pixels:frame.pixels)
             self.calibration=calibration;self.capturedAt=metadata.capturedAtUptime
             self.frameID=metadata.frameID;self.epoch=metadata.streamEpoch
@@ -717,7 +725,7 @@ final class AIHandClock: @unchecked Sendable {
     }
     private func bindAppearance(_ image:AppearanceFrame,reason:String) {
         guard let s=snapshot,let context=laser.cameraContext else {return}
-        appearanceAnchor = .init(image:image,cells:cells,session:s.id,context:context,epoch:laser.frames.streamEpoch)
+        appearanceAnchor = .init(image:image.forHistory,cells:cells,session:s.id,context:context,epoch:laser.frames.streamEpoch)
         appearanceRecovery=nil;appearanceNeedsRequalification=false
         verifiedHistoryReason=reason
     }
@@ -1008,7 +1016,7 @@ final class AIHandClock: @unchecked Sendable {
         // UNKNOWN alone is allowed by the explicit unchanged-rest assertion.
         // Positive contradictions and independently located objects are not.
         guard evidence.changedPoints.isEmpty,evidence.challengePoints.isEmpty else {return}
-        manualReview=authority;manualReviewAppearance=image
+        manualReview=authority;manualReviewAppearance=image?.forHistory
     }
     private func manualOfferMatches(_ offer:ManualPlacementOffer,orientation:Int)->Bool {
         guard canManuallyConfirmPendingWhite,let s=snapshot,
@@ -1673,7 +1681,7 @@ final class AIHandClock: @unchecked Sendable {
         let placementImage = ((checkingAddition && capturePoints.isEmpty) || (phase == .placing && pendingPoint != nil)) &&
             !captureCleanupPending && verifiedCameraContext != nil &&
             verifiedCameraContext==laser.cameraContext
-            ? image.map { (frame:$0.frame,grid:$0.calibration) } : nil
+            ? image.map { (frame:capturePoints.isEmpty ? $0.frame:($0.currentPixels ?? $0.frame),grid:$0.calibration) } : nil
         // Only compare pixels from the same qualified physical position.
         // A restored save can supply labels without supplying an earlier photo.
         let placementReference = anchoredComparison != nil && appearanceAnchor?.cells==verifiedCells
