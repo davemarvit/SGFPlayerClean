@@ -1565,9 +1565,11 @@ final class PhysicalGuidanceCoordinator {
                 // A new positive hand on an invalid overall view still
                 // fences all actions. Only a confirmed stationary dark hold
                 // may distinguish it from a gap with no usable hand reading.
-                if freshPositiveHandAt(now:now) != nil {standbyCameraGapBeganAt=nil}
-                else if standbyCameraGapBeganAt==nil {standbyCameraGapBeganAt=now}
-                retainDarkStandbyForGap=standbyCameraGapBeganAt.map {now-$0<Recovery.retainedDarkRecoverySeconds} ?? true
+                if let hand=freshPositiveHandAt(now:now),
+                   standbyCameraGapBeganAt.map({now-$0<Recovery.retainedDarkRecoverySeconds}) != false {
+                    standbyCameraGapBeganAt=hand
+                } else if standbyCameraGapBeganAt==nil {standbyCameraGapBeganAt=now}
+                retainDarkStandbyForGap=standbyCameraGapBeganAt.map {now-$0<Recovery.retainedDarkRecoverySeconds}==true
                 // Drop any vacancy proof associated with the earlier clear
                 // view. The retained receipt grants no placement authority.
                 targetEmptyAt=nil;emptyEvidenceAfter=now

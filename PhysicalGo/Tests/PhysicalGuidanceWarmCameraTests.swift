@@ -643,10 +643,16 @@ import Foundation
             rig.now=began+0.2
             try rig.deliver("holding")
             rig.exposure(frame+1,hand:true,valid:false)
-            check(rig.request.sequence==hold.sequence,"Repeated invalid hand does not renew the bounded episode")
-            rig.now=began+2.51
+            check(rig.request.sequence==hold.sequence,"A new positive hand maintains the same dark request")
+            rig.now=began+2.69
             try rig.deliver("holding")
-            check(rig.request.action=="off","Invalid standby evidence has a bounded recovery window")
+            check(rig.request.sequence==hold.sequence,"The last positive hand permits one bounded gap")
+            rig.now=began+2.71
+            if frame==365 {
+                rig.status=try rig.driver("holding")
+                _=rig.exposure(frame+2,hand:true,valid:false)
+            } else {try rig.deliver("holding")}
+            check(rig.request.action=="off","The gap expires from the last positive capture and cannot revive on a late result")
         }
         // N10. Healthy standby is already acknowledged, but the most recent
         // clear exposure predates its 300 ms dark-scene floor.

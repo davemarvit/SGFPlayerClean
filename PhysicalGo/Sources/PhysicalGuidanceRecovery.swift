@@ -90,10 +90,10 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
         var qualifiedFrames=[Double]()
         var retainsWarmHold=false
         var lastPositiveHandAt:Double?
-        // A verified dark hold can outwait a positively observed hand. Only
-        // the time without fresh hand evidence consumes the unknown budget.
+        // A verified dark hold can outwait a positively observed hand.
+        // Bound any renewal to the time of the qualifying exposure.
         var deadline:Double {
-            max(began,lastPositiveHandAt.map {$0+0.2} ?? began)+PhysicalGuidanceRecovery.retainedDarkRecoverySeconds
+            max(began,lastPositiveHandAt ?? began)+PhysicalGuidanceRecovery.retainedDarkRecoverySeconds
         }
         mutating func resetWitnesses() {first=nil;last=nil;count=0;qualifiedFrames.removeAll(keepingCapacity:true)}
         var ready:Bool {count>=3 && first != nil && last != nil && last!-first!>=0.45}
