@@ -6,6 +6,10 @@ Record the workstream, last confirmed result, outstanding failure or missing tes
 
 ## Suggested opening message
 
+For the pending game, [copy the Black 175 L11 prompt](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/f7-controller/Continue-L11.md>). Check the [current handoff](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/f7-controller/Handoff.md>) before using it. The prompt carries no live permission.
+
+For a separate development task, use the following message.
+
 > Continue Physical Go on **[workstream or task]**. Read the current checkpoint and the Workstreams section of ImplementationRoadmap.md. Check the most recent result, open assignments and untested assumptions. Work offline unless I authorize live action. Update the master with what succeeded, what failed and what should happen next.
 
 The dated records below preserve earlier evidence. Use the master for current priorities.
