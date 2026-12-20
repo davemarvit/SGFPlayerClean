@@ -2,7 +2,7 @@
 
 **Earlier cleanup.** Internal free space recovered from 10.4222 GB to 102.7786 GB after Dave authorized removal of eight verified download caches. Dave then authorized removal of redundant local copies. Removed 4,199 generated December 7 replay PNGs (9.554 GB) after complete T9 comparison and independent APFS reconstruction from 29 retained inputs. All camera originals remain local. The immediate free-space reading stayed at 102.2 GB with a pre-cleanup snapshot present. [Replay cleanup](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/local-cleanup/Result.md>) Use T9 whenever possible for completed work and notify Dave. Live recording stays on internal APFS. [Storage recovery](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/Result.md>)
 
-The [integration checklist](IntegrationChecklist.md) records installation and live state. [White M12 and the L11 stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/o17-standby/Result.md#white-174-saved--black-175-l11-pending>) · Build 360 and b9993ec paused. Hold Black 175 L11.
+The [integration checklist](IntegrationChecklist.md) records installation and live state. [Independent alignment checks](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/alignment/Result.md>) · Host a44508f staged. Build 360 and b9993ec paused. Hold Black 175 L11.
 
 ## Ordered active work
 
@@ -10,9 +10,9 @@ The [integration checklist](IntegrationChecklist.md) records installation and li
 
 | Order / ID | Status and next bounded step | Exit evidence |
 | --- | --- | --- |
-| PG-W05 / GEO-05 / CAM-03 | [L11 retry stopped before controller access](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/Result.md#retry-stopped-before-controller-access>) · Repeated matches affect launcher, standby and point checks. The problem recurred before controller access. | Replay exposures 27, 120 and 6039. Confirm independent support and rejection of real shifts before changing admission. |
-| PG-W05 / PLAY-02 / CAM-03 / TEST-01 | Hold Black 175 L11. Both previous admissions are spent. | Require fresh attendance and qualification. Preserve the saved decision, fault, full OFF 71 and evidence, verify sustained cue and physical placement. Retain a future decision from OFF for live validation. |
-| PG-W05 / HOLD-01 / THERM-01 / REC-02 | [White M12 and the L11 stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/o17-standby/Result.md#white-174-saved--black-175-l11-pending>) · Check the standby alignment disagreement and verify b9993ec on an actual one-count transition when observed. | Preserve the first grid refusal, later passing fit and original count reference. Do not infer live validation from the O17 replays. |
+| PG-W05 / GEO-05 / CAM-03 | [Independent alignment checks](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/alignment/Result.md>) · Install and register a44508f with fresh attendance. | Verify preserved rollback, paused build 360, actual alignment and full OFF. Retain original vetoes, clock state and calibration. |
+| PG-W05 / PLAY-02 / CAM-03 / TEST-01 | Hold Black 175 L11 pending the installed host and fresh attendance. | Verify the board, Retry laser while paused, Resume under strict sub-200 ms supervision, verify sustained cue and physical placement. Retain a future decision from OFF for live validation. |
+| PG-W05 / HOLD-01 / THERM-01 / REC-02 | [White M12 and the L11 stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/o17-standby/Result.md#white-174-saved--black-175-l11-pending>) · Check the inherited b9993ec correction on an actual one-count transition when observed. | Preserve the first grid refusal, later passing fit and original count reference. Do not infer live validation from the O17 replays. |
 | PG-W05 / CAM-03 / TIME-01 | Trace the direct analysis delay on both O17 incidents separately. Check exposure age, worker scheduling and contention. | Identify the slow stage before changing timing or workload. Keep the strict under-200 ms cutoff. |
 | PG-W05-C5c.2 / CAM-03 / TIME-01 / TEST-01 | Shadow mode observed 239 complete comparisons in active play, all required full work. Review the M12 human turn and first AI reply in the fresh shadow journal. | Compare paired results and timing. Check coverage in quiet turns, captures, hands, simultaneous lighting changes and moves. Report dropped, late, unmatched and contradicted predictions separately. |
 | PG-W05-C5c.3 / ARCH-02 / PLAY-02 / TIME-01 | Replay the proposed omissions against an independent game and clock state. Exposure agreement alone cannot protect a later witness or press. | Check held-back episodes and the first downstream divergence, including move timing, Pass, cleanup, Take Back, recovery, and incident evidence. |
@@ -116,6 +116,8 @@ Dave accepted the simplified closed-loop direction and asked root to execute wit
 | 20 — PG-W05 / PLAY-02 / GEO-03 / LAS-02, optional capture lighting | **Low priority, deferred by Dave December 18.** [Capture lighting notes](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/capture-screen/Lighting.md>) · Revisit after reliable placement and continued play. Keep screen guidance and camera cleanup independent. | Replay the two preserved N11 batches and test held-out stone surfaces and genuine rivals. Any attended trial must use a new position check and explicit authorization. No interruption to play from missing optional light. |
 
 ## Completed or removed from the active queue
+
+- **December 19 · PG-W05 / GEO-05 / CAM-03 / TEST-01.** [Independent alignment checks](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/alignment/Result.md>) · Qualified a44508f against three original routes, 108 older cases, 45 perturbations and 369 host tests. Live acceptance remains open.
 
 - **PG-W05 / PLAY-02 / CAM-03 / TEST-01 · delayed coordinator change.** [L11 supervisor replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/Result.md>) · Original refusal reproduced, correction and attended runner qualified offline in 86 checks. The saved L11 restart and a naturally occurring later transition remain physical work.
 
@@ -820,6 +822,8 @@ R53 planned-expiry recovery implementation/install subtask (TIME-01, ARCH-02, RE
 6. **Control scope:** use TEST-01 targeted tests and unchanged result/build reuse. Documentation-only maintenance needs link/status checks, not app rebuilds. Root owns hardware; fresh physical pins and applicable attendance/setup checks remain required. No recurring automation or background hardware work is created by this maintenance contract.
 
 ## Priority changes
+
+- **December 19 · PG-W05.** Two consecutive alignment stops before the L11 cue made independent image support a prerequisite for another attempt. Staged a44508f and moved physical validation ahead of further play.
 
 **December 19 · L11 retry.** [L11 retry stopped before controller access](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/Result.md#retry-stopped-before-controller-access>) · Repeated independent image vetoes now block the saved continuation. Prioritize registration across consumers.
 
