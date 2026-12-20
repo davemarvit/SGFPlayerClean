@@ -36,6 +36,19 @@ import ImageIO
         }
         let large=GrayFrame(width:4_194_305,height:1,pixels:Array(repeating:127,count:4_194_305))
         check(large.preparingPatchSamples().preparedPatchBytes==0,"Optional reference cache exceeded its memory limit")
+        let wide=GrayFrame(width:4097,height:1,pixels:(0..<4097).map{UInt8(truncatingIfNeeded:$0)})
+        var checkpoints=0
+        let cancelled=wide.preparingPatchSamples(while:{
+            checkpoints+=1
+            return checkpoints<4
+        })
+        check(cancelled==nil && checkpoints==4 && wide.preparedPatchBytes==0,
+              "Preparation ignored cancellation within a wide scanline or exposed incomplete sums")
+        let preparedWide=wide.preparingPatchSamples()
+        for x in [0,1023,1024,1025,4095,4096] {
+            let point=ImagePoint(x:Double(x)/4096,y:0)
+            check(wide.patchMean(point)==preparedWide.patchMean(point),"Preparation changed a sum across scanline chunks")
+        }
 
         struct Meta:Decodable {let calibration:BoardCalibration,referenceCalibration:BoardCalibration;let threshold:Double}
         let fixture=URL(fileURLWithPath:"PhysicalGo/Tests/Fixtures/A18HandOutline")
@@ -50,8 +63,17 @@ import ImageIO
                 trackingState:EstablishedStoneTracker(),trackingExpected:[],trackingContext:"prepared reference test",
                 trackingManualPoints:[],trackingFresh:true,trackingTime:ProcessInfo.processInfo.systemUptime)
         }
-        func submit(_ ref:GrayFrame?) async -> CameraAnalysisPipeline.Output {
-            await withCheckedContinuation { continuation in pipeline.submit(input(ref)) {continuation.resume(returning:$0)} }
+        func submit(_ ref:GrayFrame?,using worker:CameraAnalysisPipeline?=nil) async -> CameraAnalysisPipeline.Output {
+            await withCheckedContinuation { continuation in
+                (worker ?? pipeline).submit(input(ref)) {continuation.resume(returning:$0)}
+            }
+        }
+        func waitUntilPrepared(_ worker:CameraAnalysisPipeline,_ ref:GrayFrame) async throws ->Bool {
+            for _ in 0..<100 {
+                if worker.referencePreparedForTesting(ref.patchIdentity) {return true}
+                try await Task.sleep(nanoseconds:20_000_000)
+            }
+            return false
         }
         func evidence(_ view:BoardObservation?)throws->Data {
             let view=view!,encoder=JSONEncoder();encoder.outputFormatting=[.sortedKeys]
@@ -76,6 +98,74 @@ import ImageIO
         _=await submit(nil)
         let restored=await submit(reference)
         check(try restored.preparedReferenceBytes==0 && (evidence(restored.result))==direct,"Clearing the reference retained an obsolete cache")
+
+        func signalled(_ semaphore:DispatchSemaphore, timeout:Double=5) async -> Bool {
+            await withCheckedContinuation { continuation in
+                DispatchQueue.global().async {
+                    continuation.resume(returning:semaphore.wait(timeout:.now()+timeout) == .success)
+                }
+            }
+        }
+        let preparationStarted=DispatchSemaphore(value:0),continuePreparation=DispatchSemaphore(value:0)
+        let checkingForeground=DispatchSemaphore(value:0),preparationResumed=DispatchSemaphore(value:0)
+        let yielding=CameraAnalysisPipeline(prepareReference:{ frame,checkpoint in
+            guard checkpoint() else {return nil}
+            preparationStarted.signal()
+            continuePreparation.wait()
+            checkingForeground.signal()
+            guard checkpoint() else {return nil}
+            preparationResumed.signal()
+            return frame.preparingPatchSamples(while:checkpoint)
+        })
+        _=await submit(reference,using:yielding)
+        check(await signalled(preparationStarted),"Initial preparation never started")
+        let foregroundStarted=DispatchSemaphore(value:0),finishForeground=DispatchSemaphore(value:0)
+        let duringYield:CameraAnalysisPipeline.Output=await withCheckedContinuation { continuation in
+            yielding.submit(input(reference),workerSafety:{ _ in
+                foregroundStarted.signal()
+                finishForeground.wait()
+            }) {continuation.resume(returning:$0)}
+            check(foregroundStarted.wait(timeout:.now()+5) == .success,"Foreground analysis waited for preparation")
+            continuePreparation.signal()
+            check(checkingForeground.wait(timeout:.now()+5) == .success,"Preparation did not reach the foreground checkpoint")
+            check(preparationResumed.wait(timeout:.now()+0.05) == .timedOut,"Preparation ran during foreground analysis")
+            finishForeground.signal()
+        }
+        check(try duringYield.preparedReferenceBytes==0 && evidence(duringYield.result)==direct,
+              "Foreground analysis lost cold-reference evidence while preparation yielded")
+        check(await signalled(preparationResumed),"The same attempt did not resume after foreground analysis")
+        check(try await waitUntilPrepared(yielding,reference),"Preparation needed another frame to finish after yielding")
+        check(await signalled(preparationStarted, timeout:0) == false,"Same-reference foreground work restarted preparation")
+
+        let obsoleteReady=DispatchSemaphore(value:0),releaseObsolete=DispatchSemaphore(value:0)
+        let obsoleteCancelled=DispatchSemaphore(value:0),replacementStarted=DispatchSemaphore(value:0)
+        let finishReplacement=DispatchSemaphore(value:0)
+        var firstAttempt=true // Accessed only on the worker's serial preparation queue.
+        let replacing=CameraAnalysisPipeline(prepareReference:{ frame,checkpoint in
+            if firstAttempt {
+                firstAttempt=false
+                let obsolete=frame.preparingPatchSamples(while:checkpoint)
+                obsoleteReady.signal()
+                releaseObsolete.wait()
+                if !checkpoint() {obsoleteCancelled.signal()}
+                // Simulate a result that was already computed before invalidation.
+                return obsolete
+            }
+            replacementStarted.signal()
+            finishReplacement.wait()
+            return frame.preparingPatchSamples(while:checkpoint)
+        })
+        _=await submit(reference,using:replacing)
+        check(await signalled(obsoleteReady),"First preparation did not reach publication")
+        _=await submit(nil,using:replacing)
+        let coldAgain=await submit(reference,using:replacing)
+        check(coldAgain.preparedReferenceBytes==0,"Restoring a cleared reference reused obsolete work")
+        releaseObsolete.signal()
+        check(await signalled(obsoleteCancelled),"Clear and restore did not cancel the first preparation")
+        check(await signalled(replacementStarted),"Restored reference did not start a new preparation")
+        check(!replacing.referencePreparedForTesting(reference.patchIdentity),"Superseded preparation published against the restored identity")
+        finishReplacement.signal()
+        check(try await waitUntilPrepared(replacing,reference),"The last reference did not finish preparing")
         print("PASS: \(checks) exact reference sampling, invalidation, memory-bound and asynchronous pipeline checks")
     }
 }

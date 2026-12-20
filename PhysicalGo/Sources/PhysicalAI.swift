@@ -99,7 +99,7 @@ final class AIHandClock: @unchecked Sendable {
     static let stablePositionSpan=0.45
     static let stablePositionMaximumGap=0.6
     struct Failure: LocalizedError {let message: String; var errorDescription: String? {message}}
-    struct SavedMove: Codable {let point: Int?; var decisionReceivedAtUnix: Double?}
+    struct SavedMove: Codable, Equatable {let point: Int?; var decisionReceivedAtUnix: Double?}
     struct AppearanceFrame {
         let frame:GrayFrame
         // The color image carries the detector's pixel identity. Keep it
@@ -128,6 +128,7 @@ final class AIHandClock: @unchecked Sendable {
         let context:String
         var epoch:UUID
         var recheckAfterEngineFailure=false
+        var samples: AIResumeSamples?
     }
     struct ManualPlacementReceipt: Codable, Equatable {
         let id:UUID
@@ -228,6 +229,42 @@ final class AIHandClock: @unchecked Sendable {
     private let directory: URL
     private let practiceStore:PhysicalAIPracticeStore
     private var currentSnapshotData:Data?
+    private let resumeWork = AIResumePreparation()
+    private var lastBoard: AIResumeCheckpoint.Board?
+    private(set) var restoredCheckpoint = false
+    private(set) var boardReuses = 0
+    var preparingResume: Bool { resumeWork.running }
+    var hasPreparedHistory: Bool { appearanceAnchor?.samples != nil }
+    func cancelResumePreparation() { resumeWork.cancel() }
+
+    // Only start optional work after durable Pause. A dark or verified
+    // observation is never inferred from the existence of this record.
+    private func preparePausedGame() {
+        guard phase == .paused, let saved=snapshot, !saved.ended, !takeBackAwaitingBoard,
+              saved.guidanceInterruption == nil, saved.laserRecheckReason == nil,
+              let data=currentSnapshotData, let board=lastBoard else { return }
+        let epoch = laser.frames.streamEpoch
+        let context = laser.cameraContext
+        let source = appearanceAnchor.flatMap { anchor -> AppearanceFrame? in
+            guard anchor.session == saved.id, anchor.epoch == epoch,
+                  anchor.context == context, anchor.cells == verifiedCells,
+                  anchor.samples == nil, !appearanceNeedsRequalification else { return nil }
+            return anchor.image
+        }
+        resumeWork.schedule(directory:directory,data:data,saved:saved,board:board,image:source,
+            valid: { [weak self] in
+                guard let self else { return false }
+                return self.phase == .paused && self.currentSnapshotData == data &&
+                    self.laser.frames.streamEpoch == epoch && self.laser.cameraContext == context
+            }, receive: { [weak self] samples in
+                guard let self, let samples, let anchor=self.appearanceAnchor,
+                      anchor.session == saved.id, anchor.epoch == epoch, anchor.context == context,
+                      anchor.cells == self.verifiedCells, !self.appearanceNeedsRequalification,
+                      anchor.image.frame.patchIdentity == samples.identity,
+                      anchor.image.calibration == samples.calibration else { return }
+                self.appearanceAnchor?.samples = samples
+            })
+    }
     @Published private(set) var practiceError:String?
     private let recognitionTrace: AIRecognitionTrace?
     private let generate: Generate
@@ -298,6 +335,7 @@ final class AIHandClock: @unchecked Sendable {
     var resumeAfterRecalibration:(()->Bool)?
 
     func archiveForNewSetup()->Bool {
+        cancelResumePreparation()
         guard let original=snapshot else {return !loadFailed}
         guard original.practiceTest==nil else {return false}
         let archive=directory.appendingPathComponent(original.id.uuidString+".json")
@@ -347,6 +385,7 @@ final class AIHandClock: @unchecked Sendable {
     var fastTestMode: Bool {(snapshot?.ended == false ? snapshot?.settings.fastTestMode:draft.fastTestMode) == true}
     var canChangeTestMode: Bool {!hasGame || [.paused,.finished,.failed].contains(phase)}
     func setFastTestMode(_ enabled:Bool) {
+        cancelResumePreparation()
         guard canChangeTestMode else {return}
         testWorker.stop()
         if var s=snapshot,!s.ended {
@@ -391,6 +430,7 @@ final class AIHandClock: @unchecked Sendable {
         }
         if persistSettings {centeringEnabled=UserDefaults.standard.bool(forKey:"PhysicalGo.laserCentering")}
         self.laser.onHardFault = { [weak self] event in self?.pauseForGuidanceFault(event) }
+        self.laser.onResumeWorkInvalidated = { [weak self] in self?.cancelResumePreparation() }
         let url=self.directory.appendingPathComponent("current.json")
         if FileManager.default.fileExists(atPath:url.path) {
             do {
@@ -398,12 +438,22 @@ final class AIHandClock: @unchecked Sendable {
                 let saved=try JSONDecoder().decode(Snapshot.self,from:savedData)
                 guard saved.settings.valid else {throw Failure(message:"Invalid saved AI game settings.")}
                 let player=SGFPlayer();var empty=Self.game(saved);empty.moves=[];player.load(game:empty)
-                for move in saved.moves {
+                var before = [String]()
+                for (index,move) in saved.moves.enumerated() {
+                    if index == saved.moves.count-1 {
+                        before=player.board.grid.flatMap{$0}.map{$0?.rawValue ?? "empty"}
+                    }
                     if let p=move.point, !(0..<saved.settings.size*saved.settings.size).contains(p) {throw Failure(message:"Invalid saved AI move.")}
                     guard !player.lastTwoMovesWerePasses, player.tryPlayMove(color:player.turn,x:move.point.map{$0%saved.settings.size} ?? -1,y:move.point.map{$0/saved.settings.size} ?? -1) == nil else {throw Failure(message:"The saved AI game has invalid history.")}
                 }
                 currentSnapshotData=savedData
-                snapshot=saved;draft=saved.settings;refreshBoard()
+                snapshot=saved;draft=saved.settings
+                let after=player.board.grid.flatMap{$0}.map{$0?.rawValue ?? "empty"}
+                let legal=AIResumeCheckpoint.Board(before:saved.moves.isEmpty ? after:before,after:after)
+                let checked=AIResumeCheckpoint.validated(in:self.directory,saved:saved,data:savedData,legal:legal)
+                restoredCheckpoint = checked != nil
+                // Even a missing hint need not replay the same legal game twice.
+                refreshBoard(reusing:checked ?? legal)
                 if let reason=saved.laserRecheckReason ?? saved.guidanceInterruption {self.laser.restoreGameFaultRequirement(reason)}
                 if let verified=saved.verifiedPosition,verified.cells.count==cells.count,
                    verified.cells.allSatisfy({["empty","black","white"].contains($0)}),!verified.cameraContext.isEmpty {
@@ -415,6 +465,7 @@ final class AIHandClock: @unchecked Sendable {
                     ? "AI game preserved after a laser interruption. Resolve the issue and recheck the laser before Resume."
                     : "AI game restored. Resume to verify the physical board."
                 if takeBackAwaitingBoard {status="Move taken back. Match the physical board to the game before resuming."}
+                if !restoredCheckpoint { preparePausedGame() }
             } catch {self.error="Could not open saved AI game: \(error.localizedDescription)";loadFailed=true;phase = .failed}
         }
     }
@@ -436,6 +487,7 @@ final class AIHandClock: @unchecked Sendable {
         return SGFWriter.serialize(SGFTree(branches:[.init(sequence:nodes)]))
     }
     private func save(_ value: Snapshot,clock: PhysicalAITiming? = nil)throws {
+        cancelResumePreparation()
         var s=value;s.timing=(clock ?? timing).saved(at:uptime())
         s.laserRecheckReason=laser.gameFaultRecheckReason
         s.verifiedPosition=s.takeBackNeedsBoardCheck == true ? nil : verifiedCells.flatMap {cells in
@@ -446,16 +498,34 @@ final class AIHandClock: @unchecked Sendable {
         let data=try JSONEncoder().encode(s)
         try data.write(to:directory.appendingPathComponent("current.json"),options:.atomic)
         if let clock {timing=clock}
-        currentSnapshotData=data;snapshot=s;refreshBoard()
+        // Identical legal moves and rules imply identical before/after
+        // boards. Re-apply pending placement and cleanup from the NEW save.
+        let reusable = snapshot.flatMap { previous -> AIResumeCheckpoint.Board? in
+            guard previous.id == s.id, previous.settings == s.settings, previous.moves == s.moves,
+                  previous.takeBackNeedsBoardCheck != true, s.takeBackNeedsBoardCheck != true else { return nil }
+            return lastBoard
+        }
+        currentSnapshotData=data;snapshot=s;refreshBoard(reusing:reusable)
         try Self.sgf(s).write(to:directory.appendingPathComponent(s.id.uuidString+".sgf"),atomically:true,encoding:.utf8)
     }
-    private func refreshBoard() {
-        guard let s=snapshot else {return}
-        let player=SGFPlayer();player.load(game:Self.game(s));player.seek(to:s.moves.count)
-        cells=player.board.grid.flatMap{$0}.map{$0?.rawValue ?? "empty"}
-        if !s.moves.isEmpty {player.seek(to:s.moves.count-1)}
-        let before=player.board.grid.flatMap{$0}.map{$0?.rawValue ?? "empty"}
-        lastCapturePoints=cells.indices.filter {before[$0] != "empty" && cells[$0] == "empty"}
+    private func refreshBoard(reusing prepared:AIResumeCheckpoint.Board?=nil) {
+        guard let s=snapshot else {lastBoard=nil;return}
+        let pair:AIResumeCheckpoint.Board
+        if let prepared {
+            pair=prepared
+            boardReuses += 1
+        } else {
+            let player=SGFPlayer();player.load(game:Self.game(s))
+            // Seek forward once. Seeking backward replays the whole history.
+            player.seek(to:max(0,s.moves.count-1))
+            let before=player.board.grid.flatMap{$0}.map{$0?.rawValue ?? "empty"}
+            player.seek(to:s.moves.count)
+            pair = .init(before:before,after:player.board.grid.flatMap{$0}.map{$0?.rawValue ?? "empty"})
+        }
+        lastBoard=pair
+        cells=pair.after
+        let before=pair.before
+        lastCapturePoints=pair.captures
         referenceCells=s.pendingPlacement ? before:cells
         if let saved=s.captureIndication,saved.moveNumber==s.moves.count,!s.ended,!lastCapturePoints.isEmpty,
            saved.acceptedAtUnix.isFinite,saved.acceptedAtUnix>0 {
@@ -474,6 +544,7 @@ final class AIHandClock: @unchecked Sendable {
         !loadFailed && !active && snapshot?.practiceTest != nil && [.paused,.finished].contains(phase)
     }
     @discardableResult func loadPracticePosition(_ position:PhysicalAIPracticePosition)->Bool {
+        cancelResumePreparation()
         guard canLoadPracticePosition else {practiceError="Pause the game before loading a test position. Return from the current test before choosing another.";return false}
         do {
             let id=UUID(),prepared=try practiceStore.prepare(position:position,testID:id,previousGameID:snapshot?.id,
@@ -491,6 +562,7 @@ final class AIHandClock: @unchecked Sendable {
         } catch {practiceError="Could not load test position. The current game is unchanged. "+error.localizedDescription;return false}
     }
     @discardableResult func returnFromPracticePosition()->Bool {
+        cancelResumePreparation()
         guard canReturnFromPracticePosition,let current=snapshot,let context=current.practiceTest,
               context.testID==current.id,let currentData=currentSnapshotData else {practiceError="Pause the current test before returning to its saved game.";return false}
         do {
@@ -536,6 +608,7 @@ final class AIHandClock: @unchecked Sendable {
         syncGuidance()
     }
     @discardableResult func start(startPaused:Bool=false)->Bool {
+        cancelResumePreparation()
         if let blocker=setupPlayBlocker?() {status=blocker;return false}
         defer {syncGuidance()}
         guard snapshot?.practiceTest==nil else {status="Return from the test position before starting another game.";return false}
@@ -577,8 +650,9 @@ final class AIHandClock: @unchecked Sendable {
         cancel(preserveIdleTestWorker:true,preserveAppearance:true,preserveHumanClockPress:true)
         if let s=snapshot {do {try save(s)} catch {fail(error.localizedDescription);return}}
         status="AI game paused. Resume when the board is ready."
+        preparePausedGame()
     }
-    func shutdown() {pause();humanClockPress=nil;testWorker.stop()}
+    func shutdown() {pause();cancelResumePreparation();humanClockPress=nil;testWorker.stop()}
     var canTakeBack: Bool {
         guard let snapshot,!snapshot.ended,!snapshot.moves.isEmpty,!loadFailed else {return false}
         return active || phase == .paused
@@ -595,6 +669,7 @@ final class AIHandClock: @unchecked Sendable {
     @discardableResult func takeBack() -> Bool {
         guard canTakeBack else {return false}
         if active {pause()}
+        cancelResumePreparation()
         guard phase == .paused,var saved=snapshot,let currentSnapshotData else {return false}
         let current=directory.appendingPathComponent("current.json")
         let beforeCount=saved.moves.count
@@ -861,6 +936,7 @@ final class AIHandClock: @unchecked Sendable {
         guard let recovery=appearanceRecovery,recovery.count>=3,stamp-recovery.first>=0.45 else {return false}
         // Keep the original pixels and labels. Only the comparison's authority
         // epoch changes; neither the broker nor physical-OFF proof is modified.
+        appearanceAnchor?.samples=nil
         appearanceAnchor?.epoch=image.epoch;appearanceRecovery=nil;appearanceNeedsRequalification=false
         traceRecognition("appearance_history_requalified",details:["matchingPoints":agreement.matching,
             "comparedPoints":agreement.compared,"maximumGridDisplacementCells":agreement.maximumGridDisplacementCells])
@@ -886,7 +962,8 @@ final class AIHandClock: @unchecked Sendable {
             let prior=verifiedCells[point]
             if prior=="empty",cells[point]=="empty",reading.occupancy == .empty,reading.confidence>=0.8,
                !observationWeakWhiteChallenges.contains(point) {continue}
-            guard let before=HistoryAppearancePatch.sample(anchor.image.frame,anchor.image.calibration,point),
+            guard let before=anchor.samples?.patch(anchor.image,point) ??
+                    HistoryAppearancePatch.sample(anchor.image.frame,anchor.image.calibration,point),
                   let after=HistoryAppearancePatch.sample(image.frame,image.calibration,point) else {continue}
             let matches=before.matches(after)
             func hasLocalChange(toward color:Occupancy?=nil) -> Bool {
@@ -1047,6 +1124,7 @@ final class AIHandClock: @unchecked Sendable {
             offer.physicalOffConfirmationID==authority.confirmationID
     }
     @discardableResult func beginManualPlacement(orientation:Int)->ManualPlacementOffer? {
+        cancelResumePreparation()
         cancelManualPlacement()
         guard let s=snapshot,let p=pendingPoint,let decision=s.moves.last?.decisionReceivedAtUnix,
               let history=manualHistoryIdentity,let authority=reviewedManualAuthority else {
@@ -1061,6 +1139,7 @@ final class AIHandClock: @unchecked Sendable {
     }
     func cancelManualPlacement() {if manualPlacementOffer != nil {manualPlacementOffer=nil}}
     @discardableResult func confirmManualPlacement(_ offer:ManualPlacementOffer,orientation:Int)->Bool {
+        cancelResumePreparation()
         defer {syncGuidance()}
         guard manualPlacementOffer==offer,manualOfferMatches(offer,orientation:orientation),
               let authority=reviewedManualAuthority,authority.frameID>=offer.openingFrameID,
@@ -1102,6 +1181,7 @@ final class AIHandClock: @unchecked Sendable {
         return true
     }
     func confirmLaserPhysicallyOff() {
+        cancelResumePreparation()
         guard canConfirmLaserPhysicallyOff,let saved=snapshot else {return}
         laser.setEnabled(false) // User confirmation is distinct from a driver OFF receipt.
         if laser.canConfirmPhysicalOffWithCamera(),
@@ -1110,6 +1190,7 @@ final class AIHandClock: @unchecked Sendable {
         } else {status="Wait for a fresh, clear camera view, then choose Continue without laser again. The game remains paused."}
     }
     func resume() {
+        cancelResumePreparation()
         if let blocker=setupPlayBlocker?() {status=blocker;return}
         defer {syncGuidance()}
         guard var s=snapshot,[.paused,.failed].contains(phase),!loadFailed else {return}
@@ -1156,6 +1237,7 @@ final class AIHandClock: @unchecked Sendable {
         }
     }
     func finish(resign: Bool = false) {
+        cancelResumePreparation()
         defer {syncGuidance()}
         guard var s=snapshot,!s.ended else {return}
         cancel();timing.pause(at:uptime());s.ended=true;s.pendingPlacement=false;s.pendingCaptureCleanup=false;s.captureIndication=nil
@@ -1165,6 +1247,7 @@ final class AIHandClock: @unchecked Sendable {
         catch {fail(error.localizedDescription)}
     }
     func interruptObservation(reason:String="state_reset",preserveGuidance:Bool=false) {
+        cancelResumePreparation()
         invalidateTakeBackEvidence()
         resetBoardWitness(reason:reason,preserveGuidance:preserveGuidance)
         emptyRestorationWitnesses.removeAll()
@@ -1283,6 +1366,7 @@ final class AIHandClock: @unchecked Sendable {
             context:context,epoch:epoch,estimate:exit,observedAt:stamp,elapsed:timing.elapsed(black:human == .black,at:exit.time))
     }
     private func cancel(preserveIdleTestWorker:Bool=false,preserveAppearance:Bool=false,preserveHumanClockPress:Bool=false) {
+        cancelResumePreparation()
         if !preserveHumanClockPress || !humanClockPressIsCurrent {humanClockPress=nil}
         if !preserveHumanClockPress {clockPlacementFirstSeen.removeAll();clockUnchangedAt = -Double.infinity}
         let keep=preserveAppearance && appearanceAnchor?.context==laser.cameraContext && appearanceAnchor?.session==snapshot?.id
@@ -1432,6 +1516,9 @@ final class AIHandClock: @unchecked Sendable {
         }
     }
     func consume(_ observation: BoardObservation, now: Double,appearance:AppearanceFrame?=nil) {
+        if observation.handObstructed != false || observation.lightingBlocked || !observation.manualPoints.isEmpty {
+            cancelResumePreparation()
+        }
         defer {syncGuidance()}
         guard !takeBackAwaitingBoard else {return}
         opticalProofCache=nil

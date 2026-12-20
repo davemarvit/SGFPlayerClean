@@ -49,6 +49,8 @@ SUITES = {
     'ai-fresh-empty-neighbor-test': Suite('PhysicalAIFreshEmptyNeighborTests','app',('Tests/PhysicalAIFreshEmptyNeighborTests.swift',),optimized=False),
     'ai-history-continuation-test': Suite('PhysicalAIHistoryContinuationTests','app',('Tests/PhysicalAIHistoryContinuationTests.swift',),optimized=False),
     'ai-manual-placement-test': Suite('PhysicalAIManualPlacementTests','app',('Tests/PhysicalAIManualPlacementTests.swift',),optimized=False,extra=('Tests/Support/IsolatedExperimentModel.swift',)),
+    'resume-latency-test': Suite('ResumeLatencyTests','app',('Tests/ResumeLatencyTests.swift',),optimized=False),
+    'resume-checkpoint-test': Suite('ResumeCheckpointTests','app',('Tests/ResumeCheckpointTests.swift',),optimized=False),
     'ai-take-back-test': Suite('PhysicalAITakeBackTests','app',('Tests/PhysicalAITakeBackTests.swift',),optimized=False),
     'qualification-loss-capture-test': Suite('QualificationLossCaptureTests','app',('Tests/QualificationLossCaptureTests.swift',),optimized=False),
     'diagnostic-storage-budget-test': Suite('DiagnosticStorageBudgetTests','app',('Tests/DiagnosticStorageBudgetTests.swift',),optimized=False),

@@ -9,9 +9,12 @@ final class CameraAnalysisPipeline {
 
     private static let heartbeatEnabled = !UserDefaults.standard.bool(forKey:"DisableLightweightCameraHeartbeat")
     private let handPose: (CGImage, BoardCalibration) -> HandMotionPose?
+    private let prepareReference: (GrayFrame, ()->Bool) -> GrayFrame?
 
-    init(handPose: @escaping (CGImage, BoardCalibration) -> HandMotionPose? = BoardHandDetector.pose) {
+    init(handPose: @escaping (CGImage, BoardCalibration) -> HandMotionPose? = BoardHandDetector.pose,
+         prepareReference: @escaping (GrayFrame, ()->Bool) -> GrayFrame? = {$0.preparingPatchSamples(while:$1)}) {
         self.handPose = handPose
+        self.prepareReference = prepareReference
     }
 
     struct Input {
@@ -174,6 +177,54 @@ final class CameraAnalysisPipeline {
     private var latestReference:GrayFrame?
     private var preparedReference:GrayFrame?
     private var preparationInFlight=false
+    private let referencePreparation=ReferencePreparation()
+
+    /// Only the utility worker waits. It keeps completed sums while foreground
+    /// pixels are busy and drops the attempt when its input is superseded.
+    private final class ReferencePreparation {
+        private let condition=NSCondition()
+        private var foregroundWork=0
+        private var cancelled=false
+
+        func beginForegroundWork() {
+            condition.lock()
+            foregroundWork+=1
+            condition.unlock()
+        }
+
+        func endForegroundWork() {
+            condition.lock()
+            foregroundWork-=1
+            if foregroundWork==0 {condition.signal()}
+            condition.unlock()
+        }
+
+        func beginPreparation() {
+            condition.lock()
+            cancelled=false
+            condition.unlock()
+        }
+
+        func cancel() {
+            condition.lock()
+            cancelled=true
+            condition.signal()
+            condition.unlock()
+        }
+
+        var isCancelled:Bool {
+            condition.lock()
+            defer {condition.unlock()}
+            return cancelled
+        }
+
+        func waitForForegroundWork()->Bool {
+            condition.lock()
+            defer {condition.unlock()}
+            while foregroundWork>0 && !cancelled {condition.wait()}
+            return !cancelled
+        }
+    }
     private struct PendingSafety {
         let input:Input
         let scope:String
@@ -216,8 +267,12 @@ final class CameraAnalysisPipeline {
         }
         let expires=captured+Self.directLifetime
         let result=PixelResult()
-        let work=DispatchWorkItem { [pixelSlot,poseSlot,handPose] in
-            defer {pixelSlot.signal()}
+        referencePreparation.beginForegroundWork()
+        let work=DispatchWorkItem { [pixelSlot,poseSlot,handPose,referencePreparation] in
+            defer {
+                referencePreparation.endForegroundWork()
+                pixelSlot.signal()
+            }
             guard ProcessInfo.processInfo.systemUptime<expires else {return}
             result.analysis=Self.processed(input,safetyOnly:true,scope:scope,reusable:candidate,
                                            handPose:handPose,poseSlot:poseSlot,safety:{result.evidence=$0})
@@ -339,11 +394,15 @@ final class CameraAnalysisPipeline {
         let submitted=ProcessInfo.processInfo.systemUptime
         traceJob(input,route:"full",outcome:"queued",submitted:submitted)
         fullQueue.async {
+            self.referencePreparation.beginForegroundWork()
             let cacheScope=safetyScope
             let (input,reusable)=self.queue.sync { () -> (Input,RawDetectorEntry?) in
                 var snapshot=self.continuing(input,scope:safetyScope)
+                if self.latestReference?.patchIdentity != snapshot.reference?.patchIdentity {
+                    self.referencePreparation.cancel()
+                    self.preparedReference=nil
+                }
                 self.latestReference=snapshot.reference
-                if self.preparedReference?.patchIdentity != snapshot.reference?.patchIdentity {self.preparedReference=nil}
                 if let prepared=self.preparedReference {snapshot.reference=prepared}
                 guard let cacheScope else {self.rawDetectorEntry=nil;return (snapshot,nil)}
                 let entry=self.takeRawDetectorEntry(image:snapshot.target,scope:cacheScope,capturedAt:snapshot.originalCaptureUptime)
@@ -377,6 +436,7 @@ final class CameraAnalysisPipeline {
                     safety(evidence)
                 }}
             })
+            self.referencePreparation.endForegroundWork()
             let outcome=processed.cacheOutcome
             self.queue.async {
                 if cacheScope != nil {self.recordRawDetectorCache(outcome,input:input)}
@@ -433,11 +493,15 @@ final class CameraAnalysisPipeline {
     private func prepareReferenceIfNeeded() {
         guard !preparationInFlight,preparedReference==nil,let reference=latestReference else {return}
         preparationInFlight=true
+        referencePreparation.beginPreparation()
         preparationQueue.async {
-            let prepared=reference.preparingPatchSamples()
+            let prepared=self.prepareReference(reference,self.referencePreparation.waitForForegroundWork)
             self.queue.async {
                 self.preparationInFlight=false
-                if self.latestReference?.patchIdentity==prepared.patchIdentity {self.preparedReference=prepared}
+                if let prepared,!self.referencePreparation.isCancelled,
+                   self.latestReference?.patchIdentity==prepared.patchIdentity {
+                    self.preparedReference=prepared
+                }
                 self.prepareReferenceIfNeeded()
             }
         }

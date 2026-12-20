@@ -98,6 +98,23 @@ import Foundation
   let undisputedAgain=cacheAI.opticalHistoryEvidence(cacheObservation,image:cacheImage,weak:[])
   check(!undisputed.occupied.contains(41) && disputed.occupied.contains(41) && !undisputedAgain.occupied.contains(41),
         "Same-frame manual and active challenge sets cannot reuse an inapplicable optical result")
+  // Use a real Pause and the production idle worker. A verified anchor
+  // may accelerate the prior half only. The current board is still unknown.
+  for extra in [false,true] {
+   let ai=fixture(extra ? "prepared-conflict":"prepared-reply")
+   prepare(ai);ai.resume()
+   for _ in 0..<5 {feed(ai,image:original,unknown:[30,31,39])}
+   check(ai.phase == .human,"Prepared comparison requires an initial verified position")
+   ai.pause()
+   for _ in 0..<300 where ai.preparingResume {try await Task.sleep(nanoseconds:10_000_000)}
+   check(ai.phase == .paused && ai.hasPreparedHistory,"Idle preparation attached the historical patches")
+   ai.resume()
+   check(ai.phase == .checking && ai.snapshot!.moves.count==2,"Warm Resume still requires a fresh board")
+   let view=extra ? pixels(black:[10,42,43]):nextBlack
+   for _ in 0..<7 {feed(ai,image:view,black:true,unknown:[30,31,32,33,39,50,51],shapeQuality:0.89,secondBlack:extra)}
+   check(ai.snapshot!.moves.count==(extra ? 2:3),"Prepared history changed the single and competing placement rules")
+   ai.shutdown()
+  }
   let natural=fixture("natural");prepare(natural);natural.resume()
   for _ in 0..<5 {feed(natural,image:original,unknown:[30,31,39])}
   check(natural.phase == .human && !natural.snapshot!.pendingPlacement && natural.snapshot!.moves.count==2,"Known target verifies naturally through weak off-target White and UNKNOWN old cells")

@@ -46,6 +46,7 @@ import CoreGraphics
     let directory:URL
     let frames:PhysicalLaserFrameBroker
     var setupConnectionBlocker:(()->String?)?
+    var onResumeWorkInvalidated:(()->Void)?
     var onHardFault:((HardFault)->Void)?
     var onTargetIndicated:((Target)->Void)?
     var onRequestPublished:((Request)->Void)?
@@ -155,11 +156,12 @@ import CoreGraphics
     }
 
     func restoreGameFaultRequirement(_ reason:String) {send(.restoreFault(reason))}
-    func setStandbyEnabled(_ value:Bool) {send(.standby(value))}
+    func setStandbyEnabled(_ value:Bool) {onResumeWorkInvalidated?();send(.standby(value))}
     func setPlaySession(_ value:PlaySession?) {send(.playSession(value))}
     var setupResetIsIdle: Bool {control.inspect { $0.setupResetIsIdle }}
-    func resetSetupAuthority() {send(.resetSetup)}
+    func resetSetupAuthority() {onResumeWorkInvalidated?();send(.resetSetup)}
     func setEnabled(_ value:Bool) {
+        onResumeWorkInvalidated?()
         if value,let reason=setupConnectionBlocker?() {message=reason;return}
         send(.enabled(value))
     }
@@ -186,8 +188,8 @@ import CoreGraphics
     func verifyCaptureTarget(capturedAt:Double,now:Double) {send(.verify(.capture,capturedAt:capturedAt,now:now))}
     func verifyCalibration(capturedAt:Double,now:Double) {send(.verify(.calibration,capturedAt:capturedAt,now:now))}
     func resetHandRecoveryEvidence() {send(.resetHandEvidence)}
-    func invalidateCamera(cause:String = #function) {send(.invalidateCamera(cause))}
-    func cameraStreamChanged() {send(.streamChanged)}
+    func invalidateCamera(cause:String = #function) {onResumeWorkInvalidated?();send(.invalidateCamera(cause))}
+    func cameraStreamChanged() {onResumeWorkInvalidated?();send(.streamChanged)}
     func diagnosticFrame(capturedAt:Double)->PhysicalLaserFrameBroker.Frame? {control.inspect {$0.diagnosticFrame(capturedAt:capturedAt)}}
     func noteFrame(_ frame:PhysicalLaserFrameBroker.Frame?) {send(.frame(frame))}
     func suppress(_ why:String) {send(.suppress(why))}

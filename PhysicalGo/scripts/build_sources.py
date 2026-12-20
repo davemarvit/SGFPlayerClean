@@ -19,7 +19,7 @@ DEPENDENCIES = {
     'Sources/AIRecognitionTrace.swift': ('Sources/HandOutlineTracker.swift','Sources/BoardVision.swift','Sources/PlacementAmbiguityDiagnostic.swift'),
     'Sources/PhysicalBoardTransitionEvidence.swift': ('Sources/KnownPendingWhiteEvidence.swift','Sources/ShiftedStoneEvidence.swift','Sources/OrdinaryMoveHistory.swift'),
     'Sources/KnownPendingWhiteEvidence.swift': ('Sources/BoardVision.swift','Sources/HistoryAppearancePatch.swift'),
-    'Sources/PhysicalAI.swift': ('Sources/EdgeBlackPlacementEvidence.swift','Sources/AppearanceAnchorRecovery.swift','Sources/HistoryAppearancePatch.swift','Sources/KnownPendingWhiteEvidence.swift','Sources/PhysicalAICheckingProgress.swift','Sources/AIRecognitionTrace.swift','Sources/PhysicalCaptureGuidance.swift','Sources/PhysicalLatencyTrace.swift','Sources/PhysicalIllegalMoveWarning.swift','Sources/PhysicalAIPracticePosition.swift','Sources/PhysicalAITakeBack.swift'),
+    'Sources/PhysicalAI.swift': ('Sources/AIResumeCheckpoint.swift','Sources/EdgeBlackPlacementEvidence.swift','Sources/AppearanceAnchorRecovery.swift','Sources/HistoryAppearancePatch.swift','Sources/KnownPendingWhiteEvidence.swift','Sources/PhysicalAICheckingProgress.swift','Sources/AIRecognitionTrace.swift','Sources/PhysicalCaptureGuidance.swift','Sources/PhysicalLatencyTrace.swift','Sources/PhysicalIllegalMoveWarning.swift','Sources/PhysicalAIPracticePosition.swift','Sources/PhysicalAITakeBack.swift'),
     'Sources/PhysicalAITakeBack.swift': ('Sources/BoardRestorationPlan.swift',),
     'Sources/ExperimentModel.swift': ('Sources/PhysicalAIMoveClick.swift','Sources/WoodenBoardPerimeter.swift'),
     'Sources/PhysicalAIMoveClick.swift': ('Sources/StonePlacementAudio.swift','Sources/PhysicalLatencyTrace.swift'),

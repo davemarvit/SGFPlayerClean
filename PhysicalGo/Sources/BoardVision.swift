@@ -101,30 +101,49 @@ struct GrayFrame {
     /// recognition results. Calibration and live lighting are still evaluated
     /// on every observation. Limit the optional cache to 32 MiB per reference.
     func preparingPatchSamples() -> GrayFrame {
+        preparingPatchSamples(while: {true}) ?? self
+    }
+
+    /// Checkpoints can wait for foreground work or return false to discard this attempt.
+    func preparingPatchSamples(while shouldContinue:()->Bool) -> GrayFrame? {
+        guard shouldContinue() else {return nil}
         guard preparedPatches==nil,pixels.count<=4_194_304 else {return self}
-        func sums(_ sample:(Int)->UInt8)->[UInt16] {
+        func sums(_ sample:(Int)->UInt8)->[UInt16]? {
+            guard shouldContinue() else {return nil}
             var horizontal=[UInt16](repeating:0,count:pixels.count)
             for y in 0..<height {
                 let row=y*width
                 var sum=Int(sample(row))+(width>1 ? Int(sample(row+1)):0)
-                for x in 0..<width {
-                    horizontal[row+x]=UInt16(sum)
-                    if x>0 {sum-=Int(sample(row+x-1))}
-                    if x+2<width {sum+=Int(sample(row+x+2))}
+                for start in stride(from:0,to:width,by:1024) {
+                    guard shouldContinue() else {return nil}
+                    for x in start..<min(start+1024,width) {
+                        horizontal[row+x]=UInt16(sum)
+                        if x>0 {sum-=Int(sample(row+x-1))}
+                        if x+2<width {sum+=Int(sample(row+x+2))}
+                    }
                 }
             }
+            guard shouldContinue() else {return nil}
             var result=[UInt16](repeating:0,count:pixels.count)
-            for y in 0..<height {for x in 0..<width {
-                let i=y*width+x
-                result[i]=horizontal[i]+(y>0 ? horizontal[i-width]:0)+(y+1<height ? horizontal[i+width]:0)
-            }}
+            for y in 0..<height {
+                for start in stride(from:0,to:width,by:1024) {
+                    guard shouldContinue() else {return nil}
+                    for x in start..<min(start+1024,width) {
+                        let i=y*width+x
+                        result[i]=horizontal[i]+(y>0 ? horizontal[i-width]:0)+(y+1<height ? horizontal[i+width]:0)
+                    }
+                }
+            }
             return result
         }
-        let luminance=sums{pixels[$0]}
+        guard let luminance=sums({pixels[$0]}) else {return nil}
         var red:[UInt16]?,green:[UInt16]?,blue:[UInt16]?
         if let colorBytes {
-            red=sums{colorBytes[$0*4]};green=sums{colorBytes[$0*4+1]};blue=sums{colorBytes[$0*4+2]}
+            guard let r=sums({colorBytes[$0*4]}),let g=sums({colorBytes[$0*4+1]}),
+                  let b=sums({colorBytes[$0*4+2]}) else {return nil}
+            red=r;green=g;blue=b
         }
+        guard shouldContinue() else {return nil}
         var result=self
         result.preparedPatches = .init(luminance:luminance,red:red,green:green,blue:blue)
         return result
