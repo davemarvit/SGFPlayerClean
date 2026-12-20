@@ -163,6 +163,7 @@ final class CameraAnalysisPipeline {
         let submitted:Double
         let current:()->Bool
         let publish:(CameraSafety)->Void
+        let comparison: ((GrayFrame?, CameraSafety) -> Void)?
     }
     // Only this lane publishes direct observations. The image worker can be
     // inside Vision or a stone fit when its capture expires. It owns no
@@ -248,9 +249,10 @@ final class CameraAnalysisPipeline {
     /// UI application of the previous frame waits. This never applies a game,
     /// tracking, lighting, reference or UI result, and never renews capture time.
     func submitPendingSafety(_ input:Input,scope:String,current:@escaping ()->Bool,
+                             comparison: ((GrayFrame?, CameraSafety) -> Void)? = nil,
                              publish:@escaping (CameraSafety)->Void) {
         let submitted=ProcessInfo.processInfo.systemUptime
-        let job=PendingSafety(input:input,scope:scope,submitted:submitted,current:current,publish:publish)
+        let job=PendingSafety(input:input,scope:scope,submitted:submitted,current:current,publish:publish,comparison:comparison)
         let generation=pendingSafety.generation
         guard pendingSafety.offer(job,generation:generation) else {
             // False means no new callback ownership, not necessarily rejection:
@@ -302,6 +304,9 @@ final class CameraAnalysisPipeline {
                     "queueSeconds":began-submitted,"analysisSeconds":ready-began,
                     "captureAgeSeconds":ready-captured,"handoffSeconds":ProcessInfo.processInfo.systemUptime-ready])
                 self.traceJob(input,route:"pending",outcome:"publication_offered",submitted:submitted)
+                // Paired replay observes the very pixels used by this verdict,
+                // after publication. No second capture or detector invocation.
+                job.comparison?(processed?.output.frame, evidence)
             } else {
                 self.traceJob(input,route:"pending",outcome:"revoked_before_publish",submitted:submitted)
             }

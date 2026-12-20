@@ -25,6 +25,11 @@ class Suite:
         return groups[self.group] + [root / path for path in (*self.extra, *self.tests)] + [root / 'Tests/TestArtifacts.swift']
 
 SUITES = {
+    'camera-recorded-demand-test': Suite('CameraRecordedDemandTests','recorder',('Tests/CameraRecordedDemandTests.swift',),
+        extra=('Sources/CameraRecognitionDemand.swift',),optimized=False),
+    'camera-audit-pair-test': Suite('CameraAuditPairTests','vision',('Tests/CameraAuditPairTests.swift',),
+        extra=('Sources/CameraAuditPair.swift',)),
+
     'camera-audit-schedule-test': Suite('CameraAuditScheduleTests','vision',
         ('Tests/CameraAuditScheduleTests.swift','Tests/CameraTileDifferenceTests.swift'), extra=('Sources/CameraAuditSchedule.swift',)),
     'camera-audit-worker-test': Suite('CameraAuditWorkerTests','standalone',

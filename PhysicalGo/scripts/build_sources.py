@@ -2,6 +2,9 @@
 from pathlib import Path
 
 DEPENDENCIES = {
+    'Sources/CameraAuditPair.swift': ('Sources/CameraRecognitionDemand.swift','Sources/CameraAuditSchedule.swift',
+        'Sources/CameraAnalysisPipeline.swift','Sources/AutoGridDetector.swift','Sources/EstablishedStoneTracker.swift',
+        'Sources/BoardRectifier.swift','Sources/StoneAspectEstimator.swift','Sources/LatestCameraDelivery.swift'),
     'Sources/CameraAuditSchedule.swift': ('Sources/CameraAuditWorker.swift', 'Sources/CameraTileDifference.swift', 'Sources/CameraBoardAudit.swift'),
     'Sources/PhysicalGuidanceCoordinator.swift': ('Sources/VerifiedDotMonitor.swift',),
     'Sources/AutoGridDetector.swift': ('Sources/PrintedGridPrecision.swift', 'Sources/PrintedGridJunctions.swift'),
