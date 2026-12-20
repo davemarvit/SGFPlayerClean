@@ -1,3 +1,43 @@
+## December 19 — Build 360 shadow release qualified offline
+
+[Signed 360 and paired host](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/white172/release360/offline.json>) · Both 359 and the 360 candidate matched the internal ActiveCaptures contract. A separate private internal directory per authorized launch holds shadow measurements and the first disagreement. The journal ceiling is 256 MB and it protects the 42 GB recording reserve. No captures moved.
+
+## December 19 — Build 359 installed, pre-Resume closure
+
+[359 before Retry](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/white172/Result.md#build-359-paused-before-retry>) · Signed 359 resolved the same internal APFS capture root before and after installation. Preserve the first mismatch, all calibration and replay inputs, original and successor controller closures and both releases locally. The external T9 holds reproducible builds and tests. Internal space remains below the 100 GB review threshold. The idle check after OFF reported 80.54 GB free and zero transfer failures.
+
+## December 19 — Host 99f6d36 installed, trial 9 interrupted
+
+[L17 trial 9](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/restart171/Result.md#trial-9--verified-l17-then-interrupted>) · Installed capture resolver matched internal ActiveCaptures. Preserve preflights 7 and 8, trial 9 optical incident, camera restart, current game, calibration, OFF and rollback inputs on internal storage. The idle queue had no pending bytes or transfer failures. Internal space was 81.64 GB at closure. Keep the 42 GB reserve plus expected writes.
+
+## December 19 — 99f6d36 offline qualification
+
+[L17 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold171/Result.md>) · The installed capture root, internal APFS volume and configuration digest matched. T9 holds staged artifacts and the separate regression fixture. Internal space was 82.94 GB at qualification with 79.37 GB projected after installation and trial writes. Review below 100 GB and retain the 42 GB reserve. Keep session 6, the original game, calibration, active host and rollback inputs internal. No move, deletion or live activation.
+
+## December 19 — Installed host 84a0d40 on build 358
+
+[Attended publication](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/spot171/Result.md>) · Installed app capture checks matched the internal ActiveCaptures root. Internal free space was 81.97 GB after copy, with 78.97 GB projected after trial writes. This is below the 100 GB review point and above the 42 GB reserve. Keep both optical incidents, current closures, calibration, game, active package, 6ba829b and rollback inputs internal. T9 holds the reproducible package and offline tests. No migration.
+
+## December 19 — 358 host 6ba829b installed
+
+[Release and trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/grid171/Release.md>) · Installed build 358 matched the ActiveCaptures resolver. T9 holds staging and reproducible test output. Installation left 83.14 GB available internally, 80.14 GB after the trial allowance, above the 42 GB reserve and below the 100 GB review point. Preserve 01d6937, the installed package, transaction, game, calibration, both stop records, first mismatch and current attended evidence internally. No migration.
+
+## December 19 — Black 171 L17 optical incident
+
+[Verified optical stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l16-358/fault171/verified-stop.json>) · Keep black171-358-1 through -3, the initial L11 uncertainty, original controller receipts and optical failure frames, including preflight-failure-1797671782717970000, internal. ActiveCaptures matched the installed resolver. Idle reviews ran. Mac free space about 84.65 GB is below the 100 GB review threshold. No transfers or removals.
+
+## December 19 — Build 358 installed · keep incident and camera receipts
+
+[Build 358 attended evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l16-358/Trial.md>) · Installed 0.357 build 358 matched the registered ActiveCaptures path and volume. The internal check reported 86.25 GB free and 83.25 GB after the 3 GB trial allowance, above the 42 GB recorder reserve and below the 100 GB review threshold. Dave was notified. Keep the incident, launch, recovery attempts, current game and controller evidence local. The signed stage and reproducible exports remain on verified T9.
+
+## December 19 — Build 358 staged · K15 incident retained
+
+[Capacity and staging checks](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l16-358/review/readiness.log>) · Signed build, offline test files, frozen reference and publication rehearsal are on verified T9. The Mac projected 47.92 GB after the 0.896 GB installation budget and 3 GB trial allowance. Review remains active below 100 GB. Protect the 42 GB reserve. Keep the incident, calibration, active save, clocks, controller records, installed pair and rollback inputs internal. The installed build is still 357 at this checkpoint. No capture relocation or cleanup.
+
+## December 18 — 357 installed · protected K15 incident
+
+[K15 and M14 replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/k15-357/Result.md>) · The installed capture resolver matched ActiveCaptures on internal APFS. Keep both admissions, the K18 camera attempts, the K15 incident, clocks, controller records and 356 rollback inputs internal. Verified T9 held the replay work. Idle queue processed with zero pending bytes and no failed transfers. Internal space 52.05 GB at closure. Review before new work and protect 42 GB plus planned writes.
+
 ## December 18 — Build 357 staged on T9
 
 [Build 357 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/k18/Qualification357.md>) · Configured capture root and APFS identity matched installed 356 and signed 357. The internal budget at qualification was 54.98 GB available and 51.09 GB projected after publication and the 3 GB trial allowance. Review below 100 GB and retain 42 GB. Original game, active captures, setup, calibration, controller receipts and rollback stay internal. Recheck storage before activation and continue monitoring during play. No transfer or removal performed.
