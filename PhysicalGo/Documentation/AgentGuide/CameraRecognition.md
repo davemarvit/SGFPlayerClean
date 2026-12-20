@@ -10,6 +10,12 @@ things to verify after equipment moves. The current AUSDOM camera ID is
 Desktop screenshots are not board-camera evidence and require advance notice to
 Dave because confidential information may be visible.
 
+## Offline background audit experiment
+
+[CameraAuditSchedule](../../Sources/CameraAuditSchedule.swift) is exercised only by offline tests. The schedule holds one accepted comparison image. Ten quiet seconds on a human or AI turn make a full check due. The verified comparison image and the empty-board calibration reference have different purposes. A cancelled check cannot replace either one. A move, reach, changed camera, guidance request or other event must reach the owner before a queued publication. Resume against the retained comparison only when the foreground owner resolves the event in the same context. A different context requires fresh verification.
+
+The worker checks for cancellation at detector stage boundaries and during a scan. Camera delivery, safety, recognition and incident recording remain on their existing paths. No audit is a camera safety verdict. Run the four `--camera-audit-*` suites listed by `python3 -B PhysicalGo/build.py --list-tests`. Run `--camera-raw-cache-test` optimized for the real capture deadline. See the shared roadmap under PG-W05-C5 for the integration boundary.
+
 ## Pending Black placement beside a weak crossing
 
 In `PhysicalAI.consume`, a pending Black placement can supply the current aligned dark image to `PhysicalBoardTransitionEvidence.reconcile`. For a single strong addition beside a weak, previously empty crossing, `exposedBesideBlack` checks both centers, exposed wood and three printed arms away from the new stone. At a noncorner edge with the stone one line inward, check both halves of the perimeter line on one alignment and wood outside the grid. Sparse reference votes require all six line samples and nearly unchanged brightness. Success appears in `freshEmptyPlacementNeighbors`.

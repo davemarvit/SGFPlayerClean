@@ -25,6 +25,14 @@ class Suite:
         return groups[self.group] + [root / path for path in (*self.extra, *self.tests)] + [root / 'Tests/TestArtifacts.swift']
 
 SUITES = {
+    'camera-audit-schedule-test': Suite('CameraAuditScheduleTests','vision',
+        ('Tests/CameraAuditScheduleTests.swift','Tests/CameraTileDifferenceTests.swift'), extra=('Sources/CameraAuditSchedule.swift',)),
+    'camera-audit-worker-test': Suite('CameraAuditWorkerTests','standalone',
+        ('Tests/CameraAuditWorkerTests.swift',),extra=('Sources/CameraAuditWorker.swift',)),
+    'camera-audit-board-test': Suite('CameraBoardAuditTests','vision',
+        ('Tests/CameraBoardAuditTests.swift',),extra=('Sources/CameraBoardAudit.swift',)),
+    'camera-audit-converter-test': Suite('CameraAuditConverterTests','vision',
+        ('Tests/CameraAuditConverterTests.swift',),extra=('Sources/CameraAuditConverter.swift',)),
     'laser-live-exchange-test': Suite('LaserLiveExchangeTests','standalone',('Tests/LaserLiveExchangeTests.swift',),
         extra=('Sources/LaserLiveExchange.swift','Sources/LatestFileExchange.swift'),optimized=False),
     'guidance-safety-join-test': Suite('PhysicalGuidanceSafetyJoinTests','app',('Tests/PhysicalGuidanceSafetyJoinTests.swift',),optimized=False),
@@ -59,9 +67,10 @@ SUITES = {
     'incident-camera-recording-test': Suite('IncidentCameraRecordingTests','app',
         ('Tests/IncidentCameraRecordingTests.swift',),extra=('Tests/Support/IsolatedExperimentModel.swift',),optimized=False),
     'camera-stage-timing-test': Suite('CameraStageTimingPipelineTests','app',('Tests/CameraStageTimingPipelineTests.swift',),optimized=False),
+    # This exercises real pixel work against the original 200 ms lifetime.
     'camera-raw-cache-test': Suite('CameraRawDetectorCacheTests','vision',('Tests/CameraRawDetectorCacheTests.swift',),
         extra=('Sources/CameraAnalysisPipeline.swift','Sources/AutoGridDetector.swift','Sources/EstablishedStoneTracker.swift',
-               'Sources/BoardRectifier.swift','Sources/StoneAspectEstimator.swift','Sources/LatestCameraDelivery.swift'),optimized=False),
+               'Sources/BoardRectifier.swift','Sources/StoneAspectEstimator.swift','Sources/LatestCameraDelivery.swift'),optimized=True),
     'wood-boundary-test': Suite('HandBoardBoundaryTests','standalone',('Tests/HandBoardBoundaryTests.swift',),extra=('Sources/HandBoardBoundary.swift','Sources/HandOutlineTracker.swift','Sources/HandMotionTiming.swift'),optimized=False),
     't2-hand-clearance-test': Suite('T2HandClearanceTests','standalone',('Tests/T2HandClearanceTests.swift','Tests/HandOutlineRecordedTests.swift'),extra=('Sources/HandBoardBoundary.swift','Sources/HandOutlineTracker.swift','Sources/HandOutlineTiming.swift','Sources/HandMotionTiming.swift')),
     'edge-placement-guard-test': Suite('EdgePlacementGuardTests','app',('Tests/EdgePlacementGuardTests.swift',),optimized=False),

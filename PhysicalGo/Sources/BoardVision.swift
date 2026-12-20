@@ -836,7 +836,11 @@ enum BoardDetector {
                             boardColorCorrection(light.gapColors,side:calibration.size-1))
     }
 
-    static func detect(frame: GrayFrame, reference: GrayFrame, calibration: BoardCalibration, threshold: Double, referenceCalibration: BoardCalibration? = nil, adaptLighting: Bool = true, capturedAt:Double?=nil) -> BoardObservation? {
+    static func detect(frame: GrayFrame, reference: GrayFrame, calibration: BoardCalibration, threshold: Double, referenceCalibration: BoardCalibration? = nil, adaptLighting: Bool = true, capturedAt:Double?=nil,
+                       continuing: (() -> Bool)? = nil) -> BoardObservation? {
+        // Discretionary audits can quit between bounded stages. Ordinary detection
+        // has no cancellation callback and retains its original result.
+        if continuing?() == false { return nil }
         guard frame.width == reference.width, frame.height == reference.height else { return nil }
         let referenceCalibration=referenceCalibration ?? calibration
         guard referenceCalibration.size==calibration.size else { return nil }
@@ -846,6 +850,7 @@ enum BoardDetector {
         let woodGains=light.woodGains, lightingSamples=light.lightingSamples
         let gaps=light.gaps, gapColors=light.gapColors
         let exposureDelta=light.exposureDelta, uniformExposure=light.uniformExposure
+        if continuing?() == false { return nil }
         if light.changed {
             var current = BoardAppearanceDetector.detect(frame:frame,calibration:calibration,threshold:threshold,changedLighting:true)
             let empty = current.readings.filter { $0.occupancy == .empty }.count
@@ -863,7 +868,7 @@ enum BoardDetector {
             if adaptLighting && !current.lightingBlocked,
                let field=LightingCompensation.fit(lightingSamples,calibration:calibration),
                var matched=detect(frame:frame.adjustedLuminance(field),reference:reference,calibration:calibration,
-                                  threshold:threshold,referenceCalibration:referenceCalibration,adaptLighting:false),
+                                  threshold:threshold,referenceCalibration:referenceCalibration,adaptLighting:false, continuing:continuing),
                matched.notice == nil {
                 let contradictions=zip(current.readings,matched.readings).filter {a,b in
                     a.occupancy != .uncertain && b.occupancy != .uncertain && a.occupancy != b.occupancy
@@ -881,7 +886,7 @@ enum BoardDetector {
                 let gain=quantile(woodGains,0.5)
                 if (0.45...2.8).contains(gain), quantile(woodGains.map { abs($0/gain-1) },0.8)<0.12,
                    var matched=detect(frame:frame.scaledLuminance(by:gain),reference:reference,calibration:calibration,
-                                      threshold:threshold,referenceCalibration:referenceCalibration,adaptLighting:false),
+                                      threshold:threshold,referenceCalibration:referenceCalibration,adaptLighting:false, continuing:continuing),
                    matched.notice == nil {
                     let contradictions=zip(current.readings,matched.readings).filter { a,b in
                         a.occupancy != .uncertain && b.occupancy != .uncertain && a.occupancy != b.occupancy
@@ -905,6 +910,7 @@ enum BoardDetector {
         // cell-center samples alone can be contaminated by shadows or stones.
         var exposedWood=[ExposedWood?](repeating:nil,count:calibration.size*calibration.size)
         for row in 0..<calibration.size { for col in 0..<calibration.size {
+            if col == 0, continuing?() == false { return nil }
             var colors=[BoardChroma]()
             for r in max(0,row-2)..<min(gapSide,row+2) { for c in max(0,col-2)..<min(gapSide,col+2) {
                 if let color=gapColors[r*gapSide+c] { colors.append(color) }
@@ -922,6 +928,7 @@ enum BoardDetector {
         var whiteHints=Set<Int>()
         var independentAppearance:BoardObservation?
         for row in 0..<calibration.size { for col in 0..<calibration.size {
+            if col == 0, continuing?() == false { return nil }
             // Estimate illumination from nearby cell centers, not from the stone.
             // A robust neighborhood median tolerates a few shadows/occluded gaps.
             var nearby = [Double]()
@@ -1025,6 +1032,7 @@ enum BoardDetector {
             let reading = readings[index]
             readings[index] = .init(row:reading.row,col:reading.col,occupancy:.uncertain,confidence:0,delta:reading.delta)
         }
+        if continuing?() == false { return nil }
         let geometry=StoneGeometry.refine(frame:frame,reference:reference,calibration:calibration,
             referenceCalibration:referenceCalibration,readings:readings,blocked:geometryBlocked.union(disputed),
             correction:globalCorrection,colorShift:globalColorCorrection,samplingCenters:centers)
@@ -1032,9 +1040,11 @@ enum BoardDetector {
         // overlap the outer sample patches. Mask its observed body, then require
         // retained wood color and both printed rails. Geometry alone cannot mark
         // a point empty, and uncertain/rejected stone hypotheses cannot seed this.
+        if continuing?() == false { return nil }
         var resolved=geometry.readings
         for (index,reading) in geometry.readings.enumerated() where reading.occupancy == .uncertain
             && !geometryBlocked.contains(index) && !disputed.contains(index) {
+            if continuing?() == false { return nil }
             // A strongly located white neighbor may overlap a wood sampling
             // window even while the crossing itself remains visible. Keep the
             // ordinary wood/rail requirements; white masks do not enable the
@@ -1156,6 +1166,7 @@ enum BoardDetector {
         // Keep all wood, surviving-cross and ownership contradictions authoritative.
         for index in whiteHints.sorted() where (resolved[index].occupancy == .uncertain || resolved[index].occupancy == .empty)
             && !geometryBlocked.contains(index) && !disputed.contains(index) {
+            if continuing?() == false { return nil }
             let reading=resolved[index]
             let cross=gridCrossEvidence(frame:frame,reference:reference,calibration:calibration,
                 referenceCalibration:referenceCalibration,col:Double(reading.col),row:Double(reading.row))
@@ -1244,6 +1255,7 @@ enum BoardDetector {
                     capturedAt:capturedAt,reading:reading,support:support,whiteOccluders:wood.whiteOccluders.isEmpty ? nil:wood.whiteOccluders)
             }
         }
+        if continuing?() == false { return nil }
         return BoardObservation(readings: resolved, size: calibration.size,
             footprints:(geometry.footprints+recoveredShapes).filter(validShape),placementFits:geometry.placementFits.filter(validShape),fitAttempts:geometry.fitAttempts,
             capturedAt:capturedAt,centeringEvidence:centeringEvidence,coveredGridPoints:coveredGridPoints,
