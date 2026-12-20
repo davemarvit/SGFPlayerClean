@@ -107,6 +107,16 @@ struct HistoryAppearancePatch: Codable, Equatable {
         return LocalChange(signedTarget:target,strongestOther:other)
     }
 
+    /// On a bright perimeter require a stable pattern after a small uniform
+    /// lighting change. The caller separately verifies the exterior and ink.
+    func matchesBrightGrid(_ current: Self) -> Bool {
+        guard samples.count == Self.side * Self.side, current.samples.count == samples.count else {return false}
+        let differences = zip(samples, current.samples).map { Int($1) - Int($0) }
+        let shift = differences.reduce(0,+) / differences.count
+        guard abs(shift) <= 16 else {return false}
+        return differences.reduce(0) { $0 + abs($1-shift) } <= 7 * differences.count
+    }
+
     /// Conservative agreement with the fixed, user-reviewed appearance.
     /// Missing samples or a change in brightness require fresh evidence.
     func matches(_ current: Self) -> Bool {

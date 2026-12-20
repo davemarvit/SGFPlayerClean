@@ -169,6 +169,54 @@ import Foundation
             }
         }
 
+        // Bright wood can resemble a White disk in an absolute exposure
+        // test. Match the previous wood and all three grid arms instead.
+        for color in [Occupancy.black,.white] {
+            let p=13, q=3
+            var after=empty
+            after[p]=color.rawValue
+            func light(_ f:GrayFrame, _ wood:UInt8, eraseLine:Bool=false) -> GrayFrame {
+                let values=f.pixels.enumerated().map { i,v -> UInt8 in
+                    if eraseLine && abs(i%f.width-160)<=1 && (42...58).contains(i/f.width) {return wood}
+                    return v==176 ? wood:v
+                }
+                return .init(width:f.width,height:f.height,pixels:values)
+            }
+            let current=light(picture(after,n),220)
+            let earlier=light(reference,213)
+            for kind in ["same","twoBlack","twoWhite","darkBefore","clipped","noInk","noFit",
+                         "changed","covered","ambiguous","otherColor","hand","wrongPixels","alias"] {
+                var board=after
+                if kind=="twoBlack" {board[q]="black"}
+                if kind=="twoWhite" {board[q]="white"}
+                let frame=light(picture(board,n),kind=="clipped" ? 255:220,eraseLine:kind=="noInk")
+                let before=kind=="darkBefore" ? reference:earlier
+                var o=observation(board,n,frame,[q])
+                o.readings[p] = .init(row:1,col:4,occupancy:color,confidence:0.98,delta:0)
+                if kind != "noFit" {
+                    o.footprints=[.init(row:1,col:4,center:.init(x:4,y:kind=="ambiguous" ? 0.5:1),
+                        radiusCol:0.475,radiusRow:0.475,quality:0.97)]
+                }
+                if kind=="covered" {o.coveredGridPoints=[q]}
+                if kind=="alias" {o.trackedAssignments=[q:p]}
+                if kind=="hand" {o.handObstructed=true}
+                if kind=="wrongPixels" {o.evidenceFrameID=current.patchIdentity}
+                if kind=="otherColor" {o.readings[q] = .init(row:0,col:3,
+                    occupancy:color == .black ? .white:.black,confidence:0.9,delta:0)}
+                let t=Evidence.reconcile(observation:o,expected:empty,accepted:empty,pendingPoint:nil,
+                    expectedPlacementColor:color,appearance:.init(changedTargets:[p],
+                    stoneChanges:[p],possibleChanges:kind=="changed" ? [q]:[]),
+                    placementImage:(frame,cal),placementReference:(before,cal),ordinaryPosition:(empty,frame))
+                check(t.retainedMoveHistory.contains(q)==(kind=="same"),"bright exterior \(color) \(kind)")
+                if kind=="same" {
+                    check(t.freshPoints.contains(p) && !t.freshPoints.contains(q) &&
+                          t.values==after.map(Optional.some),"one real addition with bright wood")
+                } else {
+                    check(t.values != after.map(Optional.some),"competing bright image not cleared "+kind)
+                }
+            }
+        }
+
         // Drive the production controller, including its stable witness,
         // persisted physical map, engine decision and cleanup loop.
         let root=FileManager.default.temporaryDirectory.appendingPathComponent("ordinary-"+UUID().uuidString)

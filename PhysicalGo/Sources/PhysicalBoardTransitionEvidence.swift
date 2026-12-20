@@ -817,10 +817,17 @@ enum PhysicalBoardTransitionEvidence {
                       }
                       return !shape.contains(.init(x:Double(p%size),y:Double(p/size)))
                   }),
-                  let support = placementSupport(prior.frame,grid:grid,point:p,color:color,changed:true),
-                  support.inner >= 12, support.extent >= 8 else { return nil }
+                  let support = placementSupport(prior.frame,grid:grid,point:p,color:color,changed:true)
+                  else { return nil }
+            // A well-located disk can reflect enough light to lose some
+            // central samples. Retain the direct signed change requirement.
+            let fitted = result.uniquelyLocatedPoints.contains(p) && appearance.changedTargets.contains(p)
+                && target.confidence >= 0.94 && support.inner >= 8
+                && shapes.contains { $0.row*size+$0.col == p && supportsCenteredOutline($0,
+                    at:.init(x:Double(p%size),y:Double(p/size))) }
+            guard fitted || (support.inner >= 12 && support.extent >= 8) else {return nil}
             return OrdinaryMoveHistory(move:p,color:color,cells:prior.cells,previous:reference,
-                                       current:(prior.frame,grid))
+                                       current:(prior.frame,grid),locatedByOutline:fitted)
         }()
         func historyEligible(_ q: Int) -> Bool {
             guard let r=byPoint[q] else {return false}
@@ -860,6 +867,13 @@ enum PhysicalBoardTransitionEvidence {
                        let image=placementImage,image.grid.size==size,
                        let profile=edgeProfile(image.frame,grid:image.grid,edge:q,stone:normal) {
                         result.edgeProfiles[q]=profile
+                        if profile == .brightExterior, let ordinary, ordinary.move==p,
+                           historyEligible(q), !hasObject(q), appearance?.possibleChanges.contains(q) != true,
+                           ordinary.sameVacancy(q,readings:ordered.readings,bright:true) {
+                            result.retainedMoveHistory.insert(q)
+                            result.reusedPlacementNeighbors[p,default:[]].append(q)
+                            continue
+                        }
                         if profile != .wood && profile != .inwardBlack {
                             result.unresolvedPlacementNeighbors[p,default:[]].append(q)
                             result.ambiguousPoints.insert(p)

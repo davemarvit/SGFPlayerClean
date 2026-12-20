@@ -6,6 +6,7 @@ import Foundation
 struct OrdinaryMoveHistory {
     typealias View = (frame: GrayFrame, grid: BoardCalibration)
     let move: Int
+    let locatedByOutline: Bool
     let cells: [String]
     let previous: View
     let current: View
@@ -23,13 +24,13 @@ struct OrdinaryMoveHistory {
         return hits >= 8
     }
 
-    init?(move: Int, color: Occupancy, cells: [String], previous: View, current: View) {
+    init?(move: Int, color: Occupancy, cells: [String], previous: View, current: View, locatedByOutline: Bool) {
         let n = current.grid.size
         guard previous.grid.size == n, cells.indices.contains(move), cells[move] == "empty",
               let predicted = PhysicalMoveInference.position(after: move, board: cells,
                                                              size: n, color: color.rawValue),
               cells.indices.allSatisfy({ $0 == move || predicted[$0] == cells[$0] }),
-              Self.body(current, point: move, color: color),
+              locatedByOutline || Self.body(current, point: move, color: color),
               let before = HistoryAppearancePatch.sample(previous.frame, previous.grid, move),
               let after = HistoryAppearancePatch.sample(current.frame, current.grid, move) else { return nil }
         let shift = HistoryAppearancePatch.surroundingBrightnessShift(previous: previous.frame,
@@ -37,6 +38,7 @@ struct OrdinaryMoveHistory {
         guard before.hasCoherentChange(to: after, surroundingShift: shift, toward: color) else { return nil }
         self.cells = cells
         self.move = move
+        self.locatedByOutline = locatedByOutline
         self.previous = previous
         self.current = current
     }
@@ -60,23 +62,24 @@ struct OrdinaryMoveHistory {
 
     /// Compare a fixed grid patch. Where an established stone hides an arm
     /// of the crossing, inspect the visible arm and wood beyond each edge.
-    func sameVacancy(_ p: Int, readings: [IntersectionReading]) -> Bool {
-        Self.sameVacancy(p, cells: cells, readings: readings, previous: previous, current: current)
+    func sameVacancy(_ p: Int, readings: [IntersectionReading], bright: Bool = false) -> Bool {
+        guard !bright || locatedByOutline else {return false}
+        return Self.sameVacancy(p, cells: cells, readings: readings, previous: previous, current: current, bright: bright)
     }
 
     static func sameVacancy(_ p: Int, cells: [String], readings: [IntersectionReading],
-                            previous: View, current: View) -> Bool {
+                            previous: View, current: View, bright: Bool = false) -> Bool {
         guard previous.grid.size == current.grid.size, cells.count == current.grid.size * current.grid.size,
               readings.count == cells.count, cells.indices.contains(p), cells[p] == "empty",
               let before = HistoryAppearancePatch.sample(previous.frame, previous.grid, p),
               let after = HistoryAppearancePatch.sample(current.frame, current.grid, p),
-              before.matches(after) else { return false }
+              bright ? before.matchesBrightGrid(after) : before.matches(after) else { return false }
         let n = current.grid.size, row = p/n, col = p%n
         let directions = [(1,0),(-1,0),(0,1),(0,-1)]
         func outside(_ dx: Int, _ dy: Int) -> Bool {
             !(0..<n).contains(col+dx) || !(0..<n).contains(row+dy)
         }
-        var arms = 0, established = false
+        var arms = 0, established = false, edges = 0
         for (dx,dy) in directions {
             func level(_ view: View, _ along: Double, _ across: Double) -> Double? {
                 let x = Double(col)+Double(dx)*along-Double(dy)*across
@@ -87,13 +90,15 @@ struct OrdinaryMoveHistory {
                 return view.frame.patchMean(pt)
             }
             if outside(dx,dy) {
+                edges += 1
                 // At a corner only sample toward the other outward normal.
                 let offsets: [Double] = outside(-dy,dx) ? [0,0.1,0.2] :
                     outside(dy,-dx) ? [0,-0.1,-0.2] : [-0.2,-0.1,0,0.1,0.2]
                 for d in [0.18,0.26,0.34] {
                     for u in offsets {
                         guard let a = level(previous,d,u), let b = level(current,d,u),
-                              (0.45...0.80).contains(a), (0.45...0.80).contains(b),
+                              (bright ? 0.65...0.94 : 0.45...0.80).contains(a),
+                              (bright ? 0.65...0.94 : 0.45...0.80).contains(b),
                               abs(a-b) <= 0.065 else { return false }
                     }
                 }
@@ -115,6 +120,9 @@ struct OrdinaryMoveHistory {
             }
             if hits >= 2 { arms += 1 }
         }
+        // Bright wood can overlap the level of a white stone. Require
+        // every printed arm on this edge, including the inward arm.
+        if bright {return edges == 1 && arms == 3}
         return arms >= 2 || (arms == 1 && established)
     }
 }
