@@ -1,4 +1,10 @@
-## Build 360 · O17 physically placed · hold White 174
+## Build 360 · White 174 accepted · hold Black 175 L11
+
+[White M12 and the L11 stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/o17-standby/Result.md#white-174-saved--black-175-l11-pending>) · **Build 360 and b9993ec installed and registered. White 174 M12 accepted, Black 175 L11 saved and physically empty. Hold Black 175.** Dave confirmed M12 was the last physical move. Full OFF 57 verified, both ports released. Preserve both saves, clocks, decision 200 at Unix 1797749303.607759, calibration, first refusal, controller and shadow logs. The supervisor stopped at the first indication. Replay the delayed tracking change before further supervised play. Require fresh hands-clear approval, unchanged board, a new trial and strict under-200 ms dispatch.
+
+## Earlier O17 recovery
+
+[First occupied O17 check](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/o17-standby/Result.md#occupied-o17--first-camera-attempt>) · 360 paused, guidance disconnected. Three complete board comparisons passed. Native Resume reported a wait for fresh alignment. The new disabled request was OFF 25 and the last acknowledged full OFF was 23. No driver launch or clock change. O17 remains pending. Hold White 174. Preserve the first refusal and obtain fresh approval before an orderly paused restart with shadow mode.
 
 [O17 shadow trial and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/white172/o17/shadow-stop/Result.md>) · **Build 360 and ff687db paused with shadow mode active. Black 173 O17 physically placed, still pending in the save. Hold White 174.** Dave confirmed no later stone. The paused log has 133 complete matches with O17 present and no captures. Full OFF 23 verified, both ports released. White +45.294321 s, Black unchanged. Preserve the decision, clocks, calibration, first mismatch and both trials. The empty-O17 restart is spent. Require fresh hands-clear approval and a laser-off camera check for the occupied point before accepting it once. Keep the strict under-200 ms limit.
 
