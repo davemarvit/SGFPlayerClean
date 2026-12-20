@@ -10,7 +10,8 @@ The [integration checklist](IntegrationChecklist.md) records installation and li
 
 | Order / ID | Status and next bounded step | Exit evidence |
 | --- | --- | --- |
-| PG-W05 / PLAY-02 / CAM-03 / TEST-01 | [White M12 and the L11 stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/o17-standby/Result.md#white-174-saved--black-175-l11-pending>) · Handle the first new AI decision after a human turn when standby has returned to OFF. The existing startup rule rejected a later tracking change. | Replay both recorded camera changes, scoped OFF authorities, decision and point. Reject unrelated changes and stale proof. Requalify the saved L11 decision before a new attended trial. |
+| PG-W05 / PLAY-02 / CAM-03 / TEST-01 | [L11 point and alignment stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/Result.md#l11-point-accepted-and-alignment-stopped>) · Hold Black 175 until a fresh attended Retry with unchanged geometry checks. | Preserve original decision and fault, verify sustained cue, physical placement and captures. Retain a future decision from OFF for live validation. |
+| PG-W05 / GEO-05 / CAM-03 | [L11 point and alignment stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/Result.md#l11-point-accepted-and-alignment-stopped>) · Investigate duplicate observed locations in partial ORB support at point admission. | Replay frame 120, W174 standby and moved-board controls. Require independent support, finite dark resampling and unchanged deadlines. |
 | PG-W05 / HOLD-01 / THERM-01 / REC-02 | [White M12 and the L11 stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/o17-standby/Result.md#white-174-saved--black-175-l11-pending>) · Check the standby alignment disagreement and verify b9993ec on an actual one-count transition when observed. | Preserve the first grid refusal, later passing fit and original count reference. Do not infer live validation from the O17 replays. |
 | PG-W05 / CAM-03 / TIME-01 | Trace the direct analysis delay on both O17 incidents separately. Check exposure age, worker scheduling and contention. | Identify the slow stage before changing timing or workload. Keep the strict under-200 ms cutoff. |
 | PG-W05-C5c.2 / CAM-03 / TIME-01 / TEST-01 | Shadow mode observed 239 complete comparisons in active play, all required full work. Review the M12 human turn and first AI reply in the fresh shadow journal. | Compare paired results and timing. Check coverage in quiet turns, captures, hands, simultaneous lighting changes and moves. Report dropped, late, unmatched and contradicted predictions separately. |
@@ -115,6 +116,8 @@ Dave accepted the simplified closed-loop direction and asked root to execute wit
 | 20 — PG-W05 / PLAY-02 / GEO-03 / LAS-02, optional capture lighting | **Low priority, deferred by Dave December 18.** [Capture lighting notes](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/capture-screen/Lighting.md>) · Revisit after reliable placement and continued play. Keep screen guidance and camera cleanup independent. | Replay the two preserved N11 batches and test held-out stone surfaces and genuine rivals. Any attended trial must use a new position check and explicit authorization. No interruption to play from missing optional light. |
 
 ## Completed or removed from the active queue
+
+- **PG-W05 / PLAY-02 / CAM-03 / TEST-01 · delayed coordinator change.** [L11 supervisor replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/Result.md>) · Original refusal reproduced, correction and attended runner qualified offline in 86 checks. The saved L11 restart and a naturally occurring later transition remain physical work.
 
 - **December 19 · PG-W05 / PLAY-02 / HOLD-01 / TEST-01.** [White M12 and the L11 stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/o17-standby/Result.md#white-174-saved--black-175-l11-pending>) · Occupied O17 recovered by camera. Installed and registered b9993ec over signed 360, verified earlier host rollback, started supervised White 174 and accepted M12. Recorded the later L11 refusal as a distinct open issue.
 - **December 19 · PG-W05 / HOLD-01 / THERM-01 / REC-02 / TEST-01.** [One-count dark standby fix](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/o17-standby/Result.md>) · Both recorded thermal refusals reproduced on ff687db and accepted in simulated darkness on b9993ec. Source qualification passed 143 tests. A new camera reading and independent hold were required for simulated reactivation.
@@ -817,6 +820,10 @@ R53 planned-expiry recovery implementation/install subtask (TIME-01, ARCH-02, RE
 6. **Control scope:** use TEST-01 targeted tests and unchanged result/build reuse. Documentation-only maintenance needs link/status checks, not app rebuilds. Root owns hardware; fresh physical pins and applicable attendance/setup checks remain required. No recurring automation or background hardware work is created by this maintenance contract.
 
 ## Priority changes
+
+**December 19 · L11 alignment.** The new optical stop after point acceptance moves duplicate landmark investigation ahead of other standby analysis. The controller and app remain unchanged.
+
+**December 19 · L11.** [L11 supervisor replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/Result.md>) · The recorded change after human play has its own decision proof. Move the saved continuation ahead of further standby analysis.
 
 **December 18 · L16.** Dave requested recovery through M14 and continued play from Black 167. [L16 recognition and recovery](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l16-358/Result.md>) · Reproduce the same image and qualify the change before live use. Keep the separate restart and timing work open.
 
