@@ -311,3 +311,13 @@ are `PhysicalLaserFrameBroker.offerWorker` and exact current main alignment/boar
 movement rejections in `ExperimentModel.analyze`. It is diagnostic only, defaults
 off, and preserves original frame/calibration/verdict provenance. Current install
 and validation status remains in the integration checklist.
+
+## Read-only shadow mode in build 360
+
+Launch with a fresh private directory on internal APFS using `-PhysicalGoRecognitionShadowDirectory <path>` or `PHYSICAL_GO_RECOGNITION_SHADOW_DIRECTORY`. Without either setting no observer is created. Verify the launch-specific start row and PID in `shadow.jsonl`. Never infer coverage from the launch marker alone. The comparison is optional and has no control authority.
+
+[CameraRecognitionShadow](../../Sources/CameraRecognitionShadow.swift) observes the two existing AI submissions. The direct callback runs after safety publication. The comparison uses the camera stream, frame ID and original exposure time, then checks the dispatch and final game state separately. Only resolved human or AI thinking in reported dark hold can propose a deferral. An unchanged image needs independent hand, lighting, alignment and age checks. The 12-level tile threshold is experimental. The ten-second refresh needs a verified full reading. Interruptions retain the last verified image, and a different game, position or setup needs a new one. The advisory interval is 300 ms to leave room under the AI witness gap of 600 ms. This differs from the local recorder experiment. Every live recognition and safety action remains in place.
+
+Only a proposed deferral strictly before dispatch could avoid starting that job. Compare clock changes, move and capture events, recognition and incident evidence on the same frames. Late predictions, unresolved pairs, missing callbacks, unobserved intervals and log drops cannot establish savings. The recorded AI state is supplied by normal play, so the journal cannot prove an independent game with actual omissions. Replay that path separately before changing scheduling.
+
+The journal uses a bounded writer with a 256 MB ceiling and protects 42 GB for recording. Inspect cumulative drop and failure counts and any terminal size marker. Incomplete writes at shutdown can be absent. The first unresolved or contrary deferral gets a separate evidence slot for two grayscale planes and metadata. Keep the original game and incident evidence independently. Run `--camera-recognition-shadow-test` and `--recognition-shadow-log-test` offline. Set `PHYSICAL_GO_SHADOW_TEST_ROOT` to the verified test volume for synthetic output.

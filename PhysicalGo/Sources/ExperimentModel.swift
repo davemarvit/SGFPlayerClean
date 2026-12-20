@@ -584,6 +584,21 @@ enum PhysicalPlayMode: String, CaseIterable {
     private var referenceCameraID: String?
     private var referenceCameraName = ""
 
+    private let recognitionShadow = CameraRecognitionShadow.configured()
+    private typealias Shadow = CameraRecognitionShadow
+
+    private func shadowState(_ input: CameraAnalysisPipeline.Input) -> Shadow.State? {
+        guard playMode == .ai, let game = ai.snapshot else { return nil }
+        return Shadow.State(game:game.id,move:game.moves.count,lastPoint:game.moves.last?.point,
+            phase:ai.phase.rawValue,setup:input.trackingContext,reference:input.reference?.patchIdentity,
+            expected:input.trackingExpected,
+            settled:ai.shadowSettled && input.trackingFresh && input.checkAlignment &&
+                input.trackingManualPoints.isEmpty && !alignmentNeedsRecovery && !lightingNeedsRecovery &&
+                !movementRecoveryPending && !boardCorrections.isEditing && boardCorrections.values.isEmpty &&
+                running && !frozen && cameraState == .live && stoneCalibrationSession == nil,
+            standby:ai.laser.shadowHolding && !ai.laser.holdingInterrupted && !ai.laser.recoveringCamera)
+    }
+
     private let cameraAnalysis:CameraAnalysisPipeline
     let incidentRecording:IncidentCameraRecording?
     private var handOutlineTracking=HandOutlineTracker()
@@ -1821,10 +1836,27 @@ enum PhysicalPlayMode: String, CaseIterable {
             perimeter:perimeter,originalCaptureUptime:captureUptime,
             traceFields:CameraStageTiming.enabled ? laserFrame.map { ["frameID":String($0.frameID),"streamEpoch":$0.streamEpoch.uuidString] } ?? [:]:[:])
         let safetyScope=laserFrame.map {"\(token)/\($0.streamEpoch)"}
+        let shadow = liveSafetyInput ? recognitionShadow : nil
+        let shadowBefore = shadow.flatMap { _ in shadowState(analysisInput) }
+        let shadowKey = shadowBefore.flatMap { _ in laserFrame.map {
+            Shadow.Key(epoch:$0.streamEpoch,id:$0.frameID,capture:$0.capturedAtUptime)
+        } }
         if let safetyTicket {
-            cameraSafetyLane.install(.init(input:analysisInput,revision:token,ticket:safetyTicket))
+            var configuration = CameraSafetyLane.Configuration(input:analysisInput,revision:token,ticket:safetyTicket)
+            if let shadow, let state = shadowBefore {
+                let valid = perimeter.failure == nil && perimeter.boundary != nil && !recovering
+                configuration.comparison = { frame, image, safety in
+                    shadow.direct(.init(epoch:frame.streamEpoch,id:frame.frameID,capture:frame.capturedAtUptime),
+                        state:state,image:image,safety:safety,
+                        validInput:valid && frame.timestampSource == "cameraPresentation")
+                }
+            }
+            cameraSafetyLane.install(configuration)
         }
         let safetyGuidance=ai.laser,handClock=ai.handClock
+        if let shadowKey, let shadowBefore {
+            shadow?.dispatch(shadowKey,state:shadowBefore,at:ProcessInfo.processInfo.systemUptime)
+        }
         cameraAnalysis.submit(analysisInput,safetyScope:safetyScope,safetyCurrent:{
                 safetyTicket.map{safetyBroker.workerTicketIsCurrent($0)} ?? false
             },workerSafety:{ evidence in
@@ -1860,6 +1892,19 @@ enum PhysicalPlayMode: String, CaseIterable {
             defer {self.drainWaitingLaserAnalysis()}
             if let data=try? JSONSerialization.data(withJSONObject:alignmentReport,options:[.prettyPrinted,.sortedKeys]),
                let report=String(data:data,encoding:.utf8) {self.latestAlignmentReport=report}
+            var shadowPress = false
+            defer {
+                if let shadow, let key = shadowKey, let before = shadowBefore {
+                    let after = self.shadowState(analysisInput)
+                    let current = after != nil && self.revision == token && self.playMode == .ai
+                    let timing = self.ai.timing
+                    shadow.full(key,state:after ?? before,result:.init(raw:analysis.rawResult,
+                        hand:analysis.handObstructed,alignmentOK:current && analysis.aligned != nil &&
+                            !analysis.exposureFailure && !analysis.safetyMovementDetected,
+                        delivered:current && self.ai.shadowConfirmed(key.capture),press:shadowPress,
+                        black:timing.blackSeconds,white:timing.whiteSeconds),at:ProcessInfo.processInfo.systemUptime)
+                }
+            }
             var diagnosticOutcome="analyzed without recording",recorderTime:Double?
             self.diagnosticDecisionTicket=diagnosticTicket
             defer {
@@ -2259,6 +2304,7 @@ enum PhysicalPlayMode: String, CaseIterable {
                     } else {self.recorder.invalidateTakeBackCamera()}
                     diagnosticOutcome="checking the taken-back position"
                 } else {
+                    shadowPress = delivered.clockPressEstimate != nil
                     self.deliverLiveObservation(delivered,now:now,appearance:historyAppearance)
                 }
             }

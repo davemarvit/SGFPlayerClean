@@ -325,6 +325,24 @@ final class AIHandClock: @unchecked Sendable {
         opticalProofCache=nil;observationChallenges.removeAll();observationWeakWhiteChallenges.removeAll()
     }
 
+    // Repeated readings are still needed to finish a witness, a clock
+    // estimate or a cleanup. Never change those consumers for the experiment.
+    var shadowSettled: Bool {
+        guard phase == .human || phase == .thinking,
+              let game = snapshot, !game.ended, !game.pendingPlacement,
+              game.pendingCaptureCleanup != true, game.captureIndication == nil,
+              !takeBackAwaitingBoard, mismatch == nil, !captureGuidance.pending,
+              humanClockPress == nil, clockPlacementFirstSeen.isEmpty,
+              observationChallenges.isEmpty, observationWeakWhiteChallenges.isEmpty,
+              emptyRestorationWitnesses.isEmpty, !appearanceNeedsRequalification,
+              let lastFrame, verifiedAtUptime == lastFrame, verifiedCells == cells,
+              witness == cells, witnesses >= Self.stablePositionFrameCount,
+              lastFrame - witnessStart >= Self.stablePositionSpan else { return false }
+        return true
+    }
+    func shadowConfirmed(_ stamp: Double) -> Bool {
+        verifiedAtUptime == stamp && lastFrame == stamp && shadowSettled
+    }
     var hasGame: Bool {snapshot != nil}
     var fastTestMode: Bool {(snapshot?.ended == false ? snapshot?.settings.fastTestMode:draft.fastTestMode) == true}
     var canChangeTestMode: Bool {!hasGame || [.paused,.finished,.failed].contains(phase)}

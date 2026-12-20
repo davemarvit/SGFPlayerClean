@@ -10,6 +10,7 @@ final class CameraSafetyLane: @unchecked Sendable {
         let input:CameraAnalysisPipeline.Input
         let revision:Int
         let ticket:PhysicalLaserFrameBroker.WorkerTicket
+        var comparison: ((PhysicalLaserFrameBroker.Frame, GrayFrame?, CameraAnalysisPipeline.CameraSafety)->Void)? = nil
     }
     private let lock=NSLock()
     private var configuration:Configuration?
@@ -59,7 +60,9 @@ final class CameraSafetyLane: @unchecked Sendable {
             "configurationRevision":String(snapshot.revision),"purpose":"direct-capture-safety"]
         let broker=self.broker,publish=self.publish,observe=self.observe
         pipeline.submitPendingSafety(input,scope:"\(snapshot.revision)/\(frame.streamEpoch)",
-            current:{broker.workerTicketIsCurrent(ticket)},publish:{evidence in
+            current:{broker.workerTicketIsCurrent(ticket)},comparison:snapshot.comparison.map { observe in
+                { pixels, evidence in observe(frame,pixels,evidence) }
+            },publish:{evidence in
                 // Send the verdict before asynchronous IO; control never waits
                 // for PNG encoding, disk publication or MainActor application.
                 publish(frame,evidence,ticket.context,ticket.alignmentNeedsRecovery)

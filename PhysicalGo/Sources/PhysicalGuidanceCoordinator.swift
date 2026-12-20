@@ -506,6 +506,17 @@ final class PhysicalGuidanceCoordinator {
         belongsToBoardPlay(target) && !transientRecovery.isPending && !gameFaultNeedsRecheck &&
         !controllerResetRequired && standbyFault==nil
     }
+    // Descriptive telemetry for the shadow observer only. Never supplies
+    // darkness authority. The game checks its own exact frame independently.
+    var shadowHolding: Bool {
+        guard case .standby = phase, target == nil, monitoredBoardPlay,
+              let driver, driver.sequence == sequence, driver.producer == producer,
+              driver.state == "holding", driver.motorsHeld == true, !driver.laserOn,
+              driver.illuminationConfirmed != true, driver.requiresNewRevision != true,
+              (0..<PhysicalGuidanceContract.driverStatusMaxAgeSeconds).contains(clockWall - driver.updatedAtUnix)
+        else { return false }
+        return true
+    }
     private var allowsTargetlessStandby=false
     private func canStartTargetlessStandby(now:Double,wall:Double)->Bool {
         guard allowsTargetlessStandby,!deferringColdStandby,target==nil,lastAction=="off",

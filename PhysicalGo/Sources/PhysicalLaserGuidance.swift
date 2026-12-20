@@ -21,6 +21,7 @@ import CoreGraphics
     @Published private(set) var standbyEnabled=false
     @Published private(set) var motorMessage="Motor holding is off"
     @Published private(set) var temperatureMessage="Temperature unavailable"
+    private(set) var shadowHolding = false
     @Published private(set) var standbyAvailable=false
     @Published private(set) var holdingInterrupted=false
     @Published private(set) var controllerResetRequired=false
@@ -119,6 +120,7 @@ import CoreGraphics
     }
 
     private func publishView(_ view:PhysicalGuidanceControl.ViewState) {
+        shadowHolding = view.shadowHolding
         if enabled != view.enabled {enabled=view.enabled}
         if message != view.message {message=view.message}
         if suppressed != view.suppressed {suppressed=view.suppressed}
@@ -253,6 +255,7 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
         let motorMessage:String,temperatureMessage:String,standbyAvailable:Bool,holdingInterrupted:Bool
         let controllerResetRequired:Bool,gameFaultNeedsRecheck:Bool,physicalOffCameraReady:Bool
         let recoveringCamera:Bool,interrupted:Bool
+        var shadowHolding:Bool = false
     }
     enum Notification {
         case published(Request),indicated(Target),hardFault(HardFault)
@@ -497,7 +500,8 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
             standbyAvailable:coordinator.standbyAvailable,holdingInterrupted:coordinator.holdingInterrupted,
             controllerResetRequired:coordinator.controllerResetRequired,gameFaultNeedsRecheck:coordinator.gameFaultNeedsRecheck,
             physicalOffCameraReady:coordinator.physicalOffCameraReady(now:uptime()),
-            recoveringCamera:coordinator.recoveringCamera,interrupted:coordinator.interrupted)
+            recoveringCamera:coordinator.recoveringCamera,interrupted:coordinator.interrupted,
+            shadowHolding:coordinator.shadowHolding)
         guard state != lastView else {return false}
         lastView=state;viewRevision &+= 1
         return true
