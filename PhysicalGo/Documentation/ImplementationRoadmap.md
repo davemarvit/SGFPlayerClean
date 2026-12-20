@@ -10,8 +10,8 @@ The [integration checklist](IntegrationChecklist.md) records installation and li
 
 | Order / ID | Status and next bounded step | Exit evidence |
 | --- | --- | --- |
-| PG-W05 / PLAY-02 / CAM-03 / TEST-01 | [L11 point and alignment stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/Result.md#l11-point-accepted-and-alignment-stopped>) · Hold Black 175 until a fresh attended Retry with unchanged geometry checks. | Preserve original decision and fault, verify sustained cue, physical placement and captures. Retain a future decision from OFF for live validation. |
-| PG-W05 / GEO-05 / CAM-03 | [L11 point and alignment stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/Result.md#l11-point-accepted-and-alignment-stopped>) · Investigate duplicate observed locations in partial ORB support at point admission. | Frame 120 and W174 standby frame 27 reproduced duplicate matching. Evaluate moved-board controls and both failures. Require independent support, finite dark resampling and unchanged deadlines. |
+| PG-W05 / GEO-05 / CAM-03 | [L11 retry stopped before controller access](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/Result.md#retry-stopped-before-controller-access>) · Repeated matches affect launcher, standby and point checks. The problem recurred before controller access. | Replay exposures 27, 120 and 6039. Confirm independent support and rejection of real shifts before changing admission. |
+| PG-W05 / PLAY-02 / CAM-03 / TEST-01 | Hold Black 175 L11. Both previous admissions are spent. | Require fresh attendance and qualification. Preserve the saved decision, fault, full OFF 71 and evidence, verify sustained cue and physical placement. Retain a future decision from OFF for live validation. |
 | PG-W05 / HOLD-01 / THERM-01 / REC-02 | [White M12 and the L11 stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/o17-standby/Result.md#white-174-saved--black-175-l11-pending>) · Check the standby alignment disagreement and verify b9993ec on an actual one-count transition when observed. | Preserve the first grid refusal, later passing fit and original count reference. Do not infer live validation from the O17 replays. |
 | PG-W05 / CAM-03 / TIME-01 | Trace the direct analysis delay on both O17 incidents separately. Check exposure age, worker scheduling and contention. | Identify the slow stage before changing timing or workload. Keep the strict under-200 ms cutoff. |
 | PG-W05-C5c.2 / CAM-03 / TIME-01 / TEST-01 | Shadow mode observed 239 complete comparisons in active play, all required full work. Review the M12 human turn and first AI reply in the fresh shadow journal. | Compare paired results and timing. Check coverage in quiet turns, captures, hands, simultaneous lighting changes and moves. Report dropped, late, unmatched and contradicted predictions separately. |
@@ -820,6 +820,8 @@ R53 planned-expiry recovery implementation/install subtask (TIME-01, ARCH-02, RE
 6. **Control scope:** use TEST-01 targeted tests and unchanged result/build reuse. Documentation-only maintenance needs link/status checks, not app rebuilds. Root owns hardware; fresh physical pins and applicable attendance/setup checks remain required. No recurring automation or background hardware work is created by this maintenance contract.
 
 ## Priority changes
+
+**December 19 · L11 retry.** [L11 retry stopped before controller access](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/Result.md#retry-stopped-before-controller-access>) · Repeated independent image vetoes now block the saved continuation. Prioritize registration across consumers.
 
 **December 19 · L11 alignment.** The new optical stop after point acceptance moves duplicate landmark investigation ahead of other standby analysis. The controller and app remain unchanged.
 

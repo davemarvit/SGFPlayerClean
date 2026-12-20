@@ -1,3 +1,7 @@
+## December 19 — GEO-05 / CAM-03 / TEST-01 · post-READY alignment stop
+
+[L11 retry stopped before controller access](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/Result.md#retry-stopped-before-controller-access>) · A third independent frame reproduced the issue. Three of five retained locations fell within one pixel. The preflight refused before controller access. Treat correspondence uniqueness and independent spatial evidence as a shared registration issue across startup, standby and point admission. No release or geometry change.
+
 ## December 19 — GEO-05 / CAM-03 / PLAY-02 / TEST-01 · repeated feature correspondences at L11
 
 [L11 point and alignment stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/Result.md#l11-point-accepted-and-alignment-stopped>) · Point 66 passed the corrected observer. The optical worker then vetoed a sub-two-pixel wood estimate on a partial set of six matches. Four reference features shared the same observed pixel. In the earlier White 174 standby refusal, all 18 selected references matched a single observed coordinate. Both residuals reproduced offline. Keep the veto pending qualification of independent spatial support and bounded dark resampling. The two archive entries contain the same exposure. Replay of the other 12 paused frames passed the image-only test. The recorded play-session change followed the optical fault.
