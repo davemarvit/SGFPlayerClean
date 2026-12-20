@@ -1700,6 +1700,13 @@ final class AIHandClock: @unchecked Sendable {
             !captureCleanupPending && verifiedCameraContext != nil &&
             verifiedCameraContext==laser.cameraContext
             ? image.map { (frame:capturePoints.isEmpty ? $0.frame:($0.currentPixels ?? $0.frame),grid:$0.calibration) } : nil
+        // The history copy has no detector identity. Use only the pixels
+        // delivered with this observation, never a prior or manually set board.
+        let displacementImage = image.flatMap { view -> (frame:GrayFrame,grid:BoardCalibration)? in
+            guard placementImage != nil, verifiedManualOrigins.isEmpty, !useExpectedBaseline,
+                  let pixels=view.currentPixels else {return nil}
+            return (pixels,view.calibration)
+        }
         // Only compare pixels from the same qualified physical position.
         // A restored save can supply labels without supplying an earlier photo.
         let placementReference = anchoredComparison != nil && appearanceAnchor?.cells==verifiedCells
@@ -1712,7 +1719,7 @@ final class AIHandClock: @unchecked Sendable {
                 independentlyVerifiedPendingWhite:naturalWhite != nil,
                 independentlyOccupied:independentlyOccupied,
                 appearance:comparison,opticalWhiteTarget:opticalTarget,placementImage:placementImage,
-                placementReference:placementReference,
+                displacementImage:displacementImage,placementReference:placementReference,
                 prisonerPoints:capturePoints,
                 capturedEdgeEmptyProof:capturedEdgeEmptyProof,
                 stabilizedEmptyRestorations:restoredEmpty,markedWhiteFits:proof?.marked ?? [],
@@ -1759,6 +1766,9 @@ final class AIHandClock: @unchecked Sendable {
         let ambiguous=transition.ambiguousPoints
         let unresolvedNeighbors=transition.unresolvedPlacementNeighbors
         let freshEmptyNeighbors=transition.freshEmptyPlacementNeighbors
+        if let shift=transition.shiftedStone {
+            detail["shiftedStone"]=["origin":shift.origin,"neighbor":shift.neighbor]
+        }
         detail["retainedAcceptedCount"]=transition.retainedPoints.count
         detail["freshObservedCount"]=transition.freshPoints.count
         detail["pendingVisualChanges"]=observationChallenges.sorted()
@@ -1924,9 +1934,11 @@ final class AIHandClock: @unchecked Sendable {
             clockPlacementFirstSeen.removeAll()
             outcome="board_confirmed"
             mismatch=nil;lastMatch=now;verifiedCells=cells;verifiedCameraContext=laser.cameraContext
-            if naturalWhite != nil,let image {
+            // A displaced disk covers part of a logically empty neighbor.
+            // Do not teach that patch as a new empty appearance baseline.
+            if transition.shiftedStone == nil,naturalWhite != nil,let image {
                 bindAppearance(image,reason:"pending_target_visually_confirmed_unchanged_cells_from_game_history")
-            } else if let image,appearanceAnchor?.cells != cells || pendingPoint != nil {
+            } else if transition.shiftedStone == nil,let image,appearanceAnchor?.cells != cells || pendingPoint != nil {
                 bindAppearance(image,reason:verifiedHistoryReason ?? "camera_verified_position")
             }
             appearanceAnchor?.recheckAfterEngineFailure=false
@@ -2009,7 +2021,7 @@ final class AIHandClock: @unchecked Sendable {
             if interrupted != nil {detail["clockPressCrossedPause"]=true}
             commit(p,ai:false,at:now,press:press,elapsedAtInterruptedPress:interrupted?.elapsed,
                 acceptedPlacementTarget:pendingAIPlaced ? acceptedPendingPointTarget():nil)
-            if let image,let countBefore,snapshot?.moves.count==countBefore+1,snapshot?.moves.last?.point==p,
+            if transition.shiftedStone == nil,let image,let countBefore,snapshot?.moves.count==countBefore+1,snapshot?.moves.last?.point==p,
                phase == .checking,cells==values,verifiedCells==values,image.epoch==laser.frames.streamEpoch {
                 bindAppearance(image,reason:verifiedHistoryReason ?? "camera_verified_transition")
             }

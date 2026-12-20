@@ -21,6 +21,7 @@ enum PhysicalBoardTransitionEvidence {
     }
     struct Result {
         var valid=false
+        var shiftedStone:ShiftedStoneEvidence?
         var placementSupport:PlacementSupport?
         var values:[String?]
         var freshPoints=Set<Int>()
@@ -300,6 +301,7 @@ enum PhysicalBoardTransitionEvidence {
                           appearance:AppearanceComparison?=nil,
                           opticalWhiteTarget:KnownPendingWhiteEvidence.OpticalTargetWitness?=nil,
                           placementImage:(frame:GrayFrame,grid:BoardCalibration)?=nil,
+                          displacementImage:(frame:GrayFrame,grid:BoardCalibration)?=nil,
                           placementReference:(frame:GrayFrame,grid:BoardCalibration)?=nil,
                           prisonerPoints:Set<Int>=[],capturedEdgeEmptyProof:Set<Int>=[],
                           stabilizedEmptyRestorations:Set<Int>=[],
@@ -456,9 +458,23 @@ enum PhysicalBoardTransitionEvidence {
                 (shape.row != row || shape.col != col) && shape.quality>=0.78 && shape.contains(crossing)
             }
         })
+        // A previously occupied point and its apparent addition are one
+        // observation. Do not let either become a placement or a fresh empty.
+        var shifted=Set<Int>()
+        if let accepted,let image=displacementImage,prisonerPoints.isEmpty,
+           expected.indices.allSatisfy({$0==pendingPoint || accepted[$0]==expected[$0]}) {
+            var excluded=independentlyOccupied
+            if let pendingPoint {excluded.insert(pendingPoint)}
+            if let pair=ShiftedStoneEvidence.find(in:ordered,accepted:accepted,excluding:excluded,
+                                                frame:image.frame,grid:image.grid) {
+                result.shiftedStone=pair
+                shifted=[pair.origin,pair.neighbor]
+                result.ambiguousPoints.subtract(shifted)
+            }
+        }
         let retainedNoise=retainedWhite.union(result.retainedOffTurnNoisePoints).union(result.retainedWhiteSurfacePoints)
         func positive(_ p:Int)->Bool {
-            guard let r=byPoint[p] else {return false}
+            guard !shifted.contains(p),let r=byPoint[p] else {return false}
             return (p==opticalTarget || capturedEdgeEmpty.contains(p) || r.confidence>=0.8 && r.occupancy != .uncertain) &&
                 !manual.contains(p) && !retainedNoise.contains(p)
         }
@@ -635,6 +651,7 @@ enum PhysicalBoardTransitionEvidence {
             }
         }
         result.challengePoints.formUnion(geometricChallenges)
+        result.challengePoints.subtract(shifted)
         result.weakWhiteChallengePoints=result.weakWhiteChallengePoints.intersection(result.challengePoints)
             .subtracting(Set(expected.indices.filter {hasObject($0)})).subtracting(geometricChallenges)
         // Locate the stone independently of the visible neighboring grid.
@@ -781,7 +798,7 @@ enum PhysicalBoardTransitionEvidence {
             for r in max(0,row-1)...min(size-1,row+1) {
                 for c in max(0,col-1)...min(size-1,col+1) {
                     let q=r*size+c
-                    guard q != p,expected[q]=="empty",let neighbor=byPoint[q],
+                    guard q != p,!shifted.contains(q),expected[q]=="empty",let neighbor=byPoint[q],
                           neighbor.occupancy == .uncertain || neighbor.confidence<0.8 || retainedNoise.contains(q) else {continue}
                     // Exterior evidence of another stone (or a clipped or
                     // mixed strip) must also block fallback to empty history.
@@ -854,6 +871,12 @@ enum PhysicalBoardTransitionEvidence {
         // actual crossing coverage/positive changes still quarantine them here.
         for p in expected.indices {
             let r=byPoint[p]!
+            if shifted.contains(p) {
+                result.values[p]=expected[p]
+                result.retainedPoints.insert(p)
+                result.unresolvedPoints.remove(p)
+                continue
+            }
             // A discrepant surface blocks borrowing the prior until the
             // discrepancy resolves. Fresh opposing labels remain visible.
             if appearance?.possibleChanges.contains(p)==true &&
