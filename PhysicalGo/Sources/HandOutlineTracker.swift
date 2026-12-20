@@ -152,6 +152,26 @@ struct HandOutlineTracker {
         }
     }
 
+    /// Startup can wait on pose alone only with an established, currently
+    /// visible outline and no unmasked foreground core. This does not update
+    /// the outline or establish hand clearance.
+    func quietForPoseWait(_ frame:HandOutlineFrame,at time:Double,source:String)->Bool {
+        guard !active,let background=baseline,let lastTime,time>lastTime,time-lastTime<=0.65,
+              self.source==source,let boundary=frame.boundary,boundary.size==frame.cells,
+              background.width==frame.width,background.boundary==boundary,
+              background.pixels.count==frame.pixels.count else {return false}
+        let relevant=frame.pixels.indices.filter {i in
+            let p=frame.grid(i);return boundary.contains(x:p.0,y:p.1)
+        }
+        // Boundary-clipped patches may be missing even in a complete view.
+        // The visibility mask must still match the established outline.
+        guard !relevant.isEmpty,
+              relevant.allSatisfy({frame.pixels[$0].valid == background.pixels[$0].valid}),
+              relevant.filter({frame.pixels[$0].valid}).count>relevant.count*3/5
+        else {return false}
+        return !foreground(frame,background:background,direction:nil,whiteStones:[]).core.contains(true)
+    }
+
     // A missing direct inference cannot start or finish a withdrawal,
     // train the background, or contribute time to a later clock estimate.
     // Retain the spatial track. The next real observation still checks

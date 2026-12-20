@@ -56,8 +56,12 @@ import AppKit
         do {
             let tagged=PhysicalLaserFrameBroker(directory:root.appendingPathComponent("unavailable"))
             func verifyReason(_ e:CameraAnalysisPipeline.CameraSafety,_ expected:String?,
-                              recovery:Bool=false,caller:String="capture.directSafety")throws {
-                let f=frame(tagged)
+                              recovery:Bool=false,caller:String="capture.directSafety",
+                              timestampSource:String="cameraPresentation",age:Double=0,
+                              alignment:Bool=false)throws {
+                let now=ProcessInfo.processInfo.systemUptime,captured=now-age
+                let f=tagged.frame(capturedAt:captured,timestamp:.init(capturedAt:captured,arrivedAt:now,
+                    source:timestampSource,presentationSeconds:captured),now:now,wall:Date().timeIntervalSince1970)
                 let t=tagged.workerTicket(frame:f,cameraID:"synthetic",context:"same-reference",
                     reference:calibration,alignmentNeedsRecovery:recovery)!
                 tagged.offerWorker(image,ticket:t,evidence:e,caller:caller)
@@ -68,9 +72,14 @@ import AppKit
                 let safety=try readSafety(tagged)
                 check((json["cameraUnavailableReason"] as? String)==expected,"Wrong OFF-only analysis tag")
                 check(optical.frame==f && safety.frame==f,"Tagged worker changed the original frame")
-                check(!optical.alignmentValid && !safety.alignmentValid &&
+                check(optical.alignmentValid==alignment && safety.alignmentValid==alignment &&
                       optical.handObstructed==e.handObstructed && safety.handObstructed==e.handObstructed,
                       "A missing camera check supplied clearance")
+                if expected != nil {
+                    check(optical.currentCalibration==nil && safety.currentCalibration==nil &&
+                          optical.stationaryDot==nil && safety.stationaryDot==nil,
+                          "Unavailable camera report retained calibration or a dot")
+                }
                 let live=try Data(contentsOf:tagged.directory.appendingPathComponent("safety.json"))
                 check(!String(decoding:live,as:UTF8.self).contains("cameraUnavailableReason"),"Startup tag escaped into live control")
             }
@@ -88,6 +97,34 @@ import AppKit
             try verifyReason(obstruction,nil)
             missed.alignmentRejection="grid lost"
             try verifyReason(missed,nil)
+            let poseOnly=CameraAnalysisPipeline.CameraSafety(aligned:calibration,handObstructed:nil,
+                exposureFailure:false,lightingBlocked:false,poseUnavailable:.poseFailed,quietOutlineForPoseWait:true)
+            for cause in [CameraAnalysisPipeline.AnalysisUnavailable.poseSlotBusy,.poseTimeout,.poseFailed] {
+                var unavailable=poseOnly
+                unavailable.poseUnavailable=cause
+                try verifyReason(unavailable,cause.rawValue)
+            }
+            try verifyReason(poseOnly,nil,recovery:true)
+            try verifyReason(poseOnly,nil,caller:"analyze.workerSafety",alignment:true)
+            try verifyReason(poseOnly,nil,timestampSource:"callback",alignment:true)
+            try verifyReason(poseOnly,nil,age:0.2,alignment:true)
+            var uncertain=poseOnly
+            uncertain.quietOutlineForPoseWait=false
+            try verifyReason(uncertain,nil,alignment:true)
+            var movement=poseOnly
+            movement.possibleBoardShift=true
+            try verifyReason(movement,nil)
+            var blockedGrid=poseOnly
+            blockedGrid.requiresPrintedGrid=true
+            try verifyReason(blockedGrid,nil)
+            try verifyReason(.init(aligned:calibration,handObstructed:true,exposureFailure:false,
+                lightingBlocked:false,poseUnavailable:.poseFailed,quietOutlineForPoseWait:true),nil,alignment:true)
+            try verifyReason(.init(aligned:calibration,handObstructed:nil,exposureFailure:false,
+                lightingBlocked:true,poseUnavailable:.poseFailed,quietOutlineForPoseWait:true),nil)
+            try verifyReason(.init(aligned:calibration,handObstructed:nil,exposureFailure:true,
+                lightingBlocked:false,poseUnavailable:.poseFailed,quietOutlineForPoseWait:true),nil)
+            try verifyReason(.init(aligned:nil,handObstructed:nil,exposureFailure:false,
+                lightingBlocked:nil,analysisUnavailable:.poseTimeout),nil)
         }
         // The main thread is deliberately blocked on a semaphore. The actual
         // pipeline's worker callback can publish before either main callback runs.

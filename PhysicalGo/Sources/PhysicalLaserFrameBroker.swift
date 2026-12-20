@@ -198,15 +198,23 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
                      inputCalibration:BoardCalibration?=nil,caller:String="offerWorker") {
         let age=ProcessInfo.processInfo.systemUptime-ticket.frame.capturedAtUptime
         guard age.isFinite,age>=0,age<=1.5,ticket.frame.capturedAtUptime>=ticket.capturedAfterUptime else {return}
-        let pendingOnly = caller=="capture.directSafety" && !ticket.alignmentNeedsRecovery &&
+        let direct = caller=="capture.directSafety" && !ticket.alignmentNeedsRecovery
+        let pendingOnly = direct &&
             evidence.handObstructed==nil && evidence.aligned==nil && evidence.printedGrid==nil &&
             !evidence.exposureFailure && evidence.lightingBlocked==nil && !evidence.possibleBoardShift &&
             evidence.alignmentRejection==nil && evidence.alignmentOutcome==nil
+        let poseOnly = direct && age<0.2 && ticket.frame.timestampSource=="cameraPresentation" &&
+            evidence.poseUnavailable?.isPoseFailure == true && evidence.quietOutlineForPoseWait &&
+            evidence.analysisUnavailable==nil && evidence.handObstructed==nil && !evidence.exposureFailure &&
+            evidence.aligned != nil && evidence.alignmentRejection==nil && evidence.lightingBlocked==false &&
+            !evidence.possibleBoardShift && !evidence.requiresPrintedGrid && evidence.printedGrid==nil
+        let unavailable:CameraAnalysisPipeline.AnalysisUnavailable? = poseOnly ? evidence.poseUnavailable
+            : pendingOnly ? evidence.analysisUnavailable.flatMap {$0.isPoseFailure ? nil:$0} : nil
         offer(image,frame:ticket.frame,cameraID:ticket.cameraID,context:ticket.context,
-              reference:ticket.reference,current:evidence.brokerCalibration,hand:evidence.handObstructed,
-              aligned:evidence.brokerCalibration != nil && !evidence.exposureFailure &&
+              reference:ticket.reference,current:poseOnly ? nil:evidence.brokerCalibration,hand:evidence.handObstructed,
+              aligned:!poseOnly && evidence.brokerCalibration != nil && !evidence.exposureFailure &&
                 !ticket.alignmentNeedsRecovery && evidence.lightingBlocked == false && !evidence.possibleBoardShift,
-              cameraUnavailableReason:pendingOnly ? evidence.analysisUnavailable:nil,
+              cameraUnavailableReason:unavailable,
               qualification:qualificationObservation(image,ticket:ticket,evidence:evidence,
                   inputCalibration:inputCalibration,caller:caller,possibleBoardShift:evidence.possibleBoardShift))
     }

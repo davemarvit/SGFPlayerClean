@@ -50,6 +50,16 @@ final class CameraAnalysisPipeline {
     enum AnalysisUnavailable:String,Codable {
         case timeout="analysis_timeout"
         case busy="analysis_busy"
+        case poseSlotBusy="pose_slot_busy"
+        case poseTimeout="pose_timeout"
+        case poseFailed="pose_failed"
+
+        var isPoseFailure:Bool {
+            switch self {
+            case .poseSlotBusy,.poseTimeout,.poseFailed: return true
+            case .timeout,.busy: return false
+            }
+        }
     }
     struct CameraSafety {
         let aligned:BoardCalibration?
@@ -64,6 +74,8 @@ final class CameraAnalysisPipeline {
         var lightweightHeartbeat = false
         var analysisUnavailable:AnalysisUnavailable?
         var heartbeatDetail:String?
+        var poseUnavailable:AnalysisUnavailable?
+        var quietOutlineForPoseWait=false
         var handExit:ClockPressEstimate?
         var handReason:String?
         var handEdge:Int?
@@ -72,13 +84,18 @@ final class CameraAnalysisPipeline {
         var poseReliable:Bool?
 
         var handTraceFields:[String:String] {
-            ["lightweightHeartbeat":String(lightweightHeartbeat),
+            var fields:[String:String]=["lightweightHeartbeat":String(lightweightHeartbeat),
              "heartbeatDetail":analysisUnavailable?.rawValue ?? heartbeatDetail ?? "not_requested",
              "handReason":String((handReason ?? "unavailable").prefix(96)),
              "handEdge":handEdge.map {String($0)} ?? "none",
              "detectedHands":detectedHands.map {String($0)} ?? "unknown",
              "poseReliable":poseReliable.map {String($0)} ?? "unknown",
              "handDepth":handDepth.map {String($0)} ?? "none"]
+            if let poseUnavailable {
+                fields["poseUnavailableReason"]=poseUnavailable.rawValue
+                fields["quietOutlineForPoseWait"]=String(quietOutlineForPoseWait)
+            }
+            return fields
         }
 
         var brokerCalibration: BoardCalibration? {
@@ -478,7 +495,8 @@ final class CameraAnalysisPipeline {
             if CameraStageTiming.enabled {
                 let end=ProcessInfo.processInfo.systemUptime
                 PhysicalLatencyTrace.shared?.record("camera_pose_analysis",fields:input.traceFields.merging(
-                    ["route":safetyOnly ? "direct":"full"],uniquingKeysWith:{$1}),
+                    ["route":safetyOnly ? "direct":"full",
+                     "outcome":value == nil ? AnalysisUnavailable.poseFailed.rawValue:"completed"],uniquingKeysWith:{$1}),
                     metrics:["startUptime":start,"durationSeconds":end-start])
             }
             return value
@@ -491,8 +509,11 @@ final class CameraAnalysisPipeline {
         }
         let started=concurrentPose && poseSlot?.wait(timeout:.now()) == .success
         if started {DispatchQueue.global(qos:.userInitiated).async(execute:poseWork)}
+        var poseUnavailable:AnalysisUnavailable?
         func joinPose() -> HandMotionPose? {
-            guard started,poseWork.wait(timeout:poseDeadline) == .success else {return nil}
+            guard started else {poseUnavailable = .poseSlotBusy;return nil}
+            guard poseWork.wait(timeout:poseDeadline) == .success else {poseUnavailable = .poseTimeout;return nil}
+            if reply.pose==nil {poseUnavailable = .poseFailed}
             return reply.pose
         }
         // Only direct, fresh camera input may take this route. Never reuse
@@ -642,6 +663,14 @@ final class CameraAnalysisPipeline {
         let trackingResult=tracker
         timing?.mark("tracking")
         let possibleBoardShift = input.checkAlignment && (movementHazard || trackingResult.report.possibleBoardShift)
+        // The fast path has already checked current alignment and lighting.
+        // A missing pose still supplies no hand verdict. Only an independently
+        // quiet, established outline qualifies it as a pose-only interruption.
+        let quietOutlineForPoseWait = poseUnavailable != nil && handObstructed == nil &&
+            !possibleBoardShift && input.printedGridCheck != .required &&
+            heartbeatSample.map {
+                input.handTracking.quietForPoseWait($0,at:trackingTime,source:input.handTimestampSource)
+            } == true
         var printedGrid: PrintedGridJunctions.Result?
         var printedGridChecked = false
         if input.printedGridCheck != .disabled {
@@ -673,7 +702,9 @@ final class CameraAnalysisPipeline {
                       alignmentRejection:alignmentReport["rejectionReason"] as? String,
                       possibleBoardShift:possibleBoardShift,printedGrid:printedGrid?.calibration,
                       requiresPrintedGrid:input.printedGridCheck == .required,
-                      lightweightHeartbeat:heartbeat,heartbeatDetail:heartbeatDetail,handExit:handOutline?.estimate,handReason:handOutline?.reason,
+                      lightweightHeartbeat:heartbeat,heartbeatDetail:heartbeatDetail,
+                      poseUnavailable:poseUnavailable,quietOutlineForPoseWait:quietOutlineForPoseWait,
+                      handExit:handOutline?.estimate,handReason:handOutline?.reason,
                       handEdge:handOutline?.edge,handDepth:handOutline?.depth,
                       detectedHands:handPose?.hands.count,poseReliable:handPose?.reliable))
         timing?.mark("safetyDispatch");timing?.finish()

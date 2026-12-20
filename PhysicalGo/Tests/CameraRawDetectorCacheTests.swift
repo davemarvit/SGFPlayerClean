@@ -73,21 +73,34 @@ import ImageIO
                 check(waitSignal(sem,seconds:5),"Missing direct camera report")
                 return (value,verdict!)
             }
+            joints=nil
+            let initializing=direct().1
+            check(initializing.poseUnavailable == .poseFailed && !initializing.quietOutlineForPoseWait,
+                  "Missing pose gained a retry class before establishing the visual outline")
+            joints = .init(hands:[])
             check(direct().1.handObstructed==nil,"Fast check skipped initial visual reference")
             _=direct();_=direct()
             let (capture,verdict)=direct()
             check(verdict.lightweightHeartbeat && verdict.brokerCalibration != nil &&
                 verdict.handObstructed==false && verdict.lightingBlocked==false,"Clear current view missed heartbeat")
             check(pipeline.rawDetectorCacheSnapshotForTesting().entries==0,"Heartbeat supplied synthetic occupancy")
-            let full=await fullOutput(pipeline,capture,scope:"heartbeat")
-            check(full.rawResult?.readings.count==361,"Heartbeat replaced full recognition")
             joints=nil
             let unknown=direct().1
             check(unknown.lightweightHeartbeat && unknown.handObstructed==nil,"Absent pose granted clearance")
+            check(unknown.poseUnavailable == .poseFailed && unknown.quietOutlineForPoseWait,
+                  "Missing inference on a quiet established outline lost its failure type: \(unknown.handTraceFields)")
+            check(unknown.handTraceFields["poseUnavailableReason"]=="pose_failed","Missing pose trace")
+            joints = .init(hands:[])
+            let full=await fullOutput(pipeline,capture,scope:"heartbeat")
+            check(full.rawResult?.readings.count==361,"Heartbeat replaced full recognition")
             joints = .init(hands:[],reliable:false)
-            check(direct().1.handObstructed==nil,"Unreliable pose granted clearance")
+            let unreliable=direct().1
+            check(unreliable.handObstructed==nil && unreliable.poseUnavailable==nil,
+                  "Unreliable pose became clearance or an unavailable detector")
             joints = .init(hands:[Array(repeating:.init(id:"wrist",x:9,y:9,confidence:1),count:8)])
-            check(direct().1.handObstructed==true,"Visible hand bypassed the fast check")
+            let occupied=direct().1
+            check(occupied.handObstructed==true && occupied.poseUnavailable==nil,
+                  "Visible hand bypassed the fast check")
             let tracked=direct().1
             check(tracked.lightweightHeartbeat && tracked.handObstructed==true,
                   "A confirmed hand should retain obstruction without a redundant board fit")
@@ -97,6 +110,8 @@ import ImageIO
                 let missing=direct().1
                 check(missing.lightweightHeartbeat && missing.handObstructed==nil && missing.handExit==nil,
                       "Unavailable pose changed the active track or estimated an exit")
+                check(missing.poseUnavailable == .poseFailed && !missing.quietOutlineForPoseWait,
+                      "Unavailable pose mislabeled an active hand as quiet")
             }
             joints = .init(hands:[])
             check(!direct().1.lightweightHeartbeat,"Active hand skipped visual exit checks")
@@ -129,6 +144,9 @@ import ImageIO
             check(!waitSignal(entered,seconds:0),"Unbounded inference backlog")
             check(replies.count==2 && replies.allSatisfy {$0.handObstructed != false},
                   "Without pose, a blocked frame authorized clearance")
+            check(replies.map(\.poseUnavailable)==[.poseTimeout,.poseSlotBusy] &&
+                  replies.allSatisfy {!$0.quietOutlineForPoseWait && $0.analysisUnavailable==nil},
+                  "Pose join timeout and occupied slot were conflated with full analysis")
             release.signal()
             check(waitSignal(completed,seconds:1),"Blocked inference failed to finish")
             check(!waitSignal(reports,seconds:0.05),"Late inference issued another verdict")
