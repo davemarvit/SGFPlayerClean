@@ -1,3 +1,7 @@
+## December 19 — HOLD-01 / THERM-01 / REC-02 / TEST-01 · fixed encoder origin through dark standby
+
+[One-count dark standby fix](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/o17-standby/Result.md>) · Two independent interruptions provide the new evidence for revisiting exact equality in dark R. A powered stationary warm pair varied by one count on both axes on 359 and by one base count on 360. Host b9993ec applies the H bound to stationary dark R against the original pair. R can sustain the pending supervisory exchange only. Require a separate hold receipt, fresh camera clearance and optical verification. Lit telemetry stays exact. Never extend a deadline or move the reference. Both recorded refusals passed offline, and an additional count forced OFF in simulation. Physical evidence pending.
+
 ## December 19 — HOLD-01 / CAM-03 / TIME-01 / PLAY-02 / TEST-01 · second O17 stop
 
 [O17 shadow trial and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/white172/o17/shadow-stop/Result.md>) · The shadow trial reached sustained indication. Camera frame 438 timed out and 439 was busy. Frame 440 was clear before the host refused thermal acknowledgement 313 in dark phase R on a single base count. Exact replay with simulated writes reproduced full OFF. Keep the strict camera deadline independent of motor readback tolerance. No recovery relaxation installed. The physical placement appeared in paused observations. Leave it pending until attended camera recovery.
