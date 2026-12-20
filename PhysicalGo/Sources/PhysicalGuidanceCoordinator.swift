@@ -93,6 +93,42 @@ final class PhysicalGuidanceCoordinator {
     // the host can attach a current-epoch watermark to its actual OFF receipt.
     // This grants observation publication only; output authority stays disabled.
     var mayPublishFrames:Bool {enabled || mayHaveIlluminated || mayHaveMotorSession || awaitingFaultResume}
+    private var verifiedIdleImageOFF:(epoch:UUID,context:String,sequence:Int)?
+    /// Historical OFF can suppress optional writes after its producer closes.
+    /// It never participates in control, camera, or optical admission.
+    var mayIdleBulkImagePublication:Bool {
+        idleImageOFFScope && !mayHaveMotorSession && !closingStandby &&
+        verifiedIdleImageOFF?.epoch==streamEpoch && verifiedIdleImageOFF?.context==cameraContext
+    }
+    private var idleImageOFFScope:Bool {
+        enabled && lastAction=="off" && playSession==nil && target==nil && alignmentPreparation==nil &&
+        !awaitingFaultResume && !gameFaultNeedsRecheck && !controllerResetRequired &&
+        !transientRecovery.isPending && unresolvedLinkLoss==nil && standbyLinkRecovery==nil
+    }
+    private func updateIdleImageOFF(driver:DriverStatus?,wall:Double) {
+        guard idleImageOFFScope,let context=cameraContext else {verifiedIdleImageOFF=nil;return}
+        if verifiedIdleImageOFF?.epoch != streamEpoch || verifiedIdleImageOFF?.context != context {
+            verifiedIdleImageOFF=nil
+        }
+        if input.liveStatusInvalidated || driver==nil && input.statusBytes != nil {
+            verifiedIdleImageOFF=nil;return
+        }
+        guard let driver else {return}
+        let age=wall-driver.updatedAtUnix
+        guard driver.producer==producer,age.isFinite,age>=0 else {verifiedIdleImageOFF=nil;return}
+        guard age<PhysicalGuidanceContract.driverStatusMaxAgeSeconds else {return}
+        let electricallyOff=driver.mode=="hardware" && driver.state=="off" && !driver.laserOn &&
+            driver.illuminationConfirmed==false && driver.motorsHeld==false && driver.motorBusPowered==false
+        if let receipt=verifiedIdleImageOFF,
+           !electricallyOff || driver.sequence>=receipt.sequence &&
+            (driver.cameraContext != context || driver.streamEpoch != streamEpoch || driver.playSession != nil) {
+            verifiedIdleImageOFF=nil
+        }
+        if electricallyOff,fullOff(driver,wall:wall),driver.playSession==nil,
+           driver.cameraContext==context,driver.streamEpoch==streamEpoch {
+            verifiedIdleImageOFF=(streamEpoch,context,driver.sequence)
+        }
+    }
     private var frameAuthorityActive=false
     private(set) var streamEpoch:UUID
     private var clockNow:Double {input.now}
@@ -104,6 +140,7 @@ final class PhysicalGuidanceCoordinator {
     }
     func reduce(_ event:Event,input:Input)->Transition {
         let priorEpoch=streamEpoch
+        let sessionWasAbsent=playSession == nil
         self.input=input;effects=[];dirty=false;transitionSerial &+= 1
         let previousSequence=sequence
         if streamEpoch != input.streamEpoch {
@@ -129,10 +166,12 @@ final class PhysicalGuidanceCoordinator {
         driver=input.driver
         var confirmed=false
         switch event {
-        case let .restoreFault(reason):restoreGameFaultRequirement(reason)
-        case let .standby(value):setStandbyEnabled(value)
+        case let .restoreFault(reason):verifiedIdleImageOFF=nil;restoreGameFaultRequirement(reason)
+        case let .standby(value):
+            if value != standbyEnabled {verifiedIdleImageOFF=nil}
+            setStandbyEnabled(value)
         case let .playSession(value):setPlaySession(value)
-        case let .enabled(value):setEnabled(value)
+        case let .enabled(value):verifiedIdleImageOFF=nil;setEnabled(value)
         case let .target(value,allowTargetlessStandby):
             setTarget(value,allowTargetlessStandby:allowTargetlessStandby)
         case let .prepareAlignment(session,move,size):prepareAlignment(session:session,moveNumber:move,size:size)
@@ -182,7 +221,7 @@ final class PhysicalGuidanceCoordinator {
                 markAcceptedPoint(value,allowTargetlessStandby:true)
             }
         case let .suppress(reason):suppress(reason)
-        case .showAgain:showAgain()
+        case .showAgain:verifiedIdleImageOFF=nil;showAgain()
         case let .confirmPhysicalOFF(session):confirmed=confirmPhysicalLaserOff(session:session)
         case .tick:requestReconcile()
         case let .consumedDarkObservation(capturedAt,now):
@@ -208,6 +247,20 @@ final class PhysicalGuidanceCoordinator {
         // effect runs. Even without possible light or an active timer, its newer
         // OFF must be emitted; otherwise the adapter only drops the old request.
         if dirty {reconcile(previousDriver:previousDriver,force:hasPendingPublication && sequence != previousSequence)}
+        // Resume may finish the save before another worker receives frame
+        // authority. In that case setPlaySession cannot revoke it a second
+        // time. Give the observer a positive, ordered record of this path.
+        // This is diagnostic only. It neither issues nor renews a request.
+        if input.tracing,sessionWasAbsent,case let .playSession(value)=event,
+           let session=value,session==playSession,session.source=="ai",enabled,
+           priorEpoch==streamEpoch,!input.frameAuthorityActive,target==nil,
+           phase.action=="off",sequence==previousSequence+1 {
+            effects.insert(.trace("camera_session_joined_without_frames",fields:[
+                "producer":producer.uuidString,"streamEpoch":streamEpoch.uuidString,
+                "session":session.session.uuidString,"source":session.source,"size":String(session.size),
+                "previousSequence":String(previousSequence),"sequence":String(sequence)
+            ],metrics:[:]),at:0)
+        }
         if input.tracing,priorEpoch != streamEpoch {
             let trigger:String,cause:String
             switch event {
@@ -1354,6 +1407,7 @@ final class PhysicalGuidanceCoordinator {
         return nil
     }
     private func reconcile(previousDriver:DriverStatus?,force:Bool=false) {
+        updateIdleImageOFF(driver:driver,wall:clockWall)
         guard force || enabled || mayHaveIlluminated || mayHaveMotorSession || awaitingFaultResume || timerActive else {
             // An already-published dark operation needs no further IO. Its UI
             // lifecycle must still reflect a queued disable or startup fault.

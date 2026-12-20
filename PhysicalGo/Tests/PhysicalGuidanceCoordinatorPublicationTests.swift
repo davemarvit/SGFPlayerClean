@@ -16,6 +16,51 @@ import Foundation
             precondition(requests.count==1,"Fixture transition must produce exactly one request")
             return requests[0]
         }
+        // Race the first worker after invalidation against session activation.
+        // A missing second epoch event on its own is never proof of a join.
+        for tracing in [false,true] {
+            for issued in [false,true] {
+                let owner=UUID(),c=C(producer:owner,streamEpoch:UUID(),automatic:true)
+                let session=C.PlaySession(source:"ai",session:UUID(),size:19)
+                var now=0.0
+                func send(_ event:C.Event,_ frames:Bool=false)->C.Transition {
+                    now+=0.01
+                    return c.reduce(event,input:.init(now:now,wall:1000+now,driver:nil,
+                        streamEpoch:c.streamEpoch,frameAuthorityActive:frames,statusBytes:nil,
+                        provenance:nil,tracing:tracing))
+                }
+                func receipts(_ t:C.Transition,_ name:String)->[[String:String]] {
+                    t.effects.compactMap {
+                        if case let .trace(n,fields,_)=$0,n==name { return fields }
+                        return nil
+                    }
+                }
+                let tag="camera_session_joined_without_frames"
+                let initial=request(send(.enabled(true)))
+                let invalid=send(.invalidateCamera("cancel"),true)
+                let first=request(invalid)
+                check(first.streamEpoch != initial.streamEpoch && first.sequence==initial.sequence+1,"Invalidation")
+                let join=send(.playSession(session),issued)
+                let final=request(join)
+                check((first.streamEpoch != final.streamEpoch)==issued,"Only issued frames force retirement")
+                check(final.sequence==first.sequence+(issued ? 2:1),"Exact session revision")
+                check(final.action=="off" && final.target==nil && final.reason=="camera_unverified","Join stays dark")
+                check(receipts(join,"camera_authority_epoch_changed").count==(tracing && issued ? 1:0),"Epoch trace")
+                if tracing && !issued {
+                    let expect=["producer":owner.uuidString,"streamEpoch":c.streamEpoch.uuidString,
+                        "session":session.session.uuidString,"source":"ai","size":"19",
+                        "previousSequence":String(first.sequence),"sequence":String(final.sequence)]
+                    check(receipts(join,tag)==[expect],"Single-epoch session receipt")
+                    if case let .trace(name,_,_)=join.effects.first {check(name==tag,"Precedes publication")}
+                    else {preconditionFailure("Session proof precedes IO")}
+                    print("SESSION_RECEIPT "+String(decoding:try JSONEncoder().encode(expect),as:UTF8.self))
+                } else {check(receipts(join,tag).isEmpty,"No speculative join")}
+                check(receipts(send(.playSession(session)),tag).isEmpty,"Duplicate session")
+                check(receipts(send(.playSession(nil)),tag).isEmpty,"Pause")
+                _=send(.enabled(false))
+                check(receipts(send(.playSession(session)),tag).isEmpty,"Disabled")
+            }
+        }
         for cancellation in ["disable","retarget","pause","stream"] {
             let c=C(producer:UUID(),streamEpoch:UUID(),automatic:true)
             var now=100.0,wall=1000.0

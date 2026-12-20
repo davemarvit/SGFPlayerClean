@@ -158,13 +158,24 @@ import CoreGraphics
   },feeding:clear)
   check(postOffReady,"Fresh current-epoch camera evidence did not grant scoped manual OFF authority")
   let handStartFrameCount=model.frameCount
-  feed(hand,count:2)
-  let handRevoked=waitFor({
-   model.frameCount>handStartFrameCount && model.aiCameraNotice?.contains("possible hand") == true &&
-    model.lastVerifiedLiveFrameAt==nil && model.observation==nil &&
-    model.ai.laser.manualPlacementAuthority(session:session)==nil
+  let beforeHand=model.ai.laser.manualPlacementAuthority(session:session)
+  let handProcessed=waitFor({
+   model.frameCount>handStartFrameCount && model.image === hand &&
+    model.aiCameraNotice?.hasPrefix("Hand in view.") == true
   },feeding:hand)
-  check(handRevoked,"Manual mode retained camera authority through a processed hand obstruction")
+  check(handProcessed,"Model did not report a hand obstruction on the supplied frame")
+  check(beforeHand.map{(0..<1.5).contains(ProcessInfo.processInfo.systemUptime-$0.capturedAt)}==true,
+        "The previous clear frame expired before revocation could be tested")
+  check(model.lastVerifiedLiveFrameAt==nil && model.observation==nil,
+        "A processed obstruction retained the previous verified observation")
+  check(model.ai.laser.manualPlacementAuthority(session:session)==nil,
+        "Manual mode retained camera authority through a processed hand obstruction")
+  if let beforeHand {
+   check(model.ai.laser.manualPlacementAuthority(session:session,capturedAt:beforeHand.capturedAt)==nil,
+         "An obstruction left the previously cleared frame authorized")
+  }
+  check(model.ai.laser.hasManualPhysicalOff(session:session) && !model.ai.laser.enabled,
+        "Obstruction changed the physical-OFF confirmation or enabled guidance")
   let handEndFrameCount=model.frameCount
   let recoveryBarrier=ProcessInfo.processInfo.systemUptime
   let recovered=waitFor({

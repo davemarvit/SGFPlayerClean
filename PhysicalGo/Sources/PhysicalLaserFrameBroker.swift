@@ -88,6 +88,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     private struct Item {
         let image: CGImage
         let manifest: Manifest
+        let generation:UInt64
     }
     let directory: URL
     private let lock=NSLock()
@@ -98,6 +99,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         let ticket: WorkerTicket
         let grid: BoardCalibration
         let observation: BoardObservation
+        let generation:UInt64
     }
     private var pendingBoard: BoardItem?
     private let boardNow: () -> Double
@@ -118,7 +120,10 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     private var nextID: UInt64=0
     private var workerAuthorityIssued=false // lock-owned, coalesces one transition into one revocation
     private var pending: Item?
-    private var pendingPreparation: (CGImage,Frame)?
+    private var pendingPreparation: (CGImage,Frame,UInt64)?
+    private var bulkImagesEnabled=true
+    private var bulkImageGeneration:UInt64=0
+    private var bulkCaptureFloor = -Double.infinity
     private var working=false
     private var safetyPending: SafetyManifest?
     private var safetyWorking=false
@@ -126,23 +131,42 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     private var lastOffered: Frame? // lock-owned; immutable, advancing observations
     private let qualificationLoss:QualificationLossCapture?
     private let encodeImage: ((CGImage)->Data?)?
-    private let writeFile:(Data,URL)throws->Void
+    private let injectedWriteFile:((Data,URL)throws->Void)?
     private var directoryPrepared=false // queue-owned; orphan scan is once per broker
     private var publishedFrame: Frame?
-    private var preparedPixels:[FrameIdentity:Data]=[:] // queue-owned, at most two analyzed frames
+    private var preparedPixels:[FrameIdentity:(generation:UInt64,bytes:Data)]=[:] // queue-owned
     private var retained=[URL]() // queue-owned; at most four published PNGs
     init(directory: URL,encodeImage:((CGImage)->Data?)?=nil,
          qualificationLoss:QualificationLossCapture?=QualificationLossCapture.shared,
          boardNow:@escaping ()->Double = {ProcessInfo.processInfo.systemUptime},
          boardWallNow:@escaping ()->Double = {Date().timeIntervalSince1970},
-         writeFile:@escaping (Data,URL)throws->Void = {try EphemeralAtomicFile.write($0,to:$1)}) {
-        self.directory=directory;self.encodeImage=encodeImage;self.writeFile=writeFile
+         writeFile:((Data,URL)throws->Void)? = nil) {
+        self.directory=directory;self.encodeImage=encodeImage;self.injectedWriteFile=writeFile
         self.qualificationLoss=qualificationLoss
         self.boardNow=boardNow
         self.boardWallNow=boardWallNow
     }
     var streamEpoch: UUID {lock.lock();defer {lock.unlock()};return epoch}
     var hasRevocableFrames:Bool {lock.lock();defer {lock.unlock()};return workerAuthorityIssued || nextID>0}
+
+    /// Bulk image publication has its own fence. Safety, capture IDs, and the
+    /// camera epoch keep advancing while the two PNG channels are suspended.
+    func setBulkImagePublication(_ enabled:Bool,capturedAfterUptime:Double) {
+        lock.lock();defer {lock.unlock()}
+        guard enabled != bulkImagesEnabled else {return}
+        bulkImagesEnabled=enabled
+        bulkImageGeneration &+= 1
+        if enabled {bulkCaptureFloor=capturedAfterUptime}
+        pending=nil;pendingPreparation=nil;pendingBoard=nil
+    }
+
+    private func admitsBulkImage(_ frame:Frame)->Bool {
+        bulkImagesEnabled && frame.streamEpoch==epoch && frame.capturedAtUptime>bulkCaptureFloor
+    }
+    private func bulkImageIsCurrent(_ frame:Frame,generation:UInt64)->Bool {
+        lock.lock();defer {lock.unlock()}
+        return generation==bulkImageGeneration && admitsBulkImage(frame)
+    }
     typealias DotLookup = (Frame,String)->StationaryDot?
     private var lookup:DotLookup?
     func setDotLookup(_ value:@escaping DotLookup) {
@@ -254,8 +278,8 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     /// hand/alignment checks arrive through offer(). Never borrow another frame's verdict.
     func prepare(_ image:CGImage,frame:Frame) {
         lock.lock()
-        guard frame.streamEpoch==epoch else {lock.unlock();return}
-        pendingPreparation=(image,frame)
+        guard admitsBulkImage(frame) else {lock.unlock();return}
+        pendingPreparation=(image,frame,bulkImageGeneration)
         let start = !working;working=true;lock.unlock()
         if start {queue.async {[self] in drain()}}
     }
@@ -285,12 +309,14 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         }
         lastOffered=frame
         if let qualification {qualificationLoss?.observe(image,qualification)}
-        pending=Item(image:image,manifest:manifest)
+        let bulk=admitsBulkImage(frame)
+        if bulk {pending=Item(image:image,manifest:manifest,generation:bulkImageGeneration)}
         safetyPending=SafetyManifest(schemaVersion:2,kind:"cameraSafety",frame:frame,publishedAtUnix:0,
             width:image.width,height:image.height,cameraID:cameraID,cameraContext:context,
             referenceCalibration:reference,currentCalibration:current,handObstructed:hand,alignmentValid:aligned,stationaryDot:comparison)
-        let start = !working,safetyStart = !safetyWorking
-        working=true;safetyWorking=true;lock.unlock()
+        let start = bulk && !working,safetyStart = !safetyWorking
+        if bulk {working=true}
+        safetyWorking=true;lock.unlock()
         if safetyStart {safetyQueue.async {[self] in drainSafety()}}
         if start {queue.async {[self] in drain()}}
     }
@@ -311,9 +337,9 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
               (0..<1.5).contains(boardNow()-frame.capturedAtUptime),
               observation.size == grid.size, observation.readings.count == grid.size * grid.size else {return}
         lock.lock()
-        guard frame.streamEpoch == epoch, frame.frameID > latestBoardID else { lock.unlock(); return }
+        guard admitsBulkImage(frame), frame.frameID > latestBoardID else { lock.unlock(); return }
         latestBoardID = frame.frameID
-        pendingBoard = BoardItem(image:input.target,ticket:ticket,grid:grid,observation:observation)
+        pendingBoard = BoardItem(image:input.target,ticket:ticket,grid:grid,observation:observation,generation:bulkImageGeneration)
         let start = !boardWorking
         boardWorking = true
         lock.unlock()
@@ -333,7 +359,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     private func publishBoard(_ item: BoardItem) {
         let ticket = item.ticket, frame = ticket.frame
         func current() -> Bool {
-            frame.streamEpoch == streamEpoch &&
+            bulkImageIsCurrent(frame,generation:item.generation) &&
                 (0..<1.5).contains(boardNow()-frame.capturedAtUptime)
         }
         guard current(), let pixels = encode(item.image), current() else {return}
@@ -361,6 +387,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
                 catch let error as CocoaError where error.code == .fileNoSuchFile {}
                 retainedBoards?.removeFirst()
             }
+            guard current() else {return}
             unpublished = file
             try writeFile(pixels,file)
             let digest = SHA256.hash(data:pixels).map {String(format:"%02x",$0)}.joined()
@@ -371,8 +398,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
                 cameraID:ticket.cameraID,cameraContext:ticket.context,referenceCalibration:ticket.reference,
                 currentCalibration:item.grid,handObstructed:false,alignmentValid:true,boardAnalysis:analysis)
             let metadata = try JSONEncoder().encode(manifest)
-            guard current() else {return}
-            try writeFile(metadata,manifestURL)
+            guard try writeBulkManifest(metadata,to:manifestURL,isCurrent:current) else {return}
             unpublished = nil
             retainedBoards?.append(file)
         } catch {
@@ -450,17 +476,18 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
             if let item=pending {
                 pending=nil;lock.unlock()
                 autoreleasepool {publish(item)}
-            } else if let (image,frame)=pendingPreparation {
+            } else if let (image,frame,generation)=pendingPreparation {
                 pendingPreparation=nil;lock.unlock()
                 autoreleasepool {
                     // An approved frame may already have been encoded by publish().
                     // Never queue redundant compression behind newer safety verdicts.
                     if let old=publishedFrame,old.streamEpoch==frame.streamEpoch,old.frameID>=frame.frameID {return}
                     let began=ProcessInfo.processInfo.systemUptime
-                    guard frame.streamEpoch==streamEpoch,let pixels=encode(image),frame.streamEpoch==streamEpoch else {return}
+                    guard bulkImageIsCurrent(frame,generation:generation),let pixels=encode(image),
+                          bulkImageIsCurrent(frame,generation:generation) else {return}
                     PhysicalLatencyTrace.shared?.record("laser_frame_encoding",fields:["frameID":String(frame.frameID),"stage":"prepare"],
                         metrics:["encodeSeconds":ProcessInfo.processInfo.systemUptime-began])
-                    preparedPixels[FrameIdentity(frame)]=pixels
+                    preparedPixels[FrameIdentity(frame)]=(generation,pixels)
                     for key in preparedPixels.keys.sorted(by:{$0.frameID<$1.frameID}).dropLast(2) {preparedPixels.removeValue(forKey:key)}
                 }
             } else {working=false;lock.unlock();return}
@@ -491,11 +518,13 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     }
     private func publish(_ item: Item) {
         let m=item.manifest
-        guard m.frame.streamEpoch==streamEpoch else {return}
+        func current()->Bool {bulkImageIsCurrent(m.frame,generation:item.generation)}
+        guard current() else {return}
         if let old=publishedFrame,old.streamEpoch==m.frame.streamEpoch,old.frameID>=m.frame.frameID {return}
         let began=ProcessInfo.processInfo.systemUptime
-        let prepared=preparedPixels.removeValue(forKey:FrameIdentity(m.frame))
-        guard let pixels=prepared ?? encode(item.image),m.frame.streamEpoch==streamEpoch else {return}
+        let cached=preparedPixels.removeValue(forKey:FrameIdentity(m.frame))
+        let prepared=cached?.generation==item.generation ? cached?.bytes:nil
+        guard let pixels=prepared ?? encode(item.image),current() else {return}
         let encoded=ProcessInfo.processInfo.systemUptime
         var stage="prepare_directory",unpublished:URL?
         defer {if let unpublished {try? FileManager.default.removeItem(at:unpublished)}}
@@ -505,17 +534,19 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
             try makeRoomForPublication()
             let pruned=ProcessInfo.processInfo.systemUptime
             let file=directory.appendingPathComponent(m.imageFile)
+            guard current() else {return}
             unpublished=file;stage="pixels"
             try writeFile(pixels,file)
             let pixelsWritten=ProcessInfo.processInfo.systemUptime
-            guard m.frame.streamEpoch==streamEpoch else {return}
+            guard current() else {return}
             let published=Manifest(schemaVersion:1,frame:m.frame,publishedAtUnix:Date().timeIntervalSince1970,
                                    imageFile:m.imageFile,encoding:m.encoding,width:m.width,height:m.height,
                                    cameraID:m.cameraID,cameraContext:m.cameraContext,referenceCalibration:m.referenceCalibration,
                                    currentCalibration:m.currentCalibration,handObstructed:m.handObstructed,alignmentValid:m.alignmentValid,
                                    stationaryDot:m.stationaryDot,cameraUnavailableReason:m.cameraUnavailableReason)
             stage="manifest"
-            try writeFile(JSONEncoder().encode(published),directory.appendingPathComponent("latest.json"))
+            let manifestURL=directory.appendingPathComponent("latest.json")
+            guard try writeBulkManifest(JSONEncoder().encode(published),to:manifestURL,isCurrent:current) else {return}
             let finished=ProcessInfo.processInfo.systemUptime
             publishedFrame=m.frame;retained.append(file);unpublished=nil
             PhysicalLatencyTrace.shared?.record("laser_frame_published",fields:[
@@ -532,6 +563,23 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
             // A failed publication leaves the previous manifest unchanged. The
             // unpublished image is removed, and readers enforce original ages.
         }
+    }
+    private func writeFile(_ data:Data,_ url:URL)throws {
+        if let injectedWriteFile {try injectedWriteFile(data,url)}
+        else {try EphemeralAtomicFile.write(data,to:url)}
+    }
+
+    private func writeBulkManifest(_ data:Data,to url:URL,isCurrent:()->Bool)throws->Bool {
+        guard isCurrent() else {return false}
+        if let injectedWriteFile {try injectedWriteFile(data,url)}
+        else if try !EphemeralAtomicFile.writeIfCurrent(data,to:url,isCurrent:isCurrent) {return false}
+        // A rename already in progress can complete during revocation. This is
+        // the only writer of this manifest, so retire that exact commit here.
+        guard isCurrent() else {
+            if (try? Data(contentsOf:url))==data {try? FileManager.default.removeItem(at:url)}
+            return false
+        }
+        return true
     }
     func flushSafetyForTesting() {safetyQueue.sync {};mirrorQueue.sync {}}
     func flushForTesting() {flushSafetyForTesting();queue.sync {};boardQueue.sync {}}

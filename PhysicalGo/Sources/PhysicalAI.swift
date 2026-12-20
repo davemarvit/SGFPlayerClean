@@ -193,7 +193,13 @@ final class AIHandClock: @unchecked Sendable {
     }
     typealias Generate = @MainActor (SGFGame, PhysicalAISettings) async throws -> String
     @Published var draft = PhysicalAISettings()
-    @Published private(set) var phase: Phase = .idle
+    @Published private(set) var phase: Phase = .idle {
+        didSet {
+            if (oldValue == .paused) != (phase == .paused) {
+                laser.setPausedImageIdleAllowed(phase == .paused)
+            }
+        }
+    }
     @Published private(set) var status = "Set up a game against KataGo."
     @Published private(set) var snapshot: Snapshot?
     @Published private(set) var cells = [String]()

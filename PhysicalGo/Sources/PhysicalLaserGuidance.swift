@@ -158,6 +158,10 @@ import CoreGraphics
     func restoreGameFaultRequirement(_ reason:String) {send(.restoreFault(reason))}
     func setStandbyEnabled(_ value:Bool) {onResumeWorkInvalidated?();send(.standby(value))}
     func setPlaySession(_ value:PlaySession?) {send(.playSession(value))}
+    func setPausedImageIdleAllowed(_ allowed:Bool) {
+        guard control.automatic else {return}
+        control.synchronize {control.setPausedImageIdleAllowed(allowed)}
+    }
     var setupResetIsIdle: Bool {control.inspect { $0.setupResetIsIdle }}
     func resetSetupAuthority() {onResumeWorkInvalidated?();send(.resetSetup)}
     func setEnabled(_ value:Bool) {
@@ -278,6 +282,10 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
     private let dotMonitor=VerifiedDotMonitor()
     private let coordinator:Coordinator
     private var timer:DispatchSourceTimer?
+    private let pausedDemandQueue=DispatchQueue(label:"PhysicalGo.pausedImageDemand",qos:.utility)
+    private var pausedDemandTimer:DispatchSourceTimer?
+    private var pausedDemandGeneration:UInt64=0
+    private var pausedImageIdleAllowed=false
     private var scheduledTick:Double?
     private var draining=false
     private var events=[Coordinator.Event]()
@@ -312,12 +320,49 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
 
     deinit {
         timer?.cancel()
+        pausedDemandTimer?.cancel()
         fileExchangeStorage?.close()
         liveExchange?.close()
     }
 
     func synchronize<T>(_ body:()->T)->T {automatic ? queue.sync(execute:body):body()}
     func inspect<T>(_ body:(Coordinator)->T)->T {synchronize {body(coordinator)}}
+
+    func setPausedImageIdleAllowed(_ allowed:Bool) {
+        pausedImageIdleAllowed=allowed
+        refreshPausedImageDemand()
+    }
+
+    private func refreshPausedImageDemand() {
+        guard automatic else {return}
+        guard pausedImageIdleAllowed,coordinator.mayIdleBulkImagePublication else {
+            if let pausedDemandTimer {
+                pausedDemandTimer.cancel()
+                self.pausedDemandTimer=nil
+                pausedDemandGeneration &+= 1
+                frames.setBulkImagePublication(true,capturedAfterUptime:uptime())
+            }
+            return
+        }
+        guard pausedDemandTimer==nil else {return}
+        pausedDemandGeneration &+= 1
+        let generation=pausedDemandGeneration, directory=frames.directory
+        let deliveries=LatestCameraDelivery<Bool>()
+        let deliveryGeneration=deliveries.generation
+        let timer=DispatchSource.makeTimerSource(queue:pausedDemandQueue)
+        timer.schedule(deadline:.now(),repeating:.milliseconds(100),leeway:.milliseconds(10))
+        timer.setEventHandler { [weak self] in
+            let demanded=PausedImageDemand.hasDemand(at:directory)
+            guard deliveries.offer(demanded,generation:deliveryGeneration) else {return}
+            self?.queue.async { [weak self] in
+                guard let self,self.pausedDemandGeneration==generation,
+                      let demanded=deliveries.take(generation:deliveryGeneration) else {return}
+                self.frames.setBulkImagePublication(demanded,capturedAfterUptime:self.uptime())
+            }
+        }
+        pausedDemandTimer=timer
+        timer.resume()
+    }
 
     func acceptsObservation(capturedAt:Double,now:Double,requireDarkEvidence:Bool,allowCurrentInvalidFrame:Bool)->Bool {
         let now=max(now,uptime())
@@ -486,6 +531,7 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
                 if previousSequence != coordinator.sequence || previousEpoch != coordinator.streamEpoch {
                     fileExchangeStorage?.discardPendingWrite()
                 }
+                refreshPausedImageDemand()
                 if let manualView {manualView(view())}
                 else if updateView() {scheduleNotificationDelivery()}
             } else {

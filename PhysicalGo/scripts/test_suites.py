@@ -72,6 +72,7 @@ SUITES = {
     'composed-native-peer': Suite('ComposedNativePeer','app',('Tests/ComposedNativePeer.swift',)),
     'o15-synthetic-observation-test': Suite('O15SyntheticObservationTests','app',('Tests/O15SyntheticObservationTests.swift',)),
     'worker-safety-test': Suite('WorkerSafetyPublicationTests','app',('Tests/WorkerSafetyPublicationTests.swift',)),
+    'paused-image-demand-test': Suite('PausedImageDemandTests','app',('Tests/PausedImageDemandTests.swift',),optimized=True),
     'diagnostic-manifest-test': Suite('DiagnosticManifestTests','standalone',('Tests/DiagnosticManifestTests.swift',),extra=('Sources/DiagnosticManifest.swift',),optimized=False),
     'diagnostic-startup-test': Suite('DiagnosticStartupTests','app',('Tests/DiagnosticStartupTests.swift',),optimized=False),
     'diagnostic-manifest-writer-test': Suite('DiagnosticManifestWriterTests','app',('Tests/DiagnosticManifestWriterTests.swift',),optimized=False),

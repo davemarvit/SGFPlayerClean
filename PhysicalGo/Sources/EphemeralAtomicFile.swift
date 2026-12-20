@@ -14,6 +14,10 @@ enum EphemeralAtomicFile {
         var unlink:(String)->Int32 = {Darwin.unlink($0)}
     }
     static func write(_ data:Data,to destination:URL,operations:Operations = Operations())throws {
+        _=try writeIfCurrent(data,to:destination,operations:operations,isCurrent:{true})
+    }
+    static func writeIfCurrent(_ data:Data,to destination:URL,operations:Operations = Operations(),
+                               isCurrent:()->Bool)throws->Bool {
         guard destination.isFileURL else {throw CocoaError(.fileWriteUnsupportedScheme)}
         let parent=destination.deletingLastPathComponent()
         var template=Array(parent.appendingPathComponent(".\(destination.lastPathComponent).XXXXXX").path.utf8CString)
@@ -42,7 +46,9 @@ enum EphemeralAtomicFile {
         // been released/reused. A close failure never publishes the temporary.
         let closing=descriptor;descriptor = -1
         guard operations.close(closing)==0 else {throw POSIXError(POSIXErrorCode(rawValue:errno) ?? .EIO)}
+        guard isCurrent() else {return false}
         guard operations.rename(temporary,destination.path)==0 else {throw POSIXError(POSIXErrorCode(rawValue:errno) ?? .EIO)}
         renamed=true
+        return true
     }
 }
