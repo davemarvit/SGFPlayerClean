@@ -42,6 +42,7 @@ enum PhysicalBoardTransitionEvidence {
         var retainedWhiteNoisePoints=Set<Int>()
         var retainedOffTurnNoisePoints=Set<Int>()
         var retainedWhiteSurfacePoints=Set<Int>()
+        var retainedMoveHistory=Set<Int>()
         var retainedCaptureNeighborPoints=Set<Int>()
         var emptyRestorationCandidates=Set<Int>()
         var restoredEmptyPoints=Set<Int>()
@@ -303,6 +304,7 @@ enum PhysicalBoardTransitionEvidence {
                           placementImage:(frame:GrayFrame,grid:BoardCalibration)?=nil,
                           displacementImage:(frame:GrayFrame,grid:BoardCalibration)?=nil,
                           placementReference:(frame:GrayFrame,grid:BoardCalibration)?=nil,
+                          ordinaryPosition:(cells:[String],frame:GrayFrame)?=nil,
                           prisonerPoints:Set<Int>=[],capturedEdgeEmptyProof:Set<Int>=[],
                           stabilizedEmptyRestorations:Set<Int>=[],
                           markedWhiteFits:Set<Int>=[],earlyReplyColor:Occupancy?=nil,
@@ -789,9 +791,57 @@ enum PhysicalBoardTransitionEvidence {
                 BoardAppearanceDetector.exposedWoodConfidence(frame:image.frame,calibration:image.grid,
                     col:neighbor.col,row:neighbor.row) != nil
         }
-        // Keep the original neighbor rule for every new stone, including wrong
-        // colors. Only CURRENT unique geometry plus unchallenged accepted empty
-        // neighbors permits retention; a missing fit/offset is never unique.
+        // Require one *observed* addition relative to the physical board,
+        // even when the AI has already put its decision in the game record.
+        // Captures (including prisoners still on the board) follow the normal
+        // rules and removal paths below. Never promote a retained point to fresh.
+        let ordinary: OrdinaryMoveHistory? = {
+            guard let prior = ordinaryPosition, let reference = placementReference,
+                  let grid = placementImage?.grid, grid.size == size, let appearance,
+                  observation.evidenceFrameID == prior.frame.patchIdentity,
+                  observation.handObstructed == false, !observation.lightingBlocked,
+                  manual.isEmpty, observation.centeringEvidence.isEmpty, prisonerPoints.isEmpty,
+                  prior.cells.count == count, result.candidatePoints.count == 1,
+                  shapes.count == observation.footprints.count + observation.placementFits.count,
+                  let p = result.candidatePoints.first, pendingPoint == nil || p == pendingPoint,
+                  let color = expectedPlacementColor, color.stone != nil,
+                  expected[p] == (pendingPoint == nil ? "empty" : color.rawValue),
+                  let target = byPoint[p], target.occupancy == color, target.confidence >= 0.8,
+                  !result.ambiguousPoints.contains(p), !aliases.contains(p),
+                  !observation.coveredGridPoints.contains(p), !appearance.possibleChanges.contains(p),
+                  !appearance.matchedEmpty.contains(p), result.changedPoints.isSubset(of: [p]),
+                  expected.indices.allSatisfy({ $0 == pendingPoint || prior.cells[$0] == expected[$0] }),
+                  shapes.allSatisfy({ shape in
+                      if shape.row*size+shape.col == p {
+                          return separatedOutline(shape,at:p,minimumQuality:0.78)
+                      }
+                      return !shape.contains(.init(x:Double(p%size),y:Double(p/size)))
+                  }),
+                  let support = placementSupport(prior.frame,grid:grid,point:p,color:color,changed:true),
+                  support.inner >= 12, support.extent >= 8 else { return nil }
+            return OrdinaryMoveHistory(move:p,color:color,cells:prior.cells,previous:reference,
+                                       current:(prior.frame,grid))
+        }()
+        func historyEligible(_ q: Int) -> Bool {
+            guard let r=byPoint[q] else {return false}
+            return accepted?[q]==expected[q] && q != pendingPoint && !shifted.contains(q) &&
+                !aliases.contains(q) && !result.challengePoints.contains(q) &&
+                !result.ambiguousPoints.contains(q) && !observation.coveredGridPoints.contains(q) &&
+                (r.occupancy == .uncertain || r.occupancy.rawValue == expected[q] && r.confidence < 0.8)
+        }
+        if let ordinary, let appearance {
+            for q in appearance.possibleChanges where expected.indices.contains(q) && historyEligible(q) {
+                guard let color=Occupancy(rawValue:expected[q]),color.stone != nil,
+                      !observation.hasFreshEmptyCrossingEvidence(at:q),
+                      !contradictionShapes.contains(where:{ shape in
+                          if shape.row*size+shape.col==q {return !separatedOutline(shape,at:q,minimumQuality:0.78)}
+                          return shape.contains(.init(x:Double(q%size),y:Double(q/size)))
+                      }),ordinary.sameStone(q,color:color) else {continue}
+                result.retainedMoveHistory.insert(q)
+            }
+        }
+        // Fresh crossing evidence has priority. Only a corroborated ordinary
+        // move can use the matched patch without a fitted target outline.
         for p in expected.indices where positive(p) && effectiveColor(p).stone != nil &&
             (effectiveColor(p).rawValue != expected[p] || p==pendingPoint) {
             let row=p/size,col=p%size
@@ -821,6 +871,12 @@ enum PhysicalBoardTransitionEvidence {
                         !manual.contains(q) && !aliases.contains(q) ||
                         visibleCaptureNeighbor(neighbor,beside:p) || exposedNeighbor(q,beside:p,profile:result.edgeProfiles[q]) {
                         result.freshEmptyPlacementNeighbors[p,default:[]].append(q)
+                    } else if let ordinary, ordinary.move==p, historyEligible(q), accepted?[q]=="empty",
+                       !hasObject(q), appearance?.possibleChanges.contains(q) != true,
+                       ordinary.sameVacancy(q,readings:ordered.readings) {
+                        result.retainedMoveHistory.insert(q)
+                        result.reusedPlacementNeighbors[p,default:[]].append(q)
+                        locatedPlacement=p
                     } else if (result.uniquelyLocatedPoints.contains(p) || (independentlyVerifiedPendingWhite && p==pendingPoint)),accepted?[q]=="empty",
                               !prisonerPoints.contains(q),
                               // A large change at the edge needs a current
@@ -871,7 +927,7 @@ enum PhysicalBoardTransitionEvidence {
         // actual crossing coverage/positive changes still quarantine them here.
         for p in expected.indices {
             let r=byPoint[p]!
-            if shifted.contains(p) {
+            if shifted.contains(p) || result.retainedMoveHistory.contains(p) {
                 result.values[p]=expected[p]
                 result.retainedPoints.insert(p)
                 result.unresolvedPoints.remove(p)

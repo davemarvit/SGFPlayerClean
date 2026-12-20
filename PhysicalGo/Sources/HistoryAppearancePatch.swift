@@ -6,11 +6,12 @@ struct HistoryAppearancePatch: Codable, Equatable {
     private let samples: [UInt8]
     private static let side = 9
 
-    static func sample(_ frame: GrayFrame, _ calibration: BoardCalibration, _ point: Int) -> Self? {
+    static func sample(_ frame: GrayFrame, _ calibration: BoardCalibration, _ point: Int,
+                       offset: ImagePoint = .init(x: 0, y: 0)) -> Self? {
         let size = calibration.size
         guard (0..<(size * size)).contains(point) else { return nil }
-        let row = Double(point / size)
-        let col = Double(point % size)
+        let row = Double(point / size) + offset.y
+        let col = Double(point % size) + offset.x
         var samples = [UInt8]()
         samples.reserveCapacity(side * side)
         // Cover the center and rim of a normal stone, in board coordinates.

@@ -1711,6 +1711,14 @@ final class AIHandClock: @unchecked Sendable {
         // A restored save can supply labels without supplying an earlier photo.
         let placementReference = anchoredComparison != nil && appearanceAnchor?.cells==verifiedCells
             ? appearanceAnchor.map { (frame:$0.image.frame,grid:$0.image.calibration) } : nil
+        // The previous image belongs to this verified physical map. A saved
+        // pending decision alone cannot supply either the map or the image.
+        let ordinaryPosition: (cells:[String],frame:GrayFrame)? = {
+            guard placementReference != nil, placementImage != nil, capturePoints.isEmpty,
+                  verifiedManualOrigins.isEmpty, let verifiedCells, let image, let pixels=image.currentPixels,
+                  let anchor=appearanceAnchor,anchor.image.capturedAt < image.capturedAt else {return nil}
+            return (verifiedCells,pixels)
+        }()
         func reconcile(restoredEmpty:Set<Int>=[]) -> PhysicalBoardTransitionEvidence.Result {
             PhysicalBoardTransitionEvidence.reconcile(observation:observation,
                 expected:cells,accepted:useExpectedBaseline ? cells:verifiedCells,pendingPoint:pendingPoint,
@@ -1720,6 +1728,7 @@ final class AIHandClock: @unchecked Sendable {
                 independentlyOccupied:independentlyOccupied,
                 appearance:comparison,opticalWhiteTarget:opticalTarget,placementImage:placementImage,
                 displacementImage:displacementImage,placementReference:placementReference,
+                ordinaryPosition:ordinaryPosition,
                 prisonerPoints:capturePoints,
                 capturedEdgeEmptyProof:capturedEdgeEmptyProof,
                 stabilizedEmptyRestorations:restoredEmpty,markedWhiteFits:proof?.marked ?? [],
@@ -1768,6 +1777,9 @@ final class AIHandClock: @unchecked Sendable {
         let freshEmptyNeighbors=transition.freshEmptyPlacementNeighbors
         if let shift=transition.shiftedStone {
             detail["shiftedStone"]=["origin":shift.origin,"neighbor":shift.neighbor]
+        }
+        if !transition.retainedMoveHistory.isEmpty {
+            detail["retainedMoveHistory"]=transition.retainedMoveHistory.sorted()
         }
         detail["retainedAcceptedCount"]=transition.retainedPoints.count
         detail["freshObservedCount"]=transition.freshPoints.count
