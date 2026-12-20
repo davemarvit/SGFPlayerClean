@@ -1,3 +1,7 @@
+## December 20 — Build 361 paired recovery qualification
+
+[Build 361 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/recovery/Build361.md>) · Signed 361 and installed 360 matched the same internal ActiveCaptures path, configuration and volume. T9 held staging, test logs and simulations. Preserve all 198 protected entries through activation, including both L11 bursts. At qualification 79.50 GB free projected to 75.60 GB after installation and initial recording allowance. Keep the 42 GB reserve.
+
 ## December 19 — Build 360 shadow release registered
 
 [Signed 360 and paired host](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/white172/release360/offline.json>) · Both rollback 359 and installed 360 matched the internal ActiveCaptures contract. A separate private internal directory per authorized launch holds shadow measurements and the first disagreement. The journal ceiling is 256 MB and it protects the 42 GB recording reserve. No captures moved.

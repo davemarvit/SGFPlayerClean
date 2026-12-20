@@ -10,8 +10,7 @@ The [integration checklist](IntegrationChecklist.md) records installation and li
 
 | Order / ID | Status and next bounded step | Exit evidence |
 | --- | --- | --- |
-| PG-W05 / ARCH-02 / CAM-03 / HOLD-01 / THERM-01 / REC-02 / GEO-03 | [L11 recovery and aiming tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/recovery/Result.md>) · Package and qualify host ff67a94 with camera 30da71e. The two sources passed offline. | Check paired manifests, startup waits, registration, rollback, unchanged calibration and shadow mode. Verify independent light revocation, dark receipt and fresh cue checks through the packaged path. |
-| PG-W05 / PLAY-02 / TEST-01 | Hold Black 175 L11 pending paired qualification and fresh hands-clear authorization. | Verify original decision and latest fault, empty L11 after M12, fresh board and full OFF, strict sub-200 ms checks and sustained cue. Check actual placement and later OFF-to-point transitions. Measure physical blanking independently of controller reports. |
+| PG-W05 / PLAY-02 / ARCH-02 / CAM-03 / HOLD-01 / THERM-01 / REC-02 / GEO-03 | [Build 361 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/recovery/Build361.md>) · Build 361 with ff67a94 is ready for attended installation after fresh hands-clear approval. [L11 procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/recovery/play361/Procedure.md>) | Verify installed pair, original M12 and empty L11 position, controller full OFF, Retry, fresh clearance under 200 ms and sustained placement. Verify actual acceptance and next turn. Record handoff, recovery timing and independent physical blanking evidence separately. |
 | PG-W05 / CAM-03 / TIME-01 | Capture timing of the next late direct analysis and verify the new pose diagnostics. L11 frame 27028 lacked the reason field. | Distinguish a busy slot, join timeout and failed detection. Identify the cause of expiry at 410 if reproducible. Preserve strict under-200 ms clearance. |
 | PG-W05 / CAM-03 / TIME-01 | Trace the direct analysis delay on both O17 incidents separately. Check exposure age, worker scheduling and contention. | Identify the slow stage before changing timing or workload. Keep the strict under-200 ms cutoff. |
 | PG-W05-C5c.2 / CAM-03 / TIME-01 / TEST-01 | Shadow mode observed 239 complete comparisons in active play, all required full work. Review the M12 human turn and first AI reply in the fresh shadow journal. | Compare paired results and timing. Check coverage in quiet turns, captures, hands, simultaneous lighting changes and moves. Report dropped, late, unmatched and contradicted predictions separately. |
@@ -116,6 +115,8 @@ Dave accepted the simplified closed-loop direction and asked root to execute wit
 | 20 — PG-W05 / PLAY-02 / GEO-03 / LAS-02, optional capture lighting | **Low priority, deferred by Dave December 18.** [Capture lighting notes](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/capture-screen/Lighting.md>) · Revisit after reliable placement and continued play. Keep screen guidance and camera cleanup independent. | Replay the two preserved N11 batches and test held-out stone surfaces and genuine rivals. Any attended trial must use a new position check and explicit authorization. No interruption to play from missing optional light. |
 
 ## Completed or removed from the active queue
+
+- **December 20 · PG-W05 / TEST-01 / REC-02 / ARCH-02.** [Build 361 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/recovery/Build361.md>) · Signed build and paired host passed offline publication, rollback, registration, safety and restart checks. Both optical bursts are now in preservation checks. The child verifies the package before the three preflight views. Physical placement and timing remain open.
 
 - **December 20 · PG-W05 / ARCH-02 / HOLD-01 / THERM-01 / REC-02 / CAM-03 / GEO-03 / LAS-02 / TEST-01.** [L11 recovery and aiming tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/recovery/Result.md>) · Offline handoff, optical and launcher work complete. L11 and two O17 records passed both orders, six drift controls required full OFF, and L11 qualified only on the seven-image extension. Earlier L17 results were unchanged. The aiming loop corrected a bound of 0.31 and remeasured. No installation.
 
@@ -828,6 +829,8 @@ R53 planned-expiry recovery implementation/install subtask (TIME-01, ARCH-02, RE
 6. **Control scope:** use TEST-01 targeted tests and unchanged result/build reuse. Documentation-only maintenance needs link/status checks, not app rebuilds. Root owns hardware; fresh physical pins and applicable attendance/setup checks remain required. No recurring automation or background hardware work is created by this maintenance contract.
 
 ## Priority changes
+
+- **December 20 · PG-W05.** Paired offline qualification finished. Keep the live placement trial separate from approval of recognition skipping and the other isolated architecture changes.
 
 - **December 20 · PG-W05.** Dave clarified that approximate mechanical position and an unambiguous off-center cue are sufficient. The paired camera and host changes now need package qualification before a live retry.
 
