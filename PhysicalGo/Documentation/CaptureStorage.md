@@ -1,6 +1,6 @@
-## December 19 — Build 360 shadow release qualified offline
+## December 19 — Build 360 shadow release registered
 
-[Signed 360 and paired host](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/white172/release360/offline.json>) · Both 359 and the 360 candidate matched the internal ActiveCaptures contract. A separate private internal directory per authorized launch holds shadow measurements and the first disagreement. The journal ceiling is 256 MB and it protects the 42 GB recording reserve. No captures moved.
+[Signed 360 and paired host](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/white172/release360/offline.json>) · Both rollback 359 and installed 360 matched the internal ActiveCaptures contract. A separate private internal directory per authorized launch holds shadow measurements and the first disagreement. The journal ceiling is 256 MB and it protects the 42 GB recording reserve. No captures moved.
 
 ## December 19 — Build 359 installed, pre-Resume closure
 
