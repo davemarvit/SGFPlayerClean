@@ -1,9 +1,10 @@
 # SGFPlayerClean
 
-Physical Go camera/AI/laser work has its own [current checklist](PhysicalGo/Documentation/IntegrationChecklist.md),
+Physical Go has a [master development roadmap](PhysicalGo/Documentation/ImplementationRoadmap.md#workstreams),
+[current checklist](PhysicalGo/Documentation/IntegrationChecklist.md),
 [continuation handoff](PhysicalGo/Documentation/NextConversationHandoff.md) and
 [documentation index](PhysicalGo/Documentation/DocumentationIndex.md). Those identify
-the installed-source worktrees; this checkout's runtime may be older than the installed app.
+the installed-source worktrees. This checkout’s runtime may be older than the installed app.
 The dated SGF Player/iPad feature entries below are their own development history.
 
 Native macOS SGF player with shared 2D/3D board state, OGS live play, and KataGo analysis.

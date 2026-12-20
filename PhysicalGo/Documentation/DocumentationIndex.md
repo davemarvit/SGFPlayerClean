@@ -1,13 +1,10 @@
-# Physical Go documentation index and November 24 review
+# Physical Go documentation index
 
-[Restart and play](RestartAndPlay.md) maps the checks from a cold launch or Resume through an ordinary AI turn. Use it to identify duplicated work and follow the decision into its regression tests.
+Read [design principles](DesignPrinciples.md), the [current checkpoint](IntegrationChecklist.md) and the [master workstreams](ImplementationRoadmap.md#workstreams) first. The master connects the development queue to test results, open problems and handoffs.
 
-**December 13, 2026.** Installed OpenRB-150 firmware and host `5b1cb25` for J3 startup recovery. Previous v44 firmware `d6a929a` is preserved at [Preserved v44 binary](</Users/Dave/Library/Application Support/Physical Go/Firmware Backups/2026-12-13-v44-d6a929a/AimControl.ino.bin>). [Firmware history and restoration](</Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/ControllerFirmwareHistory.md>)
+[Agent guide](AgentGuide/README.md) · [Resume in another conversation](NextConversationHandoff.md) · [Attended testing](NextPhysicalTestPlan.md) · [Restart and play](RestartAndPlay.md) · [Calibration background](CalibrationHandoffPrompt.md)
 
-Start with [design principles](DesignPrinciples.md), [current status](IntegrationChecklist.md), [continuation handoff](NextConversationHandoff.md)
-and [next attended session](NextPhysicalTestPlan.md). The [paste-ready calibration prompt](CalibrationHandoffPrompt.md) carries the current PG-W07 handoff to a new chat. The [nine-page project guide](AgentGuide/README.md)
-owns architecture and task routes. This review covers Physical Go and its pointer
-integration; unrelated SGF Player/iPad development history is not a new product audit.
+**Firmware history · December 13, 2026.** Installed OpenRB-150 firmware and host `5b1cb25` for J3 startup recovery. Previous v44 firmware `d6a929a` is preserved at [Preserved v44 binary](</Users/Dave/Library/Application Support/Physical Go/Firmware Backups/2026-12-13-v44-d6a929a/AimControl.ino.bin>). [Firmware history and restoration](</Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/ControllerFirmwareHistory.md>)
 
 [Simultaneous pan and tilt plan](SimultaneousPanTilt.md) covers the proposed visible correction experiment and links the offline evidence.
 
@@ -19,7 +16,7 @@ Check the [bug and fix history](AgentGuide/Troubleshooting.md#bug-and-fix-histor
 
 ## Current implementation priorities
 
-[ImplementationRoadmap.md](ImplementationRoadmap.md) is the maintained execution queue for technologies, capabilities and features. Consult it before choosing new work; add emerging tasks, reorder dependencies and retire completed/superseded work with evidence. Dated plans below provide supporting history, not a competing current queue.
+Use the [ordered queue](ImplementationRoadmap.md#ordered-active-work) to choose work and the [maintenance contract](ImplementationRoadmap.md#maintenance-contract) to record outcomes in the same document. Dated plans below preserve the evidence behind those decisions.
 
 ## Reading and maintenance rules
 
@@ -80,8 +77,9 @@ Check the [bug and fix history](AgentGuide/Troubleshooting.md#bug-and-fix-histor
 | [LocalQualityEvaluation.txt](LocalQualityEvaluation.txt) | Dated study/design/incident evidence |
 | [ManualRequalificationDesign.md](ManualRequalificationDesign.md) | Dated study/design/incident evidence |
 | [MarkerScenarioReview.md](MarkerScenarioReview.md) | Dated study/design/incident evidence |
-| [NextConversationHandoff.md](NextConversationHandoff.md) | Current guide/status |
-| [NextPhysicalTestPlan.md](NextPhysicalTestPlan.md) | Current guide/status |
+| [ImplementationRoadmap.md](ImplementationRoadmap.md#workstreams) | Master workstreams, ordered queue, ownership and disposition ledger. |
+| [NextConversationHandoff.md](NextConversationHandoff.md) | How to resume from the current checkpoint. |
+| [NextPhysicalTestPlan.md](NextPhysicalTestPlan.md) | Attended test entry point and earlier experiments. |
 | [ObservationReplay.txt](ObservationReplay.txt) | Dated study/design/incident evidence |
 | [OccludedCleanupExperiment.txt](OccludedCleanupExperiment.txt) | Dated study/design/incident evidence |
 | [OccupiedBoardTiming.md](OccupiedBoardTiming.md) | Dated study/design/incident evidence |

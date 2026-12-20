@@ -1,8 +1,14 @@
-## December 17 — Use the current Physical Go handoff
+# Continuing Physical Go in another conversation
 
-[Copy the current continuation prompt](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/f7-controller/Continue-D6.md>) · [Read the current section of the controller handoff](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/f7-controller/Handoff.md>) · [Restart and play](RestartAndPlay.md)
+Follow AGENTS.md. Read the [design principles](DesignPrinciples.md), [current integration checkpoint](IntegrationChecklist.md) and [master workstreams](ImplementationRoadmap.md#workstreams). For the game and controller, read the [controller handoff](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/f7-controller/Handoff.md>) up to “Historical checkpoints”.
 
-Follow AGENTS.md and the [integration checklist](IntegrationChecklist.md). Stop at the controller handoff’s history divider. The older entries below describe previous positions and provide no current authority for hardware use.
+Record the workstream, last confirmed result, outstanding failure or missing test, and next decision in the master before handoff.
+
+## Suggested opening message
+
+> Continue Physical Go on **[workstream or task]**. Read the current checkpoint and the Workstreams section of ImplementationRoadmap.md. Check the most recent result, open assignments and untested assumptions. Work offline unless I authorize live action. Update the master with what succeeded, what failed and what should happen next.
+
+The dated records below preserve earlier evidence. Use the master for current priorities.
 
 ## December 16 — D8, E6 and interrupted clocks tested offline
 

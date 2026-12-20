@@ -1,6 +1,6 @@
 # Physical Go — camera game recorder
 
-Current operations: [checklist](Documentation/IntegrationChecklist.md) ·
+[Master workstreams](Documentation/ImplementationRoadmap.md#workstreams) · [current checkpoint](Documentation/IntegrationChecklist.md) ·
 [handoff](Documentation/NextConversationHandoff.md) · [documentation index](Documentation/DocumentationIndex.md).
 The dated release entries below preserve feature history; they do not establish
 the latest installed version, active driver or calibration qualification.

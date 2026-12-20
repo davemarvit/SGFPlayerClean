@@ -1,6 +1,6 @@
 # Physical Go: start here
 
-**Start every session with the [design principles](../DesignPrinciples.md).** Read the current [checklist](../IntegrationChecklist.md) and [roadmap](../ImplementationRoadmap.md) next.
+**Start every session with the [design principles](../DesignPrinciples.md).** Read the current [checklist](../IntegrationChecklist.md) and [master workstreams](../ImplementationRoadmap.md#workstreams) next.
 
 [Restart and play](../RestartAndPlay.md) maps repeated alignment, recognition and safety checks. Consult the relevant rows before changing any of those paths.
 
@@ -29,13 +29,9 @@ For normal game operation and the impact review before changing behavior or inte
 1. Read the application [AGENTS.md](../../../AGENTS.md) and the checklist's current
    checkpoint and immediate next steps. Preserve game history, clocks and
    calibration; do not infer current hardware state from an old chat.
-2. Inspect both repositories' branch, status and recent commits. Check the
-   installed app/firmware separately. Read the authoritative
-   [checklist](../IntegrationChecklist.md) and
-   [current release manifest](</Users/Dave/Documents/SGF PLayer/work/feedback-play-release-20261124/current-release.json>)
-   for installed identities, setup qualification and current execution state.
-   Use the installed-source worktrees named in the checklist; the canonical
-   repositories carry current documentation but older runtime code.
+2. Check the branches and recent commits in the relevant trees. Identify the release
+   from the [current checkpoint](../IntegrationChecklist.md) and its linked receipts.
+   The canonical documentation checkout can contain older runtime code.
 3. For laser work, read the latest shared outgoing and incoming handoff files.
    A request is not an active dependency until the other agent acknowledges it.
 4. Select a page from the table below. Follow its source links and targeted
@@ -48,7 +44,7 @@ For capture paths or future cloud storage, first read [Capture storage contract]
 
 | Immediate concern | Read |
 |---|---|
-| Next attended test, preserved game and candidate inclusion | [Consolidated physical test plan](../NextPhysicalTestPlan.md) |
+| Next attended test, preserved game and candidate inclusion | [Current checkpoint](../IntegrationChecklist.md) and [master workstreams](../ImplementationRoadmap.md#workstreams) |
 | Where decisions live; how components connect | [Architecture and state ownership](Architecture.md) |
 | Historical overnight results, diagnostics and adaptive-map experiments | [Software results and rollback](../OvernightSoftwareResults.md) |
 | Structural weaknesses and incremental improvement priorities | [Independent architecture/process review](../ArchitectureReview.md) |
@@ -63,16 +59,14 @@ For capture paths or future cloud storage, first read [Capture storage contract]
 
 ## Repositories and durable records
 
-Use [NextConversationHandoff.md](../NextConversationHandoff.md) for exact active
-source paths and launcher pins, and [DocumentationIndex.md](../DocumentationIndex.md)
-to distinguish operating guides, proposals and historical evidence. Do not rebuild
-from the canonical directory below without checking it matches the desired runtime.
+Use the [master workstreams](../ImplementationRoadmap.md#workstreams) to find the last result and branch. Follow the [checkpoint](../IntegrationChecklist.md) to the exact package and launcher receipts. The [documentation index](../DocumentationIndex.md) distinguishes operating guides from historical evidence.
 
 | Location | Responsibility |
 |---|---|
 | `/Users/dave/SGFPlayerClean` · [GitHub](https://github.com/davemarvit/SGFPlayerClean) | Native macOS applications, Go model/engine, camera recognition, game decisions and app-side bridge. Physical Go lives under `PhysicalGo/`. |
 | `/Users/dave/Personal/Fab Files/DYNAMIXEL Go Pointer` · [private GitHub](https://github.com/davemarvit/DYNAMIXEL-Go-Pointer) | Pointer firmware, Python hardware bridge, optical setup, host/native tests, mechanical design and assembly records. |
-| [IntegrationChecklist.md](../IntegrationChecklist.md) | Current work list, accepted behavior, latest installed/physical checkpoint. |
+| [ImplementationRoadmap.md](../ImplementationRoadmap.md#workstreams) | Development priorities, acknowledged assignments, next decisions and results. |
+| [IntegrationChecklist.md](../IntegrationChecklist.md) | Implementation, installed release and physical validation. |
 | [LivePositionIssues.md](../LivePositionIssues.md) | Numbered problem cases and chronological investigation/validation record. Later entries can supersede earlier conclusions. |
 | [Shared outgoing handoff](</Users/dave/Personal/Fab Files/DYNAMIXEL Go Pointer/Firmware/AI play integration reply.txt>) / [incoming handoff](</Users/dave/Personal/Fab Files/DYNAMIXEL Go Pointer/Firmware/AI play integration response.txt>) | Cross-chat coordination. Check dates and explicit ownership acknowledgements. |
 
@@ -83,24 +77,14 @@ checkpoints merely to match this guide.
 
 ## A useful new-chat prompt
 
-> Continue Physical Go work in `/Users/dave/SGFPlayerClean` and the laser project
-> in `/Users/dave/Personal/Fab Files/DYNAMIXEL Go Pointer`. Read both AGENTS.md
-> files, `PhysicalGo/Documentation/AgentGuide/README.md`, the current integration
-> checklist and latest shared handoffs. My immediate task is **[specific task]**.
-> Inspect current branches and installed/runtime state before acting. Preserve
-> game/clocks/calibration and coordinate exclusive hardware ownership. Distinguish
-> implementation, offline tests, installation and physical validation in the result.
-
-Add the user's current readiness and physical changes to that prompt. An old
-authorization or old camera/laser photograph is not evidence that equipment has
-remained in the same place.
+Use the [suggested opening message](../NextConversationHandoff.md#suggested-opening-message) with a task from the [master workstreams](../ImplementationRoadmap.md#workstreams). Check current attendance and equipment separately before live work.
 
 ## Maintaining this guide
 
 For a recurring symptom, start with the [bug and fix history](Troubleshooting.md#bug-and-fix-history). At incident and release checkpoints, use a lower-cost agent when available to compare similar failures and draft updates. The integration owner verifies the evidence and records the outcome.
 
 Update the relevant page when responsibility, a contract or a source entry point
-changes. Put current task status in the checklist and incident evidence in
-LivePositionIssues. Link detailed protocol/test plans instead of copying their
+changes. Update assignments and next steps in the master, installation and physical
+results in the checklist, and incident evidence in LivePositionIssues. Link detailed protocol/test plans instead of copying their
 full contents. Keep proposed features labelled as proposals until implementation
 and validation are recorded.

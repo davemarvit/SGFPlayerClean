@@ -1,8 +1,10 @@
 # Next attended Physical Go test
 
-Read the [current integration checkpoint](IntegrationChecklist.md) for the installed release, the verified position and the next attended step. Check the [roadmap](ImplementationRoadmap.md) for the order of remaining work.
+Follow AGENTS.md. Read the [design principles](DesignPrinciples.md), [current integration checkpoint](IntegrationChecklist.md) and [master workstreams](ImplementationRoadmap.md#workstreams). For the game and controller, read the [controller handoff](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/f7-controller/Handoff.md>) up to “Historical checkpoints”.
 
-Follow the [current controller handoff](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/f7-controller/Handoff.md>) through the history divider. The entries below record earlier sessions.
+Use the procedure linked from the current checkpoint. Confirm fresh attendance before installation, app control or hardware use. Earlier approvals have expired.
+
+The dated records below preserve earlier evidence. Use the master for current priorities.
 
 ## December 16 — White 96 F8 accepted, Black 97 E7 paused
 
@@ -454,7 +456,7 @@ Last shutdown confirmed full OFF. Both serial ports are free. Fourteen monitored
 
 ## Historical first guided game gate on December 10
 
-The empty-board sparse diagnostic and all nine planned regional checks are complete. The last optical anchor at 2566/2142 reproduced within 0.00752 cells. The last run verified full OFF and released both serial endpoints. Use the [integration checklist](IntegrationChecklist.md) for the current installed and physical state and the [roadmap](ImplementationRoadmap.md#pg-w07-handoff-and-parallel-work) for task order. [Nine-region, pan and closure receipt](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/calibration-after-grid-recovery-20261210/sparse-ray-plane-20261210/attended-20261210/skip-ambiguous/recenter/boardwide/east-and-north/reconnected/pan-stability/after-reset/PanRecoveryAndCoverage.json>)
+The empty-board sparse diagnostic and all nine planned regional checks are complete. The last optical anchor at 2566/2142 reproduced within 0.00752 cells. The last run verified full OFF and released both serial endpoints. Use the [integration checklist](IntegrationChecklist.md) for the current installed and physical state and the [roadmap](ImplementationRoadmap.md#ordered-active-work) for task order. [Nine-region, pan and closure receipt](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/calibration-after-grid-recovery-20261210/sparse-ray-plane-20261210/attended-20261210/skip-ambiguous/recenter/boardwide/east-and-north/reconnected/pan-stability/after-reset/PanRecoveryAndCoverage.json>)
 
 Before scheduling a live first aim, qualify a current-setup measured response and fallback offline, then verify the ray/plane transfer and background publication through the normal startup path. Use a fresh camera, encoder/optical anchor and compatible controller/game scope at live admission. The required result is the ordinary first-aim and reply cycle plus later physical use of a validated learned revision. ABM-T12 and ABM-T13 own the evidence. [Acceptance criteria](AdaptiveBoardMapSpecification.md#acceptance-tests) [Installed binding and runtime audit](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/calibration-after-grid-recovery-20261210/sparse-ray-plane-20261210/attended-20261210/skip-ambiguous/recenter/boardwide/startup-admission.json>)
 

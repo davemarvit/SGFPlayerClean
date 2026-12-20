@@ -1,3 +1,7 @@
+## December 20 — TEST-01 / ARCH-02 · One development record across conversations
+
+Dave requested a single place to supervise independent work, failed attempts and integration decisions. The [master workstreams](ImplementationRoadmap.md#workstreams) use the existing queue and disposition ledger. Link detailed evidence to the affected row, preserve unsuccessful results and distinguish isolated tests from integration and physical use. The [checklist](IntegrationChecklist.md) remains the authority for the installed release and observed game. This documentation change grants no live authority.
+
 ## December 20 — ARCH-02 / TEST-01 / PLAY-02 / REC-02 / CAM-03 / TIME-01 · paired release and startup order
 
 [Build 361 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/recovery/Build361.md>) · The parent and owned child independently verify the software. With a paired app and host that work can exhaust the age limit on already collected board evidence. Take the three preflight views after the child reports the exact software and process identity. Preserve the original prehardware limit, 25-second preflight age and strict sub-200 ms camera and dispatch gates. Reject an orphan, a stale board or a different process. The 54 runner tests and isolated installation rehearsals passed. Physical validation remains open. The cross-language test used actual Swift messages and the packaged parser with the frozen profile and simulated geometry. Shadow observations remain diagnostic.
