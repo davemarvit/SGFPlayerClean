@@ -2,7 +2,7 @@
 
 **Earlier cleanup.** Internal free space recovered from 10.4222 GB to 102.7786 GB after Dave authorized removal of eight verified download caches. Dave then authorized removal of redundant local copies. Removed 4,199 generated December 7 replay PNGs (9.554 GB) after complete T9 comparison and independent APFS reconstruction from 29 retained inputs. All camera originals remain local. The immediate free-space reading stayed at 102.2 GB with a pre-cleanup snapshot present. [Replay cleanup](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/local-cleanup/Result.md>) Use T9 whenever possible for completed work and notify Dave. Live recording stays on internal APFS. [Storage recovery](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/Result.md>)
 
-The [integration checklist](IntegrationChecklist.md) records installation and live state. [Native hand check at L11](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/alignment/Result.md#native-hand-check-before-controller-startup>) · Build 360 and a44508f paused. Hold Black 175 L11.
+The [integration checklist](IntegrationChecklist.md) records installation and live state. [L11 hold and recovery review](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/alignment/Recovery.md>) · Build 360 and a44508f paused, full OFF 95. Hold Black 175 L11.
 
 ## Ordered active work
 
@@ -10,9 +10,9 @@ The [integration checklist](IntegrationChecklist.md) records installation and li
 
 | Order / ID | Status and next bounded step | Exit evidence |
 | --- | --- | --- |
-| PG-W05 / GEO-05 / CAM-03 | [Native hand check at L11](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/alignment/Result.md#native-hand-check-before-controller-startup>) · Fresh attendance and full board comparison after an unknown hand reading. | Verify alignment through post-READY, standby and point checks. Keep the first refusal and require fresh independent hand clearance. |
-| PG-W05 / PLAY-02 / CAM-03 / TEST-01 | Hold Black 175 L11 pending fresh attendance. | Verify the board, Retry laser while paused, Resume under strict sub-200 ms supervision, verify sustained cue and physical placement. Retain a future decision from OFF for live validation. |
-| PG-W05 / HOLD-01 / THERM-01 / REC-02 | [White M12 and the L11 stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/o17-standby/Result.md#white-174-saved--black-175-l11-pending>) · Check the inherited b9993ec correction on an actual one-count transition when observed. | Preserve the first grid refusal, later passing fit and original count reference. Do not infer live validation from the O17 replays. |
+| PG-W05 / ARCH-02 / CAM-03 / HOLD-01 / THERM-01 / REC-02 | [L11 hold and recovery review](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/alignment/Recovery.md>) · Discuss the full placement and recovery boundary before the next trial. The 410 timeout and a one-count pre-dark sample forced cold restart. | Separate blanking, bounded stationary supervision and cue verification. Reproduce both handoff orders with O17 controls. Measure physical blanking separately. Preserve independent stops. |
+| PG-W05 / GEO-03 / HOLD-01 / TEST-01 | Reacquisition failed on the same three pixels in both batches. | Compare exposure-level transient assessment across hold and reacquisition with genuine optical competitors. Keep fresh surface, vacancy, location and safety proof. |
+| PG-W05 / PLAY-02 / TEST-01 | Hold Black 175 L11 pending recovery discussion and fresh hands-clear authorization. | Verify saved decision and latest fault, empty L11 after M12, fresh board and full OFF, strict sub-200 ms checks, sustained cue and actual placement. Retain live checks of future OFF-to-point decisions and dark one-count transitions. |
 | PG-W05 / CAM-03 / TIME-01 | Distinguish slot contention, a 40 ms pose timeout and Vision errors on direct safety. | Replay frame 27028 with precise reason telemetry. Evaluate waiting while dark for a complete new check. Preserve strict under-200 ms clearance and stop on an obstructed hand. |
 | PG-W05 / CAM-03 / TIME-01 | Trace the direct analysis delay on both O17 incidents separately. Check exposure age, worker scheduling and contention. | Identify the slow stage before changing timing or workload. Keep the strict under-200 ms cutoff. |
 | PG-W05-C5c.2 / CAM-03 / TIME-01 / TEST-01 | Shadow mode observed 239 complete comparisons in active play, all required full work. Review the M12 human turn and first AI reply in the fresh shadow journal. | Compare paired results and timing. Check coverage in quiet turns, captures, hands, simultaneous lighting changes and moves. Report dropped, late, unmatched and contradicted predictions separately. |
@@ -117,6 +117,8 @@ Dave accepted the simplified closed-loop direction and asked root to execute wit
 | 20 — PG-W05 / PLAY-02 / GEO-03 / LAS-02, optional capture lighting | **Low priority, deferred by Dave December 18.** [Capture lighting notes](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/capture-screen/Lighting.md>) · Revisit after reliable placement and continued play. Keep screen guidance and camera cleanup independent. | Replay the two preserved N11 batches and test held-out stone surfaces and genuine rivals. Any attended trial must use a new position check and explicit authorization. No interruption to play from missing optional light. |
 
 ## Completed or removed from the active queue
+
+- **December 20 · PG-W05 / GEO-05 / CAM-03 / TEST-01.** [L11 hold and recovery review](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/alignment/Recovery.md>) · a44508f passed the post-READY, standby and L11 point checks in play. The 33-check restart reached a sustained verified cue. Six regression checks reproduce the distinct later failures. Placement remains open.
 
 - **December 19 · PG-W05 / GEO-05 / TEST-01.** [Native hand check at L11](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/alignment/Result.md#native-hand-check-before-controller-startup>) · Installed and registered a44508f. Verified b9993ec rollback. Initial launcher checks passed.
 
@@ -825,6 +827,8 @@ R53 planned-expiry recovery implementation/install subtask (TIME-01, ARCH-02, RE
 6. **Control scope:** use TEST-01 targeted tests and unchanged result/build reuse. Documentation-only maintenance needs link/status checks, not app rebuilds. Root owns hardware; fresh physical pins and applicable attendance/setup checks remain required. No recurring automation or background hardware work is created by this maintenance contract.
 
 ## Priority changes
+
+- **December 20 · PG-W05.** L11 linked a camera timeout, failed dark handoff and new optical acquisition. Review the complete placement before another isolated threshold change or live retry.
 
 - **December 19 · PG-W05.** The first installed attempt refused native hand uncertainty before controller access. Keep physical acceptance open and trace the missing hand verdict separately.
 
