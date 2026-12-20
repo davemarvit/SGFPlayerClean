@@ -85,11 +85,38 @@ struct ShiftedStoneEvidence: Equatable {
         }
         let center = ImagePoint(x:x+middle*dx,y:y+middle*dy)
         let a = ImagePoint(x:x,y:y), b = ImagePoint(x:x+dx,y:y+dy)
-        for disk in shapes where disk.quality >= 0.78 {
+        let matching = shapes.filter { disk in
             let p = disk.row*size+disk.col
-            if p == origin || p == neighbor || disk.contains(a) || disk.contains(b) {
-                guard (0.36...0.65).contains(disk.radiusCol), (0.36...0.65).contains(disk.radiusRow),
-                      hypot(disk.center.x-center.x, disk.center.y-center.y) < 0.18 else { return false }
+            return disk.quality >= 0.78 && (p == origin || p == neighbor || disk.contains(a) || disk.contains(b))
+        }
+        for disk in matching {
+            guard (0.36...0.65).contains(disk.radiusCol), (0.36...0.65).contains(disk.radiusRow) else { return false }
+            if hypot(disk.center.x-center.x, disk.center.y-center.y) >= 0.18 {
+                // The nudge need not be exactly on the line joining the intersections.
+                // Only a single outline may use a second, perpendicular measurement.
+                guard matching.count == 1 else { return false }
+                var offsets = [Double]()
+                for delta in [-0.15, -0.075, 0.0, 0.075, 0.15] {
+                    var lo = 0, hi = 0
+                    guard let core = sample(middle+delta, 0), core < 0.46 else { return false }
+                    for sign in [-1, 1] {
+                        var end = 0
+                        for n in 1...28 {
+                            guard let level=sample(middle+delta, Double(sign*n)/40) else { return false }
+                            if level >= 0.46 { break }
+                            end = n
+                        }
+                        guard end < 28 else { return false }
+                        if sign < 0 { lo = -end } else { hi = end }
+                    }
+                    guard (26...44).contains(hi-lo) else { return false }
+                    offsets.append(Double(lo+hi)/80)
+                }
+                offsets.sort()
+                let side=offsets[2]
+                guard abs(side) <= 0.15, offsets[4]-offsets[0] <= 0.15,
+                      hypot(disk.center.x-center.x+side*dy, disk.center.y-center.y-side*dx) < 0.18
+                else { return false }
             }
         }
         return true
