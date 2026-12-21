@@ -48,27 +48,33 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
     // Read samples directly in each 16x16 tile across the whole view.
     // Check all color channels to retain changes of hue at the same brightness.
     func difference(_ base:StationaryPixels,centers:[Int])->(peak:Double,mean:Double,changed:Bool) {
-        var sums=[Int]();sums.reserveCapacity(8160)
+        var sums=[Int](),luminance=[Int]()
+        sums.reserveCapacity(8160);luminance.reserveCapacity(8160)
         let columns=width/16
         var peak=0,total=0
         for y in stride(from:0,through:height-16,by:16) {
             for x in stride(from:0,through:width-16,by:16) {
-                var sum=0
+                var sum=0,gray=0
                 for j in stride(from:y+1,to:y+16,by:2) {
                     for i in stride(from:x+1,to:x+16,by:2) {
-                        let k=(j*width+i)*4
+                        let offset=j*width+i
+                        gray+=abs(self[offset]-base[offset])
+                        let k=offset*4
                         sum+=max(abs(Int(bytes[k])-Int(base.bytes[k])),
                                  abs(Int(bytes[k+1])-Int(base.bytes[k+1])),
                                  abs(Int(bytes[k+2])-Int(base.bytes[k+2])))
                     }
                 }
+                luminance.append(gray)
                 sums.append(sum);peak=max(peak,sum);total+=sum
             }
         }
         // Same spatial support as StationaryScene. Every sampled color
         // channel contributes. Single edges can fluctuate independently.
-        // Preserve the board-local mean cutoff as well as the whole-view check.
-        let wood=centers.reduce(0) {$0+sums[$1]}
+        // The board-local 8-level threshold was calibrated for brightness.
+        // A per-pixel channel maximum counts chroma noise as extra motion.
+        // Retain all channels for whole-view and spatial change detection.
+        let wood=centers.reduce(0) {$0+luminance[$1]}
         var changed=wood>8*64*centers.count || total>8*64*sums.count
         if peak>18*64 {
             for i in sums.indices where i%columns>0 && i>=columns {
