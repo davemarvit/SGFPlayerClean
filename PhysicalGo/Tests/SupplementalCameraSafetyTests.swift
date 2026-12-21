@@ -194,6 +194,36 @@ import ImageIO
         check(unchanged.frame.frameID>=previousOptical.frame.frameID &&
               !extraReceived.contains(unchanged.frame),"Supplemental analysis changed optical provenance")
         print("Fixture qualified clear jobs \(validCount)/20, completed verdicts \(completed)/20, capture age ms min \(ages.min()!*1000), max \(ages.max()!*1000)")
+        // The burst above deliberately overloads the optional slots. A
+        // timed-out worker may still be using one. Give each subsequent
+        // injection its own camera period, and check the intervening primary
+        // path instead of assuming the optional lane is free in a tight loop.
+        let start=ProcessInfo.processInfo.systemUptime
+        func until(_ t:Double) {
+            let delay=t-ProcessInfo.processInfo.systemUptime
+            if delay>0 {Thread.sleep(forTimeInterval:delay)}
+        }
+        var paced=0
+        for period in 1...20 {
+            let due=start+Double(period)*0.1
+            until(due)
+            let original=lane.submit(image,timestamp:timestamp(age:0.040))
+            check(original != nil && pending.wait(timeout:.now()+1) == .success,"Lost primary during interleave")
+            awaitIdle()
+            check(primaryVerdict?.handObstructed==false,"Interleaved primary lost its clear view")
+            until(due+0.04)
+            if let extra=supplemental(image) {
+                awaitIdle()
+                if received.wait(timeout:.now()) == .success {
+                    check(extraReceived.last==extra && extraVerdicts.last?.handObstructed==false,
+                          "Interleaved clear exposure lost identity or clearance")
+                    paced+=1
+                }
+            }
+        }
+        check(paced>0,"No interleaved clearance fit the budget")
+        print("Interleaved primary 20/20, clear supplemental \(paced)/20")
+        until(start+2.145)
         setPoseMode(.obstructed)
         check(supplemental(image) != nil,"Hazard exposure was not admitted")
         awaitIdle()
@@ -203,6 +233,7 @@ import ImageIO
               "Supplemental hazard missing: delivered=\(hazardDelivered), hand=\(String(describing:extraVerdicts.last?.handObstructed)), fields=\(String(describing:extraVerdicts.last?.handTraceFields))")
         // This timed-out inference must release dispatch before the next primary,
         // while its own Vision slot stays busy. The primary still sees its pose.
+        until(start+2.245)
         setPoseMode(.blocking)
         check(supplemental(image) != nil,"Slow exposure was not admitted")
         check(blockedPose.wait(timeout:.now()+1) == .success,"Injected optional pose did not start")
