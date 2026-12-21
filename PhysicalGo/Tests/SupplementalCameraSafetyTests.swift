@@ -117,23 +117,23 @@ import ImageIO
         // past budget and inject a hazard. This is not a camera/pose benchmark.
         let pending=DispatchSemaphore(value:0),received=DispatchSemaphore(value:0)
         let blockedPose=DispatchSemaphore(value:0),releasePose=DispatchSemaphore(value:0)
-        func independentImage()->CGImage {
-            let independent=CGImageSourceCreateWithURL(folder.appendingPathComponent("empty-reference.png") as CFURL,nil)!
-            return CGImageSourceCreateImageAtIndex(independent,0,
-                [kCGImageSourceShouldCacheImmediately:true] as CFDictionary)!
+        enum PoseMode {case clear,obstructed,blocking}
+        let poseLock=NSLock()
+        var poseMode=PoseMode.clear
+        func setPoseMode(_ mode:PoseMode) {poseLock.lock();poseMode=mode;poseLock.unlock()}
+        let blockingHand=(0..<8).map { index in
+            HandMotionPose.Point(id:"joint"+String(index),x:8.9+Double(index)*0.1,y:9,confidence:1)
         }
-        let slowImage=independentImage(),hazardImage=independentImage()
-        check(image !== slowImage && image !== hazardImage && slowImage !== hazardImage,
-            "Fixture controls need distinct CGImage objects")
-        let pipeline=CameraAnalysisPipeline(handPose:{photo,_ in
-            if photo === slowImage {
+        let pipeline=CameraAnalysisPipeline(handPose:{_,_ -> HandMotionPose? in
+            poseLock.lock();let mode=poseMode;poseLock.unlock()
+            switch mode {
+            case .clear:return .init(hands:[])
+            case .obstructed:return .init(hands:[blockingHand])
+            case .blocking:
                 blockedPose.signal()
                 _=releasePose.wait(timeout:.now()+5)
+                return .init(hands:[])
             }
-            if photo === hazardImage {
-                return .init(hands:[Array(repeating:.init(id:"wrist",x:9,y:9,confidence:1),count:8)])
-            }
-            return .init(hands:[])
         })
         var extraReceived:[PhysicalLaserFrameBroker.Frame]=[]
         var extraVerdicts:[CameraAnalysisPipeline.CameraSafety]=[]
@@ -194,14 +194,19 @@ import ImageIO
         check(unchanged.frame.frameID>=previousOptical.frame.frameID &&
               !extraReceived.contains(unchanged.frame),"Supplemental analysis changed optical provenance")
         print("Fixture qualified clear jobs \(validCount)/20, completed verdicts \(completed)/20, capture age ms min \(ages.min()!*1000), max \(ages.max()!*1000)")
-        check(supplemental(hazardImage) != nil,"Hazard exposure was not admitted")
+        setPoseMode(.obstructed)
+        check(supplemental(image) != nil,"Hazard exposure was not admitted")
         awaitIdle()
-        check(received.wait(timeout:.now()) == .success && extraVerdicts.last?.handObstructed==true,
-              "Supplemental hazard did not reach the native owner")
+        let hazardDelivered=received.wait(timeout:.now()) == .success
+        _=PhysicalLatencyTrace.shared?.waitForTesting() // Retain the failing stages.
+        check(hazardDelivered && extraVerdicts.last?.handObstructed==true,
+              "Supplemental hazard missing: delivered=\(hazardDelivered), hand=\(String(describing:extraVerdicts.last?.handObstructed)), fields=\(String(describing:extraVerdicts.last?.handTraceFields))")
         // This timed-out inference must release dispatch before the next primary,
         // while its own Vision slot stays busy. The primary still sees its pose.
-        check(supplemental(slowImage) != nil,"Slow exposure was not admitted")
+        setPoseMode(.blocking)
+        check(supplemental(image) != nil,"Slow exposure was not admitted")
         check(blockedPose.wait(timeout:.now()+1) == .success,"Injected optional pose did not start")
+        setPoseMode(.clear)
         awaitIdle()
         _=received.wait(timeout:.now()) // A timely unknown verdict is allowed.
         check(!lane.canSubmitSupplemental,"Blocked optional pose allowed another capture")
