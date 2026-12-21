@@ -271,7 +271,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             safetyLane=laserGuidance ? currentSafetyLane():nil;supplementalDeadline=nil
         } else {
             // Bound CPU copies to the tested 1080p pixel count and shed
-            // occasional slow capture work for the next half-second.
+            // slow capture work until an on-budget primary or half a second.
             let height=CVPixelBufferGetHeight(buffer)
             guard laserGuidance,!waitingForFirstFrame,now>=supplementalAfter,
                   height>0,CVPixelBufferGetWidth(buffer)<=2_073_600/height,
@@ -340,6 +340,10 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         if waitingForFirstFrame {waitingForFirstFrame=false;status("Live · \(deviceName)",state:.live)}
         let frame=offerDetachedFrame(image,timestamp:timestamp,generation:deliveryGeneration,
             enqueued:timing != nil ? ProcessInfo.processInfo.systemUptime:nil,prepared:prepared)
+        if frame != nil,delivery.generation==deliveryGeneration,
+           CameraProcessingCadence.recoveredAfterOverrun(primaryBegan:now,finished:ProcessInfo.processInfo.systemUptime) {
+            supplementalAfter = -.infinity
+        }
         timing?.mark("fullSubmit")
         recordCaptureHandoff(frame,timestamp:timestamp,fields:fields)
     }

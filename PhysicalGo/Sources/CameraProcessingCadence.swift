@@ -16,6 +16,12 @@ struct CameraProcessingCadence {
         return remaining<=5+1e-9 ? 0.1:0.2
     }
 
+    // A single slow optional copy need not suppress several subsequent
+    // checks if the next healthy primary has already met the capture budget.
+    static func recoveredAfterOverrun(primaryBegan:Double,finished:Double)->Bool {
+        (0...0.033).contains(finished-primaryBegan)
+    }
+
     private var next:Double?
     private var last:Double?
     private var lastCapture:Double?

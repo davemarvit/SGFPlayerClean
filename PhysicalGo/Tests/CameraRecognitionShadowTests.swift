@@ -460,7 +460,14 @@ import ImageIO
         h.placement.drainForTesting()
         let fixed=h.placement.scene(for:context,epoch:h.epoch)!
         precondition(fixed.inspect(reference)?.stable==true && h.learned.isEmpty)
-        precondition(fixed.inspect(smallShift)?.reason=="rim_movement")
+        precondition(fixed.inspect(smallShift)?.stable==true)
+        for x in [-1.0,1.0] {
+            precondition(fixed.inspect(board(dx:x))?.stable==true)
+            precondition(fixed.inspect(board(dy:x))?.stable==true)
+        }
+        // Always against the original. A second one-pixel step cannot drift.
+        precondition(fixed.inspect(board(dx:2))?.reason=="rim_movement")
+        precondition(fixed.inspect(board(angle:0.006))?.reason=="rim_movement")
         precondition(fixed.inspect(board(contrast:18))?.stable==false)
         var occlusion=reference.pixels
         for row in 350..<380 {for col in 249..<272 {occlusion[row*dimension+col]=40}}
@@ -470,7 +477,7 @@ import ImageIO
         precondition(h.placement.scene(for:context,epoch:h.newEpoch)==nil)
         h.placement.invalidate();h.placement.drainForTesting()
         precondition(h.placement.scene(for:context,epoch:h.epoch)==nil)
-        print("PASS fixed scene requires exact nomination, vetoes occlusion and small motion, and never supplies occupancy")
+        print("PASS fixed scene requires exact nomination, allows one pixel, vetoes occlusion and accumulated motion, and never supplies occupancy")
         let adjacentPairs: [Set<RimSide>] = [[.top,.right],[.right,.bottom],
                                              [.bottom,.left],[.left,.top]]
         for hidden in adjacentPairs {

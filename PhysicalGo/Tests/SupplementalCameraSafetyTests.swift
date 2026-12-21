@@ -41,6 +41,11 @@ import ImageIO
         check(bursting.accept(at:1.25,interval:0.1,capturedAt:1.22),"Resume with valid presentation timing")
         check(bursting.claimSupplementalDeadline(at:1.312,capturedAt:1.268)==nil,"Late burst left too little time for feed validation")
 
+        check(CameraProcessingCadence.recoveredAfterOverrun(primaryBegan:1,finished:1.01629),
+              "A recovered primary after an isolated overrun may reopen optional work")
+        check(!CameraProcessingCadence.recoveredAfterOverrun(primaryBegan:1,finished:1.04356) &&
+              !CameraProcessingCadence.recoveredAfterOverrun(primaryBegan:1,finished:0.98),
+              "Slow or invalid timings retain optional capture backoff")
         var delayed=CameraProcessingCadence()
         check(delayed.accept(at:2.05,interval:0.1,capturedAt:2),"Initial delayed primary")
         check(delayed.claimSupplementalDeadline(at:2.110,capturedAt:2.018) != nil,"Distinct exposure can use the late end of the delegate window")
