@@ -262,8 +262,9 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         sourceTiming.record(timestamp,stream:stream)
         guard let buffer=CMSampleBufferGetImageBuffer(sampleBuffer) else {return}
         if pts.isValid && !pts.isIndefinite, let previous=lastPTS, CMTimeCompare(pts,previous)<=0 {return}
+        let presentation=timestamp.source=="cameraPresentation" ? timestamp.capturedAt:nil
         let primary=cadence.accept(at:now,interval:CameraProcessingCadence.interval(
-            clock:timingClock,at:now,laserGuidance:laserGuidance))
+            clock:timingClock,at:now,laserGuidance:laserGuidance),capturedAt:presentation)
         let safetyLane:CameraSafetyLane?
         let supplementalDeadline:Double?
         if primary {
@@ -274,9 +275,9 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             let height=CVPixelBufferGetHeight(buffer)
             guard laserGuidance,!waitingForFirstFrame,now>=supplementalAfter,
                   height>0,CVPixelBufferGetWidth(buffer)<=2_073_600/height,
-                  timestamp.source=="cameraPresentation",(0..<0.110).contains(now-timestamp.capturedAt),
+                  let presentation,(0..<0.110).contains(now-presentation),
                   let lane=currentSafetyLane(),lane.canSubmitSupplemental,
-                  let deadline=cadence.claimSupplementalDeadline(at:now) else {return}
+                  let deadline=cadence.claimSupplementalDeadline(at:now,capturedAt:presentation) else {return}
             safetyLane=lane;supplementalDeadline=deadline
         }
         let fields=["cameraStream":String(stream),"captureRoute":primary ? "full":"supplemental"]

@@ -10,6 +10,12 @@ things to verify after equipment moves. The current AUSDOM camera ID is
 Desktop screenshots are not board-camera evidence and require advance notice to
 Dave because confidential information may be visible.
 
+## Stationary scene check in Build 368
+
+[StationaryScene](../../Sources/StationaryScene.swift) compares a fresh camera exposure to a frozen reference without reading stone labels. [StationaryRim](../../Sources/StationaryRim.swift) measures the displacement of the outer wood edges independently of the tiled difference. Require distributed support on two adjacent sides and check all supported sides. The fixed camera, rigid 19-line board and unchanged setup are prerequisites. A missing reference, a changed scene, unavailable geometry or unresolved hand withholds clearance. A failed hold cannot realign itself.
+
+The placement observer stores geometry separately from the raw board audit. Only the original host-nominated exposure can seed a lit comparison. The disconnected timing test uses a qualified dark reference instead. No reference changes camera age, supplies hand or dot evidence or confirms a move. Full recognition continues on its usual worker. See camera-recognition-shadow and supplemental-camera-safety tests and the current shared checklist.
+
 ## Placement comparisons in Build 367
 
 [CameraRecognitionShadow.Placement](../../Sources/CameraRecognitionShadow.swift) observes the same pixels after the direct result is sent. [ExperimentModel](../../Sources/ExperimentModel.swift) binds the current game, pending point, sequence and calibration. The dark thinking-turn audit may transfer its one verified baseline on a matching transition. During acquisition the host must name the exact optical frame. A dark appearance sample and a verified optical image are distinct from a full board match. Retain the original capture clocks and require CameraBoardAudit before labeling an image board-verified. The frozen image and tile score never grant safety, confirm a move, change clocks or suppress recognition.

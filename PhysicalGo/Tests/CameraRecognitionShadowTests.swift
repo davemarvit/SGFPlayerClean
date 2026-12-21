@@ -381,6 +381,119 @@ import ImageIO
         print("PASS exact dark handoff, setup isolation and full-before-optical refresh")
     }
 
+    private enum RimSide { case top, right, bottom, left }
+
+    private static func stationaryRimMovement() {
+        let dimension = 809
+        let firstLine = 80.0
+        let cell = 36.0
+        let lastLine = firstLine + 18 * cell
+        let center = (firstLine + lastLine) / 2
+        let nearRim = firstLine - 0.55 * cell
+        let farRim = lastLine + 0.55 * cell
+        let low = firstLine / Double(dimension - 1)
+        let high = lastLine / Double(dimension - 1)
+        let grid = BoardCalibration(size:19,corners:[.init(x:low,y:low),.init(x:high,y:low),
+                                                     .init(x:high,y:high),.init(x:low,y:high)])!
+
+        func board(dx:Double = 0,dy:Double = 0,angle:Double = 0,contrast:Double = 128,
+                   hidden:Set<RimSide> = []) -> GrayFrame {
+            let c = cos(angle), s = sin(angle)
+            let hideTop = hidden.contains(.top), hideRight = hidden.contains(.right)
+            let hideBottom = hidden.contains(.bottom), hideLeft = hidden.contains(.left)
+            var pixels = [UInt8]()
+            pixels.reserveCapacity(dimension * dimension)
+            for row in 0..<dimension {
+                for col in 0..<dimension {
+                    let imageX = Double(col) - center - dx
+                    let imageY = Double(row) - center - dy
+                    let x = center + c * imageX + s * imageY
+                    let y = center - s * imageX + c * imageY
+                    if (hideTop && abs(y - nearRim) < 24) || (hideBottom && abs(y - farRim) < 24) ||
+                       (hideLeft && abs(x - nearRim) < 24) || (hideRight && abs(x - farRim) < 24) {
+                        pixels.append(48)
+                        continue
+                    }
+                    let distance = min(x - nearRim,farRim - x,y - nearRim,farRim - y)
+                    let coverage = min(1,max(0,distance + 0.5))
+                    pixels.append(UInt8((48 + contrast * coverage).rounded()))
+                }
+            }
+            return GrayFrame(width:dimension,height:dimension,pixels:pixels)
+        }
+
+        let reference = board()
+        let rim = StationaryRim(reference:reference,grid:grid)!
+        let stationary = rim.measure(reference)!
+        precondition(stationary.sides == 4 && stationary.maximumPixels < 0.01)
+
+        for (dx,dy) in [(1.0,0.0),(-1.0,0.0),(0.0,1.0),(0.0,-1.0)] {
+            let translation = rim.measure(board(dx:dx,dy:dy))!
+            precondition(translation.sides == 4 && abs(translation.maximumPixels - 1) < 0.25,
+                         "Unexpected translation for (\(dx), \(dy)): \(translation)")
+        }
+        let rotated = rim.measure(board(angle:0.006))!
+        precondition(rotated.sides == 4 && (2.3...3.2).contains(rotated.maximumPixels),
+                     "Unexpected rotation: \(rotated)")
+
+        let smallShift = board(dx:0.75)
+        let tiles = CameraTileDifference.compare(
+            current:.init(pixels:smallShift.pixels,width:dimension,height:dimension),previous:nil,
+            reference:.init(pixels:reference.pixels,width:dimension,height:dimension)).reference!
+        let smallMotion = rim.measure(smallShift)!
+        precondition(tiles.peakTileMean <= 12 && smallMotion.maximumPixels > 0.5,
+                     "Expected measurable rim movement below the tile threshold: \(tiles.peakTileMean), \(smallMotion)")
+
+        let h=PlacementReplay()
+        let context=h.context(sequence:28)
+        let first=h.frame(1,1)
+        let evidence = Safety(aligned:grid,handObstructed:false,exposureFailure:false,
+                         lightingBlocked:false,lightweightHeartbeat:true)
+        h.uptime=1.05;h.wall=1001.05
+        h.placement.direct(first,context:context,proof:nil,image:reference,safety:evidence)
+        h.placement.drainForTesting()
+        precondition(h.placement.scene(for:context,epoch:h.epoch)==nil)
+        h.placement.nominate(.init(id:1,capturedAt:1.001),context:context,epoch:h.epoch)
+        h.placement.drainForTesting()
+        precondition(h.placement.scene(for:context,epoch:h.epoch)==nil)
+        h.placement.nominate(.init(id:1,capturedAt:1),context:context,epoch:h.epoch)
+        h.placement.drainForTesting()
+        let fixed=h.placement.scene(for:context,epoch:h.epoch)!
+        precondition(fixed.inspect(reference)?.stable==true && h.learned.isEmpty)
+        precondition(fixed.inspect(smallShift)?.reason=="rim_movement")
+        precondition(fixed.inspect(board(contrast:18))?.stable==false)
+        var occlusion=reference.pixels
+        for row in 350..<380 {for col in 249..<272 {occlusion[row*dimension+col]=40}}
+        let covered=GrayFrame(width:dimension,height:dimension,pixels:occlusion)
+        precondition(fixed.inspect(covered)?.reason=="scene_change")
+        precondition(h.placement.scene(for:h.context(sequence:29),epoch:h.epoch)==nil)
+        precondition(h.placement.scene(for:context,epoch:h.newEpoch)==nil)
+        h.placement.invalidate();h.placement.drainForTesting()
+        precondition(h.placement.scene(for:context,epoch:h.epoch)==nil)
+        print("PASS fixed scene requires exact nomination, vetoes occlusion and small motion, and never supplies occupancy")
+        let adjacentPairs: [Set<RimSide>] = [[.top,.right],[.right,.bottom],
+                                             [.bottom,.left],[.left,.top]]
+        for hidden in adjacentPairs {
+            let partial = board(hidden:hidden)
+            let visible = rim.measure(partial)!
+            precondition(visible.sides == 2 && visible.maximumPixels < 0.01,
+                         "Expected two stationary adjacent sides with \(hidden) obscured: \(visible)")
+            let partialRim = StationaryRim(reference:partial,grid:grid)!
+            let moved = partialRim.measure(board(dx:1,hidden:hidden))!
+            precondition(moved.sides == 2 && abs(moved.maximumPixels - 1) < 0.25)
+        }
+        let parallelPairs: [Set<RimSide>] = [[.top,.bottom],[.left,.right]]
+        for hidden in parallelPairs {
+            let parallel = board(hidden:hidden)
+            precondition(rim.measure(parallel) == nil)
+            precondition(StationaryRim(reference:parallel,grid:grid) == nil)
+        }
+        let weak = board(contrast:18)
+        precondition(rim.measure(weak) == nil)
+        precondition(StationaryRim(reference:weak,grid:grid) == nil)
+        print("PASS fixed wooden rim measures translation and rotation below tile detection and requires adjacent edge evidence")
+    }
+
     @MainActor static func main() async throws {
         setbuf(stdout,nil)
         try runDeterministic()
@@ -388,6 +501,7 @@ import ImageIO
         placementReference()
         placementOpticalReference()
         placementAudit()
+        stationaryRimMovement()
         placementTransition()
         try await comparePipeline()
     }

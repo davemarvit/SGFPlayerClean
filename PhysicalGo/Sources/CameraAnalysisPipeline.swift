@@ -21,6 +21,7 @@ final class CameraAnalysisPipeline {
         var target: CGImage
         var preparedSafetyPixels: SafetyPixels? = nil
         var stationaryPlacement=false
+        var inspection:StationaryScene.Request?
         let calibration: BoardCalibration
         let threshold: Double
         var reference: GrayFrame?
@@ -497,7 +498,7 @@ final class CameraAnalysisPipeline {
             // A primary may have been scheduled while this block waited.
             safetyWorkLock.lock();let primaryWaiting=primarySafetyJobs>0;safetyWorkLock.unlock()
             let began=ProcessInfo.processInfo.systemUptime
-            guard !primaryWaiting,deadline-began>=0.018,current(),Self.freshForSafety(input),
+            guard (!primaryWaiting || input.inspection != nil),deadline-began>=0.018,current(),Self.freshForSafety(input),
                   let captured=input.originalCaptureUptime else {
                 releaseOptional()
                 traceJob(input,route:"supplemental",outcome:"skipped_before_analysis",submitted:submitted)
@@ -696,7 +697,11 @@ final class CameraAnalysisPipeline {
         let exposureFailure=frame.map {LightingCompensation.exposureFailure(frame:$0,calibration:calibration)} ?? false
         timing?.mark("exposure")
         var alignmentReport:[String:Any]=["outcome":checkAlignment ? "unavailable":"tracking disabled"]
-        let aligned:BoardCalibration? = exposureFailure ? nil : checkAlignment
+        let inspection=safetyOnly ? input.inspection:nil
+        // Verified holds stay in the original camera coordinates. Geometry
+        // must be observed again below. Never re-fit a changed scene to itself.
+        let aligned:BoardCalibration? = exposureFailure ? nil : inspection != nil
+            ? inspection?.scene?.grid : checkAlignment
             ? frame.flatMap { frame in trackingAnchor.flatMap { AutoGridDetector.track(frame:frame,from:calibration,anchor:$0,expected:alignmentExpected,report:{alignmentReport=$0}) } } : calibration
         if checkAlignment,aligned==nil,alignmentReport["rejectionReason"]==nil {
             alignmentReport["rejectionReason"]=frame==nil ? "camera frame decoding failed":"tracking anchor unavailable"
@@ -720,9 +725,11 @@ final class CameraAnalysisPipeline {
             return value
         }
         let reply=PoseReply()
-        let poseBudget=supplementalDeadline.map {
-            max(0,min(Self.poseBudget,$0-ProcessInfo.processInfo.systemUptime-0.004))
-        } ?? Self.poseBudget
+        // Pose may finish while the fixed scene is measured. Never wait
+        // beyond the original exposure deadline or the optional worker budget.
+        let poseLimit=inspection == nil ? Self.poseBudget:0.065
+        let poseBudget=max(0,min(poseLimit,min(supplementalDeadline ?? .infinity,
+            trackingTime+Self.directLifetime)-ProcessInfo.processInfo.systemUptime-0.004))
         let poseDeadline=DispatchTime.now()+poseBudget
         let poseWork=DispatchWorkItem {
             defer {poseSlot?.signal()}
@@ -747,6 +754,28 @@ final class CameraAnalysisPipeline {
         var disputedFit=false
         func stableScene(_ frame:GrayFrame,_ aligned:BoardCalibration,
                          _ reference:GrayFrame,_ referenceCalibration:BoardCalibration)->Bool {
+            if let inspection {
+                guard let fixed=inspection.scene,trackingManualPoints.isEmpty,
+                      input.printedGridCheck == .disabled,let verdict=fixed.inspect(frame) else {
+                    heartbeatDetail="scene_unavailable";return false
+                }
+                heartbeatDetail=verdict.reason
+                if CameraStageTiming.enabled {
+                    PhysicalLatencyTrace.shared?.record("camera_stationary_scene",
+                        fields:input.traceFields.merging(["reason":verdict.reason,"anchor":String(fixed.frameID)],
+                            uniquingKeysWith:{$1}),
+                        metrics:["peak":verdict.peak,"mean":verdict.mean,
+                            "maximumPixels":verdict.rim?.maximumPixels ?? -1,
+                            "residualCells":verdict.rim?.residualCells ?? -1,
+                            "sides":Double(verdict.rim?.sides ?? 0)])
+                }
+                guard verdict.stable else {return false}
+                guard BoardDetector.stableReferenceLight(frame:frame,reference:reference,
+                    calibration:aligned,referenceCalibration:referenceCalibration) else {
+                    heartbeatDetail="lighting";return false
+                }
+                return true
+            }
             heartbeatDetail="lighting"
             return BoardDetector.stableReferenceLight(frame:frame,reference:reference,calibration:aligned,
                referenceCalibration:referenceCalibration,checkAnchors:{ correction,shift in
@@ -793,7 +822,7 @@ final class CameraAnalysisPipeline {
         }
         // A disputed stationary fit has no clearance. Leave the expensive retry
         // to normal full recognition, keeping the next direct exposure available.
-        let refuseFit=safetyOnly && input.stationaryPlacement && disputedFit && !heartbeat
+        let refuseFit=safetyOnly && !heartbeat && (inspection != nil || (input.stationaryPlacement && disputedFit))
         var result:BoardObservation? = heartbeat || supplementalDeadline != nil || refuseFit ? nil : exposureFailure
             ? BoardObservation(readings:(0..<calibration.size*calibration.size).map {
                 .init(row:$0/calibration.size,col:$0%calibration.size,occupancy:.uncertain,confidence:0,delta:0)
@@ -926,7 +955,7 @@ final class CameraAnalysisPipeline {
             safety?(.init(aligned:nil,handObstructed:handObstructed==true ? true:nil,
                 exposureFailure:exposureFailure,lightingBlocked:nil,alignmentRejection:"unresolved_stationary_fit",
                 possibleBoardShift:possibleBoardShift,heartbeatDetail:heartbeatDetail,
-                poseUnavailable:poseUnavailable,handReason:"Unresolved stationary landmarks"))
+                poseUnavailable:poseUnavailable,handReason:inspection==nil ? "Unresolved stationary landmarks":"Stationary scene withheld: "+heartbeatDetail))
         } else {
             safety?(.init(aligned:aligned,handObstructed:handObstructed,
                           exposureFailure:exposureFailure,lightingBlocked:lightingBlocked,

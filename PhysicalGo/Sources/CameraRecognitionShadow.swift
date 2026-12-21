@@ -328,6 +328,7 @@ extension CameraRecognitionShadow {
             let frame:Frame
             let image:GrayFrame
             var audited=false
+            var grid:BoardCalibration?
         }
         private let queue=DispatchQueue(label:"PhysicalGo.placement-reference",qos:.utility)
         private let slots=DispatchSemaphore(value:6)
@@ -338,6 +339,38 @@ extension CameraRecognitionShadow {
         private var latest:Frame?
         private var recent=[Sample]()
         private var base:Sample?
+        // Retain geometry separately from optional exact-board audits. Only
+        // the original safety-cleared image can supply this measurement.
+        private let sceneLock=NSLock()
+        private var fixed:(Context,StationaryScene)?
+        func scene(for c:Context,epoch:UUID)->StationaryScene? {
+            sceneLock.lock();defer {sceneLock.unlock()}
+            guard let (owner,value)=fixed,owner==c,value.epoch==epoch else {return nil}
+            return value
+        }
+        private func freeze(_ sample:Sample,context c:Context,nomination:Proof?) {
+            let f=sample.frame
+            guard scene(for:c,epoch:f.streamEpoch)==nil,let grid=sample.grid else {return}
+            if c.sequence != nil {
+                guard nomination?.id==f.frameID,nomination?.capturedAt==f.capturedAtUptime else {return}
+            } else if nomination != nil {return}
+            guard let scene=StationaryScene(image:sample.image,grid:grid,epoch:f.streamEpoch,
+                    frameID:f.frameID,captured:f.capturedAtUptime,revision:c.revision,sequence:c.sequence) else {
+                report("geometry_missing",f);return
+            }
+            sceneLock.lock();fixed=(c,scene);sceneLock.unlock()
+            report("geometry",f)
+        }
+        // A notification of host verification can arrive before the next
+        // camera verdict. Look up only its original qualified exposure.
+        func nominate(_ p:Proof,context c:Context,epoch:UUID) {
+            offer { [self] in
+                guard context==c,c.sequence != nil,latest?.streamEpoch==epoch,
+                      let exact=recent.last(where:{$0.frame.frameID==p.id &&
+                        $0.frame.capturedAtUptime==p.capturedAt && $0.frame.streamEpoch==epoch}) else {return}
+                freeze(exact,context:c,nomination:p)
+            }
+        }
         // One qualified thinking-turn comparison, never an empty-board
         // calibration or a source of clearance. Consumed once on transition.
         private var dark:(State,Sample)?
@@ -379,6 +412,7 @@ extension CameraRecognitionShadow {
         }
         func drainForTesting() {queue.sync {}}
         private func reset() {
+            sceneLock.lock();fixed=nil;sceneLock.unlock()
             recent.removeAll();base=nil;proof=nil;latest=nil;context=nil
             review = .infinity;interrupted=true
         }
@@ -427,7 +461,10 @@ extension CameraRecognitionShadow {
                       safety.lightingBlocked==false,safety.handObstructed==false,safety.handExit==nil else {
                     interrupted=true;recent.removeAll();report("blocked",f);return
                 }
-                let sample=Sample(frame:f,image:image)
+                let sample=Sample(frame:f,image:image,grid:safety.brokerCalibration)
+                if c.sequence==nil && safety.lightweightHeartbeat && safety.alignmentRejection==nil {
+                    freeze(sample,context:c,nomination:nil)
+                }
                 let start=now()
                 func score(_ old:Sample)->[String:Double]? {
                     guard let d=CameraRecognitionShadow.difference(image,old.image) else {return nil}
@@ -455,6 +492,7 @@ extension CameraRecognitionShadow {
                         // Never learn a later image as the optical baseline.
                         // Retain an existing lit baseline across routine renewals.
                         if proof==nil {
+                            freeze(match,context:c,nomination:nomination)
                             var optical=match
                             optical.audited=match.audited && fresh(match.frame)
                             base=optical;review=match.frame.capturedAtUptime+10

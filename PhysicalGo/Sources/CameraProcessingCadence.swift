@@ -18,14 +18,19 @@ struct CameraProcessingCadence {
 
     private var next:Double?
     private var last:Double?
+    private var lastCapture:Double?
     private var interval=0.2
     private var supplementalClaimed=false
 
-    /// One optional callback in a 10 Hz period. Reserve time for the existing
-    /// full capture, even when its previous callback arrived late.
-    mutating func claimSupplementalDeadline(at now:Double)->Double? {
-        guard interval==0.1,!supplementalClaimed,let last,let next,
-              now>=last+0.030,now<next-0.042 else {return nil}
+    /// One optional exposure between 10 Hz primaries. An exposure can be
+    /// well separated even when the delegate callbacks arrive in a burst.
+    mutating func claimSupplementalDeadline(at now:Double,capturedAt:Double)->Double? {
+        // Allow 33 ms for the copy and full feed check, followed by the
+        // existing 6 ms primary reserve. Build 367 measured 31.3 ms at p95.
+        guard interval==0.1,!supplementalClaimed,let last,let lastCapture,let next,
+              capturedAt>lastCapture,capturedAt<=now,
+              (capturedAt>=lastCapture+0.030 || now>=last+0.030),
+              now<next-0.039 else {return nil}
         supplementalClaimed=true
         return next-0.006
     }
@@ -33,7 +38,7 @@ struct CameraProcessingCadence {
     /// Keep a fixed sampling schedule despite camera timestamp jitter. Missed
     /// slots are skipped, never queued for catch-up. A rate change takes effect
     /// relative to the last delivered frame rather than restarting the phase.
-    mutating func accept(at now:Double,interval requested:Double)->Bool {
+    mutating func accept(at now:Double,interval requested:Double,capturedAt:Double?=nil)->Bool {
         guard now.isFinite,last.map({now>$0}) ?? true else {return false}
         let requested=requested==0.1 ? 0.1:0.2
         if requested != interval {
@@ -44,7 +49,7 @@ struct CameraProcessingCadence {
         next=due+(floor(max(0,now-due)/interval)+1)*interval
         // Rounding at an exact deadline must not leave another slot due now.
         if next!<=now+1e-7 {next! += interval}
-        last=now;supplementalClaimed=false
+        last=now;lastCapture=capturedAt;supplementalClaimed=false
         return true
     }
 }

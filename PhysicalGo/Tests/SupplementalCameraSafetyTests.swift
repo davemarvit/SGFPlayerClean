@@ -16,21 +16,34 @@ import ImageIO
         var fullCount=0,extraCount=0
         for index in 0..<300 {
             let time=Double(index)/30
-            let full=candidate.accept(at:time,interval:0.1)
+            let full=candidate.accept(at:time,interval:0.1,capturedAt:time)
             check(full==baseline.accept(at:time,interval:0.1),"Supplemental claim altered the primary cadence")
             if full {fullCount+=1}
-            else if let deadline=candidate.claimSupplementalDeadline(at:time) {
-                check(deadline-time>=0.036-1e-6,"Supplemental claim consumed the primary reserve")
-                check(candidate.claimSupplementalDeadline(at:time+0.001)==nil,"More than one extra per primary slot")
+            else if let deadline=candidate.claimSupplementalDeadline(at:time,capturedAt:time) {
+                check(deadline-time>=0.033-1e-6,"Supplemental claim consumed the primary reserve")
+                check(candidate.claimSupplementalDeadline(at:time+0.001,capturedAt:time+0.001)==nil,"More than one extra per primary slot")
                 extraCount+=1
             }
         }
         check(fullCount==100 && extraCount==100,"30 Hz source should provide one extra exposure per 10 Hz full period")
         var slow=CameraProcessingCadence()
-        check(slow.accept(at:0,interval:0.2),"Initial primary")
-        check(slow.claimSupplementalDeadline(at:0.04)==nil,"Slow primary cadence admitted an extra exposure")
-        _=slow.accept(at:0.12,interval:0.1)
-        check(slow.claimSupplementalDeadline(at:0.18)==nil,"Late callback consumed next primary slot")
+        check(slow.accept(at:0,interval:0.2,capturedAt:0),"Initial primary")
+        check(slow.claimSupplementalDeadline(at:0.04,capturedAt:0.04)==nil,"Slow primary cadence admitted an extra exposure")
+        _=slow.accept(at:0.12,interval:0.1,capturedAt:0.12)
+        check(slow.claimSupplementalDeadline(at:0.18,capturedAt:0.18)==nil,"Late callback consumed next primary slot")
+
+        var bursting=CameraProcessingCadence()
+        check(bursting.accept(at:1.05,interval:0.1,capturedAt:1),"Initial delayed primary")
+        check(bursting.claimSupplementalDeadline(at:1.074,capturedAt:1.018)==nil,"First burst frame was too close to the primary exposure")
+        check(bursting.claimSupplementalDeadline(at:1.078,capturedAt:1.037) != nil,"A distinct exposure during a callback burst should fill the gap")
+        check(bursting.accept(at:1.15,interval:0.1),"Supplemental claim delayed the next primary")
+        check(bursting.claimSupplementalDeadline(at:1.19,capturedAt:1.16)==nil,"Missing primary presentation timestamp cannot establish exposure spacing")
+        check(bursting.accept(at:1.25,interval:0.1,capturedAt:1.22),"Resume with valid presentation timing")
+        check(bursting.claimSupplementalDeadline(at:1.312,capturedAt:1.268)==nil,"Late burst left too little time for feed validation")
+
+        var delayed=CameraProcessingCadence()
+        check(delayed.accept(at:2.05,interval:0.1,capturedAt:2),"Initial delayed primary")
+        check(delayed.claimSupplementalDeadline(at:2.110,capturedAt:2.018) != nil,"Distinct exposure can use the late end of the delegate window")
 
         let folder=URL(fileURLWithPath:"PhysicalGo/Tests/Fixtures/EdgeStones")
         struct Meta:Decodable {let calibration:BoardCalibration}

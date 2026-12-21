@@ -7,7 +7,7 @@ import CoreGraphics
 /// completed hazard is sent to control before any later clear verdict.
 final class CameraSafetyLane: @unchecked Sendable {
     struct Configuration {
-        let input:CameraAnalysisPipeline.Input
+        var input:CameraAnalysisPipeline.Input
         let revision:Int
         let ticket:PhysicalLaserFrameBroker.WorkerTicket
         var supplementalSequence:Int?
@@ -33,6 +33,19 @@ final class CameraSafetyLane: @unchecked Sendable {
          revoked:@escaping ()->Void = {}) {
         self.publishSupplemental=publishSupplemental
         self.pipeline=pipeline;self.broker=broker;self.publish=publish;self.observe=observe;self.revoked=revoked;self.dotCapture=dotCapture
+    }
+    private func boundInput(_ configuration:Configuration,frame:PhysicalLaserFrameBroker.Frame)->CameraAnalysisPipeline.Input {
+        var value=configuration.input
+        guard let request=value.inspection else {return value}
+        guard let fixed=request.scene,fixed.revision==configuration.revision,
+              fixed.epoch==frame.streamEpoch,fixed.frameID<frame.frameID,
+              fixed.captured<frame.capturedAtUptime,
+              fixed.sequence==configuration.ticket.placementScope?.sequence,
+              fixed.sequence==nil || fixed.sequence==configuration.supplementalSequence else {
+            value.inspection = .init(scene:nil)
+            return value
+        }
+        return value
     }
     func install(_ value:Configuration) {
         lock.lock();configuration=value;lock.unlock()
@@ -77,7 +90,7 @@ final class CameraSafetyLane: @unchecked Sendable {
               let ticket=broker.workerTicket(frame:frame,cameraID:configuration.ticket.cameraID,
                 context:configuration.ticket.context,reference:configuration.ticket.reference,
                 alignmentNeedsRecovery:false,capturedAfterUptime:configuration.ticket.capturedAfterUptime) else {return nil}
-        var input=configuration.input
+        var input=boundInput(configuration,frame:frame)
         input.preparedSafetyPixels=prepared
         input.target=image;input.trackingTime=timestamp.capturedAt;input.originalCaptureUptime=timestamp.capturedAt
         input.handTimestampSource=timestamp.source
@@ -88,6 +101,8 @@ final class CameraSafetyLane: @unchecked Sendable {
             current:{[weak self] in
                 guard let current=self?.snapshot else {return false}
                 return current.revision==configuration.revision && current.supplementalSequence==sequence &&
+                    current.ticket.placementScope==configuration.ticket.placementScope &&
+                    current.input.inspection?.scene?.frameID==configuration.input.inspection?.scene?.frameID &&
                     current.ticket.frame.streamEpoch==frame.streamEpoch &&
                     broker.workerTicketIsCurrent(ticket,safetyOnly:true)
             },publish:{evidence in
@@ -117,7 +132,7 @@ final class CameraSafetyLane: @unchecked Sendable {
                 context:snapshot.ticket.context,reference:snapshot.ticket.reference,
                 alignmentNeedsRecovery:snapshot.ticket.alignmentNeedsRecovery,
                 capturedAfterUptime:snapshot.ticket.capturedAfterUptime) else {return frame}
-        var input=snapshot.input
+        var input=boundInput(snapshot,frame:frame)
         input.stationaryPlacement=snapshot.supplementalSequence != nil
         input.preparedSafetyPixels=prepared
         input.target=image;input.trackingTime=timestamp.capturedAt;input.originalCaptureUptime=timestamp.capturedAt
@@ -126,7 +141,16 @@ final class CameraSafetyLane: @unchecked Sendable {
             "configurationRevision":String(snapshot.revision),"purpose":"direct-capture-safety"]
         let broker=self.broker,publish=self.publish,observe=self.observe
         pipeline.submitPendingSafety(input,scope:"\(snapshot.revision)/\(frame.streamEpoch)",
-            current:{broker.workerTicketIsCurrent(ticket)},comparison:snapshot.comparison.map { observe in
+            current:{ [weak self] in
+                if snapshot.input.inspection != nil {
+                    guard let live=self?.snapshot,live.revision==snapshot.revision,
+                          live.supplementalSequence==snapshot.supplementalSequence,
+                          live.ticket.placementScope==snapshot.ticket.placementScope,
+                          live.input.inspection?.scene?.frameID==snapshot.input.inspection?.scene?.frameID
+                          else {return false}
+                }
+                return broker.workerTicketIsCurrent(ticket)
+            },comparison:snapshot.comparison.map { observe in
                 { pixels, evidence in observe(frame,pixels,evidence) }
             },publish:{evidence in
                 // Send the verdict before asynchronous IO; control never waits

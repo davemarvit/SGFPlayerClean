@@ -1865,6 +1865,18 @@ enum PhysicalPlayMode: String, CaseIterable {
         if let safetyTicket {
             var configuration = CameraSafetyLane.Configuration(input:analysisInput,revision:token,ticket:safetyTicket,
                 supplementalSequence:ai.phase == .placing ? safetyTicket.stationaryCueSequence:nil)
+            if configuration.supplementalSequence != nil {
+                // Absence of a qualified geometry anchor is an explicit refusal.
+                configuration.input.inspection = .init(scene:nil)
+                if let placement,let nomination=safetyTicket.placementProof,placement.sequence != nil {
+                    let epoch=safetyTicket.frame.streamEpoch
+                    if let fixed=placementReference.scene(for:placement,epoch:epoch) {
+                        configuration.input.inspection = .init(scene:fixed)
+                    } else {
+                        placementReference.nominate(nomination,context:placement,epoch:epoch)
+                    }
+                }
+            }
             if let shadow, let state = shadowBefore {
                 let valid = perimeter.failure == nil && perimeter.boundary != nil && !recovering
                 let owner=placementReference
