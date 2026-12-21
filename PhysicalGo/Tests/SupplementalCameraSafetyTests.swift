@@ -112,6 +112,35 @@ import ImageIO
                 checkHands:true,handTimestampSource:stamp.source,perimeter:.verified(rim),
                 originalCaptureUptime:stamp.capturedAt)
         }
+        do {
+            let epoch=UUID()
+            func sample(_ id:UInt64,_ t:Double,_ w:Double)->PhysicalLaserFrameBroker.Frame {
+                .init(streamEpoch:epoch,frameID:id,capturedAtUptime:t,arrivedAtUptime:t+0.03,
+                      capturedAtUnix:w,timestampSource:"cameraPresentation",presentationSeconds:t)
+            }
+            let f=sample(3,9.95,99.95)
+            func budget(_ prior:PhysicalLaserFrameBroker.Frame?,_ now:Double=10,_ wall:Double=100)->Double {
+                CameraAnalysisPipeline.poseWindow(now:now,wall:wall,frame:f,prior:prior)
+            }
+            check(budget(nil)==0.100,"Stationary inference ceiling")
+            check(abs(budget(sample(2,9.85,99.84))-0.070)<1e-8,"Wall clock reserve")
+            check(abs(budget(sample(2,9.82,99.85))-0.050)<1e-8,"Uptime reserve")
+            check(abs(budget(nil,10.14)-0.040)<1e-8,"Own age ignored")
+            check(budget(nil,10.20)==0 && budget(nil,10,100.20)==0,"Expired input received work")
+            var work=LatestSafetyWork<Int>()
+            let first=work.offer(1,capturedAt:1)!
+            var started=[Int]()
+            let lifetime=CameraSafetyLane.CheckLifetime {
+                if let next=work.finished(first.0) {started.append(next.1)}
+            }
+            _=work.offer(2,capturedAt:2);_=work.offer(3,capturedAt:3)
+            let lost=CameraAnalysisPipeline.CameraSafety(aligned:calibration,handObstructed:nil,
+                exposureFailure:false,lightingBlocked:false,poseUnavailable:.poseTimeout)
+            lifetime.finishIfTimedOut(lost)
+            check(started==[3],"Newest exposure waited on timeout closure retention")
+            lifetime.finish()
+            check(started==[3],"Check lifetime released twice")
+        }
         // Cold loading is single-flight and has no result channel.
         do {
             let began=DispatchSemaphore(value:0),finish=DispatchSemaphore(value:0)
@@ -164,10 +193,10 @@ import ImageIO
             let hand=task(.init(hands:[[.init(id:"finger",x:8,y:8,confidence:1)]]))
             let slow=CameraAnalysisPipeline.EarlyPose(image:image,frame:frame,grid:calibration,
                 scope:"one",slot:slot,fields:[:],detector:{_,_ in
-                    Thread.sleep(forTimeInterval:0.071)
+                    Thread.sleep(forTimeInterval:0.111)
                     return .init(hands:[])
                 })
-            Thread.sleep(forTimeInterval:0.080)
+            Thread.sleep(forTimeInterval:0.120)
             check(clear.read(value,aligned:calibration,scope:"one",until:.now(),
                 validBefore:frame.capturedAtUptime+0.246,unavailable:&reason)?.hands.isEmpty==true,
                 "Timely same-frame pose discarded while pixels finished")

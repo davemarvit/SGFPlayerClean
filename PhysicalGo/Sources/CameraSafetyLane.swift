@@ -23,6 +23,8 @@ final class CameraSafetyLane: @unchecked Sendable {
     private let lock=NSLock()
     private var configuration:Configuration?
     private var handRecheckAfter:Double?
+    private var priorForScheduling:PhysicalLaserFrameBroker.Frame?
+    private var retryPose=false
     private var latestHandAssessment = -Double.infinity
     private let pipeline:CameraAnalysisPipeline
     private let broker:PhysicalLaserFrameBroker
@@ -54,6 +56,12 @@ final class CameraSafetyLane: @unchecked Sendable {
             return value
         }
         value.inspection = .init(scene:fixed)
+        lock.lock()
+        if let active=self.configuration,Self.sameCue(active,configuration) {
+            value.priorForScheduling=priorForScheduling
+            value.retryPose=retryPose
+        }
+        lock.unlock()
         return value
     }
     private func stillActive(_ held:Configuration,_ scene:StationaryScene?)->Bool {
@@ -69,12 +77,12 @@ final class CameraSafetyLane: @unchecked Sendable {
     func install(_ value:Configuration) {
         lock.lock();defer {lock.unlock()}
         if let previous=configuration,!Self.sameCue(previous,value) {
-            handRecheckAfter=nil;latestHandAssessment = -.infinity
+            handRecheckAfter=nil;priorForScheduling=nil;retryPose=false;latestHandAssessment = -.infinity
         }
         configuration=value
     }
     func invalidate() {
-        lock.lock();configuration=nil;handRecheckAfter=nil;latestHandAssessment = -.infinity;lock.unlock()
+        lock.lock();configuration=nil;handRecheckAfter=nil;priorForScheduling=nil;retryPose=false;latestHandAssessment = -.infinity;lock.unlock()
         revoked()
     }
     private static func sameCue(_ first:Configuration,_ second:Configuration)->Bool {
@@ -94,6 +102,8 @@ final class CameraSafetyLane: @unchecked Sendable {
         guard let configuration,Self.sameCue(configuration,held),
               frame.capturedAtUptime>latestHandAssessment else {return}
         latestHandAssessment=frame.capturedAtUptime
+        priorForScheduling=Self.clear(evidence) ? frame:nil
+        retryPose=evidence.poseUnavailable == .poseTimeout || evidence.poseUnavailable == .poseSlotBusy
         handRecheckAfter=evidence.handObstructed==nil ? frame.capturedAtUptime:nil
     }
     private func admittedRecheck(_ frame:PhysicalLaserFrameBroker.Frame,configuration held:Configuration) {
@@ -134,9 +144,17 @@ final class CameraSafetyLane: @unchecked Sendable {
     // The publication closure owns this lifetime even if an early return,
     // timeout, supersession or invalidation prevents delivery.
     final class CheckLifetime {
-        private let finished:()->Void
+        private let lock=NSLock()
+        private var finished:(()->Void)?
         init(_ finished:@escaping ()->Void) {self.finished=finished}
-        deinit {finished()}
+        func finish() {
+            lock.lock();let callback=finished;finished=nil;lock.unlock()
+            callback?()
+        }
+        func finishIfTimedOut(_ evidence:CameraAnalysisPipeline.CameraSafety) {
+            if evidence.poseUnavailable == .poseTimeout || evidence.poseUnavailable == .poseSlotBusy {finish()}
+        }
+        deinit {finish()}
     }
 
     func prepare(_ image:CGImage,timestamp:CameraFrameTimestamp,supplemental:Bool)->CameraAnalysisPipeline.SafetyPixels? {
@@ -178,7 +196,7 @@ final class CameraSafetyLane: @unchecked Sendable {
                     current.ticket.frame.streamEpoch==frame.streamEpoch &&
                     broker.workerTicketIsCurrent(ticket,safetyOnly:true)
             },publish:{[weak self] evidence,done in
-                defer {withExtendedLifetime(lifetime) {}}
+                defer {lifetime?.finishIfTimedOut(evidence)}
                 self?.observedHand(evidence,frame:frame,configuration:configuration)
                 if input.inspection != nil,Self.clear(evidence),
                    self?.stillActive(configuration,input.inspection?.scene) != true {done();return}
@@ -231,7 +249,7 @@ final class CameraSafetyLane: @unchecked Sendable {
             },comparison:snapshot.comparison.map { observe in
                 { pixels, evidence in observe(frame,pixels,evidence) }
             },publish:{[weak self] evidence in
-                defer {withExtendedLifetime(lifetime) {}}
+                defer {lifetime?.finishIfTimedOut(evidence)}
                 self?.observedHand(evidence,frame:frame,configuration:snapshot)
                 if input.inspection != nil,Self.clear(evidence) {
                     let current:()->Bool = { [weak self] in

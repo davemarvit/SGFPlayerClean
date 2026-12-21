@@ -39,6 +39,18 @@ final class PlacementRecognition: @unchecked Sendable {
         generation &+= 1;recent.removeAll()
     }
     func observe(_ frame:Frame,context:Context,image:GrayFrame?,safety:CameraAnalysisPipeline.CameraSafety) {
+        // A missing hand result on an otherwise verified stationary view
+        // cannot provide a sample. Keep both original images for comparison
+        // with the next independently checked view of this same cue.
+        if image != nil,safety.handObstructed==nil,safety.handExit==nil,
+           safety.poseUnavailable == .poseTimeout || safety.poseUnavailable == .poseSlotBusy,
+           safety.lightweightHeartbeat,safety.heartbeatDetail=="stationary_scene",
+           safety.brokerCalibration?.size==19,safety.alignmentRejection==nil,
+           safety.analysisUnavailable==nil,safety.lightingBlocked==false,
+           !safety.exposureFailure,!safety.possibleBoardShift {
+            lock.lock();recent.removeAll();lock.unlock()
+            return
+        }
         guard let image,let grid=safety.brokerCalibration,grid.size==19,
               safety.handObstructed==false,safety.handExit==nil,safety.lightingBlocked==false,
               !safety.exposureFailure,!safety.possibleBoardShift,safety.analysisUnavailable==nil,
@@ -80,9 +92,15 @@ final class PlacementRecognition: @unchecked Sendable {
         }
         defer {last=f}
         guard !ticket.alignmentNeedsRecovery,context.cells.count==361,!context.cells.contains(.uncertain),
-              f.freshPresentation(now:now,wall:wall),f.arrivedAtUptime<=now,
-              let current=samples.last(where:{$0.frame==f && $0.context==context}) else {
+              f.freshPresentation(now:now,wall:wall),f.arrivedAtUptime<=now else {
             pair=nil;return false
+        }
+        // The full worker may arrive before publication, or the hand check
+        // may time out. Neither can skip recognition or create a baseline.
+        guard let current=samples.last(where:{$0.frame==f && $0.context==context}) else {
+            if pair?.scope != ticket.placementScope || pair?.lit.context != context ||
+                ticket.placementProof==nil || ticket.darkStandby {pair=nil}
+            return false
         }
         if ticket.darkStandby && ticket.placementScope==nil && ticket.placementProof==nil {
             dark=current;pair=nil;return false

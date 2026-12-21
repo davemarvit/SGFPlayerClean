@@ -71,15 +71,18 @@ import CoreGraphics
                 size:19,row:12,col:10,black:true,decisionReceivedAtUnix:1797761488.337195),
                 sequence:7,epoch:epoch,context:"board")
             func input(_ id:Int,changed:Bool=false,hand:Bool=false,standby:Bool=false,proof:Int?=2,
-                       age:Double=0.06)->Bool {
+                       age:Double=0.06,timeout:Bool=false,shift:Bool=false,busy:Bool=false)->Bool {
                 let t=Double(id)/10
                 let f=PhysicalLaserFrameBroker.Frame(streamEpoch:epoch,frameID:UInt64(id),capturedAtUptime:t,
                     arrivedAtUptime:t+0.03,capturedAtUnix:100+t,timestampSource:"cameraPresentation",presentationSeconds:t)
                 var px=Array(repeating:UInt8(120),count:320*240)
                 if !standby {for y in 148..<156 {for x in 170..<178 {px[320*y+x]=255}}}
                 if changed {for y in 32..<48 {for x in 32..<48 {px[320*y+x]=156}}}
-                var evidence=CameraAnalysisPipeline.CameraSafety(aligned:grid,handObstructed:hand,exposureFailure:false,lightingBlocked:false)
+                var evidence=CameraAnalysisPipeline.CameraSafety(aligned:grid,handObstructed:timeout || busy ? nil:hand,exposureFailure:false,lightingBlocked:false)
                 evidence.lightweightHeartbeat=true;evidence.heartbeatDetail="stationary_scene"
+                evidence.possibleBoardShift=shift
+                if timeout {evidence.poseUnavailable = .poseTimeout}
+                if busy {evidence.poseUnavailable = .poseSlotBusy}
                 gate.observe(f,context:context,image:GrayFrame(width:320,height:240,pixels:px),safety:evidence)
                 var ticket=PhysicalLaserFrameBroker.WorkerTicket(frame:f,cameraID:"board",context:"board",
                     reference:grid,alignmentNeedsRecovery:false,capturedAfterUptime:0)
@@ -102,6 +105,15 @@ import CoreGraphics
             check(!input(11,proof:10,age:0.25),"Stale frame skipped recognition")
             gate.invalidate()
             check(!input(12,proof:10),"Retired originals accepted")
+            check(!input(13,standby:true) && !input(14,proof:nil) && input(15,proof:14),"Missing second pair")
+            check(!input(16,proof:14,timeout:true),"Timeout provided a current sample")
+            check(input(17,proof:14),"Timeout destroyed both fixed references")
+            check(!input(18,proof:14,timeout:true) && !input(19,proof:14,busy:true),"Repeated unknown skipped recognition")
+            check(!input(20,changed:true,proof:14),"Changed scene hidden after timeout")
+            check(input(21,proof:14),"Recovery moved the reference")
+            check(!input(22,proof:14,timeout:true,shift:true) && !input(23,proof:14),"Shift survived as timeout")
+            check(!input(24,standby:true) && !input(25,proof:nil) && input(26,proof:25),"Missing third pair")
+            check(!input(27,timeout:true,proof:nil) && !input(28,proof:25),"Missing proof preserved quiet authority")
         }
         func frame(_ broker:PhysicalLaserFrameBroker)->PhysicalLaserFrameBroker.Frame {
             let now=ProcessInfo.processInfo.systemUptime

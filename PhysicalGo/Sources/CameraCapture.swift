@@ -340,7 +340,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             // and one-extra-per-period limit. The full route keeps its clock.
             guard let lane=currentSafetyLane(),lane.canSubmitSupplemental else {return}
             safetyLane=lane
-            supplementalDeadline=min(timestamp.capturedAt+0.160,now+0.100)
+            supplementalDeadline=min(timestamp.capturedAt+0.190,now+0.130)
         } else {
             // Bound CPU copies to the tested 1080p pixel count and shed
             // slow capture work until an on-budget primary or half a second.
@@ -409,7 +409,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             }
             // The next primary owns its capture slot. The optional worker can
             // finish independently, and never uses time from a new exposure.
-            let analysisDeadline=min(timestamp.capturedAt+0.160,now+0.100)
+            let analysisDeadline=scope == nil ? min(timestamp.capturedAt+0.160,now+0.100):supplementalDeadline
             let frame=safetyLane.submitSupplemental(image,timestamp:timestamp,deadline:analysisDeadline,prepared:prepared,lifetime:lifetime)
             if frame != nil {cadence.submittedSupplemental()}
             timing?.mark("safetySubmit")
