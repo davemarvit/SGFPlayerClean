@@ -414,6 +414,17 @@ import Foundation
             rig.status=lit;rig.send(.tick)
             let proof=try require(rig.coordinator.dotProof)
             check(proof.id==rig.frameID && proof.capturedAt==rig.now,"Use the driver's verified source")
+            let scoped=PhysicalLaserFrameBroker.Frame(streamEpoch:scope.epoch,frameID:proof.id+1,
+                capturedAtUptime:rig.now,arrivedAtUptime:rig.now,capturedAtUnix:rig.wall,
+                timestampSource:"cameraPresentation",presentationSeconds:rig.now)
+            let other=VerifiedDotMonitor.Scope(target:scope.target,sequence:scope.sequence+1,
+                epoch:scope.epoch,context:scope.context)
+            func admitted(_ held:VerifiedDotMonitor.Scope,_ delay:Double=0,_ skew:Double=0)->Bool {
+                rig.coordinator.acceptsScene(scoped,scope:held,now:scoped.capturedAtUptime+delay,
+                    wall:rig.wall+skew)
+            }
+            check(admitted(scope) && !admitted(other) && !admitted(scope,0.201) && !admitted(scope,0,0.201),
+                "Stationary clearance must still match the current cue and both clocks")
             let began=rig.now,watermark=rig.frameID
             rig.now+=0.3
             func changed(_ stamp:Double,_ proof:VerifiedDotMonitor.Proof)->C.Event {
@@ -427,6 +438,7 @@ import Foundation
             check(rig.request.action=="point","Old capture and superseded reference cannot blank")
             rig.tracing=true
             let stop=try require(rig.send(changed(rig.now,proof)))
+            check(!admitted(scope),"A retired cue cannot accept its previous stationary result")
             check(stop.action=="standby" && stop.reason=="verified_dot_changed" && stop.target==nil &&
                   rig.coordinator.target==rig.target && rig.coordinator.dotScope==nil,
                   "A change requests darkness while retaining the pending move")

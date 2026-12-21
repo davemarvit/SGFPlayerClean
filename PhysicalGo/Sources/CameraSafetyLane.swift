@@ -11,6 +11,13 @@ final class CameraSafetyLane: @unchecked Sendable {
         let revision:Int
         let ticket:PhysicalLaserFrameBroker.WorkerTicket
         var supplementalSequence:Int?
+        var latestScene:(()->StationaryScene?)?
+        var activeScene:StationaryScene? {
+            if let latestScene {return latestScene()}
+            return input.inspection?.scene
+        }
+        var admitClear:((PhysicalLaserFrameBroker.Frame,CameraAnalysisPipeline.CameraSafety,
+                         @escaping ()->Bool,@escaping ()->Void)->Void)?
         var comparison: ((PhysicalLaserFrameBroker.Frame, GrayFrame?, CameraAnalysisPipeline.CameraSafety)->Void)? = nil
     }
     private let lock=NSLock()
@@ -36,8 +43,8 @@ final class CameraSafetyLane: @unchecked Sendable {
     }
     private func boundInput(_ configuration:Configuration,frame:PhysicalLaserFrameBroker.Frame)->CameraAnalysisPipeline.Input {
         var value=configuration.input
-        guard let request=value.inspection else {return value}
-        guard let fixed=request.scene,fixed.revision==configuration.revision,
+        guard value.inspection != nil else {return value}
+        guard let fixed=configuration.activeScene,fixed.revision==configuration.revision,
               fixed.epoch==frame.streamEpoch,fixed.frameID<frame.frameID,
               fixed.captured<frame.capturedAtUptime,
               fixed.sequence==configuration.ticket.placementScope?.sequence,
@@ -45,7 +52,18 @@ final class CameraSafetyLane: @unchecked Sendable {
             value.inspection = .init(scene:nil)
             return value
         }
+        value.inspection = .init(scene:fixed)
         return value
+    }
+    private func stillActive(_ held:Configuration,_ scene:StationaryScene?)->Bool {
+        guard let scene,let live=snapshot else {return false}
+        return live.revision==held.revision && live.supplementalSequence==held.supplementalSequence &&
+            live.ticket.placementScope==held.ticket.placementScope &&
+            live.ticket.frame.streamEpoch==scene.epoch && live.activeScene?.frameID==scene.frameID
+    }
+    private static func clear(_ evidence:CameraAnalysisPipeline.CameraSafety)->Bool {
+        evidence.handObstructed==false && evidence.brokerCalibration != nil &&
+            !evidence.exposureFailure && evidence.lightingBlocked==false && !evidence.possibleBoardShift
     }
     func install(_ value:Configuration) {
         lock.lock();configuration=value;lock.unlock()
@@ -102,10 +120,11 @@ final class CameraSafetyLane: @unchecked Sendable {
                 guard let current=self?.snapshot else {return false}
                 return current.revision==configuration.revision && current.supplementalSequence==sequence &&
                     current.ticket.placementScope==configuration.ticket.placementScope &&
-                    current.input.inspection?.scene?.frameID==configuration.input.inspection?.scene?.frameID &&
                     current.ticket.frame.streamEpoch==frame.streamEpoch &&
                     broker.workerTicketIsCurrent(ticket,safetyOnly:true)
-            },publish:{evidence in
+            },publish:{[weak self] evidence in
+                if input.inspection != nil,Self.clear(evidence),
+                   self?.stillActive(configuration,input.inspection?.scene) != true {return}
                 guard frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,
                     wall:Date().timeIntervalSince1970),slot.wait(timeout:.now()) == .success else {return}
                 publishSupplemental(image,ticket,evidence,input.calibration,sequence,{slot.signal()})
@@ -145,14 +164,31 @@ final class CameraSafetyLane: @unchecked Sendable {
                 if snapshot.input.inspection != nil {
                     guard let live=self?.snapshot,live.revision==snapshot.revision,
                           live.supplementalSequence==snapshot.supplementalSequence,
-                          live.ticket.placementScope==snapshot.ticket.placementScope,
-                          live.input.inspection?.scene?.frameID==snapshot.input.inspection?.scene?.frameID
+                          live.ticket.placementScope==snapshot.ticket.placementScope
                           else {return false}
                 }
                 return broker.workerTicketIsCurrent(ticket)
             },comparison:snapshot.comparison.map { observe in
                 { pixels, evidence in observe(frame,pixels,evidence) }
-            },publish:{evidence in
+            },publish:{[weak self] evidence in
+                if input.inspection != nil,Self.clear(evidence) {
+                    let current:()->Bool = { [weak self] in
+                        self?.stillActive(snapshot,input.inspection?.scene)==true &&
+                            broker.workerTicketIsCurrent(ticket) &&
+                            frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,wall:Date().timeIntervalSince1970)
+                    }
+                    guard current(),!ticket.alignmentNeedsRecovery else {return}
+                    if let admit=snapshot.admitClear {
+                        admit(frame,evidence,current) {
+                            broker.offerWorker(image,ticket:ticket,evidence:evidence,
+                                inputCalibration:input.calibration,caller:"capture.directSafety")
+                            observe?(image,ticket,evidence)
+                        }
+                        return
+                    }
+                    // Only the disconnected timing probe uses an unlit scene.
+                    guard input.inspection?.scene?.sequence==nil else {return}
+                }
                 // Send the verdict before asynchronous IO; control never waits
                 // for PNG encoding, disk publication or MainActor application.
                 publish(frame,evidence,ticket.context,ticket.alignmentNeedsRecovery)

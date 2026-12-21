@@ -405,6 +405,11 @@ final class PhysicalGuidanceCoordinator {
               dotProof != nil,!suppressed,lastAction=="point" else {return false}
         return true
     }
+    func acceptsScene(_ frame:PhysicalLaserFrameBroker.Frame,scope:VerifiedDotMonitor.Scope,
+                      now:Double,wall:Double)->Bool {
+        localCueEligible && dotScope==scope && frame.streamEpoch==streamEpoch &&
+            frame.capturedAtUptime>=cameraScopeBeganAt && frame.freshPresentation(now:now,wall:wall)
+    }
     func stationaryRenewal(in snapshot:Input)->VerifiedDotMonitor.Proof? {
         guard localCueEligible,let proof=dotProof,let old=driver?.opticalEvidence,
               old.frameID==proof.id,old.capturedAtUptime==proof.capturedAt,

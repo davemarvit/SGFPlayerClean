@@ -33,20 +33,17 @@ struct StationaryScene {
     func inspect(_ current:GrayFrame)->Reading? {
         guard let score=CameraTileDifference.compare(current:.init(pixels:current.pixels,width:current.width,height:current.height),
             previous:nil,reference:.init(pixels:image.pixels,width:image.width,height:image.height)).reference else {return nil}
-        // A concentrated or widespread appearance change vetoes the hold.
-        // Isolated noisy tiles are common on a static webcam. Test adjacent
-        // support as well as a single larger change. Never erase the dot area.
+        // Screen substantial appearance changes. A single 16px block is
+        // noisy at stone edges, so measure every overlapping 32px region
+        // as well as gross local changes and the whole image. No dot mask.
         let columns=(current.width+15)/16
         let sums=score.tileSums
-        var changed=score.mean>6 || score.peakTileMean>16
-        if !changed && score.peakTileMean>12 {
-            for i in sums.indices where sums[i]>12*256 {
-                if (i%columns>0 && sums[i-1]>10*256) ||
-                   (i%columns+1<columns && i+1<sums.count && sums[i+1]>10*256) ||
-                   (i>=columns && sums[i-columns]>10*256) ||
-                   (i+columns<sums.count && sums[i+columns]>10*256) {
-                    changed=true;break
-                }
+        var changed=score.mean>6 || score.peakTileMean>32
+        if !changed && score.peakTileMean>22 {
+            for i in sums.indices where i%columns>0 && i>columns {
+                let top=Int(sums[i-columns-1])+Int(sums[i-columns])
+                let bottom=Int(sums[i-1])+Int(sums[i])
+                if top+bottom>22*1024 {changed=true;break}
             }
         }
         let edge=rim.measure(current)

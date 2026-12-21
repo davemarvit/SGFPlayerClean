@@ -139,6 +139,11 @@ import CoreGraphics
 
     nonisolated var usesAutomaticControl:Bool {control.automatic}
 
+    nonisolated func admitSceneClear(frame:PhysicalLaserFrameBroker.Frame,scope:VerifiedDotMonitor.Scope,
+                                    current:@escaping ()->Bool,accepted:@escaping ()->Void) {
+        control.admitSceneClear(frame:frame,scope:scope,current:current,accepted:accepted)
+    }
+
     nonisolated func receiveSafety(frame:PhysicalLaserFrameBroker.Frame,evidence:CameraAnalysisPipeline.CameraSafety,
                                   context:String,alignmentNeedsRecovery:Bool) {
         control.receiveSafety(frame:frame,hand:evidence.handObstructed,
@@ -398,6 +403,22 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
     func hasSteadyPlacementCue(at stamp:Double)->Bool {
         inspect { state in
             state.localCueEligible && dotMonitor.matches(capturedAt:stamp,scope:state.dotScope,proof:state.dotProof)
+        }
+    }
+
+    // A cue can retire on this queue while the camera is working. Check
+    // again here before applying a positive verdict and before publication.
+    func admitSceneClear(frame:PhysicalLaserFrameBroker.Frame,scope:VerifiedDotMonitor.Scope,
+                         current:@escaping ()->Bool,accepted:@escaping ()->Void) {
+        guard automatic else {return}
+        queue.async { [self] in
+            func valid()->Bool {
+                current() && coordinator.acceptsScene(frame,scope:scope,now:uptime(),wall:wallTime())
+            }
+            guard valid() else {return}
+            send([.cameraFrame(frame,hand:false,valid:true,now:uptime(),context:scope.context)])
+            guard valid() else {return}
+            accepted()
         }
     }
 

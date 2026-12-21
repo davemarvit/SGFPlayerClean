@@ -1870,10 +1870,18 @@ enum PhysicalPlayMode: String, CaseIterable {
                 configuration.input.inspection = .init(scene:nil)
                 if let placement,let nomination=safetyTicket.placementProof,placement.sequence != nil {
                     let epoch=safetyTicket.frame.streamEpoch
-                    if let fixed=placementReference.scene(for:placement,epoch:epoch) {
-                        configuration.input.inspection = .init(scene:fixed)
-                    } else {
-                        placementReference.nominate(nomination,context:placement,epoch:epoch)
+                    let owner=placementReference
+                    configuration.latestScene = {owner.scene(for:placement,epoch:epoch)}
+                    if owner.scene(for:placement,epoch:epoch)==nil {
+                        owner.nominate(nomination,context:placement,epoch:epoch)
+                    }
+                    let guidance=ai.laser,clock=ai.handClock,held=safetyTicket.placementScope
+                    configuration.admitClear = { frame,evidence,current,accepted in
+                        guard let held else {return}
+                        guidance.admitSceneClear(frame:frame,scope:held,current:current) {
+                            clock.observe(evidence,frame:frame,context:held.context,recovering:false)
+                            accepted()
+                        }
                     }
                 }
             }
