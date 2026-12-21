@@ -145,6 +145,22 @@ import Foundation
             }
             let first=verify(1.90)
             check(first != nil,"Current anchor fits did not begin optical continuity")
+            let three=cameraFrame(stones:group.filter{$0.key != 60})
+            func isolatedFrame(_ now:Double,_ prior:EstablishedStoneTracker.StationaryAnchorCheck?,
+                               _ edge:Bool=true,_ ref:GrayFrame?=nil)->EstablishedStoneTracker.StationaryAnchorCheck? {
+                    return anchor.stationaryAnchors(frame:three,reference:ref ?? empty,grid:grid,refGrid:grid,
+                        expected:expectedGroup,context:"guard",at:now,correction:0,shift:.init(red:0,green:0),
+                        after:prior,allowIsolated:{n in edge && n==3})
+            }
+            let weak=isolatedFrame(2.0,first)
+            check(weak?.isolated==true,"Strong to three did not continue")
+            check(isolatedFrame(2.1,weak)==nil,"Two shortages continued")
+            check(verify(2.1,after:weak)?.isolated==false,"Strict confirmation failed")
+            check(isolatedFrame(1.95,nil)==nil && isolatedFrame(1.95,first,false)==nil,
+                  "Started weak or accepted missing edges")
+            check(isolatedFrame(1.90,first)==nil && isolatedFrame(2.15,first)==nil,"Repeated or expired strong evidence")
+            check(isolatedFrame(1.95,first,true,cameraFrame(stones:[:]))==nil,"Weak view crossed a reference")
+
             check(verify(2.30)==nil,"An old dark snapshot began optical continuity after the gap")
             let next=verify(2.30,after:first)
             check(next != nil,"Continuous current anchor refits unnecessarily needed full detection")
@@ -180,8 +196,35 @@ import Foundation
                 check(count==calls,"Unexpected number of outline retries")
                 return ok
             }
+            // Only a coverage shortage may consult the independent scene.
+            func isolated(_ n:Int,_ valid:Bool=true)->Bool {
+                EstablishedStoneTracker.stationary(anchors:many,fits:subset(n),size:9,
+                    allowIsolated:{ count in count==n && valid },refit:{subset(n)})
+            }
+            check(isolated(3) && isolated(30),"Isolated shortage did not use scene evidence")
+            check(!isolated(2) && !isolated(3,false),"Missing third landmark or unstable scene passed")
+            var rejected=0
+            func conflictVeto(_ first:[StoneFootprint?],_ second:[StoneFootprint?])->Bool {
+                EstablishedStoneTracker.stationary(anchors:many,fits:first,size:9,
+                    allowIsolated:{_ in rejected+=1;return true},refit:{second})
+            }
             var displaced=all
             displaced[30]=StoneFootprint(row:3,col:3,center:.init(x:3.12,y:3),radiusCol:0.45,radiusRow:0.45,quality:0.96)
+            check(!conflictVeto(displaced,all) && !conflictVeto(subset(30),displaced) && rejected==0,
+                  "Contradictory fits consulted a weak continuation")
+            let crowd=(0..<77).map { i -> EstablishedStoneTracker.Track in
+                let shape=StoneFootprint(row:i/19,col:i%19,center:.init(x:Double(i%19),y:Double(i/19)),
+                    radiusCol:0.45,radiusRow:0.45,quality:0.94)
+                return .init(point:i,color:.black,shape:shape,lastSeen:1)
+            }
+            func batch(_ n:Int)->[StoneFootprint?] {crowd.indices.map{$0<n ? crowd[$0].shape:nil}}
+            var weakUses=0
+            for (n,m) in [(54,54),(50,53),(55,55)] {
+                let ok=EstablishedStoneTracker.stationary(anchors:crowd,fits:batch(n),size:19,
+                    allowIsolated:{ count in weakUses+=1;return count==53 },refit:{batch(m)})
+                check(ok,"1781 to 1783 count replay")
+            }
+            check(weakUses==1,"Strong count used a reduced check")
             check(!retry(subset(30),subset(30),calls:1),"Rounded up insufficient coverage")
             check(retry(subset(30),subset(31),calls:1),"Independent recovery missed quorum")
             check(retry(subset(31),[],calls:0),"Unnecessary second fit")

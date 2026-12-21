@@ -202,7 +202,7 @@ import Foundation
                 rig.now=began+offset
                 try rig.deliver(proof=="unconfirmed" ? "transitioning":"holding",offSince:dark,watermark:watermark)
                 let id=UInt64(proof=="duplicate" ? 100:100+index)
-                let stamp=rig.exposure(id,age:proof=="expired" ? 0.2001:0.095,
+                let stamp=rig.exposure(id,age:proof=="expired" ? 0.2501:0.095,
                                        hand:proof=="unknown" ? nil:true,valid:false)
                 check(!rig.coordinator.acceptsObservation(capturedAt:stamp,now:rig.now),
                       "An obstructed view cannot authorize recognition")
@@ -762,7 +762,7 @@ import Foundation
             if control=="thermal" {approaching.thermal?.sampleAgeUpperMs=5001}
             rig.status=approaching;rig.send(.tick)
             rig.now+=0.40
-            let late=rig.exposure(611,age:0.201018,hand:nil,valid:false)
+            let late=rig.exposure(611,age:0.251018,hand:nil,valid:false)
             if ["cold","controller generation","controller session","illumination","thermal"].contains(control) {
                 check(rig.request.action=="off" && rig.request.cameraRecovery != true,
                       "M11 deadline loss cannot retain from \(control)")

@@ -17,6 +17,22 @@ final class CameraAnalysisPipeline {
         self.prepareReference = prepareReference
     }
 
+    /// Keep one fixed, fully checked scene for a run of direct primary checks.
+    /// The capture advances, but the reference pixels never follow the board.
+    struct AnchorHistory {
+        let check:EstablishedStoneTracker.StationaryAnchorCheck
+        let scene:StationaryScene?
+        let capture:PhysicalLaserFrameBroker.Frame?
+
+        func recent(before current:PhysicalLaserFrameBroker.Frame,now:Double,wall:Double)->Bool {
+            guard !check.isolated,let capture,let scene,
+                  scene.epoch==capture.streamEpoch,current.streamEpoch==capture.streamEpoch,
+                  current.frameID>capture.frameID,current.capturedAtUptime>capture.capturedAtUptime,
+                  current.capturedAtUnix>capture.capturedAtUnix,
+                  let a=capture.presentationSeconds,let b=current.presentationSeconds,b>a else {return false}
+            return capture.freshPresentation(now:now,wall:wall) && current.freshPresentation(now:now,wall:wall)
+        }
+    }
     struct Input {
         var target: CGImage
         var preparedSafetyPixels: SafetyPixels? = nil
@@ -37,7 +53,7 @@ final class CameraAnalysisPipeline {
         let checkAlignment: Bool
         let trackingState: EstablishedStoneTracker
         var safetyMovement:EstablishedStoneTracker?=nil
-        var priorStationaryAnchorCheck:EstablishedStoneTracker.StationaryAnchorCheck?=nil
+        var priorStationaryAnchorCheck:AnchorHistory?=nil
         let trackingExpected: [Occupancy]
         let trackingContext: String
         let trackingManualPoints: Set<Int>
@@ -164,7 +180,7 @@ final class CameraAnalysisPipeline {
         let rawEntry:RawDetectorEntry?
         let cacheOutcome:String
         let movementState:EstablishedStoneTracker
-        var stationaryAnchorCheck:EstablishedStoneTracker.StationaryAnchorCheck?=nil
+        var stationaryAnchorCheck:AnchorHistory?=nil
     }
     private var rawDetectorEntry:RawDetectorEntry?
     private var rawDetectorCacheHits=0
@@ -412,7 +428,7 @@ final class CameraAnalysisPipeline {
     private var handContinuation:(scope:String,capturedAt:Double,tracking:HandOutlineTracker,movement:EstablishedStoneTracker)?
     // Only a timely, still-current direct result can carry forward an anchor
     // check. The full worker never refreshes this live optical continuity.
-    private var anchorContinuation:(scope:String,check:EstablishedStoneTracker.StationaryAnchorCheck)?
+    private var anchorContinuation:(scope:String,check:AnchorHistory)?
     private func continuing(_ input:Input,scope:String?)->Input {
         var value=input
         if let scope,let previous=handContinuation,previous.scope==scope,
@@ -821,6 +837,17 @@ final class CameraAnalysisPipeline {
         }
         var stationaryAnchorCheck:EstablishedStoneTracker.StationaryAnchorCheck?
         var disputedFit=false
+        let prior=input.priorStationaryAnchorCheck
+        let capture=input.stationaryHandCapture
+        // Stationary cues have their own verified optical reference. Supplemental
+        // jobs never consume or extend the primary's single shortage allowance.
+        let primary=concurrentPose && inspection==nil && !input.stationaryPlacement &&
+            supplementalDeadline==nil && capture?.capturedAtUptime==trackingTime && calibration.size==19
+        func recentStrongCheck()->Bool {
+            guard primary,let capture,let prior else {return false}
+            return prior.recent(before:capture,now:ProcessInfo.processInfo.systemUptime,
+                                wall:Date().timeIntervalSince1970)
+        }
         func stableScene(_ frame:GrayFrame,_ aligned:BoardCalibration,
                          _ reference:GrayFrame,_ referenceCalibration:BoardCalibration)->Bool {
             if let inspection {
@@ -848,14 +875,27 @@ final class CameraAnalysisPipeline {
             heartbeatDetail="lighting"
             return BoardDetector.stableReferenceLight(frame:frame,reference:reference,calibration:aligned,
                referenceCalibration:referenceCalibration,checkAnchors:{ correction,shift in
-                   if !trackingState.needsSafetyFits(at:trackingTime) {heartbeatDetail="no_active_anchors";return true}
+                   if !trackingState.needsSafetyFits(at:trackingTime) {
+                       if primary && prior?.check.isolated==true {
+                           disputedFit=true;heartbeatDetail="strong_confirmation_missing";return false
+                       }
+                       heartbeatDetail="no_active_anchors";return true
+                   }
                    heartbeatDetail="manual_points"
                    guard trackingManualPoints.isEmpty else {return false}
                    stationaryAnchorCheck=trackingState.stationaryAnchors(
                        frame:frame,reference:reference,grid:aligned,refGrid:referenceCalibration,
                        expected:trackingExpected,context:trackingContext,at:trackingTime,
-                       correction:correction,shift:shift,after:input.priorStationaryAnchorCheck,
+                       correction:correction,shift:shift,after:prior?.check,
+                       allowIsolated:{ _ in
+                           guard recentStrongCheck(),let fixed=prior?.scene else {return false}
+                           guard let verdict=fixed.inspect(frame),verdict.stable else {
+                               heartbeatDetail="landmark_scene_changed";return false
+                           }
+                           return true
+                       },
                        fitRejected:{disputedFit=true},diagnostic:{ heartbeatDetail=$0 })
+                   if primary && stationaryAnchorCheck==nil {disputedFit=true}
                    return stationaryAnchorCheck != nil
                })
         }
@@ -906,7 +946,8 @@ final class CameraAnalysisPipeline {
         }
         // A disputed stationary fit has no clearance. Leave the expensive retry
         // to normal full recognition, keeping the next direct exposure available.
-        let refuseFit=safetyOnly && !heartbeat && (inspection != nil || (input.stationaryPlacement && disputedFit))
+        let refuseFit=safetyOnly && !heartbeat &&
+            (inspection != nil || ((input.stationaryPlacement || primary) && disputedFit))
         var result:BoardObservation? = heartbeat || supplementalDeadline != nil || refuseFit ? nil : exposureFailure
             ? BoardObservation(readings:(0..<calibration.size*calibration.size).map {
                 .init(row:$0/calibration.size,col:$0%calibration.size,occupancy:.uncertain,confidence:0,delta:0)
@@ -1036,7 +1077,12 @@ final class CameraAnalysisPipeline {
         // Game recognition keeps its own Main-approved tracking snapshot.
         let expiredRecheck=recheckedPreviousClearCapture.map { !withinTextureRecheckBudget($0) } == true
         if !expiredRecheck {history?(handTracking,movement)}
-        if refuseFit || expiredRecheck {
+        let isolated=stationaryAnchorCheck?.isolated==true
+        // A reduced landmark count is geometry evidence only. A positive
+        // hand still vetoes immediately and an unavailable pose stays unknown.
+        let lostContinuity=isolated && (!heartbeat || !recentStrongCheck() ||
+            handPose?.reliable != true || handObstructed != false || possibleBoardShift)
+        if refuseFit || expiredRecheck || lostContinuity {
             if expiredRecheck {heartbeatDetail="outline_texture_recheck_expired"}
             safety?(.init(aligned:nil,handObstructed:handObstructed==true ? true:nil,
                 exposureFailure:exposureFailure,lightingBlocked:nil,alignmentRejection:"unresolved_stationary_fit",
@@ -1065,8 +1111,24 @@ final class CameraAnalysisPipeline {
                 emptyLighting:emptyLighting,rawResult:rawResult,preparedReferenceBytes:reference?.preparedPatchBytes ?? 0)
             output.safetyMovementDetected=input.checkAlignment && movementHazard
             output.printedGridChecked=printedGridChecked;output.printedGridReady=printedGrid != nil
-            let anchorCheck=heartbeat && handObstructed==false && lightingBlocked==false &&
-                !possibleBoardShift && (input.printedGridCheck != .required || printedGrid != nil) ? stationaryAnchorCheck:nil
+            var anchorCheck:AnchorHistory?
+            if heartbeat,!lostContinuity,!expiredRecheck,handObstructed==false,lightingBlocked==false,
+               !possibleBoardShift,(input.printedGridCheck != .required || printedGrid != nil),
+               let check=stationaryAnchorCheck {
+                var fixed:StationaryScene?
+                if primary,handPose?.reliable==true,let capture,let frame,let aligned,
+                   let reference,let referenceCalibration {
+                    if let prior,prior.check.samePosition(trackingContext,trackingExpected,reference,referenceCalibration),
+                       prior.capture?.streamEpoch==capture.streamEpoch {
+                        fixed=prior.scene
+                    }
+                    if fixed==nil && !isolated && frame.width==1920 && frame.height==1080 {
+                        fixed=StationaryScene(image:frame,grid:aligned,epoch:capture.streamEpoch,
+                            frameID:capture.frameID,captured:trackingTime,revision:0,sequence:nil)
+                    }
+                }
+                anchorCheck=AnchorHistory(check:check,scene:fixed,capture:capture)
+            }
             return Processed(output:output,rawEntry:reusedEntry ?? newEntry,cacheOutcome:cacheOutcome,
                 movementState:movement,stationaryAnchorCheck:anchorCheck)
         }

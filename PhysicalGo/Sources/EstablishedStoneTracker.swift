@@ -41,6 +41,11 @@ struct EstablishedStoneTracker {
         fileprivate let referenceIdentity:UUID
         fileprivate let referenceGrid:BoardCalibration
         fileprivate let checkedAt:Double
+        let isolated:Bool
+
+        func samePosition(_ key:String,_ cells:[Occupancy],_ reference:GrayFrame,_ grid:BoardCalibration)->Bool {
+            context==key && expected==cells && referenceIdentity==reference.patchIdentity && referenceGrid==grid
+        }
     }
 
     func needsSafetyFits(at now:Double)->Bool {
@@ -50,11 +55,11 @@ struct EstablishedStoneTracker {
 
     // Current-frame motion evidence only. Refit every live dark-approved
     // anchor with the same optical fitter as recognition. Missing or weak
-    // fits count against the quorum. A disagreement requests the full path.
+    // fits count against the quorum. Contradictions never qualify for continuity.
     func stationaryAnchors(frame:GrayFrame,reference:GrayFrame,grid:BoardCalibration,refGrid:BoardCalibration,
                            expected:[Occupancy],context key:String,at now:Double,
                            correction:Double,shift:BoardChroma?,after previous:StationaryAnchorCheck?=nil,
-                           fitRejected:(()->Void)?=nil,diagnostic:((String)->Void)?=nil)->StationaryAnchorCheck? {
+                           allowIsolated:((Int)->Bool)?=nil,fitRejected:(()->Void)?=nil,diagnostic:((String)->Void)?=nil)->StationaryAnchorCheck? {
         diagnostic?("anchor_context")
         guard let shift,key==context,let lastFrame,now>lastFrame,
               expected.count==grid.size*grid.size else {return nil}
@@ -77,33 +82,49 @@ struct EstablishedStoneTracker {
                                                   occupancy:$0.color,confidence:0,delta:0)}
         let (fits,_)=StoneGeometry.independentFits(seeds,frame:frame,reference:reference,calibration:grid,
             referenceCalibration:refGrid,correction:correction,colorShift:shift)
-        let stationary=Self.stationary(anchors:anchors,fits:fits,size:grid.size,diagnostic:diagnostic) {
+        var isolated=false
+        let stationary=Self.stationary(anchors:anchors,fits:fits,size:grid.size,diagnostic:diagnostic,
+            allowIsolated:{ count in
+                guard let prior=previous,!prior.isolated,prior.samePosition(key,expected,reference,refGrid),
+                      now>prior.checkedAt,now<prior.checkedAt+CameraFrameTimestamp.safetyMaximumAge,
+                      allowIsolated?(count)==true else {return false}
+                isolated=true
+                return true
+            }) {
             StoneGeometry.refitTouchingAnchors(seeds,fits:fits,frame:frame,reference:reference,
                 calibration:grid,referenceCalibration:refGrid,correction:correction,colorShift:shift)
         }
         guard stationary else {fitRejected?();return nil}
         return StationaryAnchorCheck(context:key,expected:expected,sourceTime:lastFrame,sourceTracks:tracks,
-            referenceIdentity:reference.patchIdentity,referenceGrid:refGrid,checkedAt:now)
+            referenceIdentity:reference.patchIdentity,referenceGrid:refGrid,checkedAt:now,isolated:isolated)
     }
 
     // Never retry a disagreement, a duplicate or a sparse set. Refit only
     // when enough independent anchors agree but coverage falls short.
     static func stationary(anchors:[Track],fits:[StoneFootprint?],size:Int,
                            diagnostic:((String)->Void)?=nil,
+                           allowIsolated:((Int)->Bool)?=nil,
                            refit:(()->[StoneFootprint?])?=nil)->Bool {
+        // A shortage may use separate fixed-edge evidence once. Check every
+        // fit for disagreement before considering even three good matches.
+        func shortage(_ n:Int)->Bool {
+            guard n>=3,allowIsolated?(n)==true else {return false}
+            diagnostic?("isolated_landmarks \(n)/\(anchors.count)")
+            return true
+        }
         guard let first=stationaryCount(anchors:anchors,fits:fits,size:size) else {
             diagnostic?("anchor_conflict");return false
         }
         let required=max(minimumMotionTracks,(anchors.count*7+9)/10)
         if first>=required {diagnostic?("anchors \(first)/\(anchors.count)");return true}
         guard first>=minimumMotionTracks,let refit else {
-            diagnostic?("insufficient_anchors \(first)/\(anchors.count)");return false
+            diagnostic?("insufficient_anchors \(first)/\(anchors.count)");return shortage(first)
         }
         guard let second=stationaryCount(anchors:anchors,fits:refit(),size:size) else {
             diagnostic?("refit_conflict");return false
         }
         diagnostic?("refit \(first)->\(second)/\(anchors.count)")
-        return second>=required
+        return second>=required || shortage(second)
     }
 
     private static func stationaryCount(anchors:[Track],fits:[StoneFootprint?],size:Int)->Int? {
