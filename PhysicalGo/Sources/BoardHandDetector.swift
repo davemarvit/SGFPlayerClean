@@ -10,8 +10,8 @@ enum BoardHandDetector {
     final class Warmup {
         private var latest:Int?
         private let available=DispatchSemaphore(value:1)
-        private let perform:()->Void
-        init(perform:@escaping ()->Void=BoardHandDetector.initializeVision) {
+        private let perform:()->Bool
+        init(perform:@escaping ()->Bool=BoardHandDetector.initializeVision) {
             self.perform=perform
         }
         @discardableResult func start(stream:Int)->Bool {
@@ -21,10 +21,10 @@ enum BoardHandDetector {
             DispatchQueue.global(qos:.userInitiated).async { [available,perform] in
                 defer {available.signal()}
                 let start=ProcessInfo.processInfo.systemUptime
-                autoreleasepool {perform()}
+                let success=autoreleasepool {perform()}
                 if CameraStageTiming.enabled {
                     PhysicalLatencyTrace.shared?.record("camera_vision_warmup",
-                        fields:["cameraStream":String(stream)],
+                        fields:["cameraStream":String(stream),"outcome":success ? "completed":"failed"],
                         metrics:["startUptime":start,"durationSeconds":ProcessInfo.processInfo.systemUptime-start])
                 }
             }
@@ -40,14 +40,17 @@ enum BoardHandDetector {
 
     // Use a neutral image so loading Vision need not wait for the camera's
     // first exposure. No game, calibration, frame identity or result escapes.
-    private static func initializeVision() {
+    private static func initializeVision()->Bool {
         let flags=CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
         guard let canvas=CGContext(data:nil,width:1920,height:1080,bitsPerComponent:8,
-            bytesPerRow:1920*4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:flags) else {return}
+            bytesPerRow:1920*4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:flags) else {return false}
         canvas.setFillColor(gray:0.5,alpha:1)
         canvas.fill(CGRect(x:0,y:0,width:1920,height:1080))
-        guard let image=canvas.makeImage() else {return}
-        try? VNImageRequestHandler(cgImage:image,options:[:]).perform([request()])
+        guard let image=canvas.makeImage() else {return false}
+        do {
+            try VNImageRequestHandler(cgImage:image,options:[:]).perform([request()])
+            return true
+        } catch {return false}
     }
 
     static func obstructed(image:CGImage,calibration:BoardCalibration,boundary:HandBoardBoundary?=nil)->Bool? {

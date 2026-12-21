@@ -117,7 +117,7 @@ import ImageIO
             let began=DispatchSemaphore(value:0),finish=DispatchSemaphore(value:0)
             let warm=BoardHandDetector.Warmup {
                 began.signal()
-                _=finish.wait(timeout:.now()+2)
+                return finish.wait(timeout:.now()+2) == .success
             }
             check(warm.start(stream:1),"First connection skipped warmup")
             check(began.wait(timeout:.now()+2) == .success,"No warmup execution")
@@ -159,10 +159,14 @@ import ImageIO
             check(read(clear)==nil,"Wrong image reused pose")
             value.target=image
             check(read(task(nil))==nil && reason == .poseFailed,"Unavailable pose cleared")
+            check(clear.read(value,aligned:nil,scope:"one",until:.now()+0.2,unavailable:&reason)==nil &&
+                  reason == .poseFailed,"Missing alignment cleared")
             let hand=task(.init(hands:[[.init(id:"finger",x:8,y:8,confidence:1)]]))
             Thread.sleep(forTimeInterval:0.075)
             check(read(clear)==nil && reason == .poseTimeout,"Expired negative accepted")
             check(read(hand)?.obstructed(size:19,boundary:rim)==true,"Late positive lost its veto")
+            check(hand.read(value,aligned:nil,scope:"one",until:.now()+0.2,unavailable:&reason)?
+                .obstructed(size:19,boundary:rim)==true,"Failed alignment concealed a hand")
         }
         func safety()throws->PhysicalLaserFrameBroker.SafetyManifest {
             try JSONDecoder().decode(PhysicalLaserFrameBroker.SafetyManifest.self,from:

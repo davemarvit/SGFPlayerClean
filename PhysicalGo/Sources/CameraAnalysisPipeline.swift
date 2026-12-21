@@ -397,12 +397,13 @@ final class CameraAnalysisPipeline {
         func read(_ input:Input,aligned:BoardCalibration?,scope:String?,until:DispatchTime,
                   unavailable:inout AnalysisUnavailable?)->HandMotionPose? {
             guard input.target===image,frame==input.stationaryHandCapture,
-                  frame.capturedAtUptime==input.trackingTime,scope==self.scope,aligned==grid
+                  frame.capturedAtUptime==input.trackingTime,scope==self.scope
             else {unavailable = .poseFailed;return nil}
             guard group.wait(timeout:until) == .success else {unavailable = .poseTimeout;return nil}
             // A completed obstruction always vetoes. Never credit a late
             // negative, even when the wait finds an already-signalled group.
             if result?.obstructed(size:grid.size,boundary:input.perimeter.boundary)==true {return result}
+            guard aligned==grid else {unavailable = .poseFailed;return nil}
             guard ProcessInfo.processInfo.systemUptime<deadline,DispatchTime.now()<until else {
                 unavailable = .poseTimeout;return nil
             }
@@ -529,7 +530,7 @@ final class CameraAnalysisPipeline {
                              comparison: ((GrayFrame?, CameraSafety) -> Void)? = nil,
                              publish:@escaping (CameraSafety)->Void) {
         let submitted=ProcessInfo.processInfo.systemUptime
-        let job=PendingSafety(input:preparingPose(input,scope:scope,supplemental:false),
+        let job=PendingSafety(input:input,
             scope:scope,submitted:submitted,current:current,publish:publish,comparison:comparison)
         let generation=pendingSafety.generation
         countPrimarySafety(1)
@@ -567,7 +568,8 @@ final class CameraAnalysisPipeline {
                 traceJob(job.input,route:"pending",outcome:"already_analyzed",submitted:submitted)
                 self.rawDetectorEntry=nil;return
             }
-            var input=continuing(job.input,scope:job.scope)
+            let admitted=preparingPose(job.input,scope:job.scope,supplemental:false)
+            var input=continuing(admitted,scope:job.scope)
             if let previous=anchorContinuation,previous.scope==job.scope {
                 input.priorStationaryAnchorCheck=previous.check
             }
@@ -610,7 +612,7 @@ final class CameraAnalysisPipeline {
         guard deadline-submitted>=0.020,input.handTimestampSource=="cameraPresentation",
               let captured=input.originalCaptureUptime,input.checkHands,input.checkAlignment,
               input.trackingFresh,input.printedGridCheck == .disabled else {return false}
-        let job=SupplementalSafetyJob(input:preparingPose(input,scope:scope,supplemental:true),
+        let job=SupplementalSafetyJob(input:input,
                                       scope:scope,capture:captured,submitted:submitted,
                                       deadline:deadline,current:current,publish:publish)
         safetyWorkLock.lock()
@@ -629,7 +631,11 @@ final class CameraAnalysisPipeline {
     }
 
     private func launchSupplementalSafety(_ job:SupplementalSafetyJob) {
-        let input=job.input,scope=job.scope,captured=job.capture,submitted=job.submitted
+        let scope=job.scope,captured=job.capture,submitted=job.submitted
+        // Only the active job owns this slot. Queued and refused frames
+        // cannot contend with it or reserve a request for a future frame.
+        let input=job.deadline-ProcessInfo.processInfo.systemUptime>=0.018
+            ? preparingPose(job.input,scope:scope,supplemental:true) : job.input
         queue.async { [self] in
             // A primary may have been scheduled while this block waited.
             safetyWorkLock.lock();let primaryWaiting=primarySafetyJobs>0;safetyWorkLock.unlock()
