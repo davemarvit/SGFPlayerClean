@@ -113,7 +113,7 @@ import CoreGraphics
             check(input(21,proof:14),"Recovery moved the reference")
             check(!input(22,proof:14,timeout:true,shift:true) && !input(23,proof:14),"Shift survived as timeout")
             check(!input(24,standby:true) && !input(25,proof:nil) && input(26,proof:25),"Missing third pair")
-            check(!input(27,timeout:true,proof:nil) && !input(28,proof:25),"Missing proof preserved quiet authority")
+            check(!input(27,proof:nil,timeout:true) && !input(28,proof:25),"Missing proof preserved quiet authority")
         }
         func frame(_ broker:PhysicalLaserFrameBroker)->PhysicalLaserFrameBroker.Frame {
             let now=ProcessInfo.processInfo.systemUptime
