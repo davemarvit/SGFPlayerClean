@@ -118,6 +118,7 @@ final class CameraSafetyLane: @unchecked Sendable {
                 alignmentNeedsRecovery:snapshot.ticket.alignmentNeedsRecovery,
                 capturedAfterUptime:snapshot.ticket.capturedAfterUptime) else {return frame}
         var input=snapshot.input
+        input.stationaryPlacement=snapshot.supplementalSequence != nil
         input.preparedSafetyPixels=prepared
         input.target=image;input.trackingTime=timestamp.capturedAt;input.originalCaptureUptime=timestamp.capturedAt
         input.handTimestampSource=timestamp.source

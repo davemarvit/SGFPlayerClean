@@ -145,10 +145,219 @@ import ImageIO
         print("PASS blocked observer sheds all 100 excess offers without delaying producers")
     }
 
+    private typealias Placement = Shadow.Placement
+    private typealias Frame = PhysicalLaserFrameBroker.Frame
+
+    private final class PlacementReplay {
+        var uptime = 0.0
+        var wall = 1000.0
+        var rows = [Row]()
+        let epoch = UUID()
+        let newEpoch = UUID()
+        let still = GrayFrame(width:64,height:64,pixels:Array(repeating:128,count:4096))
+        let changed = GrayFrame(width:64,height:64,pixels:(0..<4096).map { index in
+            index % 64 < 16 && index / 64 < 16 ? 192 : 128
+        })
+        lazy var placement = Placement(now:{ [unowned self] in self.uptime },wall:{ [unowned self] in self.wall },
+            record:{ [unowned self] event, fields, metrics in self.rows.append((event,fields,metrics)) })
+
+        func context(revision:Int = 7,sequence:Int? = nil) -> Placement.Context {
+            .init(game:CameraRecognitionShadowTests.game,move:177,point:161,setup:"paired",revision:revision,
+                  reference:CameraRecognitionShadowTests.reference,expected:CameraRecognitionShadowTests.cells,
+                  sequence:sequence)
+        }
+
+        func frame(_ id:UInt64,_ capture:Double,epoch:UUID? = nil) -> Frame {
+            .init(streamEpoch:epoch ?? self.epoch,frameID:id,capturedAtUptime:capture,
+                  arrivedAtUptime:capture+0.0078125,capturedAtUnix:capture+1000,
+                  timestampSource:"cameraPresentation",presentationSeconds:capture)
+        }
+
+        func direct(_ frame:Frame,context:Placement.Context? = nil,proof:VerifiedDotMonitor.Proof? = nil,
+                    image:GrayFrame? = nil,hand:Bool? = false,uptimeAge:Double = 0.015625,
+                    wallAge:Double = 0.015625) {
+            uptime = frame.capturedAtUptime + uptimeAge
+            wall = frame.capturedAtUnix + wallAge
+            placement.direct(frame,context:context ?? self.context(),proof:proof,image:image ?? still,
+                             safety:CameraRecognitionShadowTests.safety(hand:hand))
+            placement.drainForTesting()
+        }
+
+        func full(_ frame:Frame,context:Placement.Context? = nil,at completion:Frame? = nil,
+                  addedStone:Bool = false) {
+            let current = completion ?? frame
+            uptime = max(uptime,current.capturedAtUptime+0.03125)
+            wall = max(wall,current.capturedAtUnix+0.03125)
+            let raw = BoardObservation(readings:(0..<361).map { point in
+                .init(row:point/19,col:point%19,occupancy:addedStone && point == 160 ? .black : .empty,
+                      confidence:1,delta:0)
+            },size:19,capturedAt:frame.capturedAtUptime)
+            placement.full(frame,context:context ?? self.context(),raw:raw,aligned:true,hand:false)
+            placement.drainForTesting()
+        }
+
+        func expect(_ action:String,frame:UInt64,baseline:UInt64? = nil) {
+            let latest = rows.last!
+            precondition(latest.0 == "reference" && latest.1["action"] == action &&
+                         latest.1["frame"] == String(frame),"Expected \(action) for \(frame): \(latest)")
+            if let baseline {
+                precondition(latest.1["baseline"] == String(baseline),"Unexpected baseline: \(latest)")
+            }
+        }
+
+        var learned: [UInt64] {
+            rows.compactMap { event, fields, _ in
+                guard event == "reference", fields["action"] == "verified" || fields["action"] == "refresh",
+                      let frame = fields["frame"] else { return nil }
+                return UInt64(frame)
+            }
+        }
+    }
+
+    private static func placementReference() {
+        let replay = PlacementReplay()
+        let cold = replay.frame(1,1)
+        replay.direct(cold)
+        replay.expect("sample",frame:1)
+        precondition(replay.learned.isEmpty)
+        replay.full(cold,addedStone:true)
+        replay.expect("rejected",frame:1)
+        precondition(replay.learned.isEmpty)
+
+        let matching = replay.frame(2,1.125)
+        replay.direct(matching)
+        replay.expect("quiet",frame:2,baseline:1)
+        replay.full(matching)
+        replay.expect("verified",frame:2)
+
+        replay.direct(replay.frame(3,1.25))
+        replay.expect("quiet",frame:3,baseline:2)
+        let moved = replay.frame(4,1.375)
+        replay.direct(moved,image:replay.changed)
+        replay.expect("change",frame:4,baseline:2)
+        replay.full(moved)
+
+        let covered = replay.frame(5,1.5)
+        replay.direct(covered,hand:true)
+        replay.expect("blocked",frame:5)
+        replay.full(covered)
+        let unknown = replay.frame(6,1.625)
+        replay.direct(unknown,hand:nil)
+        replay.expect("blocked",frame:6)
+        replay.full(unknown)
+
+        let revised = replay.context(revision:8)
+        let newest = replay.frame(7,1.75)
+        replay.direct(newest,context:revised)
+        replay.expect("sample",frame:7)
+        replay.full(newest)
+        precondition(replay.learned == [2])
+
+        let beforeRestart = replay.frame(8,1.8125)
+        replay.direct(beforeRestart,context:revised)
+        let restarted = replay.frame(8,1.875,epoch:replay.newEpoch)
+        replay.direct(restarted,context:revised)
+        replay.expect("sample",frame:8)
+        replay.full(beforeRestart,context:revised,at:restarted)
+        precondition(replay.learned == [2])
+        replay.full(restarted,context:revised)
+        replay.expect("verified",frame:8)
+
+        for (id,uptimeAge,wallAge) in [(9,0.2,0.015625),(10,0.015625,0.2)] {
+            let stale = replay.frame(UInt64(id),2+Double(id-9)*0.25,epoch:replay.newEpoch)
+            replay.direct(stale,context:revised,uptimeAge:uptimeAge,wallAge:wallAge)
+            replay.expect("stale",frame:UInt64(id))
+            replay.full(stale,context:revised)
+        }
+        precondition(replay.learned == [2,8])
+
+        let delayed = PlacementReplay()
+        let fresh = delayed.frame(1,3)
+        delayed.direct(fresh)
+        delayed.expect("sample",frame:1)
+        delayed.full(fresh,at:delayed.frame(2,3.25))
+        precondition(delayed.learned.isEmpty)
+
+        let recovered = PlacementReplay()
+        recovered.direct(recovered.frame(1,4))
+        let changed = recovered.frame(2,4.125)
+        recovered.direct(changed,image:recovered.changed)
+        recovered.expect("change",frame:2)
+        let clear = recovered.frame(3,4.25)
+        recovered.direct(clear)
+        recovered.full(changed,at:clear)
+        recovered.expect("rejected",frame:2)
+        precondition(recovered.learned.isEmpty)
+        recovered.full(clear)
+        recovered.expect("verified",frame:3)
+        print("PASS placement learns from a matching board and refuses change, hands, stale exposures and foreign full results")
+    }
+
+    private static func placementOpticalReference() {
+        let replay = PlacementReplay()
+        let lit = replay.context(sequence:12)
+        let sample = replay.frame(1,2)
+        replay.direct(sample,context:lit)
+        replay.expect("waitingProof",frame:1)
+        replay.direct(replay.frame(2,2.0625),context:lit,proof:.init(id:1,capturedAt:2.015625))
+        replay.expect("waitingProof",frame:2)
+        let exact = VerifiedDotMonitor.Proof(id:1,capturedAt:2)
+        let nomination = replay.frame(3,2.125)
+        replay.direct(nomination,context:lit,proof:exact)
+        precondition(replay.rows.contains { event, fields, _ in
+            event == "reference" && fields["action"] == "optical" && fields["frame"] == "1"
+                && fields["baseline"] == "1"
+        })
+        replay.expect("quiet",frame:3,baseline:1)
+        replay.full(nomination,context:lit)
+        precondition(replay.learned.isEmpty)
+        replay.full(sample,context:lit,at:nomination)
+        replay.expect("verified",frame:1)
+
+        precondition(replay.learned == [1])
+        for nextEpoch in [false,true] {
+            let retired = PlacementReplay()
+            retired.direct(retired.frame(1,2),context:lit)
+            let next = retired.frame(2,2.125,epoch:nextEpoch ? retired.newEpoch : retired.epoch)
+            let context = nextEpoch ? lit : retired.context(sequence:13)
+            retired.direct(next,context:context,proof:exact)
+            retired.expect("waitingProof",frame:2)
+            precondition(retired.learned.isEmpty)
+        }
+        print("PASS optical reference requires exact exposure identity, sequence, epoch and matching full board")
+    }
+
+    private static func placementAudit() {
+        for interrupted in [false,true] {
+            let replay = PlacementReplay()
+            let initial = replay.frame(1,4)
+            replay.direct(initial)
+            replay.full(initial)
+            replay.expect("verified",frame:1)
+            let due = interrupted ? 82 : 80
+            for offset in 1...due {
+                let frame = replay.frame(UInt64(offset+1),4+Double(offset)/8)
+                replay.direct(frame,hand:interrupted && offset == 1)
+                replay.full(frame)
+                if offset < due { precondition(replay.learned == [1]) }
+            }
+            let refreshed = UInt64(due+1)
+            replay.expect("refresh",frame:refreshed)
+            precondition(replay.learned == [1,refreshed])
+            let next = refreshed+1
+            replay.direct(replay.frame(next,4+Double(due+1)/8))
+            replay.expect("quiet",frame:next,baseline:refreshed)
+        }
+        print("PASS a placement audit refreshes after ten continuous quiet seconds, including after interruption")
+    }
+
     @MainActor static func main() async throws {
         setbuf(stdout,nil)
         try runDeterministic()
         overload()
+        placementReference()
+        placementOpticalReference()
+        placementAudit()
         try await comparePipeline()
     }
     // Same saved image and same two production submissions in both arms.

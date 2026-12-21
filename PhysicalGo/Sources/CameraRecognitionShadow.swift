@@ -195,10 +195,7 @@ final class CameraRecognitionShadow: @unchecked Sendable {
         else if !safe { reason = "directUnavailable" }
         else if !state.eligible { reason = "foreground" }
         else if let image, let base = baseline, base.key.epoch == key.epoch, base.state == state,
-                let diff = CameraTileDifference.compare(
-                    current:.init(pixels:image.pixels,width:image.width,height:image.height),
-                    previous:nil,reference:.init(pixels:base.image.pixels,width:base.image.width,
-                                                height:base.image.height)).reference {
+                let diff = Self.difference(image,base.image) {
             peak = diff.peakTileMean
             mean = diff.mean
             // Widespread changes also require recognition. No lighting or
@@ -295,5 +292,184 @@ final class CameraRecognitionShadow: @unchecked Sendable {
         // Retain a tombstone for duplicate callbacks, not image history.
         item.prediction = nil
         item.full = nil
+    }
+}
+
+// Placement shares the shadow's exact tiled comparison and raw audit, but never
+// its decision to defer. A scene sample describes appearance only. It can be
+// promoted to a verified board solely by a timely matching full exposure.
+extension CameraRecognitionShadow {
+    static func difference(_ image:GrayFrame, _ base:GrayFrame)->CameraTileDifference.Result? {
+        CameraTileDifference.compare(
+            current:.init(pixels:image.pixels,width:image.width,height:image.height),
+            previous:nil,reference:.init(pixels:base.pixels,width:base.width,height:base.height)).reference
+    }
+    final class Placement: @unchecked Sendable {
+        typealias Frame = PhysicalLaserFrameBroker.Frame
+        typealias Proof = VerifiedDotMonitor.Proof
+        struct Context:Equatable {
+            let game:UUID
+            let move:Int
+            let point:Int
+            let setup:String
+            let revision:Int
+            let reference:UUID
+            let expected:[Occupancy]
+            // nil is reserved for confirmed dark standby or the unplugged fixture.
+            let sequence:Int?
+        }
+        private struct Sample {
+            let frame:Frame
+            let image:GrayFrame
+            var audited=false
+        }
+        private let queue=DispatchQueue(label:"PhysicalGo.placement-reference",qos:.utility)
+        private let slots=DispatchSemaphore(value:6)
+        private let lost=DispatchSemaphore(value:0)
+        private let now:()->Double,wall:()->Double
+        private let record:(String,[String:String],[String:Double])->Void
+        private var context:Context?
+        private var latest:Frame?
+        private var recent=[Sample]()
+        private var base:Sample?
+        private var proof:Proof?
+        private var review=Double.infinity
+        private var interrupted=true
+        init(now:@escaping ()->Double={ProcessInfo.processInfo.systemUptime},
+             wall:@escaping ()->Double={Date().timeIntervalSince1970},
+             record:@escaping (String,[String:String],[String:Double])->Void={event,fields,metrics in
+                 PhysicalLatencyTrace.shared?.record("camera_placement_"+event,fields:fields,metrics:metrics)
+             }) {
+            self.now=now; self.wall=wall; self.record=record
+        }
+        private func offer(_ work:@escaping ()->Void) {
+            guard slots.wait(timeout:.now()) == .success else {lost.signal();return}
+            queue.async { [self] in
+                defer {slots.signal()}
+                if lost.wait(timeout:.now()) == .success {reset()}
+                work()
+            }
+        }
+        func drainForTesting() {queue.sync {}}
+        private func reset() {
+            recent.removeAll();base=nil;proof=nil;latest=nil;context=nil
+            review = .infinity;interrupted=true
+        }
+        func invalidate() {offer { [self] in reset() }}
+        private func report(_ action:String,_ f:Frame,_ extra:[String:Double]=[:],reason:String="") {
+            record("reference",["action":action,"frame":String(f.frameID),
+                "baseline":base.map{String($0.frame.frameID)} ?? "none",
+                "verified":String(base?.audited == true),"reason":reason,
+                "sequence":context?.sequence.map(String.init) ?? "dark","epoch":f.streamEpoch.uuidString],
+                extra.merging(["capture":f.capturedAtUptime,"time":now()],uniquingKeysWith:{$1}))
+        }
+        private func fresh(_ f:Frame)->Bool {
+            f.freshPresentation(now:now(),wall:wall()) && f.arrivedAtUptime<=now()
+        }
+        func direct(_ f:Frame,context c:Context,proof nomination:Proof?,image:GrayFrame?,
+                    safety:CameraAnalysisPipeline.CameraSafety) {
+            offer { [self] in
+                guard c.expected.count==361,c.expected.indices.contains(c.point),
+                      c.expected[c.point] == .empty,!c.expected.contains(.uncertain),
+                      !c.setup.isEmpty,c.sequence != nil || nomination==nil else {
+                    reset();report("invalid",f);return
+                }
+                guard fresh(f) else {interrupted=true;recent.removeAll();report("stale",f);return}
+                if let previous=latest,previous.streamEpoch==f.streamEpoch,
+                   (previous.frameID>=f.frameID || previous.capturedAtUptime>=f.capturedAtUptime ||
+                    previous.capturedAtUnix>=f.capturedAtUnix) {
+                    interrupted=true;recent.removeAll();report("invalid",f);return
+                }
+                if context != c || latest?.streamEpoch != f.streamEpoch {
+                    // Preserve a dark comparison through acquisition only for
+                    // the same game, target, revision, calibration and stream.
+                    let keepDark = c.sequence != nil && latest?.streamEpoch==f.streamEpoch &&
+                        context == Context(game:c.game,move:c.move,point:c.point,setup:c.setup,
+                            revision:c.revision,reference:c.reference,expected:c.expected,sequence:nil)
+                    let prior=keepDark ? base:nil
+                    reset();context=c;base=prior
+                }
+                if let prior=latest,f.capturedAtUptime>=prior.capturedAtUptime+0.2 ||
+                   f.capturedAtUnix>=prior.capturedAtUnix+0.2 {
+                    interrupted=true;recent.removeAll()
+                }
+                latest=f
+                guard let image,safety.analysisUnavailable==nil,safety.poseUnavailable==nil,
+                      !safety.exposureFailure,!safety.possibleBoardShift,safety.brokerCalibration != nil,
+                      safety.lightingBlocked==false,safety.handObstructed==false,safety.handExit==nil else {
+                    interrupted=true;recent.removeAll();report("blocked",f);return
+                }
+                let sample=Sample(frame:f,image:image)
+                let start=now()
+                func score(_ old:Sample)->[String:Double]? {
+                    guard let d=CameraRecognitionShadow.difference(image,old.image) else {return nil}
+                    return ["peak":d.peakTileMean,"mean":d.mean,"cost":now()-start]
+                }
+                var retain=true
+                defer {
+                    if retain && fresh(f) {
+                        recent.append(sample)
+                        if recent.count>8 {recent.removeFirst()}
+                    }
+                }
+                if c.sequence != nil {
+                    guard let nomination,nomination.id<f.frameID,nomination.capturedAt<f.capturedAtUptime,
+                          f.capturedAtUptime-nomination.capturedAt<=5 else {
+                        if proof != nil {base=nil;proof=nil;recent.removeAll()}
+                        interrupted=true;report("waitingProof",f,base.flatMap(score) ?? [:]);return
+                    }
+                    if nomination != proof {
+                        guard let match=recent.last(where:{$0.frame.frameID==nomination.id &&
+                            $0.frame.capturedAtUptime==nomination.capturedAt}),
+                            proof.map({nomination.id>$0.id && nomination.capturedAt>$0.capturedAt}) ?? true else {
+                            interrupted=true;report("waitingProof",f);return
+                        }
+                        // Never learn a later image as the optical baseline.
+                        // Retain an existing lit baseline across routine renewals.
+                        if proof==nil {
+                            base=match;review=match.frame.capturedAtUptime+10
+                            interrupted=false;report("optical",match.frame)
+                        }
+                        proof=nomination
+                    }
+                }
+                guard let old=base else {
+                    base=sample;interrupted=false;report("sample",f);return
+                }
+                guard let metrics=score(old),let peak=metrics["peak"],fresh(f) else {
+                    retain=false;interrupted=true;recent.removeAll();report("invalid",f);return
+                }
+                if peak>12 {
+                    retain=false;interrupted=true;recent.removeAll();report("change",f,metrics)
+                } else {
+                    if interrupted {review=f.capturedAtUptime+10}
+                    interrupted=false;report("quiet",f,metrics)
+                }
+            }
+        }
+        func full(_ f:Frame,context c:Context,raw:BoardObservation?,aligned:Bool,hand:Bool?) {
+            offer { [self] in
+                guard context==c,let index=recent.firstIndex(where:{$0.frame==f}),
+                      fresh(f),raw?.capturedAt==f.capturedAtUptime else {
+                    report("rejected",f,reason:"unpaired_or_expired");return
+                }
+                let check=CameraBoardAudit.evaluate(raw,expected:c.expected,size:19,aligned:aligned,
+                    handObstructed:hand,capturedAt:f.capturedAtUptime,now:now(),maximumAge:0.2,isCurrent:{true})
+                guard check == .verified,fresh(f) else {
+                    report("rejected",f,reason:String(describing:check));return
+                }
+                let optical=c.sequence != nil
+                guard !interrupted || (optical && proof==nil) else {
+                    report("rejected",f,reason:"interrupted");return
+                }
+                recent[index].audited=true
+                guard !optical || (proof?.id==f.frameID && proof?.capturedAt==f.capturedAtUptime) else {return}
+                let refreshing=base?.audited==true
+                guard !refreshing || f.capturedAtUptime>=review else {return}
+                guard fresh(f) else {return}
+                base=recent[index];review=f.capturedAtUptime+10
+                report(refreshing ? "refresh":"verified",f)
+            }
+        }
     }
 }

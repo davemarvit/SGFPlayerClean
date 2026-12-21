@@ -20,6 +20,7 @@ final class CameraAnalysisPipeline {
     struct Input {
         var target: CGImage
         var preparedSafetyPixels: SafetyPixels? = nil
+        var stationaryPlacement=false
         let calibration: BoardCalibration
         let threshold: Double
         var reference: GrayFrame?
@@ -466,7 +467,8 @@ final class CameraAnalysisPipeline {
             } else {
                 self.traceJob(input,route:"pending",outcome:"revoked_before_publish",submitted:submitted)
             }
-            if current,job.current(),let processed,Self.freshForSafety(input) {
+            if current,job.current(),let processed,Self.freshForSafety(input),
+               evidence.alignmentRejection != "unresolved_stationary_fit" {
                 if let entry=processed.rawEntry {self.rawDetectorEntry=entry}
                 self.recordRawDetectorCache(processed.cacheOutcome,input:input)
                 rememberHand(processed.output.handTracking,input:input,scope:job.scope,movement:processed.movementState)
@@ -742,6 +744,7 @@ final class CameraAnalysisPipeline {
         var heartbeatDetail=concurrentPose ? "prerequisite" : "not_requested"
         var joinedPose=false
         var stationaryAnchorCheck:EstablishedStoneTracker.StationaryAnchorCheck?
+        var disputedFit=false
         func stableScene(_ frame:GrayFrame,_ aligned:BoardCalibration,
                          _ reference:GrayFrame,_ referenceCalibration:BoardCalibration)->Bool {
             heartbeatDetail="lighting"
@@ -755,6 +758,8 @@ final class CameraAnalysisPipeline {
                        expected:trackingExpected,context:trackingContext,at:trackingTime,
                        correction:correction,shift:shift,after:input.priorStationaryAnchorCheck,
                        diagnostic:{ heartbeatDetail=$0 })
+                   disputedFit=stationaryAnchorCheck == nil &&
+                       (heartbeatDetail=="refit_conflict" || heartbeatDetail.hasPrefix("refit "))
                    return stationaryAnchorCheck != nil
                })
         }
@@ -788,7 +793,10 @@ final class CameraAnalysisPipeline {
                 fields:input.traceFields.merging(["reason":heartbeatDetail,"lightweight":String(heartbeat)],uniquingKeysWith:{$1}),
                 metrics:[:])
         }
-        var result:BoardObservation? = heartbeat || supplementalDeadline != nil ? nil : exposureFailure
+        // A disputed stationary fit has no clearance. Leave the expensive retry
+        // to normal full recognition, keeping the next direct exposure available.
+        let refuseFit=safetyOnly && input.stationaryPlacement && disputedFit && !heartbeat
+        var result:BoardObservation? = heartbeat || supplementalDeadline != nil || refuseFit ? nil : exposureFailure
             ? BoardObservation(readings:(0..<calibration.size*calibration.size).map {
                 .init(row:$0/calibration.size,col:$0%calibration.size,occupancy:.uncertain,confidence:0,delta:0)
             },size:calibration.size,notice:"The board is too dark or overexposed to read.",lightingBlocked:true)
@@ -916,6 +924,12 @@ final class CameraAnalysisPipeline {
         // Publish this frame's required safety results before presentation.
         // Game recognition keeps its own Main-approved tracking snapshot.
         history?(handTracking,movement)
+        if refuseFit {
+            safety?(.init(aligned:nil,handObstructed:handObstructed==true ? true:nil,
+                exposureFailure:exposureFailure,lightingBlocked:nil,alignmentRejection:"unresolved_stationary_fit",
+                possibleBoardShift:possibleBoardShift,heartbeatDetail:heartbeatDetail,
+                poseUnavailable:poseUnavailable,handReason:"Unresolved stationary landmarks"))
+        } else {
         safety?(.init(aligned:aligned,handObstructed:handObstructed,
                       exposureFailure:exposureFailure,lightingBlocked:lightingBlocked,
                       alignmentOutcome:alignmentReport["outcome"] as? String,
@@ -927,6 +941,7 @@ final class CameraAnalysisPipeline {
                       handExit:handOutline?.estimate,handReason:handOutline?.reason,
                       handEdge:handOutline?.edge,handDepth:handOutline?.depth,
                       detectedHands:handPose?.hands.count,poseReliable:handPose?.reliable))
+        }
         timing?.mark("safetyDispatch");timing?.finish()
         // A pending safety job does no presentation work.
         if safetyOnly {

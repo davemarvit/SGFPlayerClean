@@ -584,6 +584,7 @@ enum PhysicalPlayMode: String, CaseIterable {
     private var referenceCameraID: String?
     private var referenceCameraName = ""
 
+    private let placementReference = CameraRecognitionShadow.Placement()
     private let recognitionShadow = CameraRecognitionShadow.configured()
     private typealias Shadow = CameraRecognitionShadow
 
@@ -651,6 +652,7 @@ enum PhysicalPlayMode: String, CaseIterable {
     }}
     private var lightingRevision=0
     private func invalidateAnalysis(preservingLighting:Bool=false) {
+        placementReference.invalidate()
         movementRecoveryPending=false
         revision += 1
         if preservingLighting {emptyLighting.suspend()}
@@ -1844,6 +1846,22 @@ enum PhysicalPlayMode: String, CaseIterable {
         let shadowKey = shadowBefore.flatMap { _ in laserFrame.map {
             Shadow.Key(epoch:$0.streamEpoch,id:$0.frameID,capture:$0.capturedAtUptime)
         } }
+        let placement:Shadow.Placement.Context? = {
+            guard let ticket=safetyTicket, let game=ai.snapshot,let point=ai.pendingPoint,
+                  playMode == .ai, ai.phase == .placing, trackingFresh,checkAlignment,
+                  !recovering,!movementRecoveryPending,trackingManualPoints.isEmpty,
+                  perimeter.failure==nil,perimeter.boundary != nil,let reference,
+                  let position=game.verifiedPosition, position.cameraContext==context else {return nil}
+            let expected=position.cells.map {Occupancy(rawValue:$0) ?? .uncertain}
+            if let scope=ticket.placementScope {
+                let t=scope.target
+                guard t.session==game.id,t.moveNumber==game.moves.count,t.size==19,
+                      t.row*19+t.col==point else {return nil}
+            } else if !ticket.darkStandby {return nil}
+            return .init(game:game.id,move:game.moves.count,point:point,setup:trackingContext,
+                revision:token,reference:reference.patchIdentity,expected:expected,
+                sequence:ticket.placementScope?.sequence)
+        }()
         if let safetyTicket {
             var configuration = CameraSafetyLane.Configuration(input:analysisInput,revision:token,ticket:safetyTicket,
                 supplementalSequence:ai.phase == .placing ? safetyTicket.stationaryCueSequence:nil)
@@ -1855,6 +1873,14 @@ enum PhysicalPlayMode: String, CaseIterable {
                         validInput:valid && frame.timestampSource == "cameraPresentation")
                 }
             }
+            if let placement {
+                let compare=configuration.comparison,owner=placementReference
+                let proof=safetyTicket.placementProof
+                configuration.comparison = { frame,image,safety in
+                    compare?(frame,image,safety)
+                    owner.direct(frame,context:placement,proof:proof,image:image,safety:safety)
+                }
+            } else {placementReference.invalidate()}
             cameraSafetyLane.install(configuration)
         }
         let safetyGuidance=ai.laser,handClock=ai.handClock
@@ -1896,6 +1922,14 @@ enum PhysicalPlayMode: String, CaseIterable {
             defer {self.drainWaitingLaserAnalysis()}
             if let data=try? JSONSerialization.data(withJSONObject:alignmentReport,options:[.prettyPrinted,.sortedKeys]),
                let report=String(data:data,encoding:.utf8) {self.latestAlignmentReport=report}
+            if let placement,let ticket=safetyTicket, self.revision==token,
+               self.ai.snapshot?.id==placement.game,self.ai.pendingPoint==placement.point,
+               self.ai.phase == .placing,self.stoneTrackingContext==trackingContext,
+               self.stoneTrackingExpected==trackingExpected,self.ai.laser.frames.workerTicketIsCurrent(ticket) {
+                self.placementReference.full(ticket.frame,context:placement,raw:analysis.rawResult,
+                    aligned:aligned != nil && !exposureFailure && !analysis.safetyMovementDetected,
+                    hand:analysis.handObstructed)
+            }
             var shadowPress = false
             defer {
                 if let shadow, let key = shadowKey, let before = shadowBefore {

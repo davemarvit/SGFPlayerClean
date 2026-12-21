@@ -88,6 +88,9 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         let alignmentNeedsRecovery:Bool
         let capturedAfterUptime:Double
         var stationaryCueSequence:Int?=nil
+        var placementScope:VerifiedDotMonitor.Scope?
+        var placementProof:VerifiedDotMonitor.Proof?
+        var darkStandby=false
     }
     private struct FrameIdentity: Hashable {
         let streamEpoch: UUID

@@ -241,7 +241,12 @@ import CoreGraphics
                   var ticket=frames.workerTicket(frame:frame,cameraID:cameraID,context:context,reference:reference,
                     alignmentNeedsRecovery:alignmentNeedsRecovery,capturedAfterUptime:coordinator.cameraScopeBeganAt)
                     else {return nil}
+            ticket.darkStandby=coordinator.shadowHolding
+            if let scope=coordinator.dotScope,scope.context==context,scope.epoch==frame.streamEpoch {
+                ticket.placementScope=scope
+            }
             if coordinator.localCueEligible,context==coordinator.cameraContext {
+                ticket.placementProof=coordinator.dotProof
                 ticket.stationaryCueSequence=coordinator.sequence
             }
             return ticket
