@@ -611,6 +611,9 @@ enum PhysicalPlayMode: String, CaseIterable {
             publish:{frame,evidence,context,recovery in
                 guidance.receiveSafety(frame:frame,evidence:evidence,context:context,alignmentNeedsRecovery:recovery)
                 handClock.observe(evidence,frame:frame,context:context,recovering:recovery)
+            },publishSupplemental:{image,ticket,evidence,calibration,sequence,done in
+                guidance.receiveSupplementalSafety(image,ticket:ticket,evidence:evidence,
+                    calibration:calibration,sequence:sequence,done:done)
             },observe:{image,ticket,evidence in
                 incidentMailbox?.offer(.init(image:image,frame:ticket.frame,cameraID:ticket.cameraID,
                     cameraContext:ticket.context,evidence:evidence,alignmentNeedsRecovery:ticket.alignmentNeedsRecovery))
@@ -1842,7 +1845,8 @@ enum PhysicalPlayMode: String, CaseIterable {
             Shadow.Key(epoch:$0.streamEpoch,id:$0.frameID,capture:$0.capturedAtUptime)
         } }
         if let safetyTicket {
-            var configuration = CameraSafetyLane.Configuration(input:analysisInput,revision:token,ticket:safetyTicket)
+            var configuration = CameraSafetyLane.Configuration(input:analysisInput,revision:token,ticket:safetyTicket,
+                supplementalSequence:ai.phase == .placing ? safetyTicket.stationaryCueSequence:nil)
             if let shadow, let state = shadowBefore {
                 let valid = perimeter.failure == nil && perimeter.boundary != nil && !recovering
                 configuration.comparison = { frame, image, safety in

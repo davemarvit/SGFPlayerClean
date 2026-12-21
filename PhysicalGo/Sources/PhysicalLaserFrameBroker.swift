@@ -15,6 +15,12 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         let capturedAtUnix: Double
         let timestampSource: String
         let presentationSeconds: Double?
+
+        func freshPresentation(now:Double,wall:Double)->Bool {
+            timestampSource=="cameraPresentation" && capturedAtUptime<=arrivedAtUptime &&
+                presentationSeconds?.isFinite==true && capturedAtUptime<=now && now<capturedAtUptime+0.2 &&
+                capturedAtUnix<=wall && wall<capturedAtUnix+0.2
+        }
     }
     /// A same-frame comparison can support a passive wait on this point only.
     /// Both manifests retain the actual board-wide hand verdict.
@@ -67,6 +73,8 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         let handObstructed: Bool?
         let alignmentValid: Bool
         var stationaryDot:StationaryDot? = nil
+        var producer: UUID? = nil
+        var stationaryCueSequence: Int? = nil
     }
     /// Main-owner permission snapshot. The stream epoch is also the consumer's
     /// authority fence: an old write may finish after revocation, but cannot be
@@ -79,6 +87,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         let reference:BoardCalibration?
         let alignmentNeedsRecovery:Bool
         let capturedAfterUptime:Double
+        var stationaryCueSequence:Int?=nil
     }
     private struct FrameIdentity: Hashable {
         let streamEpoch: UUID
@@ -128,6 +137,11 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     private var safetyPending: SafetyManifest?
     private var safetyWorking=false
     private var publishLiveSafety: ((Data)->Void)?
+    private var publishStationarySafety: ((Data)->Void)?
+    private let stationaryQueue=DispatchQueue(label:"PhysicalGo.stationarySafety",qos:.userInitiated)
+    private var stationaryPending:SafetyManifest?
+    private var stationaryWorking=false
+    private var lastStationary:Frame?
     private var lastOffered: Frame? // lock-owned; immutable, advancing observations
     private let qualificationLoss:QualificationLossCapture?
     private let encodeImage: ((CGImage)->Data?)?
@@ -175,6 +189,9 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     func setLiveSafetyPublisher(_ publish:@escaping (Data)->Void) {
         lock.lock();publishLiveSafety=publish;lock.unlock()
     }
+    func setStationarySafetyPublisher(_ publish:@escaping (Data)->Void) {
+        lock.lock();publishStationarySafety=publish;lock.unlock()
+    }
     func resetStream() { _ = resetStream(onlyIfWorkerAuthority:false) }
     /// Applies the coordinator's already-committed epoch before any request or UI effect.
     func resetStream(to epoch:UUID) { _ = resetStream(onlyIfWorkerAuthority:false,newEpoch:epoch) }
@@ -183,7 +200,8 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         lock.lock()
         if onlyIfWorkerAuthority && !workerAuthorityIssued && nextID==0 {lock.unlock();return false}
         epoch=newEpoch;nextID=0;pending=nil;pendingPreparation=nil;pendingBoard=nil;latestBoardID=0
-        workerAuthorityIssued=false;safetyPending=nil;mirrorPending=nil;lastOffered=nil;lock.unlock()
+        workerAuthorityIssued=false;safetyPending=nil;mirrorPending=nil;lastOffered=nil
+        stationaryPending=nil;lastStationary=nil;lock.unlock()
         // Leave any old safety file to fail its epoch/age checks. Removing it
         // could make a reader mistake a failed new producer for a legacy one.
         queue.async { [self] in
@@ -210,9 +228,15 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     }
     /// Read-only revocation/ordering check for queued analysis work. Publication
     /// still repeats the atomic fence in offer(); this grants no new authority.
-    func workerTicketIsCurrent(_ ticket:WorkerTicket)->Bool {
+    func workerTicketIsCurrent(_ ticket:WorkerTicket,safetyOnly:Bool=false)->Bool {
         lock.lock();defer {lock.unlock()}
         guard ticket.frame.streamEpoch==epoch,ticket.frame.capturedAtUptime>=ticket.capturedAfterUptime else {return false}
+        if safetyOnly {
+            let frame=ticket.frame
+            // A newer primary observation cannot hide an earlier hazard. The
+            // control owner orders this result against its current frame.
+            return lastStationary.map {$0.frameID<frame.frameID && $0.capturedAtUptime<frame.capturedAtUptime} ?? true
+        }
         return lastOffered.map {$0.streamEpoch != epoch || $0.frameID<=ticket.frame.frameID} ?? true
     }
     /// The same frame's completed safety verdict admits BOTH metadata and pixels.
@@ -242,6 +266,67 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
               qualification:qualificationObservation(image,ticket:ticket,evidence:evidence,
                   inputCalibration:inputCalibration,caller:caller,possibleBoardShift:evidence.possibleBoardShift))
     }
+    /// Supplemental safety has a separate live-only route. It cannot become
+    /// the ordinary camera sample, overwrite a PNG or displace a primary job.
+    /// The serialized control owner has already checked the exact hold scope.
+    func offerStationarySafety(_ image:CGImage,ticket:WorkerTicket,evidence:CameraAnalysisPipeline.CameraSafety,
+                               calibration:BoardCalibration,producer:UUID,sequence:Int,dot:StationaryDot?) {
+        let frame=ticket.frame
+        guard !ticket.alignmentNeedsRecovery,frame.capturedAtUptime>=ticket.capturedAfterUptime,
+              frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,
+                wall:Date().timeIntervalSince1970) else {return}
+        let valid=evidence.brokerCalibration != nil && !evidence.exposureFailure &&
+            evidence.lightingBlocked==false && !evidence.possibleBoardShift
+        let hand=evidence.handObstructed
+        let item=SafetyManifest(schemaVersion:2,kind:"cameraSafety",frame:frame,publishedAtUnix:0,
+            width:image.width,height:image.height,cameraID:ticket.cameraID,cameraContext:ticket.context,
+            referenceCalibration:ticket.reference,currentCalibration:evidence.brokerCalibration,
+            handObstructed:hand,alignmentValid:valid,stationaryDot:valid && hand==true ? dot:nil,
+            producer:producer,stationaryCueSequence:sequence)
+        lock.lock()
+        guard frame.streamEpoch==epoch,
+              lastStationary.map({$0.frameID<frame.frameID && $0.capturedAtUptime<frame.capturedAtUptime}) ?? true else {
+            lock.unlock();return
+        }
+        lastStationary=frame
+        // Keep the earliest undelivered veto until it has been sent. Control
+        // separately receives each admitted verdict in exposure order.
+        if let pending=stationaryPending,
+           !pending.alignmentValid || pending.handObstructed != false && pending.stationaryDot==nil {
+            lock.unlock();return
+        }
+        if let observation=qualificationObservation(image,ticket:ticket,evidence:evidence,
+            inputCalibration:calibration,caller:"capture.supplementalSafety",possibleBoardShift:evidence.possibleBoardShift) {
+            qualificationLoss?.observe(image,observation)
+        }
+        stationaryPending=item
+        let start = !stationaryWorking
+        stationaryWorking=true;lock.unlock()
+        if start {stationaryQueue.async {[self] in drainStationarySafety()}}
+    }
+
+    private func drainStationarySafety() {
+        while true {
+            lock.lock()
+            guard var item=stationaryPending else {stationaryWorking=false;lock.unlock();return}
+            let publish=publishStationarySafety
+            stationaryPending=nil;lock.unlock()
+            let frame=item.frame
+            let now=ProcessInfo.processInfo.systemUptime,wall=Date().timeIntervalSince1970
+            guard let publish,frame.streamEpoch==streamEpoch,frame.freshPresentation(now:now,wall:wall) else {continue}
+            item.publishedAtUnix=wall
+            guard let bytes=try? JSONEncoder().encode(item),frame.streamEpoch==streamEpoch,
+                  frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,
+                    wall:Date().timeIntervalSince1970) else {continue}
+            publish(bytes)
+            PhysicalLatencyTrace.shared?.record("laser_stationary_safety_live_handoff",fields:[
+                "frameID":String(frame.frameID),"streamEpoch":frame.streamEpoch.uuidString,
+                "stationaryCueSequence":String(item.stationaryCueSequence ?? -1)],metrics:[
+                    "totalSeconds":ProcessInfo.processInfo.systemUptime-now,
+                    "captureAgeSeconds":Date().timeIntervalSince1970-frame.capturedAtUnix])
+        }
+    }
+
     private func qualificationObservation(_ image:CGImage,ticket:WorkerTicket,
             evidence:CameraAnalysisPipeline.CameraSafety,inputCalibration:BoardCalibration?,
             caller:String,possibleBoardShift:Bool)->QualificationLossCapture.Observation? {
@@ -271,7 +356,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     func frame(capturedAt: Double, timestamp: CameraFrameTimestamp?, now: Double, wall: Double)->Frame {
         lock.lock();defer {lock.unlock()};nextID+=1
         return .init(streamEpoch:epoch,frameID:nextID,capturedAtUptime:capturedAt,
-                     arrivedAtUptime:timestamp?.arrivedAt ?? now,capturedAtUnix:wall-(now-capturedAt),
+                     arrivedAtUptime:timestamp?.arrivedAt ?? now,capturedAtUnix:timestamp?.capturedAtUnix ?? wall-(now-capturedAt),
                      timestampSource:timestamp?.source ?? "callback",presentationSeconds:timestamp?.presentationSeconds)
     }
     /// Encode alongside recognition, but publish nothing until that exact frame's
@@ -581,6 +666,6 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         }
         return true
     }
-    func flushSafetyForTesting() {safetyQueue.sync {};mirrorQueue.sync {}}
+    func flushSafetyForTesting() {safetyQueue.sync {};mirrorQueue.sync {};stationaryQueue.sync {}}
     func flushForTesting() {flushSafetyForTesting();queue.sync {};boardQueue.sync {}}
 }

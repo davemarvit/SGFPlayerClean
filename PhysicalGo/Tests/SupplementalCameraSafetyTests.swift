@@ -1,0 +1,202 @@
+import Foundation
+import CoreGraphics
+import ImageIO
+
+/// Hardware-free. The checked-in board fixture supplies pixels. The clock,
+/// capture arrival times and pose estimates in this harness are synthetic.
+@main struct SupplementalCameraSafetyTests {
+    static func main()throws {
+        setbuf(stdout,nil)
+        var checks=0
+        func check(_ condition:@autoclosure ()->Bool,_ message:String) {
+            checks+=1
+            if !condition() {print("FAIL \(checks): \(message)");preconditionFailure(message)}
+        }
+        var baseline=CameraProcessingCadence(),candidate=CameraProcessingCadence()
+        var fullCount=0,extraCount=0
+        for index in 0..<300 {
+            let time=Double(index)/30
+            let full=candidate.accept(at:time,interval:0.1)
+            check(full==baseline.accept(at:time,interval:0.1),"Supplemental claim altered the primary cadence")
+            if full {fullCount+=1}
+            else if let deadline=candidate.claimSupplementalDeadline(at:time) {
+                check(deadline-time>=0.036-1e-6,"Supplemental claim consumed the primary reserve")
+                check(candidate.claimSupplementalDeadline(at:time+0.001)==nil,"More than one extra per primary slot")
+                extraCount+=1
+            }
+        }
+        check(fullCount==100 && extraCount==100,"30 Hz source should provide one extra exposure per 10 Hz full period")
+        var slow=CameraProcessingCadence()
+        check(slow.accept(at:0,interval:0.2),"Initial primary")
+        check(slow.claimSupplementalDeadline(at:0.04)==nil,"Slow primary cadence admitted an extra exposure")
+        _=slow.accept(at:0.12,interval:0.1)
+        check(slow.claimSupplementalDeadline(at:0.18)==nil,"Late callback consumed next primary slot")
+
+        let folder=URL(fileURLWithPath:"PhysicalGo/Tests/Fixtures/EdgeStones")
+        struct Meta:Decodable {let calibration:BoardCalibration}
+        let calibration=try JSONDecoder().decode(Meta.self,from:Data(contentsOf:folder.appendingPathComponent("sample.json"))).calibration
+        let source=CGImageSourceCreateWithURL(folder.appendingPathComponent("empty-reference.png") as CFURL,nil)!
+        let image=CGImageSourceCreateImageAtIndex(source,0,nil)!
+        let reference=GrayFrame(image:image)!
+        let anchor=AutoGridDetector.trackingAnchor(frame:reference,calibration:calibration)!
+        let rim=HandBoardBoundary(size:19,vertices:[.init(x:-0.3,y:-0.3),.init(x:18.3,y:-0.3),
+            .init(x:18.3,y:18.3),.init(x:-0.3,y:18.3)])!
+        let expected=Array(repeating:Occupancy.empty,count:361)
+        let output=FileManager.default.temporaryDirectory.appendingPathComponent("SupplementalCameraTest-"+UUID().uuidString)
+        defer {try? FileManager.default.removeItem(at:output)}
+        let broker=PhysicalLaserFrameBroker(directory:output,qualificationLoss:nil)
+        func timestamp(age:Double=0,source:String="cameraPresentation")->CameraFrameTimestamp {
+            let now=ProcessInfo.processInfo.systemUptime,wall=Date().timeIntervalSince1970
+            return .init(capturedAt:now-age,arrivedAt:now,source:source,presentationSeconds:now-age,capturedAtUnix:wall-age)
+        }
+        func allocate(_ ts:CameraFrameTimestamp)->PhysicalLaserFrameBroker.Frame {
+            broker.frame(capturedAt:ts.capturedAt,timestamp:ts,now:ProcessInfo.processInfo.systemUptime,
+                wall:Date().timeIntervalSince1970)
+        }
+        func ticket(_ frame:PhysicalLaserFrameBroker.Frame)->PhysicalLaserFrameBroker.WorkerTicket {
+            broker.workerTicket(frame:frame,cameraID:"offline-fixture",context:"reference",reference:calibration,
+                alignmentNeedsRecovery:false)!
+        }
+        func input(_ photo:CGImage,_ stamp:CameraFrameTimestamp)->CameraAnalysisPipeline.Input {
+            .init(target:photo,calibration:calibration,threshold:0.13,reference:reference,
+                referenceCalibration:calibration,straighten:false,longAxisRows:false,checkStoneAspect:false,
+                previousStoneCount:0,pendingAxis:nil,trackingAnchor:anchor,alignmentExpected:expected,
+                checkAlignment:true,trackingState:EstablishedStoneTracker(),trackingExpected:expected,
+                trackingContext:"fixture",trackingManualPoints:[],trackingFresh:true,trackingTime:stamp.capturedAt,
+                checkHands:true,handTimestampSource:stamp.source,perimeter:.verified(rim),
+                originalCaptureUptime:stamp.capturedAt)
+        }
+        func safety()throws->PhysicalLaserFrameBroker.SafetyManifest {
+            try JSONDecoder().decode(PhysicalLaserFrameBroker.SafetyManifest.self,from:
+                Data(contentsOf:output.appendingPathComponent("safety.json")))
+        }
+        func optical()throws->PhysicalLaserFrameBroker.Manifest {
+            try JSONDecoder().decode(PhysicalLaserFrameBroker.Manifest.self,from:
+                Data(contentsOf:output.appendingPathComponent("latest.json")))
+        }
+        let fullStamp=timestamp(age:0.050),fullFrame=allocate(fullStamp),fullTicket=ticket(fullFrame)
+        let extraStamp=timestamp(age:0.040),extraFrame=allocate(extraStamp),extraTicket=ticket(extraFrame)
+        let mono=extraFrame.capturedAtUptime,wall=extraFrame.capturedAtUnix
+        check(extraFrame.freshPresentation(now:mono+0.199,wall:wall+0.199),"Both 199 ms clocks rejected")
+        check(!extraFrame.freshPresentation(now:mono+0.2,wall:wall+0.199),"200 ms monotonic age admitted")
+        check(!extraFrame.freshPresentation(now:mono+0.199,wall:wall+0.2),"200 ms wall age admitted")
+        check(!extraFrame.freshPresentation(now:mono-0.001,wall:wall+0.199),"Future exposure admitted")
+        let clear=CameraAnalysisPipeline.CameraSafety(aligned:calibration,handObstructed:false,
+            exposureFailure:false,lightingBlocked:false)
+        let producer=UUID(),sequence=12
+        var liveExtra:PhysicalLaserFrameBroker.SafetyManifest?
+        broker.setStationarySafetyPublisher {bytes in
+            liveExtra=try? JSONDecoder().decode(PhysicalLaserFrameBroker.SafetyManifest.self,from:bytes)
+        }
+        broker.offerStationarySafety(image,ticket:extraTicket,evidence:clear,calibration:calibration,
+            producer:producer,sequence:sequence,dot:nil)
+        broker.flushForTesting()
+        check(liveExtra?.frame==extraFrame && liveExtra?.frame.capturedAtUnix==extraStamp.capturedAtUnix,
+              "Exposure identity changed")
+        check(liveExtra?.producer==producer && liveExtra?.stationaryCueSequence==sequence,"Extra lost its owning request")
+        check(!FileManager.default.fileExists(atPath:output.appendingPathComponent("safety.json").path),
+              "Extra displaced ordinary safety")
+        check(!FileManager.default.fileExists(atPath:output.appendingPathComponent("latest.json").path),"Extra encoded a PNG")
+        check(broker.workerTicketIsCurrent(fullTicket),"Extra retired a pending primary verdict")
+        broker.offerWorker(image,ticket:fullTicket,evidence:clear)
+        broker.flushForTesting()
+        let paired=try optical(),stillExtra=try safety()
+        check(paired.frame==fullFrame && stillExtra.frame==fullFrame,"Extra changed primary paired safety or PNG")
+        check(FileManager.default.fileExists(atPath:output.appendingPathComponent(paired.imageFile).path),"Primary image missing")
+        let oldEpoch=broker.streamEpoch
+        broker.resetStream()
+        liveExtra=nil
+        broker.offerStationarySafety(image,ticket:extraTicket,evidence:clear,calibration:calibration,
+            producer:producer,sequence:sequence,dot:nil)
+        broker.flushForTesting()
+        check(liveExtra==nil && broker.streamEpoch != oldEpoch,"Retired safety was relabeled")
+
+        // The real analysis lane runs the usual 1920×1080 grayscale,
+        // alignment, lighting and hand-outline code on a photographed board.
+        // Pose is deterministic so we can also hold a supplemental Vision job
+        // past budget and inject a hazard. This is not a camera/pose benchmark.
+        let pending=DispatchSemaphore(value:0),received=DispatchSemaphore(value:0)
+        let blockedPose=DispatchSemaphore(value:0),releasePose=DispatchSemaphore(value:0)
+        let slowImage=CGImageSourceCreateImageAtIndex(source,0,nil)!
+        let hazardImage=CGImageSourceCreateImageAtIndex(source,0,nil)!
+        let pipeline=CameraAnalysisPipeline(handPose:{photo,_ in
+            if photo === slowImage {
+                blockedPose.signal()
+                _=releasePose.wait(timeout:.now()+5)
+            }
+            if photo === hazardImage {
+                return .init(hands:[Array(repeating:.init(id:"wrist",x:9,y:9,confidence:1),count:8)])
+            }
+            return .init(hands:[])
+        })
+        var extraReceived:[PhysicalLaserFrameBroker.Frame]=[]
+        var extraVerdicts:[CameraAnalysisPipeline.CameraSafety]=[]
+        var ages:[Double]=[]
+        let lane=CameraSafetyLane(pipeline:pipeline,broker:broker,publish:{_,_,_,_ in pending.signal()},
+            publishSupplemental:{photo,ticket,evidence,calibration,sequence,done in
+                defer {done()}
+                extraReceived.append(ticket.frame)
+                extraVerdicts.append(evidence)
+                ages.append(ProcessInfo.processInfo.systemUptime-ticket.frame.capturedAtUptime)
+                broker.offerStationarySafety(photo,ticket:ticket,evidence:evidence,calibration:calibration,
+                    producer:producer,sequence:sequence,dot:nil)
+                received.signal()
+            })
+        let templateStamp=timestamp(),template=ticket(allocate(templateStamp))
+        lane.install(.init(input:input(image,templateStamp),revision:1,ticket:template,supplementalSequence:sequence))
+        func awaitIdle() {_=pipeline.rawDetectorCacheSnapshotForTesting()}
+        // Seed history through the same production primary route.
+        for _ in 0..<5 {
+            lane.submit(image,timestamp:timestamp())
+            check(pending.wait(timeout:.now()+2) == .success,"Primary history failed to publish")
+            awaitIdle()
+        }
+        func supplemental(_ photo:CGImage)->PhysicalLaserFrameBroker.Frame? {
+            lane.submitSupplemental(photo,timestamp:timestamp(age:0.040),
+                deadline:ProcessInfo.processInfo.systemUptime+0.052)
+        }
+        broker.flushForTesting()
+        let previousOptical=try optical()
+        Thread.sleep(forTimeInterval:0.045)
+        var completed=0
+        for _ in 0..<20 {
+            guard let frame=supplemental(image) else {continue}
+            awaitIdle()
+            if received.wait(timeout:.now()) == .success {
+                completed+=1
+                check(extraReceived.last==frame,"Supplemental verdict changed exposure")
+                check(extraVerdicts.last?.lightweightHeartbeat==true &&
+                      extraVerdicts.last?.handObstructed==false &&
+                      extraVerdicts.last?.lightingBlocked==false,"Clear view did not pass normal safety checks")
+            }
+        }
+        check(completed>0,"No supplemental analysis fit its budget")
+        broker.flushForTesting()
+        let unchanged=try optical()
+        check(unchanged.frame.frameID>=previousOptical.frame.frameID &&
+              !extraReceived.contains(unchanged.frame),"Supplemental analysis changed optical provenance")
+        print("Fixture clear jobs completed \(completed)/20, capture age ms min \(ages.min()!*1000), max \(ages.max()!*1000)")
+        check(supplemental(hazardImage) != nil,"Hazard exposure was not admitted")
+        awaitIdle()
+        check(received.wait(timeout:.now()) == .success && extraVerdicts.last?.handObstructed==true,
+              "Supplemental hazard did not reach the native owner")
+        // This timed-out inference must release dispatch before the next primary,
+        // while its own Vision slot stays busy. The primary still sees its pose.
+        check(supplemental(slowImage) != nil,"Slow exposure was not admitted")
+        check(blockedPose.wait(timeout:.now()+1) == .success,"Injected optional pose did not start")
+        awaitIdle()
+        _=received.wait(timeout:.now()) // A timely unknown verdict is allowed.
+        check(!lane.canSubmitSupplemental,"Blocked optional pose allowed another capture")
+        lane.submit(image,timestamp:timestamp())
+        check(pending.wait(timeout:.now()+1) == .success,"Slow optional Vision starved the primary")
+        awaitIdle()
+        releasePose.signal()
+        broker.flushForTesting()
+        let newest=try safety()
+        check(newest.frame==((try? optical())?.frame) && newest.handObstructed==false,
+              "Primary did not regain same-pixel safety after optional overload")
+        lane.invalidate();broker.resetStream()
+        check(supplemental(image)==nil,"Retired lane accepted another exposure")
+        print("PASS \(checks) supplemental camera safety checks")
+    }
+}

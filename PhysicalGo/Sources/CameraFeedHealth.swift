@@ -35,7 +35,11 @@ struct CameraFeedHealth {
             return .init(fingerprint:hash,edgeFraction:Double(edges)/count,detailEnergy:energy/count)
         }
     }
-    struct Result {let usable:Bool;let reconnectReason:String?}
+    struct Result {
+        let usable:Bool
+        let reconnectReason:String?
+        var distinct:Bool=false
+    }
     private var lastFingerprint:UInt64?
     private var repeatedSince:Double?
     private var blurredSince:Double?
@@ -45,7 +49,8 @@ struct CameraFeedHealth {
         guard now.isFinite,lastTime.map({now>$0}) ?? true else {return .init(usable:false,reconnectReason:nil)}
         if let lastTime,now-lastTime>2 {self=Self()}
         lastTime=now
-        if lastFingerprint==sample.fingerprint {repeats+=1}
+        let distinct=lastFingerprint != sample.fingerprint
+        if !distinct {repeats+=1}
         else {lastFingerprint=sample.fingerprint;repeatedSince=now;repeats=1}
         if sample.severelyBlurred {
             if blurredSince==nil {blurredSince=now};blurredFrames+=1
@@ -56,6 +61,6 @@ struct CameraFeedHealth {
         if let repeatedSince,repeats>=4,now-repeatedSince>=1.5 {
             return .init(usable:false,reconnectReason:"Camera image is frozen")
         }
-        return .init(usable:!sample.severelyBlurred,reconnectReason:nil)
+        return .init(usable:!sample.severelyBlurred,reconnectReason:nil,distinct:distinct)
     }
 }

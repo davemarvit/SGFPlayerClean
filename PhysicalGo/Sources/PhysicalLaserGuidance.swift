@@ -147,6 +147,11 @@ import CoreGraphics
             context:context)
     }
 
+    nonisolated func receiveSupplementalSafety(_ image:CGImage,ticket:PhysicalLaserFrameBroker.WorkerTicket,
+        evidence:CameraAnalysisPipeline.CameraSafety,calibration:BoardCalibration,sequence:Int,done:@escaping ()->Void) {
+        control.receiveSupplementalSafety(image,ticket:ticket,evidence:evidence,calibration:calibration,sequence:sequence,done:done)
+    }
+
     nonisolated func observeDot(_ image:CGImage,ticket:PhysicalLaserFrameBroker.WorkerTicket,calibration:BoardCalibration) {
         control.observeDot(image,ticket:ticket,calibration:calibration)
     }
@@ -232,9 +237,14 @@ import CoreGraphics
     func workerPublicationTicket(frame:PhysicalLaserFrameBroker.Frame?,cameraID:String,context:String,
                                  reference:BoardCalibration?,alignmentNeedsRecovery:Bool)->PhysicalLaserFrameBroker.WorkerTicket? {
         control.inspect { coordinator in
-            guard coordinator.mayPublishFrames,let frame else {return nil}
-            return frames.workerTicket(frame:frame,cameraID:cameraID,context:context,reference:reference,
-                                       alignmentNeedsRecovery:alignmentNeedsRecovery,capturedAfterUptime:coordinator.cameraScopeBeganAt)
+            guard coordinator.mayPublishFrames,let frame,
+                  var ticket=frames.workerTicket(frame:frame,cameraID:cameraID,context:context,reference:reference,
+                    alignmentNeedsRecovery:alignmentNeedsRecovery,capturedAfterUptime:coordinator.cameraScopeBeganAt)
+                    else {return nil}
+            if coordinator.localCueEligible,context==coordinator.cameraContext {
+                ticket.stationaryCueSequence=coordinator.sequence
+            }
+            return ticket
         }
     }
     func publishFrame(_ image:CGImage,frame:PhysicalLaserFrameBroker.Frame?,cameraID:String,
@@ -396,6 +406,39 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
         }
     }
 
+    func receiveSupplementalSafety(_ image:CGImage,ticket:PhysicalLaserFrameBroker.WorkerTicket,
+        evidence:CameraAnalysisPipeline.CameraSafety,calibration:BoardCalibration,sequence:Int,done:@escaping ()->Void) {
+        guard automatic else {done();return}
+        queue.async { [self] in
+            defer {done()}
+            let frame=ticket.frame
+            func current()->Bool {
+                coordinator.localCueEligible && coordinator.sequence==sequence &&
+                    frame.streamEpoch==coordinator.streamEpoch && ticket.context==coordinator.cameraContext &&
+                    frame.capturedAtUptime>=coordinator.cameraScopeBeganAt &&
+                    frames.workerTicketIsCurrent(ticket,safetyOnly:true) &&
+                    frame.freshPresentation(now:uptime(),wall:wallTime())
+            }
+            guard current() else {return}
+            if let change=dotMonitor.observe(image,frame:frame,context:ticket.context,calibration:calibration) {
+                send([.dotChanged(change)])
+                return
+            }
+            guard current() else {return}
+            let now=uptime()
+            let valid=evidence.brokerCalibration != nil && !evidence.exposureFailure &&
+                evidence.lightingBlocked==false && !evidence.possibleBoardShift
+            send([.cameraFrame(frame,hand:evidence.handObstructed,valid:valid,now:now,
+                context:ticket.context,primary:false)])
+            // Preserve even a veto which just changed the request revision.
+            // Advancing a clear lease requires the original stationary scope.
+            guard !valid || evidence.handObstructed != false || current() else {return}
+            let receipt=dotMonitor.receipt(frame:frame,context:ticket.context,now:uptime())
+            frames.offerStationarySafety(image,ticket:ticket,evidence:evidence,
+                calibration:calibration,producer:producer,sequence:sequence,dot:receipt)
+        }
+    }
+
     func invalidateWorkerCamera() {
         guard automatic else {return}
         queue.async { [self] in send([.invalidateCamera("capture stream ended")]) }
@@ -421,6 +464,9 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
         liveExchange=live
         frames.setLiveSafetyPublisher { [weak live] bytes in
             live?.publish(bytes,on:.safety)
+        }
+        frames.setStationarySafetyPublisher { [weak live] bytes in
+            live?.publish(bytes,on:.stationarySafety)
         }
         let exchange=LatestFileExchange<Request>(pollingInterval:0.1,read:{
             if let live,case .received=live.latestStatus {return nil}
@@ -511,7 +557,7 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
                 let previousSequence=coordinator.sequence,previousEpoch=coordinator.streamEpoch
                 var state=snapshot(readStatus:readStatus)
                 var event=next
-                if automatic,case let .cameraFrame(frame,hand,valid,_,context,_)=next,hand==true,valid {
+                if automatic,case let .cameraFrame(frame,hand,valid,_,context,_,primary)=next,hand==true,valid {
                     if let renewal=coordinator.stationaryRenewal(in:state) {
                         dotMonitor.configure(coordinator.dotScope,proof:renewal)
                     }
@@ -519,7 +565,7 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
                     // status read to the original capture's freshness budget.
                     state=snapshot(readStatus:false)
                     let receipt=dotMonitor.receipt(frame:frame,context:context,now:state.now)
-                    event = .cameraFrame(frame,hand:true,valid:true,now:state.now,context:context,stationaryDot:receipt)
+                    event = .cameraFrame(frame,hand:true,valid:true,now:state.now,context:context,stationaryDot:receipt,primary:primary)
                 }
                 let transition=coordinator.reduce(event,input:state)
                 if automatic {dotMonitor.configure(coordinator.dotScope,proof:coordinator.dotProof)}

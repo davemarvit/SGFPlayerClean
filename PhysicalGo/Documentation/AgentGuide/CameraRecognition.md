@@ -137,6 +137,14 @@ and real-host late-write tests describe revocation. Capture delivery, latest-slo
 draining and request heartbeat remain main-owned; this does not guarantee 600 ms
 freshness during a sustained main stall. Check the integration register for release status.
 
+## Stationary cue safety cadence candidate
+
+The [capture gate](../../Sources/CameraProcessingCadence.swift) keeps the normal 10 Hz schedule. During an existing verified stationary AI cue, it can take one additional hardware presentation frame before the next full slot. This uses the camera's detached BGRA path and current feed-health checks. A repeated, unqualified or over-budget exposure leaves the previous evidence to expire on its original clocks.
+
+The [direct worker](../../Sources/CameraAnalysisPipeline.swift) gives the extra exposure a short analysis budget and separate pixel and pose slots. It uses the established direct alignment, light and hand checks and defers occupancy fits to the primary lane. The control owner checks the exact hold revision and both clocks, and compares the crop from the same exposure. The [broker](../../Sources/PhysicalLaserFrameBroker.swift) sends `stationarySafety` on its own live channel with producer and revision. It serves the current hold only. Primary safety, file mirror, optical PNGs, hand clocks, full recognition and shadow keep their normal input schedule and original captures.
+
+The stage trace records observed delegate and presentation cadence, capture-to-delegate age, detach and feed-health stages and submission route. Use `--supplemental-camera-safety-test` for a hardware-free fixture, overload and freshness check. The fixture uses an injected pose and synthetic arrival times. Check the integration record for deployment status and measured camera delivery.
+
 ## Optional native stage profiling
 
 `CameraStageTiming` in [PhysicalLatencyTrace.swift](../../Sources/PhysicalLatencyTrace.swift)

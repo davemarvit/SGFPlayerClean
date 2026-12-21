@@ -10,6 +10,7 @@ final class CameraSafetyLane: @unchecked Sendable {
         let input:CameraAnalysisPipeline.Input
         let revision:Int
         let ticket:PhysicalLaserFrameBroker.WorkerTicket
+        var supplementalSequence:Int?
         var comparison: ((PhysicalLaserFrameBroker.Frame, GrayFrame?, CameraAnalysisPipeline.CameraSafety)->Void)? = nil
     }
     private let lock=NSLock()
@@ -17,14 +18,20 @@ final class CameraSafetyLane: @unchecked Sendable {
     private let pipeline:CameraAnalysisPipeline
     private let broker:PhysicalLaserFrameBroker
     private let publish:(PhysicalLaserFrameBroker.Frame,CameraAnalysisPipeline.CameraSafety,String,Bool)->Void
+    typealias SupplementalDelivery = (CGImage,PhysicalLaserFrameBroker.WorkerTicket,
+        CameraAnalysisPipeline.CameraSafety,BoardCalibration,Int,@escaping ()->Void)->Void
+    private let publishSupplemental:SupplementalDelivery?
+    private let supplementalDeliverySlot=DispatchSemaphore(value:1)
     private let observe:((CGImage,PhysicalLaserFrameBroker.WorkerTicket,CameraAnalysisPipeline.CameraSafety)->Void)?
     private let dotCapture:((CGImage,PhysicalLaserFrameBroker.WorkerTicket,BoardCalibration)->Void)?
     private let revoked:()->Void
     init(pipeline:CameraAnalysisPipeline,broker:PhysicalLaserFrameBroker,
          publish:@escaping (PhysicalLaserFrameBroker.Frame,CameraAnalysisPipeline.CameraSafety,String,Bool)->Void,
+         publishSupplemental:SupplementalDelivery?=nil,
          observe:((CGImage,PhysicalLaserFrameBroker.WorkerTicket,CameraAnalysisPipeline.CameraSafety)->Void)?=nil,
          dotCapture:((CGImage,PhysicalLaserFrameBroker.WorkerTicket,BoardCalibration)->Void)?=nil,
          revoked:@escaping ()->Void = {}) {
+        self.publishSupplemental=publishSupplemental
         self.pipeline=pipeline;self.broker=broker;self.publish=publish;self.observe=observe;self.revoked=revoked;self.dotCapture=dotCapture
     }
     func install(_ value:Configuration) {
@@ -34,17 +41,68 @@ final class CameraSafetyLane: @unchecked Sendable {
         lock.lock();configuration=nil;lock.unlock()
         revoked()
     }
+    private var snapshot:Configuration? {
+        lock.lock();defer {lock.unlock()};return configuration
+    }
+    private func supplementalConfiguration()->Configuration? {
+        guard publishSupplemental != nil,let configuration=snapshot,configuration.supplementalSequence != nil,
+              !configuration.ticket.alignmentNeedsRecovery,
+              configuration.input.checkHands,configuration.input.checkAlignment,
+              configuration.input.trackingFresh,configuration.input.printedGridCheck == .disabled,
+              broker.streamEpoch==configuration.ticket.frame.streamEpoch else {return nil}
+        return configuration
+    }
+    var canSubmitSupplemental:Bool {
+        guard pipeline.canSubmitSupplementalSafety,supplementalConfiguration() != nil,
+              supplementalDeliverySlot.wait(timeout:.now()) == .success else {return false}
+        supplementalDeliverySlot.signal()
+        return true
+    }
+    /// Pixels come from another health-qualified exposure while the normal
+    /// capture gate waits. No Main, recognition, shadow, clock or PNG delivery.
+    @discardableResult func submitSupplemental(_ image:CGImage,timestamp:CameraFrameTimestamp,
+                                               deadline:Double)->PhysicalLaserFrameBroker.Frame? {
+        guard let configuration=supplementalConfiguration(),let sequence=configuration.supplementalSequence,
+              let publishSupplemental,
+              image.width==configuration.input.target.width,image.height==configuration.input.target.height else {return nil}
+        let now=ProcessInfo.processInfo.systemUptime,wall=Date().timeIntervalSince1970
+        let frame=broker.frame(capturedAt:timestamp.capturedAt,timestamp:timestamp,now:now,wall:wall)
+        guard frame.freshPresentation(now:now,wall:wall),
+              frame.streamEpoch==configuration.ticket.frame.streamEpoch,
+              let ticket=broker.workerTicket(frame:frame,cameraID:configuration.ticket.cameraID,
+                context:configuration.ticket.context,reference:configuration.ticket.reference,
+                alignmentNeedsRecovery:false,capturedAfterUptime:configuration.ticket.capturedAfterUptime) else {return nil}
+        var input=configuration.input
+        input.target=image;input.trackingTime=timestamp.capturedAt;input.originalCaptureUptime=timestamp.capturedAt
+        input.handTimestampSource=timestamp.source
+        input.traceFields=["frameID":String(frame.frameID),"streamEpoch":frame.streamEpoch.uuidString,
+            "configurationRevision":String(configuration.revision),"purpose":"supplemental-capture-safety"]
+        let broker=self.broker,slot=supplementalDeliverySlot
+        let accepted=pipeline.submitSupplementalSafety(input,scope:"\(configuration.revision)/\(frame.streamEpoch)",deadline:deadline,
+            current:{[weak self] in
+                guard let current=self?.snapshot else {return false}
+                return current.revision==configuration.revision && current.supplementalSequence==sequence &&
+                    current.ticket.frame.streamEpoch==frame.streamEpoch &&
+                    broker.workerTicketIsCurrent(ticket,safetyOnly:true)
+            },publish:{evidence in
+                guard frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,
+                    wall:Date().timeIntervalSince1970),slot.wait(timeout:.now()) == .success else {return}
+                publishSupplemental(image,ticket,evidence,input.calibration,sequence,{slot.signal()})
+            })
+        return accepted ? frame:nil
+    }
+
     /// Also used by offline synthetic capture: this is the same production
     /// handoff as a detached, health-qualified AVCapture frame.
     @discardableResult func submit(_ image:CGImage,timestamp:CameraFrameTimestamp)->PhysicalLaserFrameBroker.Frame? {
-        lock.lock();let snapshot=configuration;lock.unlock()
+        let snapshot=self.snapshot
         let now=ProcessInfo.processInfo.systemUptime
         // Allocate even without a template, on the capture side. Main must not
         // re-tag a queued startup/revoked capture into a later epoch.
         let frame=broker.frame(capturedAt:timestamp.capturedAt,timestamp:timestamp,now:now,
             wall:Date().timeIntervalSince1970)
         guard let snapshot else {return frame}
-        guard timestamp.capturedAt.isFinite,now>=timestamp.capturedAt,now-timestamp.capturedAt<=0.2 else {return frame}
+        guard timestamp.capturedAt.isFinite,now>=timestamp.capturedAt,now-timestamp.capturedAt<0.2 else {return frame}
         guard image.width==snapshot.input.target.width,image.height==snapshot.input.target.height else {
             invalidate();return frame
         }

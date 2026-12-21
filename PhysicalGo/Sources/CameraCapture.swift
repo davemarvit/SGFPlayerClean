@@ -23,6 +23,36 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     }
     private let delivery=LatestCameraDelivery<Delivery>()
     private var lastPTS: CMTime?
+    private var sourceTiming=SourceTiming()
+    private struct SourceTiming {
+        var began:Double?
+        var previousArrival:Double?
+        var previousPresentation:Double?
+        var callbacks=0,drops=0,presentationTimestamps=0
+        var longestCallbackGap=0.0,longestPresentationGap=0.0,largestDeliveryAge=0.0
+
+        mutating func record(_ timestamp:CameraFrameTimestamp,stream:Int) {
+            guard CameraStageTiming.enabled,let trace=PhysicalLatencyTrace.shared else {return}
+            let now=timestamp.arrivedAt
+            let window=began ?? now
+            began=window
+            callbacks+=1
+            if let previousArrival {longestCallbackGap=max(longestCallbackGap,now-previousArrival)}
+            previousArrival=now
+            if timestamp.source=="cameraPresentation",let presentation=timestamp.presentationSeconds {
+                presentationTimestamps+=1
+                if let previousPresentation {longestPresentationGap=max(longestPresentationGap,presentation-previousPresentation)}
+                previousPresentation=presentation
+                largestDeliveryAge=max(largestDeliveryAge,now-timestamp.capturedAt)
+            }
+            guard now-window>=1 else {return}
+            trace.record("camera_delegate_cadence",fields:["cameraStream":String(stream)],metrics:[
+                "windowSeconds":now-window,"callbacks":Double(callbacks),"droppedCallbacks":Double(drops),
+                "presentationTimestamps":Double(presentationTimestamps),"longestCallbackGapSeconds":longestCallbackGap,
+                "longestPresentationGapSeconds":longestPresentationGap,"largestDeliveryAgeSeconds":largestDeliveryAge])
+            self=SourceTiming(began:now,previousArrival:now,previousPresentation:previousPresentation)
+        }
+    }
     private var health = CameraHealth()
     private var feedHealth = CameraFeedHealth()
     private var timer: DispatchSourceTimer?
@@ -174,7 +204,8 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
                 connection.automaticallyAdjustsVideoMirroring = false; connection.isVideoMirrored = false
             }
             captureSession.commitConfiguration()
-            cadence=CameraProcessingCadence();feedHealth=CameraFeedHealth();lastPTS = nil;waitingForFirstFrame = true
+            cadence=CameraProcessingCadence();feedHealth=CameraFeedHealth();lastPTS=nil
+            sourceTiming=SourceTiming();waitingForFirstFrame=true
             status("Waiting for frames · \(deviceName)", state: .starting)
             captureSession.startRunning()
             // Live is reported only from a successfully converted, advancing camera frame.
@@ -216,61 +247,94 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             self.queueRequest = token; self.health.stop(); self.timer?.cancel(); self.timer = nil; self.endSession()
         }
     }
+    func captureOutput(_ output: AVCaptureOutput, didDrop sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        if output === currentOutput,CameraStageTiming.enabled {sourceTiming.drops+=1}
+    }
+
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard output === currentOutput, health.active else { return }
-        let now = ProcessInfo.processInfo.systemUptime
+        let now=ProcessInfo.processInfo.systemUptime,wall=Date().timeIntervalSince1970
         let deliveryGeneration=delivery.generation
-        guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
-        let timestamp=CameraFrameTimestamp.make(sampleBuffer,clock:session?.synchronizationClock,arrival:now)
-        if pts.isValid && !pts.isIndefinite, let previous = lastPTS, CMTimeCompare(pts, previous) <= 0 { return }
-        guard cadence.accept(at:now,interval:CameraProcessingCadence.interval(clock:timingClock,at:now,laserGuidance:laserGuidance)) else {return}
-        let timing=CameraStageTiming.start("camera_capture_stages",capturedAt:timestamp.capturedAt,
-            fields:["cameraStream":String(stream)])
+        let pts=CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+        let timestamp=CameraFrameTimestamp.make(sampleBuffer,clock:session?.synchronizationClock,arrival:now,arrivalWall:wall)
+        sourceTiming.record(timestamp,stream:stream)
+        guard let buffer=CMSampleBufferGetImageBuffer(sampleBuffer) else {return}
+        if pts.isValid && !pts.isIndefinite, let previous=lastPTS, CMTimeCompare(pts,previous)<=0 {return}
+        let primary=cadence.accept(at:now,interval:CameraProcessingCadence.interval(
+            clock:timingClock,at:now,laserGuidance:laserGuidance))
+        let safetyLane:CameraSafetyLane?
+        let supplementalDeadline:Double?
+        if primary {
+            safetyLane=nil;supplementalDeadline=nil
+        } else {
+            guard laserGuidance,!waitingForFirstFrame,timestamp.source=="cameraPresentation",
+                  (0..<0.110).contains(now-timestamp.capturedAt),
+                  let lane=currentSafetyLane(),lane.canSubmitSupplemental,
+                  let deadline=cadence.claimSupplementalDeadline(at:now) else {return}
+            safetyLane=lane;supplementalDeadline=deadline
+        }
+        let fields=["cameraStream":String(stream),"captureRoute":primary ? "full":"supplemental"]
+        let timing=CameraStageTiming.start("camera_capture_stages",capturedAt:timestamp.capturedAt,fields:fields)
         defer {timing?.finish()}
         if timing != nil {
-            PhysicalLatencyTrace.shared?.record("camera_delegate_arrival",fields:["cameraStream":String(stream)],metrics:[
-                "captureUptime":timestamp.capturedAt,"delegateEntryUptime":now,
-                "captureToDelegateSeconds":now-timestamp.capturedAt])
+            var metrics=["captureUptime":timestamp.capturedAt,"delegateEntryUptime":now,
+                         "captureToDelegateSeconds":now-timestamp.capturedAt]
+            if let presentation=timestamp.presentationSeconds {metrics["presentationSeconds"]=presentation}
+            PhysicalLatencyTrace.shared?.record("camera_delegate_arrival",
+                fields:fields.merging(["timestampSource":timestamp.source],uniquingKeysWith:{$1}),metrics:metrics)
         }
-        // The configured camera already supplies BGRA. Copy its owned CPU bytes
-        // instead of rendering to a GPU texture and synchronously reading it back.
-        // Keep CI only for an unexpected capture format; never retain pool buffers.
+        // Detach camera pool bytes once. Supplemental work never starts the
+        // synchronous CI fallback or takes a second copy of a full exposure.
         let image:CGImage?
-        if let snapshot=CameraFrameImage.copyBGRA(buffer) {
-            image=snapshot
-        } else {
+        if let snapshot=CameraFrameImage.copyBGRA(buffer) {image=snapshot}
+        else if primary {
             let ci=CIImage(cvPixelBuffer:buffer)
             image=context.createCGImage(ci,from:ci.extent,format:.BGRA8,
                 colorSpace:CGColorSpaceCreateDeviceRGB(),deferred:false)
-        }
-        guard let image else {return}
+        } else {image=nil}
+        guard let image else {timing?.mark("detachUnavailable");return}
         timing?.mark("detach")
-        if pts.isValid && !pts.isIndefinite { lastPTS = pts }
+        if pts.isValid && !pts.isIndefinite {lastPTS=pts}
         guard let sample=CameraFeedHealth.Sample.measure(image) else {return}
         timing?.mark("feedHealthMeasure")
         let assessment=feedHealth.observe(sample,at:now)
         timing?.mark("feedHealthObserve")
         if let reason=assessment.reconnectReason {recover(reason:reason,force:true);return}
-        guard assessment.usable else {return}
-        health.receivedFrame(now: now)
-        if waitingForFirstFrame { waitingForFirstFrame = false; status("Live · \(deviceName)", state: .live) }
-        // Continue sampling at the existing cadence while the main owner is
-        // occupied. Replace one pending detached image; never queue a backlog
-        // or renew the original capture timestamp when delivering it later.
-        offerDetachedFrame(image,timestamp:timestamp,generation:deliveryGeneration,
+        guard assessment.usable else {timing?.mark("feedUnusable");return}
+        if let supplementalDeadline,let safetyLane {
+            guard assessment.distinct,delivery.generation==deliveryGeneration else {
+                timing?.mark("repeatedOrRevoked");return
+            }
+            let frame=safetyLane.submitSupplemental(image,timestamp:timestamp,deadline:supplementalDeadline)
+            timing?.mark("safetySubmit")
+            recordCaptureHandoff(frame,timestamp:timestamp,fields:fields)
+            return
+        }
+        health.receivedFrame(now:now)
+        if waitingForFirstFrame {waitingForFirstFrame=false;status("Live · \(deviceName)",state:.live)}
+        let frame=offerDetachedFrame(image,timestamp:timestamp,generation:deliveryGeneration,
             enqueued:timing != nil ? ProcessInfo.processInfo.systemUptime:nil)
+        timing?.mark("fullSubmit")
+        recordCaptureHandoff(frame,timestamp:timestamp,fields:fields)
+    }
+    private func recordCaptureHandoff(_ frame:PhysicalLaserFrameBroker.Frame?,timestamp:CameraFrameTimestamp,fields:[String:String]) {
+        guard CameraStageTiming.enabled,let frame else {return}
+        PhysicalLatencyTrace.shared?.record("camera_capture_handoff",fields:fields.merging(
+            ["frameID":String(frame.frameID),"streamEpoch":frame.streamEpoch.uuidString],uniquingKeysWith:{$1}),metrics:[
+                "captureUptime":timestamp.capturedAt,"delegateEntryUptime":timestamp.arrivedAt,
+                "captureAgeSeconds":ProcessInfo.processInfo.systemUptime-timestamp.capturedAt])
     }
     /// Production post-conversion handoff and hardware-free test seam. Safety
     /// submission precedes Main delivery and does not require a Main callback.
     func offerDetachedFrame(_ image:CGImage,timestamp:CameraFrameTimestamp) {
-        offerDetachedFrame(image,timestamp:timestamp,generation:delivery.generation,enqueued:nil)
+        _=offerDetachedFrame(image,timestamp:timestamp,generation:delivery.generation,enqueued:nil)
     }
-    private func offerDetachedFrame(_ image:CGImage,timestamp:CameraFrameTimestamp,generation deliveryGeneration:UInt64,enqueued:Double?) {
+    private func offerDetachedFrame(_ image:CGImage,timestamp:CameraFrameTimestamp,generation deliveryGeneration:UInt64,
+                                    enqueued:Double?)->PhysicalLaserFrameBroker.Frame? {
         let laserFrame=currentSafetyLane()?.submit(image,timestamp:timestamp)
         let payload=Delivery(image:image,timestamp:timestamp,request:queueRequest,stream:stream,
             enqueued:enqueued,laserFrame:laserFrame)
-        guard delivery.offer(payload,generation:deliveryGeneration) else {return}
+        guard delivery.offer(payload,generation:deliveryGeneration) else {return laserFrame}
         DispatchQueue.main.async { [weak self] in
             guard let self,let latest=self.delivery.take(generation:deliveryGeneration),
                   self.request==latest.request else {return}
@@ -285,5 +349,6 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             else if let callback=self.onTimedFrame {callback(latest.image,latest.timestamp)}
             else {self.onFrame?(latest.image,latest.timestamp.capturedAt)}
         }
+        return laserFrame
     }
 }

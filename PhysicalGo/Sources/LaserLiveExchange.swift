@@ -4,7 +4,7 @@ import Foundation
 /// Local, bounded delivery of the same JSON exchanged through the bridge files.
 /// The receiver stores one status. Its original scope and clocks are authoritative.
 final class LaserLiveExchange: @unchecked Sendable {
-    enum Channel: String { case request, safety, status }
+    enum Channel: String { case request, safety, stationarySafety, status }
     enum Status {
         case waiting
         case received(Data?)
