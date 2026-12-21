@@ -453,7 +453,7 @@ final class PhysicalGuidanceCoordinator {
     private(set) var cameraScopeBeganAt=0.0
     private var lastHazardFrameID:UInt64?
     private var lastPositiveHandFrameID:UInt64?
-    private var handReturnNeedsVacancy=false
+    private var cueReturnNeedsVacancy=false
     // A hand verdict can publish standby before the host's stop reaches us.
     // Keep only the point withdrawn for this AI placement and camera scope.
     private var interruptedPlacement:(sequence:Int,target:Target,scope:Recovery.Scope,setup:String)?
@@ -602,7 +602,7 @@ final class PhysicalGuidanceCoordinator {
         guard target != value else {return}
         if value != nil {deferredColdStandby=nil}
         interruptedPlacement=nil
-        handReturnNeedsVacancy=false
+        cueReturnNeedsVacancy=false
         calibrationCompletion=nil
         let completionChanged=acceptedCompletion != accepting
         acceptedCompletion=accepting
@@ -834,7 +834,7 @@ final class PhysicalGuidanceCoordinator {
         // A delayed full result without an exact match is not a new loss of
         // clearance. Safety invalidation already revoked the affected streak.
         if hasPairedCameraEvidence,matchingClearAt==nil {return}
-        if handReturnNeedsVacancy && !verifiedVacancy {
+        if cueReturnNeedsVacancy && !verifiedVacancy {
             if capturedAt>=emptyEvidenceAfter,matchingClearAt != nil {resetHandRecoveryEvidence()}
             return
         }
@@ -910,7 +910,7 @@ final class PhysicalGuidanceCoordinator {
     private func suppress(_ why: String) {
         guard target != nil else {return}
         if Self.placementInterruptions.contains(why),target?.source=="ai",target?.purpose==nil {
-            handReturnNeedsVacancy=true
+            cueReturnNeedsVacancy=true
         }
         resetHandRecoveryEvidence()
         if recoveringPlacementCoverage {
@@ -1227,7 +1227,7 @@ final class PhysicalGuidanceCoordinator {
             // confirmed full OFF until it needs a point or the scope changes.
             deferredColdStandby=(recoveryScope,setup)
         }
-        if placementStop {handReturnNeedsVacancy=true}
+        if placementStop {cueReturnNeedsVacancy=true}
         enterTransientRecovery(cause:cause,setup:d.setupId,now:now,retainWarm:retainWarm)
     }
     /// The camera gate can expire before the host's matching timeout reaches
@@ -1322,8 +1322,13 @@ final class PhysicalGuidanceCoordinator {
         effects.append(.trace("camera_recovery_admission",fields:fields,metrics:metrics))
     }
     private func enterTransientRecovery(cause:Recovery.Cause,setup:String?,now:Double,retainWarm:Bool=false) {
-        if cause == .hand,target?.source=="ai",target?.purpose==nil {
-            handReturnNeedsVacancy=true
+        // Once a verified cue has gone dark, a stone could have been placed
+        // during a gap even if no hand was classified. Reuse the same positive
+        // vacancy check on local and host-initiated interruptions. A general
+        // move observation can include uncertain occupancy.
+        if cause == .hand || (cause == .camera && interruptedPlacementRevision==sequence),
+           target?.source=="ai",target?.purpose==nil {
+            cueReturnNeedsVacancy=true
         }
         if retainWarm {
             retainedCameraSourceRevision=sequence
@@ -1751,7 +1756,7 @@ final class PhysicalGuidanceCoordinator {
         if action == "point" {
             acceptedCompletion=nil
             mayHaveIlluminated=true
-            handReturnNeedsVacancy=false
+            cueReturnNeedsVacancy=false
             if interruptedPlacement?.sequence != sequence {interruptedPlacement=nil}
         }
         if wireSchema==2,action != "off" {

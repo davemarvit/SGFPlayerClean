@@ -19,27 +19,29 @@ import ImageIO
             let full=candidate.accept(at:time,interval:0.1,capturedAt:time)
             check(full==baseline.accept(at:time,interval:0.1),"Supplemental claim altered the primary cadence")
             if full {fullCount+=1}
-            else if let deadline=candidate.claimSupplementalDeadline(at:time,capturedAt:time) {
+            else if let deadline=candidate.supplementalDeadline(at:time,capturedAt:time) {
+                candidate.submittedSupplemental()
                 check(deadline-time>=0.033-1e-6,"Supplemental claim consumed the primary reserve")
-                check(candidate.claimSupplementalDeadline(at:time+0.001,capturedAt:time+0.001)==nil,"More than one extra per primary slot")
+                check(candidate.supplementalDeadline(at:time+0.001,capturedAt:time+0.001)==nil,"More than one extra per primary slot")
                 extraCount+=1
             }
         }
         check(fullCount==100 && extraCount==100,"30 Hz source should provide one extra exposure per 10 Hz full period")
         var slow=CameraProcessingCadence()
         check(slow.accept(at:0,interval:0.2,capturedAt:0),"Initial primary")
-        check(slow.claimSupplementalDeadline(at:0.04,capturedAt:0.04)==nil,"Slow primary cadence admitted an extra exposure")
+        check(slow.supplementalDeadline(at:0.04,capturedAt:0.04)==nil,"Slow primary cadence admitted an extra exposure")
         _=slow.accept(at:0.12,interval:0.1,capturedAt:0.12)
-        check(slow.claimSupplementalDeadline(at:0.18,capturedAt:0.18)==nil,"Late callback consumed next primary slot")
+        check(slow.supplementalDeadline(at:0.18,capturedAt:0.18)==nil,"Late callback consumed next primary slot")
 
         var bursting=CameraProcessingCadence()
         check(bursting.accept(at:1.05,interval:0.1,capturedAt:1),"Initial delayed primary")
-        check(bursting.claimSupplementalDeadline(at:1.074,capturedAt:1.018)==nil,"First burst frame was too close to the primary exposure")
-        check(bursting.claimSupplementalDeadline(at:1.078,capturedAt:1.037) != nil,"A distinct exposure during a callback burst should fill the gap")
+        check(bursting.supplementalDeadline(at:1.074,capturedAt:1.018)==nil,"First burst frame was too close to the primary exposure")
+        check(bursting.supplementalDeadline(at:1.078,capturedAt:1.037) != nil,"A distinct exposure during a callback burst should fill the gap")
+        bursting.submittedSupplemental()
         check(bursting.accept(at:1.15,interval:0.1),"Supplemental claim delayed the next primary")
-        check(bursting.claimSupplementalDeadline(at:1.19,capturedAt:1.16)==nil,"Missing primary presentation timestamp cannot establish exposure spacing")
+        check(bursting.supplementalDeadline(at:1.19,capturedAt:1.16)==nil,"Missing primary presentation timestamp cannot establish exposure spacing")
         check(bursting.accept(at:1.25,interval:0.1,capturedAt:1.22),"Resume with valid presentation timing")
-        check(bursting.claimSupplementalDeadline(at:1.312,capturedAt:1.268)==nil,"Late burst left too little time for feed validation")
+        check(bursting.supplementalDeadline(at:1.312,capturedAt:1.268)==nil,"Late burst left too little time for feed validation")
 
         check(CameraProcessingCadence.recoveredAfterOverrun(primaryBegan:1,finished:1.01629),
               "A recovered primary after an isolated overrun may reopen optional work")
@@ -48,7 +50,33 @@ import ImageIO
               "Slow or invalid timings retain optional capture backoff")
         var delayed=CameraProcessingCadence()
         check(delayed.accept(at:2.05,interval:0.1,capturedAt:2),"Initial delayed primary")
-        check(delayed.claimSupplementalDeadline(at:2.110,capturedAt:2.018) != nil,"Distinct exposure can use the late end of the delegate window")
+        check(delayed.supplementalDeadline(at:2.110,capturedAt:2.018) != nil,"Distinct exposure can use the late end of the delegate window")
+
+        // 368 repeat, frames 340–343. Optional delivery for 341 remained
+        // outstanding at a plausible intermediate callback after 342. The
+        // intermediate timestamps are modeled since that run traced receipts
+        // only. Preserve each full delegate entry and the original deadlines.
+        var recorded=CameraProcessingCadence()
+        check(recorded.accept(at:0.344,interval:0.1,capturedAt:0.310),"Establish recorded phase")
+        check(recorded.accept(at:0.44659,interval:0.1,capturedAt:0.41687),"Frame 340 keeps its full slot")
+        check(recorded.supplementalDeadline(at:0.49708,capturedAt:0.45387) != nil,"Frame 341 keeps its supplemental slot")
+        recorded.submittedSupplemental()
+        check(recorded.accept(at:0.54849,interval:0.1,capturedAt:0.49187),"Frame 342 keeps its full slot")
+        check(recorded.supplementalDeadline(at:0.579,capturedAt:0.52887) != nil,"Intermediate exposure is eligible while 341 delivery is outstanding")
+        check(recorded.supplementalDeadline(at:0.601,capturedAt:0.54687) != nil,"Failed capture preparation left the later exposure eligible")
+        recorded.submittedSupplemental()
+        check(recorded.accept(at:0.65613,interval:0.1,capturedAt:0.62187),"Intermediate exposure leaves frame 343 on its original cadence")
+        check(0.69294>0.49187+0.190 && 0.69294<0.52887+0.190,
+              "Modeled intermediate exposure covers the late 343 receipt without extending the 190 ms window")
+
+        var rechecking=CameraProcessingCadence()
+        check(rechecking.accept(at:1.044,interval:0.1,capturedAt:1.017),"Recheck phase starts with primary")
+        check(rechecking.supplementalDeadline(at:1.066,capturedAt:1.036)==nil,"Ordinary route waits for spacing")
+        check(rechecking.supplementalDeadline(at:1.066,capturedAt:1.036,recheck:true) != nil,
+              "Uncertain hand can prioritize the next distinct exposure")
+        check(rechecking.supplementalDeadline(at:1.066,capturedAt:1.017,recheck:true)==nil &&
+              rechecking.supplementalDeadline(at:1.110,capturedAt:1.078,recheck:true)==nil,
+              "Recheck still requires a distinct exposure and keeps the primary reserve")
 
         let folder=URL(fileURLWithPath:"PhysicalGo/Tests/Fixtures/EdgeStones")
         struct Meta:Decodable {let calibration:BoardCalibration}
@@ -220,13 +248,22 @@ import ImageIO
                     publish:{_ in order.append("next primary")})
             }
             return true
-        },publish:{evidence in
+        },publish:{evidence,done in
+            defer {done()}
             completedHazard=evidence.handObstructed
             order.append("supplemental")
         }),"Optional frame rejected while a previous primary was still in flight")
-        check(!pipeline.canSubmitSupplementalSafety,"Queued optional job exposed an additional slot")
         check(!pipeline.submitSupplementalSafety(overlapping,scope:overlapScope,deadline:overlapDeadline,
-            current:{true},publish:{_ in order.append("duplicate")}),"Second optional job entered the same slot")
+            current:{true},publish:{_,done in order.append("duplicate");done()}),"Duplicate optional exposure entered the pending slot")
+        var pendingExposure=overlapping
+        let intermediate=timestamp()
+        pendingExposure.originalCaptureUptime=intermediate.capturedAt
+        pendingExposure.trackingTime=intermediate.capturedAt
+        pendingExposure.preparedSafetyPixels=nil
+        check(pipeline.submitSupplementalSafety(pendingExposure,scope:overlapScope,deadline:overlapDeadline,
+            current:{false},publish:{_,done in order.append("revoked");done()}),
+            "Distinct intermediate exposure was dropped behind previous assessment")
+        check(!pipeline.canSubmitSupplementalSafety,"Two stored optional exposures exposed another slot")
         unblockPrimary.signal()
         awaitIdle()
         awaitIdle() // The first drain can precede the primary enqueued by current().

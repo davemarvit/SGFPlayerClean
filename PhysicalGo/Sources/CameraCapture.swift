@@ -273,11 +273,13 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             // Bound CPU copies to the tested 1080p pixel count and shed
             // slow capture work until an on-budget primary or half a second.
             let height=CVPixelBufferGetHeight(buffer)
-            guard laserGuidance,!waitingForFirstFrame,now>=supplementalAfter,
+            guard laserGuidance,!waitingForFirstFrame,
                   height>0,CVPixelBufferGetWidth(buffer)<=2_073_600/height,
                   let presentation,(0..<0.110).contains(now-presentation),
-                  let lane=currentSafetyLane(),lane.canSubmitSupplemental,
-                  let deadline=cadence.claimSupplementalDeadline(at:now,capturedAt:presentation) else {return}
+                  let lane=currentSafetyLane() else {return}
+            let recheck=lane.needsHandRecheck(capturedAt:presentation,now:now)
+            guard (recheck || now>=supplementalAfter),lane.canSubmitSupplemental,
+                  let deadline=cadence.supplementalDeadline(at:now,capturedAt:presentation,recheck:recheck) else {return}
             safetyLane=lane;supplementalDeadline=deadline
         }
         let fields=["cameraStream":String(stream),"captureRoute":primary ? "full":"supplemental"]
@@ -332,6 +334,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             // finish independently, and never uses time from a new exposure.
             let analysisDeadline=min(timestamp.capturedAt+0.160,now+0.100)
             let frame=safetyLane.submitSupplemental(image,timestamp:timestamp,deadline:analysisDeadline,prepared:prepared)
+            if frame != nil {cadence.submittedSupplemental()}
             timing?.mark("safetySubmit")
             recordCaptureHandoff(frame,timestamp:timestamp,fields:fields)
             return

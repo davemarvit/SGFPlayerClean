@@ -22,13 +22,14 @@ final class CameraSafetyLane: @unchecked Sendable {
     }
     private let lock=NSLock()
     private var configuration:Configuration?
+    private var handRecheckAfter:Double?
+    private var latestHandAssessment = -Double.infinity
     private let pipeline:CameraAnalysisPipeline
     private let broker:PhysicalLaserFrameBroker
     private let publish:(PhysicalLaserFrameBroker.Frame,CameraAnalysisPipeline.CameraSafety,String,Bool)->Void
     typealias SupplementalDelivery = (CGImage,PhysicalLaserFrameBroker.WorkerTicket,
         CameraAnalysisPipeline.CameraSafety,BoardCalibration,Int,@escaping ()->Void)->Void
     private let publishSupplemental:SupplementalDelivery?
-    private let supplementalDeliverySlot=DispatchSemaphore(value:1)
     private let observe:((CGImage,PhysicalLaserFrameBroker.WorkerTicket,CameraAnalysisPipeline.CameraSafety)->Void)?
     private let dotCapture:((CGImage,PhysicalLaserFrameBroker.WorkerTicket,BoardCalibration)->Void)?
     private let revoked:()->Void
@@ -66,11 +67,40 @@ final class CameraSafetyLane: @unchecked Sendable {
             !evidence.exposureFailure && evidence.lightingBlocked==false && !evidence.possibleBoardShift
     }
     func install(_ value:Configuration) {
-        lock.lock();configuration=value;lock.unlock()
+        lock.lock();defer {lock.unlock()}
+        if let previous=configuration,!Self.sameCue(previous,value) {
+            handRecheckAfter=nil;latestHandAssessment = -.infinity
+        }
+        configuration=value
     }
     func invalidate() {
-        lock.lock();configuration=nil;lock.unlock()
+        lock.lock();configuration=nil;handRecheckAfter=nil;latestHandAssessment = -.infinity;lock.unlock()
         revoked()
+    }
+    private static func sameCue(_ first:Configuration,_ second:Configuration)->Bool {
+        first.revision==second.revision && first.supplementalSequence==second.supplementalSequence &&
+            first.ticket.placementScope==second.ticket.placementScope &&
+            first.ticket.frame.streamEpoch==second.ticket.frame.streamEpoch
+    }
+    func needsHandRecheck(capturedAt:Double,now:Double)->Bool {
+        lock.lock();defer {lock.unlock()}
+        guard let previous=handRecheckAfter else {return false}
+        return capturedAt>previous && (0..<0.2).contains(now-previous)
+    }
+    private func observedHand(_ evidence:CameraAnalysisPipeline.CameraSafety,frame:PhysicalLaserFrameBroker.Frame,
+                              configuration held:Configuration) {
+        guard held.supplementalSequence != nil else {return}
+        lock.lock();defer {lock.unlock()}
+        guard let configuration,Self.sameCue(configuration,held),
+              frame.capturedAtUptime>latestHandAssessment else {return}
+        latestHandAssessment=frame.capturedAtUptime
+        handRecheckAfter=evidence.handObstructed==nil ? frame.capturedAtUptime:nil
+    }
+    private func admittedRecheck(_ frame:PhysicalLaserFrameBroker.Frame,configuration held:Configuration) {
+        lock.lock();defer {lock.unlock()}
+        guard let configuration,Self.sameCue(configuration,held),let previous=handRecheckAfter,
+              frame.capturedAtUptime>previous else {return}
+        handRecheckAfter=nil
     }
     private var snapshot:Configuration? {
         lock.lock();defer {lock.unlock()};return configuration
@@ -88,10 +118,7 @@ final class CameraSafetyLane: @unchecked Sendable {
         return pipeline.prepareSafetyPixels(image,capture:timestamp.capturedAt,supplemental:supplemental)
     }
     var canSubmitSupplemental:Bool {
-        guard pipeline.canSubmitSupplementalSafety,supplementalConfiguration() != nil,
-              supplementalDeliverySlot.wait(timeout:.now()) == .success else {return false}
-        supplementalDeliverySlot.signal()
-        return true
+        pipeline.canSubmitSupplementalSafety && supplementalConfiguration() != nil
     }
     /// Pixels come from another health-qualified exposure while the normal
     /// capture gate waits. No Main, recognition, shadow, clock or PNG delivery.
@@ -109,12 +136,13 @@ final class CameraSafetyLane: @unchecked Sendable {
                 context:configuration.ticket.context,reference:configuration.ticket.reference,
                 alignmentNeedsRecovery:false,capturedAfterUptime:configuration.ticket.capturedAfterUptime) else {return nil}
         var input=boundInput(configuration,frame:frame)
+        input.stationaryHandCapture=frame
         input.preparedSafetyPixels=prepared
         input.target=image;input.trackingTime=timestamp.capturedAt;input.originalCaptureUptime=timestamp.capturedAt
         input.handTimestampSource=timestamp.source
         input.traceFields=["frameID":String(frame.frameID),"streamEpoch":frame.streamEpoch.uuidString,
             "configurationRevision":String(configuration.revision),"purpose":"supplemental-capture-safety"]
-        let broker=self.broker,slot=supplementalDeliverySlot
+        let broker=self.broker
         let accepted=pipeline.submitSupplementalSafety(input,scope:"\(configuration.revision)/\(frame.streamEpoch)",deadline:deadline,
             current:{[weak self] in
                 guard let current=self?.snapshot else {return false}
@@ -122,13 +150,15 @@ final class CameraSafetyLane: @unchecked Sendable {
                     current.ticket.placementScope==configuration.ticket.placementScope &&
                     current.ticket.frame.streamEpoch==frame.streamEpoch &&
                     broker.workerTicketIsCurrent(ticket,safetyOnly:true)
-            },publish:{[weak self] evidence in
+            },publish:{[weak self] evidence,done in
+                self?.observedHand(evidence,frame:frame,configuration:configuration)
                 if input.inspection != nil,Self.clear(evidence),
-                   self?.stillActive(configuration,input.inspection?.scene) != true {return}
+                   self?.stillActive(configuration,input.inspection?.scene) != true {done();return}
                 guard frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,
-                    wall:Date().timeIntervalSince1970),slot.wait(timeout:.now()) == .success else {return}
-                publishSupplemental(image,ticket,evidence,input.calibration,sequence,{slot.signal()})
+                    wall:Date().timeIntervalSince1970) else {done();return}
+                publishSupplemental(image,ticket,evidence,input.calibration,sequence,done)
             })
+        if accepted {admittedRecheck(frame,configuration:configuration)}
         return accepted ? frame:nil
     }
 
@@ -152,6 +182,7 @@ final class CameraSafetyLane: @unchecked Sendable {
                 alignmentNeedsRecovery:snapshot.ticket.alignmentNeedsRecovery,
                 capturedAfterUptime:snapshot.ticket.capturedAfterUptime) else {return frame}
         var input=boundInput(snapshot,frame:frame)
+        input.stationaryHandCapture=frame
         input.stationaryPlacement=snapshot.supplementalSequence != nil
         input.preparedSafetyPixels=prepared
         input.target=image;input.trackingTime=timestamp.capturedAt;input.originalCaptureUptime=timestamp.capturedAt
@@ -171,6 +202,7 @@ final class CameraSafetyLane: @unchecked Sendable {
             },comparison:snapshot.comparison.map { observe in
                 { pixels, evidence in observe(frame,pixels,evidence) }
             },publish:{[weak self] evidence in
+                self?.observedHand(evidence,frame:frame,configuration:snapshot)
                 if input.inspection != nil,Self.clear(evidence) {
                     let current:()->Bool = { [weak self] in
                         self?.stillActive(snapshot,input.inspection?.scene)==true &&

@@ -30,15 +30,18 @@ struct CameraProcessingCadence {
 
     /// One optional exposure between 10 Hz primaries. An exposure can be
     /// well separated even when the delegate callbacks arrive in a burst.
-    mutating func claimSupplementalDeadline(at now:Double,capturedAt:Double)->Double? {
+    func supplementalDeadline(at now:Double,capturedAt:Double,recheck:Bool=false)->Double? {
         // Allow 33 ms for the copy and full feed check, followed by the
         // existing 6 ms primary reserve. Build 367 measured 31.3 ms at p95.
-        guard interval==0.1,!supplementalClaimed,let last,let lastCapture,let next,
+        guard interval==0.1,(!supplementalClaimed || recheck),let last,let lastCapture,let next,
               capturedAt>lastCapture,capturedAt<=now,
-              (capturedAt>=lastCapture+0.030 || now>=last+0.030),
+              (recheck || capturedAt>=lastCapture+0.030 || now>=last+0.030),
               now<next-0.039 else {return nil}
-        supplementalClaimed=true
         return next-0.006
+    }
+
+    mutating func submittedSupplemental() {
+        supplementalClaimed=true
     }
 
     /// Keep a fixed sampling schedule despite camera timestamp jitter. Missed

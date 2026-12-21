@@ -134,22 +134,40 @@ struct HandOutlineTracker {
     private var clearTimes=[Double]()
     private var timing=HandOutlineTiming()
     private var initialization=0
-    // For an inactive track only a visually clear pose can consult stone
-    // masks, and only for a solid change across the physical rim. Masking
-    // can only remove pixels from the unmasked core. If any component spans
-    // that rim, let the full detector resolve it before even testing texture:
-    // removing part of a component can change its texture verdict.
-    // This predicts a need for fits only. The caller must still join Vision
-    // and run observe, including all unavailable and positive pose handling.
-    func canOmitStoneMasks(_ frame:HandOutlineFrame)->Bool {
-        guard !active,let boundary=frame.boundary,boundary.size==frame.cells else {return false}
-        guard let background=baseline else {return true}
+    enum StoneMaskAssessment:Equatable {
+        case unnecessary, verifiedTexture, required
+    }
+    struct TextureRecheck {
+        let capturedAt:Double
+        let pose:()->HandMotionPose?
+        let withinBudget:(_ previousClearCapture:Double)->Bool
+    }
+    // A solid crossing of the physical rim usually needs current fitted stone
+    // masks. During a stationary cue we can instead inspect the original wood
+    // texture in each changed component on this exposure. This cannot finish a
+    // withdrawal or supply clearance when Vision or the board is unavailable.
+    func assessStoneMasks(_ frame:HandOutlineFrame,recheck:TextureRecheck?=nil)->StoneMaskAssessment {
+        guard !active,let boundary=frame.boundary,boundary.size==frame.cells else {return .required}
+        guard let background=baseline else {return .unnecessary}
         guard background.width==frame.width,background.boundary==boundary,
-              background.pixels.count==frame.pixels.count else {return false}
+              background.pixels.count==frame.pixels.count else {return .required}
         let unmasked=foreground(frame,background:background,direction:nil,whiteStones:[])
-        return !components(unmasked.core,core:unmasked.core,frame:frame).contains { component in
-            component.coreInside && (0..<4).contains {hasSolidExteriorCore(component,frame:frame,edge:$0)}
+        let interior=components(unmasked.core,core:unmasked.core,frame:frame).filter(\.coreInside)
+        guard interior.contains(where:{component in
+            (0..<4).contains {hasSolidExteriorCore(component,frame:frame,edge:$0)}
+        }) else {return .unnecessary}
+        guard let recheck, let lastTime, source=="cameraPresentation",
+              lastTime==references.last?.time, recheck.capturedAt>lastTime,
+              recheck.withinBudget(lastTime), let pose=recheck.pose(),pose.reliable,pose.hands.isEmpty,
+              recheck.withinBudget(lastTime),visibleAsBefore(frame,background:background,boundary:boundary),
+              !darkRimCrossing(frame,background:background) else {return .required}
+        // Also check disconnected interior change. A separate component must
+        // not borrow proof of visible wood from the first crossing.
+        for component in interior {
+            guard recheck.withinBudget(lastTime),entryPreservesTexture(component,frame:frame,background:background)
+            else {return .required}
         }
+        return recheck.withinBudget(lastTime) ? .verifiedTexture : .required
     }
 
     /// Startup can wait on pose alone only with an established, currently
@@ -160,16 +178,23 @@ struct HandOutlineTracker {
               self.source==source,let boundary=frame.boundary,boundary.size==frame.cells,
               background.width==frame.width,background.boundary==boundary,
               background.pixels.count==frame.pixels.count else {return false}
-        let relevant=frame.pixels.indices.filter {i in
-            let p=frame.grid(i);return boundary.contains(x:p.0,y:p.1)
-        }
+        return visibleAsBefore(frame,background:background,boundary:boundary) &&
+            !foreground(frame,background:background,direction:nil,whiteStones:[]).core.contains(true)
+    }
+
+    private func visibleAsBefore(_ frame:HandOutlineFrame,background:HandOutlineFrame,boundary:HandBoardBoundary)->Bool {
         // Boundary-clipped patches may be missing even in a complete view.
         // The visibility mask must still match the established outline.
-        guard !relevant.isEmpty,
-              relevant.allSatisfy({frame.pixels[$0].valid == background.pixels[$0].valid}),
-              relevant.filter({frame.pixels[$0].valid}).count>relevant.count*3/5
-        else {return false}
-        return !foreground(frame,background:background,direction:nil,whiteStones:[]).core.contains(true)
+        var total=0,visible=0
+        for i in frame.pixels.indices {
+            let p=frame.grid(i)
+            guard boundary.contains(x:p.0,y:p.1) else {continue}
+            let valid=frame.pixels[i].valid
+            guard valid==background.pixels[i].valid else {return false}
+            total+=1
+            if valid {visible+=1}
+        }
+        return visible>total*3/5
     }
 
     // A missing direct inference cannot start or finish a withdrawal,

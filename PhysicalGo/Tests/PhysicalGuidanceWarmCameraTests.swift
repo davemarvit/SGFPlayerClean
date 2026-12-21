@@ -141,6 +141,39 @@ import Foundation
             check(rig.coordinator.localCueEligible==(mode=="current"),"cue "+mode)
             check(!lit.lightWindowCurrent(now:rig.now+0.1,wall:rig.wall+0.1),"retained cue "+mode)
         }
+        // Black 177. Either the native veto or the host can initiate a
+        // stationary interruption. A delayed clear or a general move check
+        // cannot authorize a restart at a possibly occupied intersection.
+        for mode in ["unknown","transitioning","holding","fault"] {
+            let rig=try Rig(),point=rig.request!
+            try rig.verifiedCue { driver in
+                driver.capabilities?.append("lightExpiryV1")
+                driver.lightWindow = .init(publishedAtUptime:rig.now,expiresAtUptime:rig.now+0.10,
+                                           expiresAtUnix:rig.wall+0.10)
+            }
+            rig.now+=0.11
+            if mode=="unknown" {rig.exposure(1046,age:0.06038,hand:nil,valid:false)}
+            else {try rig.deliver(mode,reason:"camera_frame_stale",watermark:342)}
+            let hold=rig.request!,began=rig.now,dark=rig.wall
+            check(!rig.coordinator.localCueEligible,"Lost clearance retires the cue")
+            if mode=="fault" {
+                check(hold.action=="off" && hold.cameraRecovery==nil,"A fault is not a supervised standby")
+                continue
+            }
+            check(hold.action=="standby" && hold.cameraRecoveryTarget==point.target?.cameraRecoveryIdentity &&
+                  hold.retainOnly==true && hold.cameraRecovery==true,"Retain only the interrupted point")
+            for (id,offset) in [0.04,0.35,0.60,0.85].enumerated() {
+                rig.now=began+offset
+                try rig.deliver("holding",offSince:dark,watermark:1046)
+                let stamp=rig.exposure(1047+UInt64(id))
+                rig.verify(stamp)
+                check(rig.request.sequence==hold.sequence,"Uncertain occupancy may not relight")
+            }
+            rig.send(.verify(.empty,capturedAt:rig.now,now:rig.now))
+            check(rig.request.action=="point" && rig.request.target==point.target &&
+                  rig.request.sequence>hold.sequence && !rig.coordinator.localCueEligible,
+                  "Fresh positive vacancy restarts guidance, still awaiting optical proof")
+        }
         // D17. The hand can interrupt an approach before the controller has
         // established a stationary hold. That transition cannot retain power.
         for mode in ["holding","transitioning","off"] {

@@ -370,12 +370,20 @@ import Foundation
                     if kind=="sleeve" && v<4 && abs(u)<=4 {l=20}
                     if kind=="fabric" && v<4 && abs(u)<=4 {l=25}
                     if kind=="blend" && v < -2 && abs(u)<=1 {l=33}
+                    if kind.hasPrefix("shadow") && (-13...5).contains(v) && abs(u)<=6 {l-=32}
+                    if kind=="shadow-and-sleeve" && v<4 && (17...24).contains(u) {l=30}
+                    if kind=="shadow-with-covered-surface" && (17...24).contains(u) && (12...18).contains(v) {l=30}
+                    if kind=="shadow-and-shifted-edge" && abs(u)<=6 {
+                        if v==0 {l+=25}
+                        if v == -2 {l-=25}
+                    }
+                    if kind=="shadow-and-loss" && u==0 && v == -4 {pixels.append(.invalid);continue}
                     if kind=="beside" && body {l=45}
                     if kind=="beside" && v < -7 && abs(u)<=1 {l=33}
                     if kind=="other" && v<4 && (17...24).contains(u) {l=40}
                     if kind=="shift" {l+=10}
                     if kind=="missing" && u==0 && v == -4 {pixels.append(.invalid);continue}
-                    let red:Float=kind=="color" && v<0 && abs(u)<=2 ? 0.1:0.02
+                    let red:Float=(kind=="color" && v<0 && abs(u)<=2) || kind=="shadow-and-color-shift" ? 0.1:0.02
                     pixels.append(.init(red:red,green:0.01,light:Float(l)/255))
                 }}
                 return .init(width:n,cells:size,pixels:pixels,boundary:boundary)
@@ -383,10 +391,45 @@ import Foundation
             let wood=view("wood"),prior=view("old")
             var direct=HandOutlineTracker()
             for i in 0...3 {_=direct.observe(wood,pose:clear,at:Double(i)*0.1,source:"cameraPresentation")}
-            check(direct.canOmitStoneMasks(wood),"Unchanged clear rim requested stone fits")
-            check(!direct.canOmitStoneMasks(view("sleeve")),"Sleeve crossing bypassed stone fits")
+            check(direct.assessStoneMasks(wood) == .unnecessary,"Unchanged clear rim requested stone fits")
+            check(direct.assessStoneMasks(view("sleeve")) == .required,"Sleeve crossing bypassed stone fits")
+            let shadowedRim=view("shadow")
+            func recheck(_ candidate:HandMotionPose?=clear,time:Double=0.4,
+                         withinBudget:@escaping (Double)->Bool={_ in true})->HandOutlineTracker.TextureRecheck {
+                .init(capturedAt:time,pose:{candidate},withinBudget:withinBudget)
+            }
+            check(direct.assessStoneMasks(shadowedRim) == .required,"Fixture failed to nominate a crossing without recheck")
+            check(direct.assessStoneMasks(shadowedRim,recheck:recheck()) == .verifiedTexture,
+                  "Same-frame texture could not resolve a shadow at side \(edge)")
+            check(direct.assessStoneMasks(view("sleeve"),recheck:recheck()) == .required,
+                  "Missing pose joints hid an actual obstruction")
+            for kind in ["shadow-and-sleeve","shadow-with-covered-surface","shadow-and-loss",
+                         "shadow-and-shifted-edge","shadow-and-color-shift"] {
+                check(direct.assessStoneMasks(view(kind),recheck:recheck()) == .required,
+                      "The explained shadow hid \(kind) at side \(edge)")
+            }
+            for candidate in [nil,HandMotionPose(hands:[],reliable:false),pose(edge:edge)] {
+                check(direct.assessStoneMasks(shadowedRim,recheck:recheck(candidate)) == .required,
+                      "Board texture overruled unavailable or positive pose evidence")
+            }
+            check(direct.assessStoneMasks(shadowedRim,recheck:recheck(time:0.3)) == .required,
+                  "Duplicate exposure could replace hand safety evidence")
+            var requestedPose=false
+            let expired=HandOutlineTracker.TextureRecheck(capturedAt:0.4,pose:{requestedPose=true;return clear},withinBudget:{_ in false})
+            check(direct.assessStoneMasks(shadowedRim,recheck:expired) == .required && !requestedPose,
+                  "Expired prior clearance still started a recheck")
+            var checkedBudget=0
+            check(direct.assessStoneMasks(shadowedRim,recheck:recheck(withinBudget:{previous in
+                checkedBudget+=1
+                return abs(previous-0.3)<1e-9 && checkedBudget<4
+            })) == .required && checkedBudget==4,"Recheck ignored the previous clearance deadline")
+            var shadowObservation=direct
+            let reviewed=shadowObservation.observe(shadowedRim,pose:clear,at:0.4,source:"cameraPresentation")
+            check(reviewed.obstructed==false && reviewed.estimate==nil,"Recheck fabricated withdrawal timing")
             _=direct.observe(view("sleeve"),pose:pose(edge:edge),at:0.5,source:"cameraPresentation")
-            check(!direct.canOmitStoneMasks(wood),"Active hand bypassed withdrawal checks")
+            check(direct.assessStoneMasks(wood) == .required,"Active hand bypassed withdrawal checks")
+            check(direct.assessStoneMasks(shadowedRim,recheck:recheck(time:0.6)) == .required,
+                  "Texture check cleared an active withdrawal")
             func reference()->HandOutlineTracker.EmptyReference {
                 .init(id:UUID()) {x,y in wood.index(x:x,y:y).map {wood.pixels[$0]}}
             }

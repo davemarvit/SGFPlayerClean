@@ -22,6 +22,7 @@ final class CameraAnalysisPipeline {
         var preparedSafetyPixels: SafetyPixels? = nil
         var stationaryPlacement=false
         var inspection:StationaryScene.Request?
+        var stationaryHandCapture:PhysicalLaserFrameBroker.Frame?
         let calibration: BoardCalibration
         let threshold: Double
         var reference: GrayFrame?
@@ -285,12 +286,28 @@ final class CameraAnalysisPipeline {
     private let supplementalPoseSlot=DispatchSemaphore(value:1)
     private let safetyWorkLock=NSLock()
     private var primarySafetyJobs=0
-    private var supplementalScheduled=false
+    private struct SupplementalSafetyJob {
+        let input:Input
+        let scope:String
+        let capture:Double
+        let submitted:Double
+        let deadline:Double
+        let current:()->Bool
+        let publish:(CameraSafety,@escaping ()->Void)->Void
+    }
+    private var supplementalActive:SupplementalSafetyJob?
+    private var supplementalPending:SupplementalSafetyJob?
     private let optionalWorker=DispatchQueue(label:"PhysicalGo.stationarySafety",qos:.userInitiated)
-    // Written and inspected only on the serial verdict owner.
+    // The stationary comparison can finish while a newer primary is still
+    // being assessed. A newer completed primary can supersede a clear only.
     private var lastPrimary:(scope:String,capture:Double)?
     private func releaseOptional() {
-        safetyWorkLock.lock();supplementalScheduled=false;safetyWorkLock.unlock()
+        safetyWorkLock.lock()
+        let next=supplementalPending
+        supplementalActive=next
+        supplementalPending=nil
+        safetyWorkLock.unlock()
+        if let next {launchSupplementalSafety(next)}
     }
     func drainSafetyForTesting() {
         queue.sync {}
@@ -300,7 +317,10 @@ final class CameraAnalysisPipeline {
 
     var canSubmitSupplementalSafety:Bool {
         safetyWorkLock.lock();defer {safetyWorkLock.unlock()}
-        guard !supplementalScheduled else {return false}
+        guard supplementalPending==nil else {return false}
+        // One distinct exposure can be prepared while the previous one is
+        // being assessed or delivered. A hung worker leaves no idle capacity.
+        if supplementalActive != nil {return true}
         guard supplementalPixelSlot.wait(timeout:.now()) == .success else {return false}
         supplementalPixelSlot.signal()
         guard supplementalPoseSlot.wait(timeout:.now()) == .success else {return false}
@@ -310,6 +330,13 @@ final class CameraAnalysisPipeline {
 
     private func countPrimarySafety(_ change:Int) {
         safetyWorkLock.lock();primarySafetyJobs+=change;safetyWorkLock.unlock()
+    }
+    private func noteCompletedPrimary(scope:String,capture:Double) {
+        safetyWorkLock.lock();lastPrimary=(scope,capture);safetyWorkLock.unlock()
+    }
+    private func supersededByPrimary(scope:String,capture:Double)->Bool {
+        safetyWorkLock.lock();defer {safetyWorkLock.unlock()}
+        return lastPrimary.map {$0.scope==scope && $0.capture>=capture} == true
     }
     private static let directLifetime = 0.2
     // Keep the usual pose join inside one 10 Hz period. Bound the entire
@@ -443,7 +470,6 @@ final class CameraAnalysisPipeline {
                 traceJob(job.input,route:"pending",outcome:"already_analyzed",submitted:submitted)
                 self.rawDetectorEntry=nil;return
             }
-            lastPrimary=(job.scope,captured)
             var input=continuing(job.input,scope:job.scope)
             if let previous=anchorContinuation,previous.scope==job.scope {
                 input.priorStationaryAnchorCheck=previous.check
@@ -456,6 +482,7 @@ final class CameraAnalysisPipeline {
             let current=job.current()
             if current && (processed==nil || Self.freshForSafety(input)) {
                 let ready=ProcessInfo.processInfo.systemUptime
+                noteCompletedPrimary(scope:job.scope,capture:captured)
                 job.publish(evidence)
                 PhysicalLatencyTrace.shared?.record("camera_direct_safety_ready",fields:input.traceFields.merging(
                     evidence.handTraceFields,uniquingKeysWith:{$1}),metrics:[
@@ -477,29 +504,40 @@ final class CameraAnalysisPipeline {
             }
         }
     }
-    /// One optional job can be submitted during the previous primary. Its
-    /// immutable conversion overlaps that primary, while the ordered join
-    /// still sees the previous verdict and yields to any waiting primary.
-    /// No pending replacement, occupancy fallback, cache write or history update.
-    /// Snapshot and publish on the ordered lane, never wait there for the
-    /// optional inference. A later primary supersedes older clear results.
-    /// Completed vetoes still reach the owner for late-hazard handling.
+    /// Keep one distinct exposure pending while the previous result is still
+    /// being worked or delivered. A full mailbox retains its original capture.
+    /// The optional path owns no recognition, cache or hand history updates.
     @discardableResult func submitSupplementalSafety(_ input:Input,scope:String,deadline:Double,
-                                   current:@escaping ()->Bool,publish:@escaping (CameraSafety)->Void)->Bool {
+                                   current:@escaping ()->Bool,publish:@escaping (CameraSafety,@escaping ()->Void)->Void)->Bool {
         let submitted=ProcessInfo.processInfo.systemUptime
         guard deadline-submitted>=0.020,input.handTimestampSource=="cameraPresentation",
-              input.checkHands,input.checkAlignment,input.trackingFresh,input.printedGridCheck == .disabled else {return false}
+              let captured=input.originalCaptureUptime,input.checkHands,input.checkAlignment,
+              input.trackingFresh,input.printedGridCheck == .disabled else {return false}
+        let job=SupplementalSafetyJob(input:input,scope:scope,capture:captured,submitted:submitted,
+                                      deadline:deadline,current:current,publish:publish)
         safetyWorkLock.lock()
-        guard !supplementalScheduled else {safetyWorkLock.unlock();return false}
-        supplementalScheduled=true
+        if let active=supplementalActive {
+            guard supplementalPending==nil,job.capture>active.capture else {safetyWorkLock.unlock();return false}
+            supplementalPending=job
+            safetyWorkLock.unlock()
+            traceJob(input,route:"supplemental",outcome:"queued_behind_previous",submitted:submitted)
+            return true
+        }
+        supplementalActive=job
         safetyWorkLock.unlock()
         traceJob(input,route:"supplemental",outcome:"queued",submitted:submitted)
+        launchSupplementalSafety(job)
+        return true
+    }
+
+    private func launchSupplementalSafety(_ job:SupplementalSafetyJob) {
+        let input=job.input,scope=job.scope,captured=job.capture,submitted=job.submitted
         queue.async { [self] in
             // A primary may have been scheduled while this block waited.
             safetyWorkLock.lock();let primaryWaiting=primarySafetyJobs>0;safetyWorkLock.unlock()
             let began=ProcessInfo.processInfo.systemUptime
-            guard (!primaryWaiting || input.inspection != nil),deadline-began>=0.018,current(),Self.freshForSafety(input),
-                  let captured=input.originalCaptureUptime else {
+            guard (!primaryWaiting || input.inspection != nil),job.deadline-began>=0.018,
+                  job.current(),Self.freshForSafety(input) else {
                 releaseOptional()
                 traceJob(input,route:"supplemental",outcome:"skipped_before_analysis",submitted:submitted)
                 return
@@ -513,26 +551,27 @@ final class CameraAnalysisPipeline {
             }
             let immutable=snapshot
             optionalWorker.async { [self] in
-                let end=min(deadline,began+0.080)
+                let end=min(job.deadline,began+0.080)
                 let (evidence,processed)=directResult(immutable,scope:scope,candidate:nil,captured:captured,
                                                       supplementalDeadline:end)
                 let assessed=processed != nil && (evidence.lightweightHeartbeat || evidence.handObstructed==true ||
                     evidence.exposureFailure || evidence.alignmentRejection != nil || evidence.possibleBoardShift)
                 let completed=ProcessInfo.processInfo.systemUptime
-                queue.async { [self] in
-                    defer { releaseOptional() }
-                    guard assessed,current(),Self.freshForSafety(immutable) else {
+                let deliver = { [self] in
+                    guard assessed,job.current(),Self.freshForSafety(immutable) else {
                         traceJob(input,route:"supplemental",outcome:"no_completed_verdict",submitted:submitted)
+                        releaseOptional()
                         return
                     }
                     let ready=ProcessInfo.processInfo.systemUptime
                     let clear=evidence.handObstructed==false && evidence.brokerCalibration != nil &&
                         !evidence.exposureFailure && evidence.lightingBlocked==false && !evidence.possibleBoardShift
-                    if clear && (ready>=end || lastPrimary.map({$0.scope==scope && $0.capture>=captured}) == true) {
+                    if clear && (ready>=end || supersededByPrimary(scope:scope,capture:captured)) {
                         traceJob(input,route:"supplemental",outcome:"superseded_or_late_clear",submitted:submitted)
+                        releaseOptional()
                         return
                     }
-                    publish(evidence)
+                    job.publish(evidence,{[self] in releaseOptional()})
                     PhysicalLatencyTrace.shared?.record("camera_direct_safety_ready",fields:immutable.traceFields.merging(
                         evidence.handTraceFields,uniquingKeysWith:{$1}),metrics:[
                         "queueSeconds":began-submitted,"analysisSeconds":completed-began,
@@ -540,9 +579,14 @@ final class CameraAnalysisPipeline {
                         "handoffSeconds":ProcessInfo.processInfo.systemUptime-ready])
                     traceJob(input,route:"supplemental",outcome:"publication_offered",submitted:submitted)
                 }
+                // A fixed-scene comparison has independent pixels and its
+                // own capture lifetime. Send it to the control owner without
+                // waiting for a newer primary's pixel work. The owner's
+                // existing frame ordering still applies to clears and vetoes.
+                if immutable.inspection?.scene != nil {deliver()}
+                else {queue.async(execute:deliver)}
             }
         }
-        return true
     }
 
     func submit(_ input: Input, safetyScope:String?=nil, safetyCurrent:(()->Bool)?=nil, workerSafety: ((CameraSafety)->Void)? = nil, safety: (@MainActor (CameraSafety)->Void)? = nil, completion: @escaping @MainActor (Output) -> Void) {
@@ -750,6 +794,14 @@ final class CameraAnalysisPipeline {
         var heartbeatSample:HandOutlineFrame?
         var heartbeatDetail=concurrentPose ? "prerequisite" : "not_requested"
         var joinedPose=false
+        var recheckedPreviousClearCapture:Double?
+        func withinTextureRecheckBudget(_ previousClearCapture:Double)->Bool {
+            let now=ProcessInfo.processInfo.systemUptime
+            guard let captured=input.stationaryHandCapture,captured.capturedAtUptime==trackingTime,
+                  now>=previousClearCapture,now-previousClearCapture<Self.directLifetime,
+                  DispatchTime.now()<poseDeadline else {return false}
+            return captured.freshPresentation(now:now,wall:Date().timeIntervalSince1970)
+        }
         var stationaryAnchorCheck:EstablishedStoneTracker.StationaryAnchorCheck?
         var disputedFit=false
         func stableScene(_ frame:GrayFrame,_ aligned:BoardCalibration,
@@ -796,14 +848,29 @@ final class CameraAnalysisPipeline {
            let frame,let aligned,let reference,let referenceCalibration,
            stableScene(frame,aligned,reference,referenceCalibration) {
             let sample=HandOutlineSampling.sample(frame,calibration:aligned,boundary:boundary)
-            if input.handTracking.canOmitStoneMasks(sample) {heartbeatSample=sample}
-            else {
+            var previousClearCapture:Double?
+            let recheck:HandOutlineTracker.TextureRecheck?=inspection.map { _ in
+                .init(capturedAt:trackingTime,pose:{
+                    pose=joinPose();joinedPose=true
+                    return pose
+                },withinBudget:{ previous in
+                    previousClearCapture=previous
+                    return withinTextureRecheckBudget(previous)
+                })
+            }
+            switch input.handTracking.assessStoneMasks(sample,recheck:recheck) {
+            case .unnecessary:
+                heartbeatSample=sample
+            case .verifiedTexture:
+                recheckedPreviousClearCapture=previousClearCapture
+                heartbeatDetail="outline_texture_verified"
+                heartbeatSample=sample
+            case .required:
                 // A reliable hand on the wood is already an obstruction.
                 // The outline tracker consults fitted stone masks only for
                 // a clear pose. Keep tracking this hand in the original pixels
                 // and run the full detector again on any possible withdrawal.
-                pose=joinPose()
-                joinedPose=true
+                if !joinedPose {pose=joinPose();joinedPose=true}
                 // Without a pose no stone fit can establish clearance.
                 // An unavailable pose interrupts exit confirmation. A
                 // possible withdrawal with a clear pose still needs the fit.
@@ -950,8 +1017,10 @@ final class CameraAnalysisPipeline {
         }
         // Publish this frame's required safety results before presentation.
         // Game recognition keeps its own Main-approved tracking snapshot.
-        history?(handTracking,movement)
-        if refuseFit {
+        let expiredRecheck=recheckedPreviousClearCapture.map { !withinTextureRecheckBudget($0) } == true
+        if !expiredRecheck {history?(handTracking,movement)}
+        if refuseFit || expiredRecheck {
+            if expiredRecheck {heartbeatDetail="outline_texture_recheck_expired"}
             safety?(.init(aligned:nil,handObstructed:handObstructed==true ? true:nil,
                 exposureFailure:exposureFailure,lightingBlocked:nil,alignmentRejection:"unresolved_stationary_fit",
                 possibleBoardShift:possibleBoardShift,heartbeatDetail:heartbeatDetail,
