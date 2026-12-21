@@ -282,9 +282,12 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         let fields=["cameraStream":String(stream),"captureRoute":primary ? "full":"supplemental"]
         let timing=CameraStageTiming.start("camera_capture_stages",capturedAt:timestamp.capturedAt,fields:fields)
         defer {
-            if !primary,ProcessInfo.processInfo.systemUptime-now>0.010 {
-                supplementalAfter=now+0.5
-                timing?.mark("captureOverBudget")
+            if !primary {
+                let finished=ProcessInfo.processInfo.systemUptime
+                if finished-now>0.010 {
+                    supplementalAfter=finished+0.5
+                    timing?.mark("captureOverBudget")
+                }
             }
             timing?.finish()
         }
