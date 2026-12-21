@@ -85,7 +85,7 @@ final class CameraSafetyLane: @unchecked Sendable {
     func needsHandRecheck(capturedAt:Double,now:Double)->Bool {
         lock.lock();defer {lock.unlock()}
         guard let previous=handRecheckAfter else {return false}
-        return capturedAt>previous && (0..<0.2).contains(now-previous)
+        return capturedAt>previous && now>=previous && now<previous+CameraFrameTimestamp.safetyMaximumAge
     }
     private func observedHand(_ evidence:CameraAnalysisPipeline.CameraSafety,frame:PhysicalLaserFrameBroker.Frame,
                               configuration held:Configuration) {
@@ -201,7 +201,7 @@ final class CameraSafetyLane: @unchecked Sendable {
         let frame=broker.frame(capturedAt:timestamp.capturedAt,timestamp:timestamp,now:now,
             wall:Date().timeIntervalSince1970)
         guard let snapshot else {return frame}
-        guard timestamp.capturedAt.isFinite,now>=timestamp.capturedAt,now-timestamp.capturedAt<0.2 else {return frame}
+        guard timestamp.capturedAt.isFinite,now>=timestamp.capturedAt,now<timestamp.capturedAt+CameraFrameTimestamp.safetyMaximumAge else {return frame}
         guard image.width==snapshot.input.target.width,image.height==snapshot.input.target.height else {
             invalidate();return frame
         }

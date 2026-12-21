@@ -16,10 +16,10 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         let timestampSource: String
         let presentationSeconds: Double?
 
-        func freshPresentation(now:Double,wall:Double)->Bool {
+        func freshPresentation(now:Double,wall:Double,maximumAge:Double=CameraFrameTimestamp.safetyMaximumAge)->Bool {
             timestampSource=="cameraPresentation" && capturedAtUptime<=arrivedAtUptime &&
-                presentationSeconds?.isFinite==true && capturedAtUptime<=now && now<capturedAtUptime+0.2 &&
-                capturedAtUnix<=wall && wall<capturedAtUnix+0.2
+                presentationSeconds?.isFinite==true && capturedAtUptime<=now && now<capturedAtUptime+maximumAge &&
+                capturedAtUnix<=wall && wall<capturedAtUnix+maximumAge
         }
     }
     /// A same-frame comparison can support a passive wait on this point only.
@@ -254,7 +254,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
             evidence.handObstructed==nil && evidence.aligned==nil && evidence.printedGrid==nil &&
             !evidence.exposureFailure && evidence.lightingBlocked==nil && !evidence.possibleBoardShift &&
             evidence.alignmentRejection==nil && evidence.alignmentOutcome==nil
-        let poseOnly = direct && age<0.2 && ticket.frame.timestampSource=="cameraPresentation" &&
+        let poseOnly = direct && age<CameraFrameTimestamp.safetyMaximumAge && ticket.frame.timestampSource=="cameraPresentation" &&
             evidence.poseUnavailable?.isPoseFailure == true && evidence.quietOutlineForPoseWait &&
             evidence.analysisUnavailable==nil && evidence.handObstructed==nil && !evidence.exposureFailure &&
             evidence.aligned != nil && evidence.alignmentRejection==nil && evidence.lightingBlocked==false &&

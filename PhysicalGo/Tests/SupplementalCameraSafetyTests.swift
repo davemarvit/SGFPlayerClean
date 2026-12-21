@@ -123,9 +123,9 @@ import ImageIO
         let fullStamp=timestamp(age:0.050),fullFrame=allocate(fullStamp),fullTicket=ticket(fullFrame)
         let extraStamp=timestamp(age:0.040),extraFrame=allocate(extraStamp),extraTicket=ticket(extraFrame)
         let mono=extraFrame.capturedAtUptime,wall=extraFrame.capturedAtUnix
-        check(extraFrame.freshPresentation(now:mono+0.199,wall:wall+0.199),"Both 199 ms clocks rejected")
-        check(!extraFrame.freshPresentation(now:mono+0.2,wall:wall+0.199),"200 ms monotonic age admitted")
-        check(!extraFrame.freshPresentation(now:mono+0.199,wall:wall+0.2),"200 ms wall age admitted")
+        check(extraFrame.freshPresentation(now:mono+0.249,wall:wall+0.249),"Both 249 ms clocks rejected")
+        check(!extraFrame.freshPresentation(now:mono+0.250,wall:wall+0.249),"250 ms monotonic age admitted")
+        check(!extraFrame.freshPresentation(now:mono+0.249,wall:wall+0.250),"250 ms wall age admitted")
         check(!extraFrame.freshPresentation(now:mono-0.001,wall:wall+0.199),"Future exposure admitted")
         let clear=CameraAnalysisPipeline.CameraSafety(aligned:calibration,handObstructed:false,
             exposureFailure:false,lightingBlocked:false)
@@ -207,7 +207,7 @@ import ImageIO
         let otherSource=CGImageSourceCreateWithURL(folder.appendingPathComponent("empty-reference.png") as CFURL,nil)!
         let duplicate=CGImageSourceCreateImageAtIndex(otherSource,0,nil)!
         check(duplicate !== image,"The negative control must use another CGImage")
-        let readDeadline=preparedStamp.capturedAt+0.2
+        let readDeadline=preparedStamp.capturedAt+CameraFrameTimestamp.safetyMaximumAge
         check(prepared.read(for:duplicate,capture:preparedStamp.capturedAt,before:readDeadline)==nil,
               "Prepared pixels accepted a distinct image with the same contents")
         check(prepared.read(for:image,capture:preparedStamp.capturedAt.nextUp,before:readDeadline)==nil,

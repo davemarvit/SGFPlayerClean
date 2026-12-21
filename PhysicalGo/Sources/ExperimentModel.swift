@@ -584,6 +584,7 @@ enum PhysicalPlayMode: String, CaseIterable {
     private var referenceCameraID: String?
     private var referenceCameraName = ""
 
+    private let placementRecognition = PlacementRecognition()
     private let placementReference = CameraRecognitionShadow.Placement()
     private let recognitionShadow = CameraRecognitionShadow.configured()
     private typealias Shadow = CameraRecognitionShadow
@@ -652,7 +653,7 @@ enum PhysicalPlayMode: String, CaseIterable {
     }}
     private var lightingRevision=0
     private func invalidateAnalysis(preservingLighting:Bool=false) {
-        placementReference.invalidate()
+        placementReference.invalidate();placementRecognition.invalidate()
         movementRecoveryPending=false
         revision += 1
         if preservingLighting {emptyLighting.suspend()}
@@ -1862,6 +1863,16 @@ enum PhysicalPlayMode: String, CaseIterable {
                 revision:token,reference:reference.patchIdentity,expected:expected,
                 sequence:ticket.placementScope?.sequence)
         }()
+        let demandOwner=placementRecognition
+        let demandContext:PlacementRecognition.Context? = {
+            guard let game=ai.snapshot,!game.ended,let verified=game.verifiedPosition,
+                  verified.cameraContext==context,let reference,liveSafetyInput,trackingFresh,checkAlignment,
+                  !recovering,!movementRecoveryPending,trackingManualPoints.isEmpty,
+                  perimeter.failure==nil,perimeter.boundary != nil,!boardCorrections.isEditing,
+                  !ai.laser.holdingInterrupted,!ai.laser.recoveringCamera else {return nil}
+            return .init(game:game.id,setup:trackingContext,revision:token,reference:reference.patchIdentity,
+                         cells:verified.cells.map {Occupancy(rawValue:$0) ?? .uncertain})
+        }()
         if let safetyTicket {
             var configuration = CameraSafetyLane.Configuration(input:analysisInput,revision:token,ticket:safetyTicket,
                 supplementalSequence:ai.phase == .placing ? safetyTicket.stationaryCueSequence:nil)
@@ -1902,13 +1913,35 @@ enum PhysicalPlayMode: String, CaseIterable {
                     owner.direct(frame,context:placement,proof:proof,image:image,safety:safety)
                 }
             } else {placementReference.invalidate()}
+            if let demandContext {
+                let compare=configuration.comparison
+                configuration.comparison = { frame,image,safety in
+                    demandOwner.observe(frame,context:demandContext,image:image,safety:safety)
+                    compare?(frame,image,safety)
+                }
+            } else {demandOwner.invalidate()}
             cameraSafetyLane.install(configuration)
-        }
+        } else {demandOwner.invalidate()}
         let safetyGuidance=ai.laser,handClock=ai.handClock
-        if let shadowKey, let shadowBefore {
-            shadow?.dispatch(shadowKey,state:shadowBefore,at:ProcessInfo.processInfo.systemUptime)
+        let dispatchShadow = {
+            if let shadowKey,let shadowBefore {
+                shadow?.dispatch(shadowKey,state:shadowBefore,at:ProcessInfo.processInfo.systemUptime)
+            }
         }
-        cameraAnalysis.submit(analysisInput,safetyScope:safetyScope,safetyCurrent:{
+        let demand:CameraAnalysisPipeline.RecognitionDemand?
+        if let demandContext,let safetyTicket {
+            demand = .init(unchanged:{
+                guard safetyBroker.workerTicketIsCurrent(safetyTicket) else {return false}
+                return demandOwner.quiet(safetyTicket,context:demandContext,point:placement?.point,
+                    now:ProcessInfo.processInfo.systemUptime,wall:Date().timeIntervalSince1970)
+            },omitted:{ [weak self] in
+                guard let self else {return}
+                self.diagnostics.end(diagnosticOperation,outcome:"unchanged verified placement")
+                self.processingBusy=false
+                self.drainWaitingLaserAnalysis()
+            },dispatched:dispatchShadow)
+        } else {demand=nil;dispatchShadow()}
+        cameraAnalysis.submit(analysisInput,demand:demand,safetyScope:safetyScope,safetyCurrent:{
                 safetyTicket.map{safetyBroker.workerTicketIsCurrent($0)} ?? false
             },workerSafety:{ evidence in
                 // Full analysis may still finish recognition and incident

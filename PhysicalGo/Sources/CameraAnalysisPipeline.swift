@@ -256,7 +256,7 @@ final class CameraAnalysisPipeline {
             complete.enter()
             DispatchQueue.global(qos:.userInitiated).async { [self] in
                 defer { complete.leave(); slot.signal() }
-                guard ProcessInfo.processInfo.systemUptime < capture+0.2 else {return}
+                guard ProcessInfo.processInfo.systemUptime < capture+CameraFrameTimestamp.safetyMaximumAge else {return}
                 result=GrayFrame(image:image)
             }
         }
@@ -338,7 +338,7 @@ final class CameraAnalysisPipeline {
         safetyWorkLock.lock();defer {safetyWorkLock.unlock()}
         return lastPrimary.map {$0.scope==scope && $0.capture>=capture} == true
     }
-    private static let directLifetime = 0.2
+    private static let directLifetime = CameraFrameTimestamp.safetyMaximumAge
     // Keep the usual pose join inside one 10 Hz period. Bound the entire
     // pixel job separately for a slow fit, alignment or image conversion.
     private static let poseBudget = 0.040
@@ -589,10 +589,27 @@ final class CameraAnalysisPipeline {
         }
     }
 
-    func submit(_ input: Input, safetyScope:String?=nil, safetyCurrent:(()->Bool)?=nil, workerSafety: ((CameraSafety)->Void)? = nil, safety: (@MainActor (CameraSafety)->Void)? = nil, completion: @escaping @MainActor (Output) -> Void) {
+    struct RecognitionDemand {
+        let unchanged:()->Bool
+        let omitted:@MainActor ()->Void
+        let dispatched:()->Void
+    }
+    func submit(_ input: Input, demand:RecognitionDemand?=nil, safetyScope:String?=nil, safetyCurrent:(()->Bool)?=nil, workerSafety: ((CameraSafety)->Void)? = nil, safety: (@MainActor (CameraSafety)->Void)? = nil, completion: @escaping @MainActor (Output) -> Void) {
         let submitted=ProcessInfo.processInfo.systemUptime
         traceJob(input,route:"full",outcome:"queued",submitted:submitted)
         fullQueue.async {
+            if let demand {
+                // The corresponding direct job was submitted before Main
+                // received this frame. Fence its publication, then compare
+                // on this queue without taking time from the next check.
+                self.queue.sync {}
+                if demand.unchanged() {
+                    self.traceJob(input,route:"full",outcome:"unchanged_placement",submitted:submitted)
+                    DispatchQueue.main.async {demand.omitted()}
+                    return
+                }
+                demand.dispatched()
+            }
             self.referencePreparation.beginForegroundWork()
             let cacheScope=safetyScope
             let (input,reusable)=self.queue.sync { () -> (Input,RawDetectorEntry?) in

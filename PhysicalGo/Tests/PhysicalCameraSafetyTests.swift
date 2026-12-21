@@ -38,8 +38,8 @@ import CoreGraphics
             check(work.finished(next.0)?.1==32,"Prior scope displaced new job")
             let stamp=CameraFrameTimestamp(capturedAt:0,arrivedAt:0.05,source:"cameraPresentation",
                                            presentationSeconds:0,capturedAtUnix:0)
-            check(CameraCapture.freshStationary(stamp,now:0.199,wall:0.199),"Fresh dual clock")
-            for (mono,wall) in [(0.2,0.1),(0.1,0.2),(-0.01,0.1),(0.1,-0.01)] {
+            check(CameraCapture.freshStationary(stamp,now:0.249,wall:0.249),"Fresh dual clock")
+            for (mono,wall) in [(0.250,0.249),(0.249,0.250),(-0.01,0.1),(0.1,-0.01)] {
                 check(!CameraCapture.freshStationary(stamp,now:mono,wall:wall),"Invalid age accepted")
             }
             let blank=CGContext(data:nil,width:1920,height:1080,bitsPerComponent:8,bytesPerRow:1920,
@@ -60,6 +60,48 @@ import CoreGraphics
                 check(index==2 ? fast.edgeFraction<original.edgeFraction : fast.edgeFraction==original.edgeFraction,
                       "Detail fallback or lower bound missing")
             }
+        }
+        do {
+            let gate=PlacementRecognition(),epoch=UUID(),game=UUID()
+            let context=PlacementRecognition.Context(game:game,setup:"test",revision:1,reference:UUID(),
+                cells:Array(repeating:Occupancy.empty,count:361))
+            let grid=BoardCalibration(size:19,corners:[.init(x:0.1,y:0.1),.init(x:0.9,y:0.1),
+                .init(x:0.9,y:0.9),.init(x:0.1,y:0.9)])!
+            let scope=VerifiedDotMonitor.Scope(target:.init(source:"ai",session:game,moveNumber:177,
+                size:19,row:12,col:10,black:true,decisionReceivedAtUnix:1797761488.337195),
+                sequence:7,epoch:epoch,context:"board")
+            func input(_ id:Int,changed:Bool=false,hand:Bool=false,standby:Bool=false,proof:Int?=2,
+                       age:Double=0.06)->Bool {
+                let t=Double(id)/10
+                let f=PhysicalLaserFrameBroker.Frame(streamEpoch:epoch,frameID:UInt64(id),capturedAtUptime:t,
+                    arrivedAtUptime:t+0.03,capturedAtUnix:100+t,timestampSource:"cameraPresentation",presentationSeconds:t)
+                var px=Array(repeating:UInt8(120),count:320*240)
+                if !standby {for y in 148..<156 {for x in 170..<178 {px[320*y+x]=255}}}
+                if changed {for y in 32..<48 {for x in 32..<48 {px[320*y+x]=156}}}
+                var evidence=CameraAnalysisPipeline.CameraSafety(aligned:grid,handObstructed:hand,exposureFailure:false,lightingBlocked:false)
+                evidence.lightweightHeartbeat=true;evidence.heartbeatDetail="stationary_scene"
+                gate.observe(f,context:context,image:GrayFrame(width:320,height:240,pixels:px),safety:evidence)
+                var ticket=PhysicalLaserFrameBroker.WorkerTicket(frame:f,cameraID:"board",context:"board",
+                    reference:grid,alignmentNeedsRecovery:false,capturedAfterUptime:0)
+                ticket.darkStandby=standby
+                if !standby {
+                    ticket.placementScope=scope;ticket.stationaryCueSequence=7
+                    ticket.placementProof=proof.map{.init(id:UInt64($0),capturedAt:Double($0)/10)}
+                }
+                return gate.quiet(ticket,context:context,point:238,now:t+age,wall:100+t+age)
+            }
+            check(!input(1,standby:true),"Standby needs recognition")
+            check(!input(2,proof:nil),"Await exact optical proof")
+            check(input(3),"Two fixed references did not suppress a quiet full job")
+            check(!input(4,changed:true),"Missed off-target addition")
+            check(!input(5,changed:true,proof:4),"Renewal learned a changed board")
+            check(input(6),"Fixed original lit reference lost")
+            check(!input(7,hand:true),"Hand retained omission")
+            check(!input(8),"Interrupted reference reused")
+            check(!input(9,standby:true) && !input(10,proof:nil),"Dark and lit setup")
+            check(!input(11,proof:10,age:0.25),"Stale frame skipped recognition")
+            gate.invalidate()
+            check(!input(12,proof:10),"Retired originals accepted")
         }
         func frame(_ broker:PhysicalLaserFrameBroker)->PhysicalLaserFrameBroker.Frame {
             let now=ProcessInfo.processInfo.systemUptime

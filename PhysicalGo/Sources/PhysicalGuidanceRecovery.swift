@@ -153,7 +153,7 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
             p.cause=cause
             if p.retainsWarmHold,let receipt=o.receipt,receipt.retainedHold,
                receipt.scope==p.scope,receipt.setup==p.setup,
-               let hand=o.positiveHandAt,(0..<0.2).contains(o.now-hand),
+               let hand=o.positiveHandAt,o.now>=hand,o.now<hand+CameraFrameTimestamp.safetyMaximumAge,
                hand>(p.lastPositiveHandAt ?? p.began) {
                 p.lastPositiveHandAt=hand
             }

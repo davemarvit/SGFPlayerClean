@@ -300,7 +300,8 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
     static func freshStationary(_ stamp:CameraFrameTimestamp,now:Double,wall:Double)->Bool {
         guard stamp.source=="cameraPresentation",let unix=stamp.capturedAtUnix else {return false}
-        return (0..<0.2).contains(now-stamp.capturedAt) && (0..<0.2).contains(wall-unix)
+        return now>=stamp.capturedAt && now<stamp.capturedAt+CameraFrameTimestamp.safetyMaximumAge &&
+            wall>=unix && wall<unix+CameraFrameTimestamp.safetyMaximumAge
     }
 
     private func startStationary(_ work:(UInt64,WaitingFrame)) {

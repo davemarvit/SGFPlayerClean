@@ -107,7 +107,7 @@ import AppKit
             try verifyReason(poseOnly,nil,recovery:true)
             try verifyReason(poseOnly,nil,caller:"analyze.workerSafety",alignment:true)
             try verifyReason(poseOnly,nil,timestampSource:"callback",alignment:true)
-            try verifyReason(poseOnly,nil,age:0.2,alignment:true)
+            try verifyReason(poseOnly,nil,age:0.250,alignment:true)
             var uncertain=poseOnly
             uncertain.quietOutlineForPoseWait=false
             try verifyReason(uncertain,nil,alignment:true)
@@ -180,9 +180,9 @@ import AppKit
         pendingPipeline.submitPendingSafety(input(rf),scope:"old-scope",
             current:{revokedPending.workerTicketIsCurrent(rt)},publish:{_ in noPublish.signal()})
         check(noPublish.wait(timeout:.now()+0.1) == .timedOut,"Revoked pending job published")
-        var staleInput=input(frame(invalidBroker));staleInput.originalCaptureUptime=ProcessInfo.processInfo.systemUptime-0.21
+        var staleInput=input(frame(invalidBroker));staleInput.originalCaptureUptime=ProcessInfo.processInfo.systemUptime-0.26
         pendingPipeline.submitPendingSafety(staleInput,scope:"stale",current:{true},publish:{_ in noPublish.signal()})
-        check(noPublish.wait(timeout:.now()+0.1) == .timedOut,"Stale pending input bypassed existing200ms admission")
+        check(noPublish.wait(timeout:.now()+0.1) == .timedOut,"Stale pending input bypassed the 250 ms admission limit")
         var futureInput=input(frame(invalidBroker));futureInput.originalCaptureUptime=ProcessInfo.processInfo.systemUptime+1
         pendingPipeline.submitPendingSafety(futureInput,scope:"future",current:{true},publish:{_ in noPublish.signal()})
         check(noPublish.wait(timeout:.now()+0.1) == .timedOut,"Future pending input gained authority")

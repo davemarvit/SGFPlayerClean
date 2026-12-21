@@ -126,20 +126,20 @@ import Foundation
         func json(_ r:R) throws -> [String:Any] {
             try JSONSerialization.jsonObject(with:encoder.encode(r)) as! [String:Any]
         }
-        for mode in ["current","missing","mono","wall","overlong","future"] {
+        for mode in ["current","missing","mono","wall","overlong","overlong wall","future"] {
             let rig=try Rig()
             try rig.verifiedCue { driver in
                 driver.capabilities?.append("lightExpiryV1")
                 if mode != "missing" {
                     driver.lightWindow = .init(publishedAtUptime:rig.now+(mode=="future" ? 0.01:0),
-                        expiresAtUptime:rig.now+(mode=="mono" ? 0:mode=="overlong" ? 0.2:0.1),
-                        expiresAtUnix:rig.wall+(mode=="wall" ? 0:0.1))
+                        expiresAtUptime:rig.now+(mode=="mono" ? 0:mode=="overlong" ? 0.250:0.249),
+                        expiresAtUnix:rig.wall+(mode=="wall" ? 0:mode=="overlong wall" ? 0.250:0.249))
                 }
             }
             let lit=try JSONDecoder().decode(C.DriverStatus.self,from:encoder.encode(rig.status!))
             check(lit.lightWindowCurrent(now:rig.now,wall:rig.wall)==(mode=="current"),"bound "+mode)
             check(rig.coordinator.localCueEligible==(mode=="current"),"cue "+mode)
-            check(!lit.lightWindowCurrent(now:rig.now+0.1,wall:rig.wall+0.1),"retained cue "+mode)
+            check(!lit.lightWindowCurrent(now:rig.now+0.249,wall:rig.wall+0.249),"retained cue "+mode)
         }
         // Black 177. Either the native veto or the host can initiate a
         // stationary interruption. A delayed clear or a general move check
@@ -456,7 +456,7 @@ import Foundation
                 rig.coordinator.acceptsScene(scoped,scope:held,now:scoped.capturedAtUptime+delay,
                     wall:rig.wall+skew)
             }
-            check(admitted(scope) && !admitted(other) && !admitted(scope,0.201) && !admitted(scope,0,0.201),
+            check(admitted(scope,0.249,0.249) && !admitted(other) && !admitted(scope,0.250) && !admitted(scope,0,0.250),
                 "Stationary clearance must still match the current cue and both clocks")
             let began=rig.now,watermark=rig.frameID
             rig.now+=0.3

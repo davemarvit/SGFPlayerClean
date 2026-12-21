@@ -150,7 +150,7 @@ import ImageIO
             release.signal()
             check(waitSignal(completed,seconds:1),"Blocked inference failed to finish")
             check(!waitSignal(reports,seconds:0.05),"Late inference issued another verdict")
-            let old=input(image(),ProcessInfo.processInfo.systemUptime-0.21)
+            let old=input(image(),ProcessInfo.processInfo.systemUptime-0.26)
             check(!CameraAnalysisPipeline.freshForSafety(old),"Late full frame retained authority")
         }
         func pair(_ pendingInput:CameraAnalysisPipeline.Input,_ fullInput:CameraAnalysisPipeline.Input,
@@ -402,7 +402,7 @@ import ImageIO
         _=await fullOutput(bounded,secondInput,scope:"bounded",current:{true})
         check(bounded.rawDetectorCacheSnapshotForTesting().hits==1 && bounded.rawDetectorCacheSnapshotForTesting().entries==0,
             "Replacement entry was not consumed exactly once")
-        let stalePipeline=CameraAnalysisPipeline(),staleInput=input(image(),ProcessInfo.processInfo.systemUptime-0.21,reference:nil)
+        let stalePipeline=CameraAnalysisPipeline(),staleInput=input(image(),ProcessInfo.processInfo.systemUptime-0.26,reference:nil)
         stalePipeline.submitPendingSafety(staleInput,scope:"stale",current:{true},publish:{_ in})
         check(stalePipeline.rawDetectorCacheSnapshotForTesting().entries==0,
             "Stale pending input seeded/reused a detector-cache entry")

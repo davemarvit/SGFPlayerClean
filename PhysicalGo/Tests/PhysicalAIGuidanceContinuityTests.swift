@@ -287,8 +287,8 @@ import Foundation
    check(try request(l).action=="off","A hand on the board blocks a cold human-turn admission")
    camera(l,hand:nil,valid:false,paired:true)
    check(try request(l).action=="off","Unknown or invalid camera evidence keeps cold motors off")
-   camera(l,paired:true,age:0.201)
-   check(try request(l).action=="off","A clear camera verdict beyond 200 ms cannot start standby")
+   camera(l,paired:true,age:0.251)
+   check(try request(l).action=="off","A clear camera verdict beyond 250 ms cannot start standby")
    try v2status(l) {$0.evidenceAfter=nil}
    camera(l,paired:true)
    check(try request(l).action=="off","Fresh clear pixels cannot replace the matching full-OFF watermark")
@@ -848,8 +848,8 @@ import Foundation
     $0.illuminationConfirmed=false
     $0.evidenceAfter = .init(streamEpoch:l.frames.streamEpoch,frameID:frameID,timestampSource:"cameraPresentation")
    }
-   camera(l,after:0.3,paired:true,age:0.201)
-   check(try request(l).action=="off","Clearance over 200 ms cannot start motors after link recovery: \(name)")
+   camera(l,after:0.3,paired:true,age:0.251)
+   check(try request(l).action=="off","Clearance over 250 ms cannot start motors after link recovery: \(name)")
    camera(l,after:0.05,paired:true)
    check(try request(l).action=="standby" && actions.allSatisfy {["off","standby"].contains($0)},
          "Fresh post-OFF clearance restores dark standby only: \(name)")

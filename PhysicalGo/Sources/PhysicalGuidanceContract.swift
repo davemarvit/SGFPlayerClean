@@ -163,8 +163,8 @@ enum PhysicalGuidanceContract {
         func lightWindowCurrent(now:Double,wall:Double)->Bool {
             guard let w=lightWindow else {return capabilities?.contains("lightExpiryV1") != true}
             return w.publishedAtUptime <= now && now < w.expiresAtUptime &&
-                w.expiresAtUptime < w.publishedAtUptime + 0.200 &&
-                updatedAtUnix <= wall && wall < w.expiresAtUnix && w.expiresAtUnix < updatedAtUnix + 0.200
+                w.expiresAtUptime < w.publishedAtUptime + CameraFrameTimestamp.safetyMaximumAge &&
+                updatedAtUnix <= wall && wall < w.expiresAtUnix && w.expiresAtUnix < updatedAtUnix + CameraFrameTimestamp.safetyMaximumAge
         }
         let schemaVersion: Int
         let producer: UUID

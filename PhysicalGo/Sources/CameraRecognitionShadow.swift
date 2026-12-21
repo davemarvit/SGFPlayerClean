@@ -425,7 +425,7 @@ extension CameraRecognitionShadow {
                 extra.merging(["capture":f.capturedAtUptime,"time":now()],uniquingKeysWith:{$1}))
         }
         private func fresh(_ f:Frame)->Bool {
-            f.freshPresentation(now:now(),wall:wall()) && f.arrivedAtUptime<=now()
+            f.freshPresentation(now:now(),wall:wall(),maximumAge:0.2) && f.arrivedAtUptime<=now()
         }
         func direct(_ f:Frame,context c:Context,proof nomination:Proof?,image:GrayFrame?,
                     safety:CameraAnalysisPipeline.CameraSafety) {

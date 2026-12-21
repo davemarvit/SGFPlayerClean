@@ -581,7 +581,7 @@ final class PhysicalGuidanceCoordinator {
     private func canStartTargetlessStandby(now:Double,wall:Double)->Bool {
         guard allowsTargetlessStandby,!deferringColdStandby,target==nil,lastAction=="off",
               let driver,matchedStandby(driver),fullOff(driver,wall:wall),driver.illuminationConfirmed != true,
-              let stamp=clearAt,(0..<0.2).contains(now-stamp) else {return false}
+              let stamp=clearAt,now>=stamp,now<stamp+CameraFrameTimestamp.safetyMaximumAge else {return false}
         return acceptsObservation(capturedAt:stamp,now:now,requireDarkEvidence:true,wall:wall)
     }
     private func continuesColdBoardObservation(_ next:Target?,allowTargetlessStandby:Bool)->Bool {
@@ -777,7 +777,7 @@ final class PhysicalGuidanceCoordinator {
     private func freshPositiveHandAt(now:Double)->Double? {
         guard cameraHand==true,!currentFrameFencedByLateHazard,let frame=currentFrame,
               frame.frameID==lastPositiveHandFrameID,frame.timestampSource=="cameraPresentation",
-              (0..<0.2).contains(now-frame.capturedAtUptime) else {return nil}
+              now>=frame.capturedAtUptime,now<frame.capturedAtUptime+CameraFrameTimestamp.safetyMaximumAge else {return nil}
         return frame.capturedAtUptime
     }
     private func resetSafetyFrameScope() {
@@ -1239,7 +1239,8 @@ final class PhysicalGuidanceCoordinator {
         let knownHandGap=cameraAt==nil && cameraHand==true && reason=="hand_entered_board" &&
             (ordinaryAIPlacement != nil || capture) && !currentFrameFencedByLateHazard &&
             currentFrame.map {
-                $0.timestampSource=="cameraPresentation" && (0..<0.2).contains(now-$0.capturedAtUptime)
+                $0.timestampSource=="cameraPresentation" && now >= $0.capturedAtUptime &&
+                    now < $0.capturedAtUptime+CameraFrameTimestamp.safetyMaximumAge
             }==true
         // A capture may be withdrawn before the host even publishes its point
         // status. Allow only the verified standby receipt that gave this exact

@@ -1,6 +1,7 @@
 import AVFoundation
 
 struct CameraFrameTimestamp:Codable {
+    static let safetyMaximumAge:Double = 0.250
     let capturedAt:Double
     let arrivedAt:Double
     let source:String
