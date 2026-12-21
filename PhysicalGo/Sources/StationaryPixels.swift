@@ -3,7 +3,7 @@ import CoreGraphics
 // Only the detached BGRA camera format is accepted. The provider owns the bytes.
 final class StationaryPixels: BoardPatchSource, RimPixels {
     private let storage:CFData
-    private let bytes:UnsafePointer<UInt8>
+    private let bytes:UnsafeBufferPointer<UInt8>
     let width:Int,height:Int,count:Int
     init?(_ cg:CGImage) {
         width=cg.width;height=cg.height;count=1920*1080
@@ -12,14 +12,17 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
               cg.bitmapInfo.contains(.byteOrder32Little),cg.decode==nil,
               let space=cg.colorSpace,CFEqual(space,CGColorSpaceCreateDeviceRGB()),
               let data=cg.dataProvider?.data,
-              CFDataGetLength(data)==count*4,let start=CFDataGetBytePtr(data) else {return nil}
-        storage=data;bytes=start
+              CFDataGetLength(data)>=count*4,let start=CFDataGetBytePtr(data) else {return nil}
+        // Core Image may allocate extra storage after the last tightly packed
+        // row. Keep the provider alive and expose only the visible BGRA bytes.
+        storage=data
+        bytes=UnsafeBufferPointer(start:start,count:count*4)
     }
     // Sparse, integer luminance at the actual edge and hand sample coordinates.
     @inline(__always) subscript(_ i:Int)->Int {
         precondition(i>=0 && i<count)
-        let p=bytes+4*i
-        return (29*Int(p[0])+150*Int(p[1])+77*Int(p[2])+128)>>8
+        let k=4*i
+        return (29*Int(bytes[k])+150*Int(bytes[k+1])+77*Int(bytes[k+2])+128)>>8
     }
     func boundedHandPatch(_ p:ImagePoint,containsPixel:(Int,Int)->Bool)->(light:Double,color:BoardChroma)? {
         guard p.x.isFinite,p.y.isFinite,(0...1).contains(p.x),(0...1).contains(p.y) else {return nil}

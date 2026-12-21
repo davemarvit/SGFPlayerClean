@@ -12,6 +12,36 @@ import ImageIO
             checks+=1
             if !condition() {print("FAIL \(checks): \(message)");preconditionFailure(message)}
         }
+        // A color-managed camera render may have a larger backing allocation.
+        // Every visible row still has exactly 1,920 tightly packed BGRA pixels.
+        do {
+            let row=1920*4, visible=row*1080
+            func read(_ size:Int,tail:UInt8=0,stride:Int=7680,
+                      space:CGColorSpace=CGColorSpaceCreateDeviceRGB(),
+                      alpha:CGImageAlphaInfo = .premultipliedFirst)->StationaryPixels? {
+                var data=Data(repeating:127,count:size)
+                if size>visible {data.replaceSubrange(visible..<size,with:repeatElement(tail,count:size-visible))}
+                if size>=visible {data[visible-4]=255}
+                let flags=CGBitmapInfo.byteOrder32Little.union(CGBitmapInfo(rawValue:alpha.rawValue))
+                guard let provider=CGDataProvider(data:data as CFData),
+                      let image=CGImage(width:1920,height:1080,bitsPerComponent:8,bitsPerPixel:32,
+                           bytesPerRow:stride,space:space,bitmapInfo:flags,provider:provider,
+                           decode:nil,shouldInterpolate:false,intent:.defaultIntent) else {return nil}
+                return StationaryPixels(image)
+            }
+            let exact=read(visible)!, padded=read(8_306_688,tail:255)!
+            check(padded.count==1920*1080 && padded[0]==127 && padded[padded.count-1]==142,
+                  "Read the first and last visible pixels after the image owner is released")
+            check(read(visible+1) != nil && read(visible-1)==nil,"Reject a truncated final row")
+            check(read(visible+12_288,stride:row+4)==nil,"Do not treat row padding as trailing storage")
+            check(read(visible+12_288,space:CGColorSpace(name:CGColorSpace.displayP3)!)==nil,
+                  "Retain color management for incompatible camera profiles")
+            check(read(visible+12_288,alpha:.noneSkipFirst)==nil,"Preserve the alpha layout check")
+            let corner=ImagePoint(x:1,y:1)
+            check(exact.patchMean(corner)==padded.patchMean(corner),"Trailing storage changed the corner patch")
+            let delta=padded.difference(exact,centers:[0,119,120*67-1])
+            check(delta.0==0 && delta.1==0 && !delta.2,"Trailing storage changed the stationary comparison")
+        }
         var baseline=CameraProcessingCadence(),candidate=CameraProcessingCadence()
         var fullCount=0,extraCount=0
         for index in 0..<300 {
