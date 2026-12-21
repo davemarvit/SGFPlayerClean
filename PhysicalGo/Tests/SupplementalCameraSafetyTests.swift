@@ -112,6 +112,58 @@ import ImageIO
                 checkHands:true,handTimestampSource:stamp.source,perimeter:.verified(rim),
                 originalCaptureUptime:stamp.capturedAt)
         }
+        // Cold loading is single-flight and has no result channel.
+        do {
+            let began=DispatchSemaphore(value:0),finish=DispatchSemaphore(value:0)
+            let warm=BoardHandDetector.Warmup {
+                began.signal()
+                _=finish.wait(timeout:.now()+2)
+            }
+            check(warm.start(stream:1),"First connection skipped warmup")
+            check(began.wait(timeout:.now()+2) == .success,"No warmup execution")
+            check(!warm.start(stream:1) && !warm.start(stream:2),"Duplicate or overlapping initialization")
+            finish.signal()
+            let until=ProcessInfo.processInfo.systemUptime+2
+            var revision=3
+            while !warm.start(stream:revision) && ProcessInfo.processInfo.systemUptime<until {
+                revision+=1;Thread.sleep(forTimeInterval:0.001)
+            }
+            check(began.wait(timeout:.now()+1) == .success,"Reconnect could not warm Vision")
+            finish.signal()
+            check(!warm.start(stream:1),"Retired stream rewarmed Vision")
+        }
+        // A prepared pose belongs only to this image, broker frame, scope
+        // and calibration. A late clear cannot pass even after work finishes.
+        do {
+            let stamp=timestamp()
+            let frame=allocate(stamp)
+            var value=input(image,stamp)
+            value.stationaryHandCapture=frame
+            let slot=DispatchSemaphore(value:0)
+            func task(_ pose:HandMotionPose?)->CameraAnalysisPipeline.EarlyPose {
+                .init(image:image,frame:frame,grid:calibration,scope:"one",slot:slot,fields:[:],
+                      detector:{_,_ in pose})
+            }
+            var reason:CameraAnalysisPipeline.AnalysisUnavailable?
+            let clear=task(.init(hands:[]))
+            func read(_ job:CameraAnalysisPipeline.EarlyPose,_ scope:String="one")->HandMotionPose? {
+                reason=nil
+                return job.read(value,aligned:calibration,scope:scope,until:.now()+0.2,unavailable:&reason)
+            }
+            check(read(clear)?.hands.isEmpty==true && reason==nil,"Current clear did not join")
+            check(read(clear,"two")==nil && reason == .poseFailed,"Cross-scope reuse")
+            value.stationaryHandCapture=allocate(timestamp())
+            check(read(clear)==nil,"Cross-frame reuse")
+            value.stationaryHandCapture=frame
+            value.target=image.cropping(to:CGRect(x:0,y:0,width:10,height:10))!
+            check(read(clear)==nil,"Wrong image reused pose")
+            value.target=image
+            check(read(task(nil))==nil && reason == .poseFailed,"Unavailable pose cleared")
+            let hand=task(.init(hands:[[.init(id:"finger",x:8,y:8,confidence:1)]]))
+            Thread.sleep(forTimeInterval:0.075)
+            check(read(clear)==nil && reason == .poseTimeout,"Expired negative accepted")
+            check(read(hand)?.obstructed(size:19,boundary:rim)==true,"Late positive lost its veto")
+        }
         func safety()throws->PhysicalLaserFrameBroker.SafetyManifest {
             try JSONDecoder().decode(PhysicalLaserFrameBroker.SafetyManifest.self,from:
                 Data(contentsOf:output.appendingPathComponent("safety.json")))

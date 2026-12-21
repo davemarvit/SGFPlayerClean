@@ -71,6 +71,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     private var timer: DispatchSourceTimer?
     private var deviceID = ""
     private var deviceName = "Camera"
+    private let visionWarmup=BoardHandDetector.Warmup()
     private var waitingForFirstFrame = true
     private var retryPending = false
     private var stream = 0
@@ -221,6 +222,9 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             cadence=CameraProcessingCadence();feedHealth=CameraFeedHealth();lastPTS=nil
             sourceTiming=SourceTiming();supplementalAfter = -.infinity;waitingForFirstFrame=true
             status("Waiting for frames · \(deviceName)", state: .starting)
+            // Compute only, in parallel with camera negotiation. Neither
+            // capture nor publication ever waits for the warmup.
+            visionWarmup.start(stream:stream)
             captureSession.startRunning()
             // Live is reported only from a successfully converted, advancing camera frame.
         } catch {

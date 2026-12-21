@@ -36,6 +36,7 @@ final class CameraAnalysisPipeline {
     struct Input {
         var target: CGImage
         var preparedSafetyPixels: SafetyPixels? = nil
+        var earlyPose:EarlyPose?=nil
         var stationaryPlacement=false
         var inspection:StationaryScene.Request?
         var stationaryHandCapture:PhysicalLaserFrameBroker.Frame?
@@ -358,6 +359,75 @@ final class CameraAnalysisPipeline {
     // Keep the usual pose join inside one 10 Hz period. Bound the entire
     // pixel job separately for a slow fit, alignment or image conversion.
     private static let poseBudget = 0.040
+    private static let fixedPoseBudget = 0.065
+
+    // Each job owns one result. The ordinary and supplemental routes keep
+    // their separate existing Vision slots. No shared last-clear cache.
+    final class EarlyPose: @unchecked Sendable {
+        let image:CGImage
+        let frame:PhysicalLaserFrameBroker.Frame
+        let grid:BoardCalibration
+        let scope:String
+        let deadline:Double
+        private let group=DispatchGroup()
+        private var result:HandMotionPose?
+
+        init(image:CGImage,frame:PhysicalLaserFrameBroker.Frame,grid:BoardCalibration,
+                         scope:String,slot:DispatchSemaphore,fields:[String:String],
+                         detector:@escaping (CGImage,BoardCalibration)->HandMotionPose?) {
+            self.image=image;self.frame=frame;self.grid=grid;self.scope=scope
+            let launch=ProcessInfo.processInfo.systemUptime
+            deadline=launch+fixedPoseBudget
+            group.enter()
+            DispatchQueue.global(qos:.userInitiated).async { [self] in
+                let start=ProcessInfo.processInfo.systemUptime
+                if start<deadline {result=detector(image,grid)}
+                let finished=ProcessInfo.processInfo.systemUptime
+                group.leave()
+                slot.signal()
+                if CameraStageTiming.enabled {
+                    PhysicalLatencyTrace.shared?.record("camera_pose_analysis",fields:fields.merging(
+                        ["route":"direct","scheduling":"early","outcome":result==nil ? "unavailable":"completed"],
+                        uniquingKeysWith:{$1}),metrics:["launchUptime":launch,"startUptime":start,
+                            "durationSeconds":finished-start,"dispatchSeconds":start-launch])
+                }
+            }
+        }
+
+        func read(_ input:Input,aligned:BoardCalibration?,scope:String?,until:DispatchTime,
+                  unavailable:inout AnalysisUnavailable?)->HandMotionPose? {
+            guard input.target===image,frame==input.stationaryHandCapture,
+                  frame.capturedAtUptime==input.trackingTime,scope==self.scope,aligned==grid
+            else {unavailable = .poseFailed;return nil}
+            guard group.wait(timeout:until) == .success else {unavailable = .poseTimeout;return nil}
+            // A completed obstruction always vetoes. Never credit a late
+            // negative, even when the wait finds an already-signalled group.
+            if result?.obstructed(size:grid.size,boundary:input.perimeter.boundary)==true {return result}
+            guard ProcessInfo.processInfo.systemUptime<deadline,DispatchTime.now()<until else {
+                unavailable = .poseTimeout;return nil
+            }
+            if result==nil {unavailable = .poseFailed}
+            return result
+        }
+    }
+
+    // The lane has already validated the feed, ticket, epoch and exact
+    // fixed scene. Start before waiting for the conversion or pixel worker.
+    func preparingPose(_ input:Input,scope:String,supplemental:Bool)->Input {
+        guard input.checkHands,input.checkAlignment,input.trackingFresh,
+              let scene=input.inspection?.scene,let frame=input.stationaryHandCapture,
+              scene.epoch==frame.streamEpoch,scene.frameID<frame.frameID,
+              scene.captured<frame.capturedAtUptime,frame.capturedAtUptime==input.trackingTime,
+              input.originalCaptureUptime==input.trackingTime,
+              frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,wall:Date().timeIntervalSince1970)
+              else {return input}
+        let slot=supplemental ? supplementalPoseSlot:poseSlot
+        guard slot.wait(timeout:.now()) == .success else {return input}
+        var job=input
+        job.earlyPose=EarlyPose(image:input.target,frame:frame,grid:scene.grid,scope:scope,
+            slot:slot,fields:input.traceFields,detector:handPose)
+        return job
+    }
     private final class PoseReply {var pose:HandMotionPose?}
     static func freshForSafety(_ input:Input)->Bool {
         guard let t=input.originalCaptureUptime else {return false}
@@ -385,6 +455,21 @@ final class CameraAnalysisPipeline {
             return unavailable(.busy,"Previous camera analysis still in flight")
         }
         let expires=min(captured+Self.directLifetime,supplementalDeadline ?? .infinity)
+        // This queue already owns the bounded wait for pixel completion.
+        // Do not also park a pixel worker waiting for the same conversion.
+        let prepared:GrayFrame?
+        if let source=input.preparedSafetyPixels,candidate==nil {
+            let began=ProcessInfo.processInfo.systemUptime
+            prepared=source.read(for:input.target,capture:captured,before:expires)
+            if CameraStageTiming.enabled {
+                PhysicalLatencyTrace.shared?.record("camera_conversion_wait",fields:input.traceFields,
+                    metrics:["beginUptime":began,"seconds":ProcessInfo.processInfo.systemUptime-began])
+            }
+            guard prepared != nil else {
+                pixelSlot.signal()
+                return unavailable(.timeout,"Safety conversion unavailable before deadline")
+            }
+        } else {prepared=nil}
         let result=PixelResult()
         referencePreparation.beginForegroundWork()
         let work=DispatchWorkItem { [pixelSlot,poseSlot,handPose,referencePreparation] in
@@ -393,11 +478,6 @@ final class CameraAnalysisPipeline {
                 pixelSlot.signal()
             }
             guard ProcessInfo.processInfo.systemUptime<expires else {return}
-            var prepared:GrayFrame?
-            if let pixels=input.preparedSafetyPixels, candidate == nil {
-                prepared=pixels.read(for:input.target,capture:captured,before:expires)
-                guard prepared != nil else {return}
-            }
             result.analysis=Self.processed(input,safetyOnly:true,scope:scope,reusable:candidate,prepared:prepared,
                                            handPose:handPose,poseSlot:poseSlot,
                                            supplementalDeadline:supplementalDeadline,safety:{result.evidence=$0})
@@ -449,7 +529,8 @@ final class CameraAnalysisPipeline {
                              comparison: ((GrayFrame?, CameraSafety) -> Void)? = nil,
                              publish:@escaping (CameraSafety)->Void) {
         let submitted=ProcessInfo.processInfo.systemUptime
-        let job=PendingSafety(input:input,scope:scope,submitted:submitted,current:current,publish:publish,comparison:comparison)
+        let job=PendingSafety(input:preparingPose(input,scope:scope,supplemental:false),
+            scope:scope,submitted:submitted,current:current,publish:publish,comparison:comparison)
         let generation=pendingSafety.generation
         countPrimarySafety(1)
         guard pendingSafety.offer(job,generation:generation) else {
@@ -529,7 +610,8 @@ final class CameraAnalysisPipeline {
         guard deadline-submitted>=0.020,input.handTimestampSource=="cameraPresentation",
               let captured=input.originalCaptureUptime,input.checkHands,input.checkAlignment,
               input.trackingFresh,input.printedGridCheck == .disabled else {return false}
-        let job=SupplementalSafetyJob(input:input,scope:scope,capture:captured,submitted:submitted,
+        let job=SupplementalSafetyJob(input:preparingPose(input,scope:scope,supplemental:true),
+                                      scope:scope,capture:captured,submitted:submitted,
                                       deadline:deadline,current:current,publish:publish)
         safetyWorkLock.lock()
         if let active=supplementalActive {
@@ -804,18 +886,23 @@ final class CameraAnalysisPipeline {
         let reply=PoseReply()
         // Pose may finish while the fixed scene is measured. Never wait
         // beyond the original exposure deadline or the optional worker budget.
-        let poseLimit=inspection == nil ? Self.poseBudget:0.065
-        let poseBudget=max(0,min(poseLimit,min(supplementalDeadline ?? .infinity,
-            trackingTime+Self.directLifetime)-ProcessInfo.processInfo.systemUptime-0.004))
+        let early=concurrentPose ? input.earlyPose:nil
+        let poseLimit=inspection == nil ? Self.poseBudget:Self.fixedPoseBudget
+        let currentTime=ProcessInfo.processInfo.systemUptime
+        let end=min(supplementalDeadline ?? .infinity,trackingTime+Self.directLifetime)-0.004
+        let poseBudget=max(0,min(poseLimit,min(end,early?.deadline ?? .infinity)-currentTime))
         let poseDeadline=DispatchTime.now()+poseBudget
         let poseWork=DispatchWorkItem {
             defer {poseSlot?.signal()}
             reply.pose=measuredPose()
         }
-        let started=concurrentPose && poseSlot?.wait(timeout:.now()) == .success
+        let started=concurrentPose && early==nil && poseSlot?.wait(timeout:.now()) == .success
         if started {DispatchQueue.global(qos:.userInitiated).async(execute:poseWork)}
         var poseUnavailable:AnalysisUnavailable?
         func joinPose() -> HandMotionPose? {
+            if let early {
+                return early.read(input,aligned:aligned,scope:scope,until:poseDeadline,unavailable:&poseUnavailable)
+            }
             guard started else {poseUnavailable = .poseSlotBusy;return nil}
             guard poseWork.wait(timeout:poseDeadline) == .success else {poseUnavailable = .poseTimeout;return nil}
             if reply.pose==nil {poseUnavailable = .poseFailed}

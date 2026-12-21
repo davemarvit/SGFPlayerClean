@@ -1,14 +1,60 @@
+import Foundation
 import Vision
 import CoreGraphics
 
 /// A hand pose is an obstruction cue, not evidence that a legal move occurred.
 /// Vision uses bottom-left coordinates; board calibration uses top-left.
 enum BoardHandDetector {
+    // Owned by CameraCapture's serial queue. A reconnect during a slow
+    // warmup shares that initialization. It never queues another request.
+    final class Warmup {
+        private var latest:Int?
+        private let available=DispatchSemaphore(value:1)
+        private let perform:()->Void
+        init(perform:@escaping ()->Void=BoardHandDetector.initializeVision) {
+            self.perform=perform
+        }
+        @discardableResult func start(stream:Int)->Bool {
+            guard latest.map({stream>$0}) ?? true else {return false}
+            latest=stream
+            guard available.wait(timeout:.now()) == .success else {return false}
+            DispatchQueue.global(qos:.userInitiated).async { [available,perform] in
+                defer {available.signal()}
+                let start=ProcessInfo.processInfo.systemUptime
+                autoreleasepool {perform()}
+                if CameraStageTiming.enabled {
+                    PhysicalLatencyTrace.shared?.record("camera_vision_warmup",
+                        fields:["cameraStream":String(stream)],
+                        metrics:["startUptime":start,"durationSeconds":ProcessInfo.processInfo.systemUptime-start])
+                }
+            }
+            return true
+        }
+    }
+
+    private static func request()->VNDetectHumanHandPoseRequest {
+        let value=VNDetectHumanHandPoseRequest()
+        value.maximumHandCount=4
+        return value
+    }
+
+    // Use a neutral image so loading Vision need not wait for the camera's
+    // first exposure. No game, calibration, frame identity or result escapes.
+    private static func initializeVision() {
+        let flags=CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
+        guard let canvas=CGContext(data:nil,width:1920,height:1080,bitsPerComponent:8,
+            bytesPerRow:1920*4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:flags) else {return}
+        canvas.setFillColor(gray:0.5,alpha:1)
+        canvas.fill(CGRect(x:0,y:0,width:1920,height:1080))
+        guard let image=canvas.makeImage() else {return}
+        try? VNImageRequestHandler(cgImage:image,options:[:]).perform([request()])
+    }
+
     static func obstructed(image:CGImage,calibration:BoardCalibration,boundary:HandBoardBoundary?=nil)->Bool? {
         pose(image:image,calibration:calibration)?.obstructed(size:calibration.size,boundary:boundary)
     }
     static func pose(image:CGImage,calibration:BoardCalibration)->HandMotionPose? {
-        let request=VNDetectHumanHandPoseRequest();request.maximumHandCount=4
+        let request=Self.request()
         do {
             try VNImageRequestHandler(cgImage:image,options:[:]).perform([request])
             var hands=[[HandMotionPose.Point]]()
