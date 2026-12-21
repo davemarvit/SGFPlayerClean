@@ -284,6 +284,17 @@ final class CameraAnalysisPipeline {
     private let safetyWorkLock=NSLock()
     private var primarySafetyJobs=0
     private var supplementalScheduled=false
+    private let optionalWorker=DispatchQueue(label:"PhysicalGo.stationarySafety",qos:.userInitiated)
+    // Written and inspected only on the serial verdict owner.
+    private var lastPrimary:(scope:String,capture:Double)?
+    private func releaseOptional() {
+        safetyWorkLock.lock();supplementalScheduled=false;safetyWorkLock.unlock()
+    }
+    func drainSafetyForTesting() {
+        queue.sync {}
+        optionalWorker.sync {}
+        queue.sync {}
+    }
 
     var canSubmitSupplementalSafety:Bool {
         safetyWorkLock.lock();defer {safetyWorkLock.unlock()}
@@ -430,6 +441,7 @@ final class CameraAnalysisPipeline {
                 traceJob(job.input,route:"pending",outcome:"already_analyzed",submitted:submitted)
                 self.rawDetectorEntry=nil;return
             }
+            lastPrimary=(job.scope,captured)
             var input=continuing(job.input,scope:job.scope)
             if let previous=anchorContinuation,previous.scope==job.scope {
                 input.priorStationaryAnchorCheck=previous.check
@@ -466,9 +478,9 @@ final class CameraAnalysisPipeline {
     /// immutable conversion overlaps that primary, while the ordered join
     /// still sees the previous verdict and yields to any waiting primary.
     /// No pending replacement, occupancy fallback, cache write or history update.
-    /// Keep verdict application on the ordered direct lane. A soft deadline
-    /// expires before the next full capture slot and the optional inference
-    /// cannot hold either of the primary pixel/pose slots after it expires.
+    /// Snapshot and publish on the ordered lane, never wait there for the
+    /// optional inference. A later primary supersedes older clear results.
+    /// Completed vetoes still reach the owner for late-hazard handling.
     @discardableResult func submitSupplementalSafety(_ input:Input,scope:String,deadline:Double,
                                    current:@escaping ()->Bool,publish:@escaping (CameraSafety)->Void)->Bool {
         let submitted=ProcessInfo.processInfo.systemUptime
@@ -480,14 +492,12 @@ final class CameraAnalysisPipeline {
         safetyWorkLock.unlock()
         traceJob(input,route:"supplemental",outcome:"queued",submitted:submitted)
         queue.async { [self] in
-            defer {
-                safetyWorkLock.lock();supplementalScheduled=false;safetyWorkLock.unlock()
-            }
             // A primary may have been scheduled while this block waited.
             safetyWorkLock.lock();let primaryWaiting=primarySafetyJobs>0;safetyWorkLock.unlock()
             let began=ProcessInfo.processInfo.systemUptime
             guard !primaryWaiting,deadline-began>=0.018,current(),Self.freshForSafety(input),
                   let captured=input.originalCaptureUptime else {
+                releaseOptional()
                 traceJob(input,route:"supplemental",outcome:"skipped_before_analysis",submitted:submitted)
                 return
             }
@@ -498,25 +508,35 @@ final class CameraAnalysisPipeline {
             if let prepared=preparedReference,prepared.patchIdentity==snapshot.reference?.patchIdentity {
                 snapshot.reference=prepared
             }
-            // Never hold the direct lane for more than 38 ms. The primary
-            // admission and source deadline still reserve the rest of the slot.
-            let end=min(deadline,began+0.038)
-            let (evidence,processed)=directResult(snapshot,scope:scope,candidate:nil,captured:captured,
-                                                  supplementalDeadline:end)
-            let assessed=evidence.lightweightHeartbeat || evidence.handObstructed==true ||
-                evidence.exposureFailure || evidence.alignmentRejection != nil || evidence.possibleBoardShift
-            if processed != nil,assessed,current(),Self.freshForSafety(snapshot) {
-                let ready=ProcessInfo.processInfo.systemUptime
-                publish(evidence)
-                PhysicalLatencyTrace.shared?.record("camera_direct_safety_ready",fields:snapshot.traceFields.merging(
-                    evidence.handTraceFields,uniquingKeysWith:{$1}),metrics:[
-                    "queueSeconds":began-submitted,"analysisSeconds":ready-began,
-                    "captureAgeSeconds":ready-captured,"handoffSeconds":ProcessInfo.processInfo.systemUptime-ready])
-                traceJob(input,route:"supplemental",outcome:"publication_offered",submitted:submitted)
-            } else {
-                // This opportunity supplied no completed assessment. The most
-                // recent accepted observation keeps its original expiry.
-                traceJob(input,route:"supplemental",outcome:"no_completed_verdict",submitted:submitted)
+            let immutable=snapshot
+            optionalWorker.async { [self] in
+                let end=min(deadline,began+0.080)
+                let (evidence,processed)=directResult(immutable,scope:scope,candidate:nil,captured:captured,
+                                                      supplementalDeadline:end)
+                let assessed=processed != nil && (evidence.lightweightHeartbeat || evidence.handObstructed==true ||
+                    evidence.exposureFailure || evidence.alignmentRejection != nil || evidence.possibleBoardShift)
+                let completed=ProcessInfo.processInfo.systemUptime
+                queue.async { [self] in
+                    defer { releaseOptional() }
+                    guard assessed,current(),Self.freshForSafety(immutable) else {
+                        traceJob(input,route:"supplemental",outcome:"no_completed_verdict",submitted:submitted)
+                        return
+                    }
+                    let ready=ProcessInfo.processInfo.systemUptime
+                    let clear=evidence.handObstructed==false && evidence.brokerCalibration != nil &&
+                        !evidence.exposureFailure && evidence.lightingBlocked==false && !evidence.possibleBoardShift
+                    if clear && (ready>=end || lastPrimary.map({$0.scope==scope && $0.capture>=captured}) == true) {
+                        traceJob(input,route:"supplemental",outcome:"superseded_or_late_clear",submitted:submitted)
+                        return
+                    }
+                    publish(evidence)
+                    PhysicalLatencyTrace.shared?.record("camera_direct_safety_ready",fields:immutable.traceFields.merging(
+                        evidence.handTraceFields,uniquingKeysWith:{$1}),metrics:[
+                        "queueSeconds":began-submitted,"analysisSeconds":completed-began,
+                        "applyQueueSeconds":ready-completed,"captureAgeSeconds":ready-captured,
+                        "handoffSeconds":ProcessInfo.processInfo.systemUptime-ready])
+                    traceJob(input,route:"supplemental",outcome:"publication_offered",submitted:submitted)
+                }
             }
         }
         return true

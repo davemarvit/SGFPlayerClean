@@ -284,9 +284,9 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         defer {
             if let supplementalDeadline {
                 // Include the actual feed check in the budget. Back off when
-                // capture work consumes the ordered analysis reserve.
+                // capture work consumes the six ms primary reserve.
                 let finished=ProcessInfo.processInfo.systemUptime
-                if supplementalDeadline-finished<0.020 {
+                if finished>=supplementalDeadline {
                     supplementalAfter=finished+0.5
                     timing?.mark("captureOverBudget")
                 }
@@ -307,7 +307,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             : CameraFrameImage.copyForSafety(buffer,context:context)
         guard let image else {timing?.mark("detachUnavailable");return}
         timing?.mark("detach")
-        if let supplementalDeadline,supplementalDeadline-ProcessInfo.processInfo.systemUptime<0.024 {
+        if let supplementalDeadline,supplementalDeadline-ProcessInfo.processInfo.systemUptime<0.012 {
             timing?.mark("detachOverBudget");return
         }
         if pts.isValid && !pts.isIndefinite {lastPTS=pts}
@@ -324,7 +324,13 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             guard assessment.distinct,delivery.generation==deliveryGeneration else {
                 timing?.mark("repeatedOrRevoked");return
             }
-            let frame=safetyLane.submitSupplemental(image,timestamp:timestamp,deadline:supplementalDeadline,prepared:prepared)
+            guard let prepared, ProcessInfo.processInfo.systemUptime < supplementalDeadline else {
+                timing?.mark("optionalSlotUnavailable");return
+            }
+            // The next primary owns its capture slot. The optional worker can
+            // finish independently, and never uses time from a new exposure.
+            let analysisDeadline=min(timestamp.capturedAt+0.160,now+0.100)
+            let frame=safetyLane.submitSupplemental(image,timestamp:timestamp,deadline:analysisDeadline,prepared:prepared)
             timing?.mark("safetySubmit")
             recordCaptureHandoff(frame,timestamp:timestamp,fields:fields)
             return

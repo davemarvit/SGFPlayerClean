@@ -153,11 +153,14 @@ import ImageIO
             })
         let templateStamp=timestamp(),template=ticket(allocate(templateStamp))
         lane.install(.init(input:input(image,templateStamp),revision:1,ticket:template,supplementalSequence:sequence))
-        func awaitIdle() {_=pipeline.rawDetectorCacheSnapshotForTesting()}
+        func awaitIdle() {pipeline.drainSafetyForTesting()}
 
         let preparedStamp=timestamp()
         let prepared=lane.prepare(image,timestamp:preparedStamp,supplemental:true)!
-        let duplicate=CGImageSourceCreateImageAtIndex(source,0,nil)!
+        // ImageIO may return the same cached object from the same source.
+        let otherSource=CGImageSourceCreateWithURL(folder.appendingPathComponent("empty-reference.png") as CFURL,nil)!
+        let duplicate=CGImageSourceCreateImageAtIndex(otherSource,0,nil)!
+        check(duplicate !== image,"The negative control must use another CGImage")
         let readDeadline=preparedStamp.capturedAt+0.2
         check(prepared.read(for:duplicate,capture:preparedStamp.capturedAt,before:readDeadline)==nil,
               "Prepared pixels accepted a distinct image with the same contents")
