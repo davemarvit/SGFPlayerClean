@@ -1,7 +1,7 @@
 import Foundation
 
 /// Recognition demand only. No safety, control, game or shadow authority.
-/// The safety producer hands off already converted pixels after publishing.
+/// The comparison worker supplies grayscale pixels after safety publication.
 /// Comparison runs on the full recognition worker, outside the handoff lock.
 final class PlacementRecognition: @unchecked Sendable {
     typealias Broker = PhysicalLaserFrameBroker

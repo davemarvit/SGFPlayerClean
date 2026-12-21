@@ -1,5 +1,13 @@
 import Foundation
 
+protocol RimPixels {
+    subscript(index:Int)->Int {get}
+}
+private struct GrayRimPixels:RimPixels {
+    let samples:UnsafeBufferPointer<UInt8>
+    subscript(index:Int)->Int {Int(samples[index])}
+}
+
 /// Relative movement of the physical wooden rim against a fixed registered view.
 struct StationaryRim {
     struct Measurement {
@@ -15,7 +23,7 @@ struct StationaryRim {
 
         // Match the host's 1/32-pixel bilinear remap on the gray plane.
         @inline(__always)
-        func luminance(_ pixels: UnsafePointer<UInt8>, width: Int) -> Int {
+        func luminance<P:RimPixels>(_ pixels: P, width: Int) -> Int {
             let top = Int(pixels[offset])
             let bottom = Int(pixels[offset + width])
             let upper = top * 32 + (Int(pixels[offset + 1]) - top) * xFraction
@@ -48,39 +56,46 @@ struct StationaryRim {
         // The commissioned rim support distribution is defined for 19 lines.
         guard grid.size == Self.intervals + 1, reference.width >= 4, reference.height >= 4,
               reference.width <= reference.pixels.count / reference.height else { return nil }
-        let width = reference.width
-        let height = reference.height
+        guard let built=reference.pixels.withUnsafeBufferPointer({ buffer in
+            Self(width:reference.width,height:reference.height,grid:grid,pixels:GrayRimPixels(samples:buffer))
+        }) else {return nil}
+        self=built
+    }
+
+    init?(reference:StationaryPixels,grid:BoardCalibration) {
+        guard grid.size==Self.intervals+1 else {return nil}
+        self.init(width:reference.width,height:reference.height,grid:grid,pixels:reference)
+    }
+
+    private init?<P:RimPixels>(width:Int,height:Int,grid:BoardCalibration,pixels:P) {
         let extent = Double(Self.intervals)
-        let prepared = reference.pixels.withUnsafeBufferPointer { referencePixels in
-            let pixels = referencePixels.baseAddress!
-            var scratch = [Int](repeating: 0, count: Self.depthSamples)
-            return (0..<4).map { side in
-                (0..<Self.intervals).compactMap { interval -> Profile? in
-                    var samples: [Sample] = []
-                    samples.reserveCapacity(Self.depthSamples * Self.along.count)
-                    for depthIndex in 0..<Self.depthSamples {
-                        let depth = Self.depth(at: depthIndex)
-                        for offset in Self.along {
-                            let along = Double(interval) + offset
-                            let point: ImagePoint
-                            switch side {
-                            case 0: point = grid.point(col: along, row: -depth)
-                            case 1: point = grid.point(col: extent + depth, row: along)
-                            case 2: point = grid.point(col: extent - along, row: extent + depth)
-                            default: point = grid.point(col: -depth, row: extent - along)
-                            }
-                            let x = point.x * Double(width - 1)
-                            let y = point.y * Double(height - 1)
-                            guard x >= 1, x < Double(width - 2), y >= 1, y < Double(height - 2) else { return nil }
-                            let scaledX = Int((x * 32).rounded(.toNearestOrEven))
-                            let scaledY = Int((y * 32).rounded(.toNearestOrEven))
-                            samples.append(Sample(offset: (scaledY >> 5) * width + (scaledX >> 5),
-                                                  xFraction: scaledX & 31, yFraction: scaledY & 31))
+        var scratch = [Int](repeating: 0, count: Self.depthSamples)
+        let prepared = (0..<4).map { side in
+            (0..<Self.intervals).compactMap { interval -> Profile? in
+                var samples: [Sample] = []
+                samples.reserveCapacity(Self.depthSamples * Self.along.count)
+                for depthIndex in 0..<Self.depthSamples {
+                    let depth = Self.depth(at: depthIndex)
+                    for offset in Self.along {
+                        let along = Double(interval) + offset
+                        let point: ImagePoint
+                        switch side {
+                        case 0: point = grid.point(col: along, row: -depth)
+                        case 1: point = grid.point(col: extent + depth, row: along)
+                        case 2: point = grid.point(col: extent - along, row: extent + depth)
+                        default: point = grid.point(col: -depth, row: extent - along)
                         }
+                        let x = point.x * Double(width - 1)
+                        let y = point.y * Double(height - 1)
+                        guard x >= 1, x < Double(width - 2), y >= 1, y < Double(height - 2) else { return nil }
+                        let scaledX = Int((x * 32).rounded(.toNearestOrEven))
+                        let scaledY = Int((y * 32).rounded(.toNearestOrEven))
+                        samples.append(Sample(offset: (scaledY >> 5) * width + (scaledX >> 5),
+                                              xFraction: scaledX & 31, yFraction: scaledY & 31))
                     }
-                    guard let peak = Self.peak(samples, pixels: pixels, width: width, scratch: &scratch) else { return nil }
-                    return Profile(position: Double(interval) + 0.5, samples: samples, referenceDepth: peak)
                 }
+                guard let peak = Self.peak(samples, pixels: pixels, width: width, scratch: &scratch) else { return nil }
+                return Profile(position: Double(interval) + 0.5, samples: samples, referenceDepth: peak)
             }
         }
         let supported = prepared.map { Self.distributed($0.map(\.position)) }
@@ -94,42 +109,50 @@ struct StationaryRim {
     func measure(_ current: GrayFrame) -> Measurement? {
         guard current.width == width, current.height == height, current.pixels.count >= width * height else { return nil }
         return current.pixels.withUnsafeBufferPointer { buffer in
-            let pixels = buffer.baseAddress!
-            var scratch = [Int](repeating: 0, count: Self.depthSamples)
-            var offsets: [Offset] = []
-            offsets.reserveCapacity(4 * Self.intervals)
-            var axes = Set<Int>()
-            var sides = 0
-            for (side, profiles) in profiles.enumerated() {
-                guard Self.distributed(profiles.map(\.position)) else { continue }
-                let matches = profiles.compactMap { profile -> EdgeMatch? in
-                    guard let peak = Self.peak(profile.samples, pixels: pixels, width: width, scratch: &scratch) else { return nil }
-                    return EdgeMatch(position: profile.position, reference: profile.referenceDepth, current: peak)
-                }
-                // Fit both edge lines. The second fit sees only the samples
-                // that are still consistent with the first line.
-                let referenceInliers = Self.lineInliers(matches, using: \.reference)
-                let inliers = Self.lineInliers(referenceInliers, using: \.current)
-                guard Self.distributed(inliers.map(\.position)) else { continue }
-                let axis = side.isMultiple(of: 2) ? 1 : 0
-                let sign = side == 0 || side == 3 ? -1.0 : 1.0
-                axes.insert(axis)
-                sides += 1
-                for match in inliers {
-                    offsets.append(Offset(axis: axis, turn: sign * (9 - match.position),
-                                          distance: sign * (match.current - match.reference)))
-                }
-            }
-            guard axes.count == 2 else { return nil }
-            return fitMotion(offsets, sides: sides)
+            measurePixels(GrayRimPixels(samples:buffer))
         }
+    }
+
+    func measure(_ current:StationaryPixels)->Measurement? {
+        guard current.width==width,current.height==height else {return nil}
+        return measurePixels(current)
+    }
+
+    private func measurePixels<P:RimPixels>(_ pixels:P)->Measurement? {
+        var scratch = [Int](repeating: 0, count: Self.depthSamples)
+        var offsets: [Offset] = []
+        offsets.reserveCapacity(4 * Self.intervals)
+        var axes = Set<Int>()
+        var sides = 0
+        for (side, profiles) in profiles.enumerated() {
+            guard Self.distributed(profiles.map(\.position)) else { continue }
+            let matches = profiles.compactMap { profile -> EdgeMatch? in
+                guard let peak = Self.peak(profile.samples, pixels: pixels, width: width, scratch: &scratch) else { return nil }
+                return EdgeMatch(position: profile.position, reference: profile.referenceDepth, current: peak)
+            }
+            // Fit both edge lines. The second fit sees only the samples
+            // that are still consistent with the first line.
+            let referenceInliers = Self.lineInliers(matches, using: \.reference)
+            let inliers = Self.lineInliers(referenceInliers, using: \.current)
+            guard Self.distributed(inliers.map(\.position)) else { continue }
+            let axis = side.isMultiple(of: 2) ? 1 : 0
+            let sign = side == 0 || side == 3 ? -1.0 : 1.0
+            axes.insert(axis)
+            sides += 1
+            for match in inliers {
+                offsets.append(Offset(axis: axis, turn: sign * (9 - match.position),
+                                      distance: sign * (match.current - match.reference)))
+            }
+        }
+        guard axes.count == 2 else { return nil }
+        return fitMotion(offsets, sides: sides)
     }
 
     private static func depth(at index: Int) -> Double {
         0.22 + Double(index) * 0.01
     }
 
-    private static func peak(_ samples: [Sample], pixels: UnsafePointer<UInt8>, width: Int,
+    private static func peak<P:RimPixels>(_ samples: [Sample], pixels: P, width: Int,
                              scratch: inout [Int]) -> Double? {
         samples.withUnsafeBufferPointer { buffer in
             var start = 0

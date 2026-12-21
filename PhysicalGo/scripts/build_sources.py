@@ -34,7 +34,7 @@ DEPENDENCIES = {
     'Sources/BoardHandDetector.swift': ('Sources/HandMotionTiming.swift','Sources/PhysicalLatencyTrace.swift'),
     'Sources/LocalClockEngine.swift': ('Sources/HandMotionTiming.swift',),
     'Sources/RecordingRecoveryGuidance.swift': ('Sources/BoardCoordinates.swift', 'Sources/BoardOrientation.swift'),
-    'Sources/StationaryScene.swift': ('Sources/StationaryRim.swift','Sources/CameraTileDifference.swift'),
+    'Sources/StationaryScene.swift': ('Sources/StationaryPixels.swift','Sources/StationaryRim.swift','Sources/CameraTileDifference.swift'),
     'Sources/CameraAnalysisPipeline.swift': ('Sources/CameraFrameTimestamp.swift','Sources/StationaryScene.swift','Sources/BoardHandDetector.swift','Sources/HandOutlineSampling.swift','Sources/BoardAlignmentGate.swift','Sources/KnownEmptyLighting.swift','Sources/WoodenBoardPerimeter.swift','Sources/PhysicalLatencyTrace.swift'),
     'Sources/BoardVision.swift': ('Sources/BoardAppearanceDetector.swift', 'Sources/LightingCompensation.swift', 'Sources/HandMotionTiming.swift'),
     'Sources/HistoricalMoveEvidence.swift': ('Sources/BoardUncertainty.swift',),

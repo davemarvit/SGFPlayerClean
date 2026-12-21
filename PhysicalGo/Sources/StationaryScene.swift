@@ -21,6 +21,8 @@ struct StationaryScene {
     let revision:Int
     let sequence:Int?
     private let image:GrayFrame
+    private let direct:(StationaryPixels,StationaryRim)?
+    var supportsDirect:Bool {direct != nil}
     private let rim:StationaryRim
     private let centers:[Int]
     // Fixed 1080p installation. This tolerance applies only to a held cue.
@@ -46,8 +48,21 @@ struct StationaryScene {
         }
         guard !inside.isEmpty else {return nil}
         centers=inside
+        // Anchor both ends of a direct comparison to the same luminance
+        // scale, without converting the full reference a second time.
+        if sequence != nil,let source=image.cameraSource,let pixels=StationaryPixels(source),
+           let profile=StationaryRim(reference:pixels,grid:grid),
+           let check=profile.measure(pixels),check.maximumPixels<=0.5,check.residualCells<=0.025 {
+            direct=(pixels,profile)
+        } else {direct=nil}
         self.grid=grid;self.epoch=epoch;self.frameID=frameID;self.captured=captured
         self.revision=revision;self.sequence=sequence;self.image=image;self.rim=rim
+    }
+
+    func inspect(_ current:StationaryPixels)->Reading? {
+        guard let (base,profile)=direct else {return nil}
+        let score=current.difference(base,centers:centers)
+        return reading(peak:score.peak,mean:score.mean,changed:score.changed,edge:profile.measure(current))
     }
 
     func inspect(_ current:GrayFrame)->Reading? {
@@ -76,13 +91,15 @@ struct StationaryScene {
             }
         }
         if total>8*256*centers.count {changed=true}
-        let edge=rim.measure(current)
+        return reading(peak:score.peakTileMean,mean:score.mean,changed:changed,edge:rim.measure(current))
+    }
+    private func reading(peak:Double,mean:Double,changed:Bool,edge:StationaryRim.Measurement?)->Reading {
         let reason:String
         if let edge {
             if edge.residualCells>0.025 {reason="rim_disagreement"}
             else if edge.maximumPixels>Self.holdLimitPixels {reason="rim_movement"}
             else {reason=changed ? "scene_change":"stationary_scene"}
         } else {reason="rim_missing"}
-        return Reading(peak:score.peakTileMean,mean:score.mean,rim:edge,reason:reason)
+        return Reading(peak:peak,mean:mean,rim:edge,reason:reason)
     }
 }

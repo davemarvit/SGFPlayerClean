@@ -10,7 +10,7 @@ enum HandOutlineSampling {
         }
     }
 
-    static func sample(_ frame:GrayFrame,calibration:BoardCalibration,observation:BoardObservation?=nil,boundary:HandBoardBoundary?=nil)->HandOutlineFrame {
+    static func sample(_ frame:BoardPatchSource,calibration:BoardCalibration,observation:BoardObservation?=nil,boundary:HandBoardBoundary?=nil)->HandOutlineFrame {
         let n=Int((Double(calibration.size-1)+2*HandOutlineFrame.margin)*HandOutlineFrame.scale)+1
         var pixels=[HandOutlineFrame.Pixel]();pixels.reserveCapacity(n*n)
         let polygon=boundary?.vertices.map {vertex -> (Double,Double) in

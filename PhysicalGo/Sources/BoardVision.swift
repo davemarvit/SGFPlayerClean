@@ -83,7 +83,19 @@ struct BoardChroma {
     static func - (a:Self,b:Self)->Self { .init(red:a.red-b.red,green:a.green-b.green) }
 }
 
-struct GrayFrame {
+/// A current optical sample need not own a rendered recognition image.
+protocol BoardPatchSource {
+    var width:Int {get}
+    var height:Int {get}
+    func patchMean(_ p:ImagePoint)->Double?
+    func patchColor(_ p:ImagePoint)->BoardChroma?
+    func boundedHandPatch(_ p:ImagePoint,containsPixel:(Int,Int)->Bool)->(light:Double,color:BoardChroma)?
+}
+
+struct GrayFrame: BoardPatchSource {
+    // Only safety acquisition retains the detached source for a possible
+    // fixed rim. Transformed frames never inherit this association.
+    private(set) var cameraSource:CGImage?
     let width: Int
     let height: Int
     let pixels: [UInt8]
@@ -160,7 +172,7 @@ struct GrayFrame {
         self.colorBytes = colorBytes
     }
 
-    init?(image: CGImage, includeColor: Bool = true) {
+    init?(image: CGImage, includeColor: Bool = true, retainCameraSource:Bool = false) {
         let width = image.width, height = image.height
         var bytes = [UInt8](repeating: 0, count: width*height)
         let ok = bytes.withUnsafeMutableBytes { raw -> Bool in
@@ -184,6 +196,7 @@ struct GrayFrame {
             if rendered { colors = rgba }
         }
         self.init(width: width, height: height, pixels: bytes, colorBytes: colors)
+        if retainCameraSource {cameraSource=image}
     }
 
     /// Only the comparison uses this luminance scale. Camera pixels and the
@@ -800,7 +813,7 @@ enum BoardDetector {
         let gaps:[Double?], gapColors:[BoardChroma?]
         let exposureDelta:Double, uniformExposure:Bool, changed:Bool
     }
-    private static func referenceLight(_ frame:GrayFrame,_ reference:GrayFrame,
+    private static func referenceLight(_ frame:BoardPatchSource,_ reference:GrayFrame,
             _ calibration:BoardCalibration,_ referenceCalibration:BoardCalibration)->ReferenceLight {
         // Estimate modest uniform exposure drift from the wood between intersections.
         // Sampling cell centers keeps a crowded board's stones out of this estimate.
@@ -843,7 +856,7 @@ enum BoardDetector {
             changed:widespreadShift || (uniformExposure && abs(exposureDelta) > 0.08) || regionalShift)
     }
 
-    static func stableReferenceLight(frame:GrayFrame,reference:GrayFrame,calibration:BoardCalibration,
+    static func stableReferenceLight(frame:BoardPatchSource,reference:GrayFrame,calibration:BoardCalibration,
                                      referenceCalibration:BoardCalibration,
                                      checkAnchors:((Double,BoardChroma?)->Bool)?=nil)->Bool {
         guard frame.width==reference.width,frame.height==reference.height,

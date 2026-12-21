@@ -158,8 +158,12 @@ final class CameraSafetyLane: @unchecked Sendable {
     }
 
     func prepare(_ image:CGImage,timestamp:CameraFrameTimestamp,supplemental:Bool)->CameraAnalysisPipeline.SafetyPixels? {
-        guard snapshot != nil,timestamp.source=="cameraPresentation" else {return nil}
-        return pipeline.prepareSafetyPixels(image,capture:timestamp.capturedAt,supplemental:supplemental)
+        guard let configuration=snapshot,timestamp.source=="cameraPresentation" else {return nil}
+        // This hint can only defer work. Admission rechecks the scope and
+        // the exact source before using any original pixels.
+        let fixed=configuration.input.inspection != nil && configuration.activeScene?.supportsDirect==true
+        return pipeline.prepareSafetyPixels(image,capture:timestamp.capturedAt,supplemental:supplemental,
+                                            deferConversion:fixed)
     }
     var canSubmitSupplemental:Bool {
         pipeline.canSubmitSupplementalSafety && supplementalConfiguration() != nil

@@ -58,7 +58,7 @@ enum LightingCompensation {
     }
     /// Gross darkness/clipping cannot be repaired by increasing contrast. Also
     /// catches lights-out before the geometry tracker calls it a camera nudge.
-    static func exposureFailure(frame:GrayFrame,calibration:BoardCalibration)->Bool {
+    static func exposureFailure(frame:BoardPatchSource,calibration:BoardCalibration)->Bool {
         var values=[Double]()
         for r in 0..<(calibration.size-1) {for c in 0..<(calibration.size-1) {
             if let value=frame.patchMean(calibration.point(col:Double(c)+0.5,row:Double(r)+0.5)) {values.append(value)}

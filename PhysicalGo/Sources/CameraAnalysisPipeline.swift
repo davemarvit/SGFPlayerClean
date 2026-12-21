@@ -108,9 +108,10 @@ final class CameraAnalysisPipeline {
         var handDepth:Double?
         var detectedHands:Int?
         var poseReliable:Bool?
+        var usedDirectSamples=false
 
         var handTraceFields:[String:String] {
-            var fields:[String:String]=["lightweightHeartbeat":String(lightweightHeartbeat),
+            var fields:[String:String]=["directBGRA":String(usedDirectSamples),"lightweightHeartbeat":String(lightweightHeartbeat),
              "heartbeatDetail":analysisUnavailable?.rawValue ?? heartbeatDetail ?? "not_requested",
              "handReason":String((handReason ?? "unavailable").prefix(96)),
              "handEdge":handEdge.map {String($0)} ?? "none",
@@ -269,14 +270,20 @@ final class CameraAnalysisPipeline {
         private let complete = DispatchGroup()
         private var result: GrayFrame?
 
-        fileprivate init(_ image: CGImage, capture: Double, slot: DispatchSemaphore) {
+        fileprivate let deferred:Bool
+        fileprivate func matches(_ image:CGImage,_ time:Double)->Bool {
+            source === image && capture==time
+        }
+        fileprivate init(_ image: CGImage, capture: Double, slot: DispatchSemaphore?) {
+            deferred=slot==nil
             source=image
             self.capture=capture
+            guard let slot else {return}
             complete.enter()
             DispatchQueue.global(qos:.userInitiated).async { [self] in
                 defer { complete.leave(); slot.signal() }
                 guard ProcessInfo.processInfo.systemUptime < capture+CameraFrameTimestamp.safetyMaximumAge else {return}
-                result=GrayFrame(image:image)
+                result=GrayFrame(image:image,retainCameraSource:true)
             }
         }
 
@@ -290,7 +297,8 @@ final class CameraAnalysisPipeline {
     }
     private let primaryConversion=DispatchSemaphore(value:1)
     private let extraConversion=DispatchSemaphore(value:1)
-    func prepareSafetyPixels(_ image:CGImage,capture:Double,supplemental:Bool)->SafetyPixels? {
+    func prepareSafetyPixels(_ image:CGImage,capture:Double,supplemental:Bool,deferConversion:Bool=false)->SafetyPixels? {
+        if deferConversion,capture.isFinite {return SafetyPixels(image,capture:capture,slot:nil)}
         let slot=supplemental ? extraConversion:primaryConversion
         guard capture.isFinite,slot.wait(timeout:.now()) == .success else {return nil}
         return SafetyPixels(image,capture:capture,slot:slot)
@@ -491,15 +499,22 @@ final class CameraAnalysisPipeline {
         // Do not also park a pixel worker waiting for the same conversion.
         let prepared:GrayFrame?
         if let source=input.preparedSafetyPixels,candidate==nil {
-            let began=ProcessInfo.processInfo.systemUptime
-            prepared=source.read(for:input.target,capture:captured,before:expires)
-            if CameraStageTiming.enabled {
-                PhysicalLatencyTrace.shared?.record("camera_conversion_wait",fields:input.traceFields,
-                    metrics:["beginUptime":began,"seconds":ProcessInfo.processInfo.systemUptime-began])
-            }
-            guard prepared != nil else {
+            guard source.matches(input.target,captured) else {
                 pixelSlot.signal()
-                return unavailable(.timeout,"Safety conversion unavailable before deadline")
+                return unavailable(.timeout,"Mismatched safety source")
+            }
+            if source.deferred {prepared=nil}
+            else {
+                let began=ProcessInfo.processInfo.systemUptime
+                prepared=source.read(for:input.target,capture:captured,before:expires)
+                if CameraStageTiming.enabled {
+                    PhysicalLatencyTrace.shared?.record("camera_conversion_wait",fields:input.traceFields,
+                        metrics:["beginUptime":began,"seconds":ProcessInfo.processInfo.systemUptime-began])
+                }
+                guard prepared != nil else {
+                    pixelSlot.signal()
+                    return unavailable(.timeout,"Safety conversion unavailable before deadline")
+                }
             }
         } else {prepared=nil}
         let result=PixelResult()
@@ -522,6 +537,31 @@ final class CameraAnalysisPipeline {
             return unavailable(.timeout,"Camera analysis exceeded capture lifetime")
         }
         return (evidence,analysis)
+    }
+
+    // Keep the original grayscale comparison on its own ordered worker.
+    // A stalled render cannot block hand detection or build up a FIFO.
+    // Omission always requires a comparison of the exact requested frame.
+    private let comparisons=LatestCameraDelivery<()->Void>()
+    private var offeredComparison:UInt64=0 // safety owner only
+    private var takenComparison:UInt64=0 // comparison owner only
+    private let comparisonQueue=DispatchQueue(label:"PhysicalGo.cameraComparison",qos:.userInitiated)
+    private func compareAfterPublication(_ compare:@escaping (GrayFrame?,CameraSafety)->Void,
+                                         image:CGImage,frame:GrayFrame?,direct:Bool,evidence:CameraSafety) {
+        let generation=comparisons.generation
+        offeredComparison &+= 1
+        let sequence=offeredComparison
+        guard comparisons.offer({ [weak self] in
+            guard let self else {return}
+            let contiguous=self.takenComparison &+ 1 == sequence
+            self.takenComparison=sequence
+            // If a waiting comparison was replaced it may have contained
+            // a veto. Break continuity and require a full observation.
+            guard contiguous else {compare(nil,evidence);return}
+            let gray=direct ? GrayFrame(image:image,includeColor:false):frame
+            compare(gray,evidence)
+        },generation:generation) else {return}
+        comparisonQueue.async { [comparisons] in comparisons.take(generation:generation)?() }
     }
 
     private let pendingSafety=LatestCameraDelivery<PendingSafety>()
@@ -621,7 +661,10 @@ final class CameraAnalysisPipeline {
                 self.traceJob(input,route:"pending",outcome:"publication_offered",submitted:submitted)
                 // Paired replay observes the very pixels used by this verdict,
                 // after publication. No second capture or detector invocation.
-                job.comparison?(processed?.output.frame, evidence)
+                if let compare=job.comparison {
+                    compareAfterPublication(compare,image:input.target,frame:processed?.output.frame,
+                        direct:evidence.usedDirectSamples,evidence:evidence)
+                }
             } else {
                 self.traceJob(input,route:"pending",outcome:"revoked_before_publish",submitted:submitted)
             }
@@ -738,6 +781,7 @@ final class CameraAnalysisPipeline {
                 // received this frame. Fence its publication, then compare
                 // on this queue without taking time from the next check.
                 self.queue.sync {}
+                self.comparisonQueue.sync {}
                 if demand.unchanged() {
                     self.traceJob(input,route:"full",outcome:"unchanged_placement",submitted:submitted)
                     DispatchQueue.main.async {demand.omitted()}
@@ -888,12 +932,15 @@ final class CameraAnalysisPipeline {
         let trackingFresh = input.trackingFresh
         let trackingTime = input.trackingTime
         let timing=CameraStageTiming.start("camera_analysis_stages",capturedAt:input.originalCaptureUptime,fields:input.traceFields)
-        let frame=reusable?.frame ?? prepared ?? GrayFrame(image:target)
-        timing?.mark("gray")
-        let exposureFailure=frame.map {LightingCompensation.exposureFailure(frame:$0,calibration:calibration)} ?? false
+        let inspection=safetyOnly ? input.inspection:nil
+        let direct=inspection?.scene?.supportsDirect==true && scope != nil && reusable==nil &&
+            prepared==nil && input.printedGridCheck == .disabled ? StationaryPixels(target):nil
+        let frame=direct==nil ? (reusable?.frame ?? prepared ?? GrayFrame(image:target,retainCameraSource:safetyOnly)):nil
+        let samples:BoardPatchSource? = direct ?? (frame as BoardPatchSource?)
+        timing?.mark(direct==nil ? "gray":"directBGRA")
+        let exposureFailure=samples.map {LightingCompensation.exposureFailure(frame:$0,calibration:calibration)} ?? false
         timing?.mark("exposure")
         var alignmentReport:[String:Any]=["outcome":checkAlignment ? "unavailable":"tracking disabled"]
-        let inspection=safetyOnly ? input.inspection:nil
         // Verified holds stay in the original camera coordinates. Geometry
         // must be observed again below. Never re-fit a changed scene to itself.
         let aligned:BoardCalibration? = exposureFailure ? nil : inspection != nil
@@ -976,17 +1023,22 @@ final class CameraAnalysisPipeline {
             return prior.recent(before:capture,now:ProcessInfo.processInfo.systemUptime,
                                 wall:Date().timeIntervalSince1970)
         }
-        func stableScene(_ frame:GrayFrame,_ aligned:BoardCalibration,
+        func stableScene(_ samples:BoardPatchSource,_ aligned:BoardCalibration,
                          _ reference:GrayFrame,_ referenceCalibration:BoardCalibration)->Bool {
             if let inspection {
                 guard let fixed=inspection.scene,trackingManualPoints.isEmpty,
-                      input.printedGridCheck == .disabled,let verdict=fixed.inspect(frame) else {
+                      input.printedGridCheck == .disabled else {heartbeatDetail="scene_unavailable";return false}
+                let reading:StationaryScene.Reading?
+                if let direct {reading=fixed.inspect(direct)}
+                else {reading=frame.flatMap {fixed.inspect($0)}}
+                guard let verdict=reading else {
                     heartbeatDetail="scene_unavailable";return false
                 }
                 heartbeatDetail=verdict.reason
                 if CameraStageTiming.enabled {
                     PhysicalLatencyTrace.shared?.record("camera_stationary_scene",
-                        fields:input.traceFields.merging(["reason":verdict.reason,"anchor":String(fixed.frameID)],
+                        fields:input.traceFields.merging(["reason":verdict.reason,"anchor":String(fixed.frameID),
+                            "pixels":direct==nil ? "rendered":"directBGRA"],
                             uniquingKeysWith:{$1}),
                         metrics:["peak":verdict.peak,"mean":verdict.mean,
                             "maximumPixels":verdict.rim?.maximumPixels ?? -1,
@@ -994,12 +1046,13 @@ final class CameraAnalysisPipeline {
                             "sides":Double(verdict.rim?.sides ?? 0)])
                 }
                 guard verdict.stable else {return false}
-                guard BoardDetector.stableReferenceLight(frame:frame,reference:reference,
+                guard BoardDetector.stableReferenceLight(frame:samples,reference:reference,
                     calibration:aligned,referenceCalibration:referenceCalibration) else {
                     heartbeatDetail="lighting";return false
                 }
                 return true
             }
+            guard let frame else {return false}
             heartbeatDetail="lighting"
             return BoardDetector.stableReferenceLight(frame:frame,reference:reference,calibration:aligned,
                referenceCalibration:referenceCalibration,checkAnchors:{ correction,shift in
@@ -1030,9 +1083,9 @@ final class CameraAnalysisPipeline {
         if concurrentPose,heartbeatEnabled,trackingFresh,checkAlignment,!exposureFailure,
            input.originalCaptureUptime==trackingTime,input.handTimestampSource=="cameraPresentation",
            input.perimeter.failure==nil,let boundary=input.perimeter.boundary,
-           let frame,let aligned,let reference,let referenceCalibration,
-           stableScene(frame,aligned,reference,referenceCalibration) {
-            let sample=HandOutlineSampling.sample(frame,calibration:aligned,boundary:boundary)
+           let samples,let aligned,let reference,let referenceCalibration,
+           stableScene(samples,aligned,reference,referenceCalibration) {
+            let sample=HandOutlineSampling.sample(samples,calibration:aligned,boundary:boundary)
             var previousClearCapture:Double?
             let recheck:HandOutlineTracker.TextureRecheck?=inspection.map { _ in
                 .init(capturedAt:trackingTime,pose:{
@@ -1124,16 +1177,16 @@ final class CameraAnalysisPipeline {
             handTracking.reset();handOutline = .init(obstructed:nil,reason:failure)
         } else if concurrentPose,handPose==nil {
             handOutline=handTracking.interruptWithdrawal()
-        } else if input.checkHands,input.trackingFresh,let frame,!exposureFailure,
+        } else if input.checkHands,input.trackingFresh,let samples,!exposureFailure,
            supplementalDeadline == nil || heartbeat,
            aligned != nil || BoardAlignmentGate.likelyObstruction(alignmentReport) {
             let emptyReference:HandOutlineTracker.EmptyReference?
             if aligned != nil,lightingBlocked==false,input.originalCaptureUptime==trackingTime,
                input.handTimestampSource=="cameraPresentation",let reference,let grid=referenceCalibration,
-               grid.size==calibration.size,reference.width==frame.width,reference.height==frame.height {
+               grid.size==calibration.size,reference.width==samples.width,reference.height==samples.height {
                 emptyReference=HandOutlineSampling.emptyReference(reference,grid:grid)
             } else {emptyReference=nil}
-            handOutline=handTracking.observe(heartbeatSample ?? HandOutlineSampling.sample(frame,calibration:aligned ?? calibration,observation:rawResult,boundary:input.perimeter.boundary),
+            handOutline=handTracking.observe(heartbeatSample ?? HandOutlineSampling.sample(samples,calibration:aligned ?? calibration,observation:rawResult,boundary:input.perimeter.boundary),
                 pose:handPose,at:trackingTime,source:input.handTimestampSource,emptyReference:emptyReference,
                 requireResolvedPose:scope != nil)
         } else {handTracking.reset();handOutline=nil}
@@ -1215,7 +1268,8 @@ final class CameraAnalysisPipeline {
             safety?(.init(aligned:nil,handObstructed:handObstructed==true ? true:nil,
                 exposureFailure:exposureFailure,lightingBlocked:nil,alignmentRejection:"unresolved_stationary_fit",
                 possibleBoardShift:possibleBoardShift,heartbeatDetail:heartbeatDetail,
-                poseUnavailable:poseUnavailable,handReason:inspection==nil ? "Unresolved stationary landmarks":"Stationary scene withheld: "+heartbeatDetail))
+                poseUnavailable:poseUnavailable,handReason:inspection==nil ? "Unresolved stationary landmarks":"Stationary scene withheld: "+heartbeatDetail,
+                usedDirectSamples:direct != nil))
         } else {
             safety?(.init(aligned:aligned,handObstructed:handObstructed,
                           exposureFailure:exposureFailure,lightingBlocked:lightingBlocked,
@@ -1227,7 +1281,8 @@ final class CameraAnalysisPipeline {
                           poseUnavailable:poseUnavailable,quietOutlineForPoseWait:quietOutlineForPoseWait,
                           handExit:handOutline?.estimate,handReason:handOutline?.reason,
                           handEdge:handOutline?.edge,handDepth:handOutline?.depth,
-                          detectedHands:handPose?.hands.count,poseReliable:handPose?.reliable))
+                          detectedHands:handPose?.hands.count,poseReliable:handPose?.reliable,
+                          usedDirectSamples:direct != nil))
         }
         timing?.mark("safetyDispatch");timing?.finish()
         // A pending safety job does no presentation work.
