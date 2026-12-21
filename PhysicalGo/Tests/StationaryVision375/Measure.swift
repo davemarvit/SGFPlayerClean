@@ -53,6 +53,10 @@ func variant(_ image:CGImage,_ dx:Double=0,_ dy:Double=0,_ degrees:Double=0,_ sh
     for (name,v) in [("hand",loadFrames(challenge:true)),("stone",loadFrames(point:point,change:true,maximum:3)),("lost",loadFrames(maximum:3))] {
         for (i,f) in v.enumerated(){cases.append((name,i,CameraFrameImage.copyBGRA(f)!))}
     }
+    if mode=="audit" {
+        trials.controls(cases.filter{["quiet","shade","hand","stone","lost"].contains($0.0)},audit:true)
+        return
+    }
     if mode=="controls" {trials.controls(cases);return}
     for (kind,i,cg) in cases {autoreleasepool {
         let a=now()

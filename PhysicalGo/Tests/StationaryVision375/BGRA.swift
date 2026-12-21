@@ -43,8 +43,8 @@ final class BGRA {
         for y in stride(from:0,through:height-16,by:16) {
             for x in stride(from:0,through:width-16,by:16) {
                 var sum=0
-                for j in stride(from:y+1,to:y+16,by:4) {
-                    for i in stride(from:x+1,to:x+16,by:4) {
+                for j in stride(from:y+1,to:y+16,by:2) {
+                    for i in stride(from:x+1,to:x+16,by:2) {
                         let k=(j*width+i)*4
                         sum+=max(abs(Int(bytes[k])-Int(base.bytes[k])),
                                  abs(Int(bytes[k+1])-Int(base.bytes[k+1])),
@@ -57,19 +57,19 @@ final class BGRA {
         // Same spatial support as StationaryScene. Every sampled color
         // channel contributes. Single edges can fluctuate independently.
         var changed=false
-        if peak>18*16 {
+        if peak>18*64 {
             for i in sums.indices where i%columns>0 && i>=columns {
-                if sums[i]+sums[i-1]+sums[i-columns]+sums[i-columns-1]>36*16*4 {changed=true;break}
+                if sums[i]+sums[i-1]+sums[i-columns]+sums[i-columns-1]>36*64*4 {changed=true;break}
                 if i%columns>=3 && i>=columns*3 {
                     var area=0
                     for j in 0..<4 {
                         let k=i-j*columns
                         area+=sums[k]+sums[k-1]+sums[k-2]+sums[k-3]
                     }
-                    if area>18*16*16 {changed=true;break}
+                    if area>18*64*16 {changed=true;break}
                 }
             }
         }
-        return (Double(peak)/16,Double(total)/Double(tiles*16),changed)
+        return (Double(peak)/64,Double(total)/Double(tiles*64),changed)
     }
 }

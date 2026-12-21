@@ -18,8 +18,9 @@ struct Trials {
         }
         return lane
     }
-    func controls(_ cases:[(String,Int,CGImage)]) {
-        for route in ["old","warp","rim"] {
+    func controls(_ cases:[(String,Int,CGImage)],audit:Bool=false) {
+        let full=Audit(ctx)
+        for route in (audit ? ["rim","warp"] : ["old","warp","rim"]) {
             let lane=setup(route)
             var state=lane.outline
             var checked=now()
@@ -28,11 +29,13 @@ struct Trials {
                 // Each perturbation branches from a recent independently
                 // checked reference. Never reuse an expired tracker snapshot.
                 if now()-checked>0.24 {
-                    for _ in 0..<5 {_=lane.inspect(lit,route,now()-0.035,wall()-0.035,nil)}
+                    for _ in 0..<6 {_=lane.inspect(lit,route,now()-0.035,wall()-0.035,nil)}
                     state=lane.outline
                     checked=now()
                 }
-                var r=lane.inspect(cg,route,now()-0.035,wall()-0.035,nil)
+                let stamp=now()-0.035
+                var r=lane.inspect(cg,route,stamp,wall()-0.035,nil)
+                if audit && !(r["pass"] as! Bool) {r["full"]=full.check(cg,stamp,r)}
                 r["kind"]=kind;r["id"]=id;output(r)
             }}
         }
