@@ -62,7 +62,8 @@ final class CameraSafetyLane: @unchecked Sendable {
     /// capture gate waits. No Main, recognition, shadow, clock or PNG delivery.
     @discardableResult func submitSupplemental(_ image:CGImage,timestamp:CameraFrameTimestamp,
                                                deadline:Double)->PhysicalLaserFrameBroker.Frame? {
-        guard let configuration=supplementalConfiguration(),let sequence=configuration.supplementalSequence,
+        guard canSubmitSupplemental,timestamp.capturedAtUnix?.isFinite==true,
+              let configuration=supplementalConfiguration(),let sequence=configuration.supplementalSequence,
               let publishSupplemental,
               image.width==configuration.input.target.width,image.height==configuration.input.target.height else {return nil}
         let now=ProcessInfo.processInfo.systemUptime,wall=Date().timeIntervalSince1970

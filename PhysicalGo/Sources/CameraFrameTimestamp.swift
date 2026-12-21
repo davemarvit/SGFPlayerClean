@@ -11,7 +11,7 @@ struct CameraFrameTimestamp:Codable {
         self.presentationSeconds=presentationSeconds;self.capturedAtUnix=capturedAtUnix
     }
     static func make(_ sample:CMSampleBuffer,clock:CMClock?,arrival:Double,
-                     arrivalWall:Double)->Self {
+                     arrivalWall:Double?=nil)->Self {
         let pts=CMSampleBufferGetPresentationTimeStamp(sample)
         if let clock,pts.isNumeric {
             let host=CMClockGetHostTimeClock()
@@ -26,7 +26,7 @@ struct CameraFrameTimestamp:Codable {
             if age.isFinite,age>=0 {
                 let captured=uptime-age
                 return .init(capturedAt:captured,arrivedAt:arrival,source:"cameraPresentation",
-                    presentationSeconds:CMTimeGetSeconds(pts),capturedAtUnix:arrivalWall-(arrival-captured))
+                    presentationSeconds:CMTimeGetSeconds(pts),capturedAtUnix:arrivalWall.map {$0-(arrival-captured)})
             }
         }
         return .init(capturedAt:arrival,arrivedAt:arrival,source:"callback",presentationSeconds:pts.isNumeric ? CMTimeGetSeconds(pts):nil,capturedAtUnix:arrivalWall)

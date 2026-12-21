@@ -119,7 +119,8 @@ import ImageIO
         let blockedPose=DispatchSemaphore(value:0),releasePose=DispatchSemaphore(value:0)
         func independentImage()->CGImage {
             let independent=CGImageSourceCreateWithURL(folder.appendingPathComponent("empty-reference.png") as CFURL,nil)!
-            return CGImageSourceCreateImageAtIndex(independent,0,nil)!
+            return CGImageSourceCreateImageAtIndex(independent,0,
+                [kCGImageSourceShouldCacheImmediately:true] as CFDictionary)!
         }
         let slowImage=independentImage(),hazardImage=independentImage()
         check(image !== slowImage && image !== hazardImage && slowImage !== hazardImage,
