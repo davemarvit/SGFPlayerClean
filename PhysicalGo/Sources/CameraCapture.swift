@@ -254,7 +254,8 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard output === currentOutput, health.active else { return }
-        let now=ProcessInfo.processInfo.systemUptime,wall=Date().timeIntervalSince1970
+        // Read wall time first so a preempted pair tightens wall-clock age.
+        let wall=Date().timeIntervalSince1970,now=ProcessInfo.processInfo.systemUptime
         let deliveryGeneration=delivery.generation
         let pts=CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
         let timestamp=CameraFrameTimestamp.make(sampleBuffer,clock:session?.synchronizationClock,arrival:now,arrivalWall:wall)

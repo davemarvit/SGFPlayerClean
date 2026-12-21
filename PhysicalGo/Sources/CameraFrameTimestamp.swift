@@ -11,14 +11,16 @@ struct CameraFrameTimestamp:Codable {
         self.presentationSeconds=presentationSeconds;self.capturedAtUnix=capturedAtUnix
     }
     static func make(_ sample:CMSampleBuffer,clock:CMClock?,arrival:Double,
-                     arrivalWall:Double=Date().timeIntervalSince1970)->Self {
+                     arrivalWall:Double)->Self {
         let pts=CMSampleBufferGetPresentationTimeStamp(sample)
         if let clock,pts.isNumeric {
             let host=CMClockGetHostTimeClock()
             let converted=CMSyncConvertTime(pts,from:clock,to:host)
+            // Sample uptime before reading the host clock. A preemption
+            // between the reads can make this exposure older, never newer.
+            let uptime=ProcessInfo.processInfo.systemUptime
             let hostNow=CMClockGetTime(host)
             let age=CMTimeGetSeconds(CMTimeSubtract(hostNow,converted))
-            let uptime=ProcessInfo.processInfo.systemUptime
             // A delayed frame remains old. Replacing a valid stale capture
             // time with callback arrival would defeat downstream freshness gates.
             if age.isFinite,age>=0 {

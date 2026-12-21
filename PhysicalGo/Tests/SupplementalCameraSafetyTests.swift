@@ -117,8 +117,13 @@ import ImageIO
         // past budget and inject a hazard. This is not a camera/pose benchmark.
         let pending=DispatchSemaphore(value:0),received=DispatchSemaphore(value:0)
         let blockedPose=DispatchSemaphore(value:0),releasePose=DispatchSemaphore(value:0)
-        let slowImage=CGImageSourceCreateImageAtIndex(source,0,nil)!
-        let hazardImage=CGImageSourceCreateImageAtIndex(source,0,nil)!
+        func independentImage()->CGImage {
+            let independent=CGImageSourceCreateWithURL(folder.appendingPathComponent("empty-reference.png") as CFURL,nil)!
+            return CGImageSourceCreateImageAtIndex(independent,0,nil)!
+        }
+        let slowImage=independentImage(),hazardImage=independentImage()
+        check(image !== slowImage && image !== hazardImage && slowImage !== hazardImage,
+            "Fixture controls need distinct CGImage objects")
         let pipeline=CameraAnalysisPipeline(handPose:{photo,_ in
             if photo === slowImage {
                 blockedPose.signal()
@@ -132,7 +137,10 @@ import ImageIO
         var extraReceived:[PhysicalLaserFrameBroker.Frame]=[]
         var extraVerdicts:[CameraAnalysisPipeline.CameraSafety]=[]
         var ages:[Double]=[]
-        let lane=CameraSafetyLane(pipeline:pipeline,broker:broker,publish:{_,_,_,_ in pending.signal()},
+        var primaryVerdict:CameraAnalysisPipeline.CameraSafety?
+        let lane=CameraSafetyLane(pipeline:pipeline,broker:broker,publish:{_,evidence,_,_ in
+                primaryVerdict=evidence;pending.signal()
+            },
             publishSupplemental:{photo,ticket,evidence,calibration,sequence,done in
                 defer {done()}
                 extraReceived.append(ticket.frame)
@@ -146,11 +154,14 @@ import ImageIO
         lane.install(.init(input:input(image,templateStamp),revision:1,ticket:template,supplementalSequence:sequence))
         func awaitIdle() {_=pipeline.rawDetectorCacheSnapshotForTesting()}
         // Seed history through the same production primary route.
-        for _ in 0..<5 {
+        for _ in 0..<12 {
             lane.submit(image,timestamp:timestamp())
             check(pending.wait(timeout:.now()+2) == .success,"Primary history failed to publish")
             awaitIdle()
+            if primaryVerdict?.lightweightHeartbeat==true && primaryVerdict?.handObstructed==false {break}
+            Thread.sleep(forTimeInterval:0.045)
         }
+        check(primaryVerdict?.handObstructed==false,"Primary fixture never established hand history")
         func supplemental(_ photo:CGImage)->PhysicalLaserFrameBroker.Frame? {
             lane.submitSupplemental(photo,timestamp:timestamp(age:0.040),
                 deadline:ProcessInfo.processInfo.systemUptime+0.052)
@@ -165,17 +176,23 @@ import ImageIO
             if received.wait(timeout:.now()) == .success {
                 completed+=1
                 check(extraReceived.last==frame,"Supplemental verdict changed exposure")
-                check(extraVerdicts.last?.lightweightHeartbeat==true &&
-                      extraVerdicts.last?.handObstructed==false &&
-                      extraVerdicts.last?.lightingBlocked==false,"Clear view did not pass normal safety checks")
+                let verdict=extraVerdicts.last!
+                if verdict.handObstructed==false {
+                    check(verdict.lightweightHeartbeat && verdict.lightingBlocked==false,
+                          "Clear view skipped a normal safety check")
+                } else {
+                    check(verdict.handObstructed==nil && verdict.poseUnavailable != nil,
+                          "Clear fixture produced an unexpected hazard: \(verdict.handTraceFields)")
+                }
             }
         }
-        check(completed>0,"No supplemental analysis fit its budget")
+        let validCount=extraVerdicts.filter {$0.handObstructed==false && $0.lightingBlocked==false}.count
+        check(validCount>0,"No supplemental clear analysis fit its budget")
         broker.flushForTesting()
         let unchanged=try optical()
         check(unchanged.frame.frameID>=previousOptical.frame.frameID &&
               !extraReceived.contains(unchanged.frame),"Supplemental analysis changed optical provenance")
-        print("Fixture clear jobs completed \(completed)/20, capture age ms min \(ages.min()!*1000), max \(ages.max()!*1000)")
+        print("Fixture qualified clear jobs \(validCount)/20, completed verdicts \(completed)/20, capture age ms min \(ages.min()!*1000), max \(ages.max()!*1000)")
         check(supplemental(hazardImage) != nil,"Hazard exposure was not admitted")
         awaitIdle()
         check(received.wait(timeout:.now()) == .success && extraVerdicts.last?.handObstructed==true,
