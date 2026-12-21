@@ -148,7 +148,7 @@ import ImageIO
             let clear=task(.init(hands:[]))
             func read(_ job:CameraAnalysisPipeline.EarlyPose,_ scope:String="one")->HandMotionPose? {
                 reason=nil
-                return job.read(value,aligned:calibration,scope:scope,until:.now()+0.2,unavailable:&reason)
+                return job.read(value,aligned:calibration,scope:scope,until:.now()+0.2,validBefore:frame.capturedAtUptime+0.246,unavailable:&reason)
             }
             check(read(clear)?.hands.isEmpty==true && reason==nil,"Current clear did not join")
             check(read(clear,"two")==nil && reason == .poseFailed,"Cross-scope reuse")
@@ -159,13 +159,24 @@ import ImageIO
             check(read(clear)==nil,"Wrong image reused pose")
             value.target=image
             check(read(task(nil))==nil && reason == .poseFailed,"Unavailable pose cleared")
-            check(clear.read(value,aligned:nil,scope:"one",until:.now()+0.2,unavailable:&reason)==nil &&
+            check(clear.read(value,aligned:nil,scope:"one",until:.now()+0.2,validBefore:frame.capturedAtUptime+0.246,unavailable:&reason)==nil &&
                   reason == .poseFailed,"Missing alignment cleared")
             let hand=task(.init(hands:[[.init(id:"finger",x:8,y:8,confidence:1)]]))
-            Thread.sleep(forTimeInterval:0.075)
-            check(read(clear)==nil && reason == .poseTimeout,"Expired negative accepted")
+            let slow=CameraAnalysisPipeline.EarlyPose(image:image,frame:frame,grid:calibration,
+                scope:"one",slot:slot,fields:[:],detector:{_,_ in
+                    Thread.sleep(forTimeInterval:0.071)
+                    return .init(hands:[])
+                })
+            Thread.sleep(forTimeInterval:0.080)
+            check(clear.read(value,aligned:calibration,scope:"one",until:.now(),
+                validBefore:frame.capturedAtUptime+0.246,unavailable:&reason)?.hands.isEmpty==true,
+                "Timely same-frame pose discarded while pixels finished")
+            check(clear.read(value,aligned:calibration,scope:"one",until:.now(),
+                validBefore:ProcessInfo.processInfo.systemUptime,unavailable:&reason)==nil &&
+                reason == .poseTimeout,"Expired worker accepted a negative")
+            check(read(slow)==nil && reason == .poseTimeout,"Late inference accepted")
             check(read(hand)?.obstructed(size:19,boundary:rim)==true,"Late positive lost its veto")
-            check(hand.read(value,aligned:nil,scope:"one",until:.now()+0.2,unavailable:&reason)?
+            check(hand.read(value,aligned:nil,scope:"one",until:.now()+0.2,validBefore:frame.capturedAtUptime+0.246,unavailable:&reason)?
                 .obstructed(size:19,boundary:rim)==true,"Failed alignment concealed a hand")
         }
         func safety()throws->PhysicalLaserFrameBroker.SafetyManifest {

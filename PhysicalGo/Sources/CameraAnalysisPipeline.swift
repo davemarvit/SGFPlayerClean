@@ -370,6 +370,7 @@ final class CameraAnalysisPipeline {
         let scope:String
         let deadline:Double
         private let group=DispatchGroup()
+        private var completedAt=Double.infinity
         private var result:HandMotionPose?
 
         init(image:CGImage,frame:PhysicalLaserFrameBroker.Frame,grid:BoardCalibration,
@@ -383,6 +384,7 @@ final class CameraAnalysisPipeline {
                 let start=ProcessInfo.processInfo.systemUptime
                 if start<deadline {result=detector(image,grid)}
                 let finished=ProcessInfo.processInfo.systemUptime
+                completedAt=finished
                 group.leave()
                 slot.signal()
                 if CameraStageTiming.enabled {
@@ -395,16 +397,20 @@ final class CameraAnalysisPipeline {
         }
 
         func read(_ input:Input,aligned:BoardCalibration?,scope:String?,until:DispatchTime,
+                  validBefore:Double,
                   unavailable:inout AnalysisUnavailable?)->HandMotionPose? {
             guard input.target===image,frame==input.stationaryHandCapture,
                   frame.capturedAtUptime==input.trackingTime,scope==self.scope
             else {unavailable = .poseFailed;return nil}
             guard group.wait(timeout:until) == .success else {unavailable = .poseTimeout;return nil}
-            // A completed obstruction always vetoes. Never credit a late
-            // negative, even when the wait finds an already-signalled group.
+            // Wait only for inference, never longer than its 65 ms window.
+            // An on-time result can already be ready while pixel work finishes.
+            // Collection remains subject to the original worker and frame clocks.
             if result?.obstructed(size:grid.size,boundary:input.perimeter.boundary)==true {return result}
             guard aligned==grid else {unavailable = .poseFailed;return nil}
-            guard ProcessInfo.processInfo.systemUptime<deadline,DispatchTime.now()<until else {
+            let collected=ProcessInfo.processInfo.systemUptime
+            guard completedAt<deadline,collected<validBefore,
+                  frame.freshPresentation(now:collected,wall:Date().timeIntervalSince1970) else {
                 unavailable = .poseTimeout;return nil
             }
             if result==nil {unavailable = .poseFailed}
@@ -907,7 +913,7 @@ final class CameraAnalysisPipeline {
         var poseUnavailable:AnalysisUnavailable?
         func joinPose() -> HandMotionPose? {
             if let early {
-                return early.read(input,aligned:aligned,scope:scope,until:poseDeadline,unavailable:&poseUnavailable)
+                return early.read(input,aligned:aligned,scope:scope,until:poseDeadline,validBefore:end,unavailable:&poseUnavailable)
             }
             guard started else {poseUnavailable = .poseSlotBusy;return nil}
             guard poseWork.wait(timeout:poseDeadline) == .success else {poseUnavailable = .poseTimeout;return nil}
