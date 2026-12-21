@@ -1,0 +1,75 @@
+@testable import PhysicalGoTestRuntime
+import Foundation
+import CoreGraphics
+// Only the detached BGRA fixture format is accepted. The provider owns the bytes.
+final class BGRA {
+    private let storage:CFData
+    private let bytes:UnsafePointer<UInt8>
+    let width:Int,height:Int,count:Int
+    init?(_ cg:CGImage) {
+        width=cg.width;height=cg.height;count=width*height
+        guard width==1920,height==1080,cg.bitsPerComponent==8,cg.bitsPerPixel==32,
+              cg.bytesPerRow==width*4,cg.alphaInfo == .premultipliedFirst,
+              cg.bitmapInfo.contains(.byteOrder32Little),let data=cg.dataProvider?.data,
+              CFDataGetLength(data)==count*4,let start=CFDataGetBytePtr(data) else {return nil}
+        storage=data;bytes=start
+    }
+    func read<T>(_ f:(BGRA)->T)->T {f(self)}
+    // Sparse, integer luminance at the actual edge and hand sample coordinates.
+    @inline(__always) subscript(_ i:Int)->Int {
+        let p=bytes+4*i
+        return (29*Int(p[0])+150*Int(p[1])+77*Int(p[2])+128)>>8
+    }
+    func boundedHandPatch(_ p:ImagePoint,containsPixel:(Int,Int)->Bool)->(light:Double,color:BoardChroma)? {
+        guard p.x.isFinite,p.y.isFinite,(0...1).contains(p.x),(0...1).contains(p.y) else {return nil}
+        let x=Int((p.x*Double(width-1)).rounded()),y=Int((p.y*Double(height-1)).rounded())
+        var light=0,r=0,g=0,b=0,n=0
+        for j in max(0,y-1)...min(y+1,height-1){for i in max(0,x-1)...min(x+1,width-1) where containsPixel(i,j) {
+            let k=j*width+i
+            light+=self[k];b+=Int(bytes[4*k]);g+=Int(bytes[4*k+1]);r+=Int(bytes[4*k+2]);n+=1
+        }}
+        let total=Double(r+g+b)
+        guard n>=4,total>Double(n)*255*0.12 else {return nil}
+        return (Double(light)/Double(n*255),.init(red:Double(r)/total-1/3,green:Double(g)/total-1/3))
+    }
+    func patchMean(_ p:ImagePoint)->Double? {boundedHandPatch(p){_,_ in true}?.light}
+    func patchColor(_ p:ImagePoint)->BoardChroma? {boundedHandPatch(p){_,_ in true}?.color}
+    // Read samples directly in each 16x16 tile across the whole view.
+    // Check all color channels to retain changes of hue at the same brightness.
+    func difference(_ base:BGRA)->(peak:Double,mean:Double,changed:Bool) {
+        var sums=[Int]();sums.reserveCapacity(8160)
+        let columns=width/16
+        var peak=0,total=0,tiles=0
+        for y in stride(from:0,through:height-16,by:16) {
+            for x in stride(from:0,through:width-16,by:16) {
+                var sum=0
+                for j in stride(from:y+1,to:y+16,by:4) {
+                    for i in stride(from:x+1,to:x+16,by:4) {
+                        let k=(j*width+i)*4
+                        sum+=max(abs(Int(bytes[k])-Int(base.bytes[k])),
+                                 abs(Int(bytes[k+1])-Int(base.bytes[k+1])),
+                                 abs(Int(bytes[k+2])-Int(base.bytes[k+2])))
+                    }
+                }
+                sums.append(sum);peak=max(peak,sum);total+=sum;tiles+=1
+            }
+        }
+        // Same spatial support as StationaryScene. Every sampled color
+        // channel contributes. Single edges can fluctuate independently.
+        var changed=false
+        if peak>18*16 {
+            for i in sums.indices where i%columns>0 && i>=columns {
+                if sums[i]+sums[i-1]+sums[i-columns]+sums[i-columns-1]>36*16*4 {changed=true;break}
+                if i%columns>=3 && i>=columns*3 {
+                    var area=0
+                    for j in 0..<4 {
+                        let k=i-j*columns
+                        area+=sums[k]+sums[k-1]+sums[k-2]+sums[k-3]
+                    }
+                    if area>18*16*16 {changed=true;break}
+                }
+            }
+        }
+        return (Double(peak)/16,Double(total)/Double(tiles*16),changed)
+    }
+}
