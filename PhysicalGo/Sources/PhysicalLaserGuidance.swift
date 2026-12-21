@@ -409,9 +409,18 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
     func receiveSupplementalSafety(_ image:CGImage,ticket:PhysicalLaserFrameBroker.WorkerTicket,
         evidence:CameraAnalysisPipeline.CameraSafety,calibration:BoardCalibration,sequence:Int,done:@escaping ()->Void) {
         guard automatic else {done();return}
+        let queued=uptime()
         queue.async { [self] in
-            defer {done()}
-            let frame=ticket.frame
+            let began=uptime(),frame=ticket.frame
+            var outcome="scope_or_expiry"
+            defer {
+                PhysicalLatencyTrace.shared?.record("laser_stationary_safety_control",fields:[
+                    "frameID":String(frame.frameID),"streamEpoch":frame.streamEpoch.uuidString,
+                    "stationaryCueSequence":String(sequence),"outcome":outcome],metrics:[
+                        "queueSeconds":began-queued,"controlSeconds":uptime()-began,
+                        "captureAgeSeconds":uptime()-frame.capturedAtUptime])
+                done()
+            }
             func current()->Bool {
                 coordinator.localCueEligible && coordinator.sequence==sequence &&
                     frame.streamEpoch==coordinator.streamEpoch && ticket.context==coordinator.cameraContext &&
@@ -422,6 +431,7 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
             guard current() else {return}
             if let change=dotMonitor.observe(image,frame:frame,context:ticket.context,calibration:calibration) {
                 send([.dotChanged(change)])
+                outcome="dot_changed"
                 return
             }
             guard current() else {return}
@@ -433,6 +443,7 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
             // Preserve even a veto which just changed the request revision.
             // Advancing a clear lease requires the original stationary scope.
             guard !valid || evidence.handObstructed != false || current() else {return}
+            outcome="verdict_applied"
             let receipt=dotMonitor.receipt(frame:frame,context:ticket.context,now:uptime())
             frames.offerStationarySafety(image,ticket:ticket,evidence:evidence,
                 calibration:calibration,producer:producer,sequence:sequence,dot:receipt)

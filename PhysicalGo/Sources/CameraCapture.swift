@@ -24,6 +24,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     private let delivery=LatestCameraDelivery<Delivery>()
     private var lastPTS: CMTime?
     private var sourceTiming=SourceTiming()
+    private var supplementalAfter = -Double.infinity
     private struct SourceTiming {
         var began:Double?
         var previousArrival:Double?
@@ -205,7 +206,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             }
             captureSession.commitConfiguration()
             cadence=CameraProcessingCadence();feedHealth=CameraFeedHealth();lastPTS=nil
-            sourceTiming=SourceTiming();waitingForFirstFrame=true
+            sourceTiming=SourceTiming();supplementalAfter = -.infinity;waitingForFirstFrame=true
             status("Waiting for frames · \(deviceName)", state: .starting)
             captureSession.startRunning()
             // Live is reported only from a successfully converted, advancing camera frame.
@@ -267,15 +268,25 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         if primary {
             safetyLane=nil;supplementalDeadline=nil
         } else {
-            guard laserGuidance,!waitingForFirstFrame,timestamp.source=="cameraPresentation",
-                  (0..<0.110).contains(now-timestamp.capturedAt),
+            // Bound CPU copies to the tested 1080p pixel count and shed
+            // occasional slow capture work for the next half-second.
+            let height=CVPixelBufferGetHeight(buffer)
+            guard laserGuidance,!waitingForFirstFrame,now>=supplementalAfter,
+                  height>0,CVPixelBufferGetWidth(buffer)<=2_073_600/height,
+                  timestamp.source=="cameraPresentation",(0..<0.110).contains(now-timestamp.capturedAt),
                   let lane=currentSafetyLane(),lane.canSubmitSupplemental,
                   let deadline=cadence.claimSupplementalDeadline(at:now) else {return}
             safetyLane=lane;supplementalDeadline=deadline
         }
         let fields=["cameraStream":String(stream),"captureRoute":primary ? "full":"supplemental"]
         let timing=CameraStageTiming.start("camera_capture_stages",capturedAt:timestamp.capturedAt,fields:fields)
-        defer {timing?.finish()}
+        defer {
+            if !primary,ProcessInfo.processInfo.systemUptime-now>0.010 {
+                supplementalAfter=now+0.5
+                timing?.mark("captureOverBudget")
+            }
+            timing?.finish()
+        }
         if timing != nil {
             var metrics=["captureUptime":timestamp.capturedAt,"delegateEntryUptime":now,
                          "captureToDelegateSeconds":now-timestamp.capturedAt]
@@ -294,6 +305,9 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         } else {image=nil}
         guard let image else {timing?.mark("detachUnavailable");return}
         timing?.mark("detach")
+        if let supplementalDeadline,supplementalDeadline-ProcessInfo.processInfo.systemUptime<0.024 {
+            timing?.mark("detachOverBudget");return
+        }
         if pts.isValid && !pts.isIndefinite {lastPTS=pts}
         guard let sample=CameraFeedHealth.Sample.measure(image) else {return}
         timing?.mark("feedHealthMeasure")

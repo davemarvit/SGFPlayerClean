@@ -56,6 +56,11 @@ import Foundation
         try check(!live.publish(safety + Data(" ".utf8), on: .safety), "oversized outbound payload rejected")
         try check(host.receive().bytes == safetyHeader + Data("null".utf8), "oversized outbound payload invalidates channel")
         try check(!live.publish(status, on: .status), "native cannot send status")
+        let stationarySafety = Data(#"{ "stationaryCueSequence": 15, "producer": "217C5B5C-86A7-4869-8482-F7A19DD76A2C" }"#.utf8)
+        try check(live.publish(stationarySafety, on: .stationarySafety), "stationary safety sent on its own channel")
+        let stationaryDatagram = try host.receive()
+        try check(stationaryDatagram.bytes == Data("PG1\nstationarySafety\n".utf8) + stationarySafety &&
+                  stationaryDatagram.path == nativePath, "stationary safety preserved channel and owning request")
 
         let maximumStatus = statusPacket + Data(repeating: 0x20, count: LaserLiveExchange.maximumPacketBytes - statusPacket.count)
         try check(host.send(maximumStatus, to: nativePath), "maximum status received")
