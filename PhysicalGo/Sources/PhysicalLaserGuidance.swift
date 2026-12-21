@@ -578,6 +578,8 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
                     let receipt=dotMonitor.receipt(frame:frame,context:context,now:state.now)
                     event = .cameraFrame(frame,hand:true,valid:true,now:state.now,context:context,stationaryDot:receipt,primary:primary)
                 }
+                if case let .cameraFrame(frame,_,_,_,_,_,primary)=event,!primary,
+                   !frame.freshPresentation(now:uptime(),wall:wallTime()) {continue}
                 let transition=coordinator.reduce(event,input:state)
                 if automatic {dotMonitor.configure(coordinator.dotScope,proof:coordinator.dotProof)}
                 confirmed = confirmed || transition.confirmedPhysicalOFF
