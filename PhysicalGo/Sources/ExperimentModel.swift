@@ -1867,10 +1867,11 @@ enum PhysicalPlayMode: String, CaseIterable {
                 supplementalSequence:ai.phase == .placing ? safetyTicket.stationaryCueSequence:nil)
             if let shadow, let state = shadowBefore {
                 let valid = perimeter.failure == nil && perimeter.boundary != nil && !recovering
+                let owner=placementReference
                 configuration.comparison = { frame, image, safety in
                     shadow.direct(.init(epoch:frame.streamEpoch,id:frame.frameID,capture:frame.capturedAtUptime),
                         state:state,image:image,safety:safety,
-                        validInput:valid && frame.timestampSource == "cameraPresentation")
+                        validInput:valid && frame.timestampSource == "cameraPresentation",origin:(owner,frame))
                 }
             }
             if let placement {
@@ -1925,7 +1926,8 @@ enum PhysicalPlayMode: String, CaseIterable {
             if let placement,let ticket=safetyTicket, self.revision==token,
                self.ai.snapshot?.id==placement.game,self.ai.pendingPoint==placement.point,
                self.ai.phase == .placing,self.stoneTrackingContext==trackingContext,
-               self.stoneTrackingExpected==trackingExpected,self.ai.laser.frames.workerTicketIsCurrent(ticket) {
+               self.stoneTrackingExpected==trackingExpected,self.ai.laser.frames.streamEpoch==ticket.frame.streamEpoch,
+               placement.sequence.map({$0==self.ai.laser.sequence}) ?? self.ai.laser.shadowHolding {
                 self.placementReference.full(ticket.frame,context:placement,raw:analysis.rawResult,
                     aligned:aligned != nil && !exposureFailure && !analysis.safetyMovementDetected,
                     hand:analysis.handObstructed)

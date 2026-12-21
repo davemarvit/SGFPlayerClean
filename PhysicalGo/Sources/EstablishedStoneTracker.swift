@@ -54,7 +54,7 @@ struct EstablishedStoneTracker {
     func stationaryAnchors(frame:GrayFrame,reference:GrayFrame,grid:BoardCalibration,refGrid:BoardCalibration,
                            expected:[Occupancy],context key:String,at now:Double,
                            correction:Double,shift:BoardChroma?,after previous:StationaryAnchorCheck?=nil,
-                           diagnostic:((String)->Void)?=nil)->StationaryAnchorCheck? {
+                           fitRejected:(()->Void)?=nil,diagnostic:((String)->Void)?=nil)->StationaryAnchorCheck? {
         diagnostic?("anchor_context")
         guard let shift,key==context,let lastFrame,now>lastFrame,
               expected.count==grid.size*grid.size else {return nil}
@@ -81,7 +81,7 @@ struct EstablishedStoneTracker {
             StoneGeometry.refitTouchingAnchors(seeds,fits:fits,frame:frame,reference:reference,
                 calibration:grid,referenceCalibration:refGrid,correction:correction,colorShift:shift)
         }
-        guard stationary else {return nil}
+        guard stationary else {fitRejected?();return nil}
         return StationaryAnchorCheck(context:key,expected:expected,sourceTime:lastFrame,sourceTracks:tracks,
             referenceIdentity:reference.patchIdentity,referenceGrid:refGrid,checkedAt:now)
     }

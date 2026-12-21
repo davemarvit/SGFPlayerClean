@@ -113,6 +113,7 @@ final class CameraRecognitionShadow: @unchecked Sendable {
         var dispatch: (State,Double)?
         var prediction: Prediction?
         var full: (State,Result,Double)?
+        var origin:(Placement,Placement.Frame)?
         var joined = false
     }
 
@@ -160,8 +161,10 @@ final class CameraRecognitionShadow: @unchecked Sendable {
     }
 
     func direct(_ key:Key,state:State,image:GrayFrame?,safety:CameraAnalysisPipeline.CameraSafety,
-                validInput:Bool) {
+                validInput:Bool,origin:(Placement,Placement.Frame)?=nil) {
         offer { owner in
+            if let origin,origin.1.streamEpoch==key.epoch,origin.1.frameID==key.id,
+               origin.1.capturedAtUptime==key.capture {owner.pair(key).origin=origin}
             owner.predict(key,state:state,image:image,safety:safety,validInput:validInput)
         }
     }
@@ -278,6 +281,9 @@ final class CameraRecognitionShadow: @unchecked Sendable {
                 lastRequired = key.capture
                 if p.reason == "baseline" || p.reason == "audit" {
                     baseline = (key,p.state,image)
+                    if let (owner,frame)=item.origin {
+                        owner.acceptDark(frame,state:p.state,image:image)
+                    }
                     nextReview = key.capture + 10
                 } else if interrupted {
                     nextReview = key.capture + 10
@@ -332,6 +338,24 @@ extension CameraRecognitionShadow {
         private var latest:Frame?
         private var recent=[Sample]()
         private var base:Sample?
+        // One qualified thinking-turn comparison, never an empty-board
+        // calibration or a source of clearance. Consumed once on transition.
+        private var dark:(State,Sample)?
+        fileprivate func acceptDark(_ frame:Frame,state:State,image:GrayFrame) {
+            offer { [self] in
+                guard state.eligible,fresh(frame) else {return}
+                dark=(state,Sample(frame:frame,image:image,audited:true))
+            }
+        }
+        private func takeDark(_ c:Context,_ f:Frame)->Sample? {
+            defer {dark=nil}
+            guard let (state,old)=dark,state.game==c.game,state.move+1==c.move,
+                  state.setup==c.setup,state.reference==c.reference,state.expected==c.expected,
+                  old.frame.streamEpoch==f.streamEpoch,old.frame.frameID<f.frameID,
+                  (0..<10).contains(f.capturedAtUptime-old.frame.capturedAtUptime),
+                  (0..<10).contains(f.capturedAtUnix-old.frame.capturedAtUnix) else {return nil}
+            return old
+        }
         private var proof:Proof?
         private var review=Double.infinity
         private var interrupted=true
@@ -346,7 +370,10 @@ extension CameraRecognitionShadow {
             guard slots.wait(timeout:.now()) == .success else {lost.signal();return}
             queue.async { [self] in
                 defer {slots.signal()}
-                if lost.wait(timeout:.now()) == .success {reset()}
+                if lost.wait(timeout:.now()) == .success {
+                    reset();dark=nil
+                    for _ in 0..<1024 {if lost.wait(timeout:.now()) != .success {break}}
+                }
                 work()
             }
         }
@@ -386,8 +413,9 @@ extension CameraRecognitionShadow {
                     let keepDark = c.sequence != nil && latest?.streamEpoch==f.streamEpoch &&
                         context == Context(game:c.game,move:c.move,point:c.point,setup:c.setup,
                             revision:c.revision,reference:c.reference,expected:c.expected,sequence:nil)
-                    let prior=keepDark ? base:nil
+                    let prior=keepDark ? base:takeDark(c,f)
                     reset();context=c;base=prior
+                    if let prior {review=prior.frame.capturedAtUptime+10;report("carry",f)}
                 }
                 if let prior=latest,f.capturedAtUptime>=prior.capturedAtUptime+0.2 ||
                    f.capturedAtUnix>=prior.capturedAtUnix+0.2 {
@@ -427,8 +455,16 @@ extension CameraRecognitionShadow {
                         // Never learn a later image as the optical baseline.
                         // Retain an existing lit baseline across routine renewals.
                         if proof==nil {
-                            base=match;review=match.frame.capturedAtUptime+10
+                            var optical=match
+                            optical.audited=match.audited && fresh(match.frame)
+                            base=optical;review=match.frame.capturedAtUptime+10
                             interrupted=false;report("optical",match.frame)
+                            if optical.audited {report("verified",match.frame)}
+                        } else if !interrupted,match.audited,fresh(match.frame),
+                                  base?.audited != true || match.frame.capturedAtUptime>=review {
+                            let action=base?.audited==true ? "refresh":"verified"
+                            base=match;review=match.frame.capturedAtUptime+10
+                            report(action,match.frame)
                         }
                         proof=nomination
                     }

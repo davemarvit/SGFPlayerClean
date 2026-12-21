@@ -351,6 +351,36 @@ import ImageIO
         print("PASS a placement audit refreshes after ten continuous quiet seconds, including after interruption")
     }
 
+    private static func placementTransition() {
+        for foreign in [false,true] {
+            let r=PlacementReplay()
+            let f=r.frame(1,2)
+            let k=Shadow.Key(epoch:r.epoch,id:1,capture:2)
+            let before=state("thinking",move:176,setup:foreign ? "other":"paired")
+            let observer=Shadow(now:{2.06},record:{_,_,_ in true})
+            let raw=BoardObservation(readings:(0..<361).map {
+                .init(row:$0/19,col:$0%19,occupancy:.empty,confidence:1,delta:0)
+            },size:19,capturedAt:2)
+            r.uptime=2.06;r.wall=1002.06
+            observer.dispatch(k,state:before,at:2.03)
+            observer.direct(k,state:before,image:r.still,safety:safety(),validInput:true,origin:(r.placement,f))
+            observer.full(k,state:before,result:.init(raw:raw,hand:false,alignmentOK:true,delivered:true,
+                press:false,black:12,white:15),at:2.05)
+            observer.drainForTesting();r.placement.drainForTesting()
+            r.direct(r.frame(2,2.125))
+            r.expect(foreign ? "sample":"quiet",frame:2,baseline:foreign ? 2:1)
+        }
+        let r=PlacementReplay(),lit=r.context(sequence:12)
+        for n in 0...81 {
+            let frame=r.frame(UInt64(n+1),4+Double(n)/8)
+            let nomination:VerifiedDotMonitor.Proof?=n>0 ? .init(id:UInt64(n),capturedAt:4+Double(n-1)/8):nil
+            r.direct(frame,context:lit,proof:nomination)
+            r.full(frame,context:lit)
+        }
+        precondition(r.learned==[1,81],"Full-before-optical refresh missed: \(r.learned)")
+        print("PASS exact dark handoff, setup isolation and full-before-optical refresh")
+    }
+
     @MainActor static func main() async throws {
         setbuf(stdout,nil)
         try runDeterministic()
@@ -358,6 +388,7 @@ import ImageIO
         placementReference()
         placementOpticalReference()
         placementAudit()
+        placementTransition()
         try await comparePipeline()
     }
     // Same saved image and same two production submissions in both arms.

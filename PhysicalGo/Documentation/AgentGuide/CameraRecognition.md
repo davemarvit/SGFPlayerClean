@@ -10,6 +10,12 @@ things to verify after equipment moves. The current AUSDOM camera ID is
 Desktop screenshots are not board-camera evidence and require advance notice to
 Dave because confidential information may be visible.
 
+## Placement comparisons in Build 367
+
+[CameraRecognitionShadow.Placement](../../Sources/CameraRecognitionShadow.swift) observes the same pixels after the direct result is sent. [ExperimentModel](../../Sources/ExperimentModel.swift) binds the current game, pending point, sequence and calibration. The dark thinking-turn audit may transfer its one verified baseline on a matching transition. During acquisition the host must name the exact optical frame. A dark appearance sample and a verified optical image are distinct from a full board match. Retain the original capture clocks and require CameraBoardAudit before labeling an image board-verified. The frozen image and tile score never grant safety, confirm a move, change clocks or suppress recognition.
+
+The stationary direct worker reports an unresolved fit immediately when current landmarks disagree. Full recognition continues independently. A later exposure must requalify. Exercise the two optical callback orders, expiry, interruption and refresh with the camera-recognition-shadow suite. See the shared checklist for installation and physical evidence.
+
 ## Offline background audit experiment
 
 [CameraAuditSchedule](../../Sources/CameraAuditSchedule.swift) is exercised only by offline tests. The schedule holds one accepted comparison image. Ten quiet seconds on a human or AI turn make a full check due. The verified comparison image and the empty-board calibration reference have different purposes. A cancelled check cannot replace either one. A move, reach, changed camera, guidance request or other event must reach the owner before a queued publication. Resume against the retained comparison only when the foreground owner resolves the event in the same context. A different context requires fresh verification.

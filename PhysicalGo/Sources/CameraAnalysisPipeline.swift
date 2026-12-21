@@ -757,9 +757,7 @@ final class CameraAnalysisPipeline {
                        frame:frame,reference:reference,grid:aligned,refGrid:referenceCalibration,
                        expected:trackingExpected,context:trackingContext,at:trackingTime,
                        correction:correction,shift:shift,after:input.priorStationaryAnchorCheck,
-                       diagnostic:{ heartbeatDetail=$0 })
-                   disputedFit=stationaryAnchorCheck == nil &&
-                       (heartbeatDetail=="refit_conflict" || heartbeatDetail.hasPrefix("refit "))
+                       fitRejected:{disputedFit=true},diagnostic:{ heartbeatDetail=$0 })
                    return stationaryAnchorCheck != nil
                })
         }
@@ -930,17 +928,17 @@ final class CameraAnalysisPipeline {
                 possibleBoardShift:possibleBoardShift,heartbeatDetail:heartbeatDetail,
                 poseUnavailable:poseUnavailable,handReason:"Unresolved stationary landmarks"))
         } else {
-        safety?(.init(aligned:aligned,handObstructed:handObstructed,
-                      exposureFailure:exposureFailure,lightingBlocked:lightingBlocked,
-                      alignmentOutcome:alignmentReport["outcome"] as? String,
-                      alignmentRejection:alignmentReport["rejectionReason"] as? String,
-                      possibleBoardShift:possibleBoardShift,printedGrid:printedGrid?.calibration,
-                      requiresPrintedGrid:input.printedGridCheck == .required,
-                      lightweightHeartbeat:heartbeat,heartbeatDetail:heartbeatDetail,
-                      poseUnavailable:poseUnavailable,quietOutlineForPoseWait:quietOutlineForPoseWait,
-                      handExit:handOutline?.estimate,handReason:handOutline?.reason,
-                      handEdge:handOutline?.edge,handDepth:handOutline?.depth,
-                      detectedHands:handPose?.hands.count,poseReliable:handPose?.reliable))
+            safety?(.init(aligned:aligned,handObstructed:handObstructed,
+                          exposureFailure:exposureFailure,lightingBlocked:lightingBlocked,
+                          alignmentOutcome:alignmentReport["outcome"] as? String,
+                          alignmentRejection:alignmentReport["rejectionReason"] as? String,
+                          possibleBoardShift:possibleBoardShift,printedGrid:printedGrid?.calibration,
+                          requiresPrintedGrid:input.printedGridCheck == .required,
+                          lightweightHeartbeat:heartbeat,heartbeatDetail:heartbeatDetail,
+                          poseUnavailable:poseUnavailable,quietOutlineForPoseWait:quietOutlineForPoseWait,
+                          handExit:handOutline?.estimate,handReason:handOutline?.reason,
+                          handEdge:handOutline?.edge,handDepth:handOutline?.depth,
+                          detectedHands:handPose?.hands.count,poseReliable:handPose?.reliable))
         }
         timing?.mark("safetyDispatch");timing?.finish()
         // A pending safety job does no presentation work.
