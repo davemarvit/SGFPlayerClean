@@ -154,7 +154,18 @@ enum PhysicalGuidanceContract {
         let elapsedSeconds: Double
     }
 
+    struct LightWindow: Codable {
+        let publishedAtUptime, expiresAtUptime, expiresAtUnix: Double
+    }
     struct DriverStatus: Codable {
+        // An optional upper bound on evidence, never a source of illumination.
+        // Old detached drivers lack the capability and keep their old contract.
+        func lightWindowCurrent(now:Double,wall:Double)->Bool {
+            guard let w=lightWindow else {return capabilities?.contains("lightExpiryV1") != true}
+            return w.publishedAtUptime <= now && now < w.expiresAtUptime &&
+                w.expiresAtUptime < w.publishedAtUptime + 0.200 &&
+                updatedAtUnix <= wall && wall < w.expiresAtUnix && w.expiresAtUnix < updatedAtUnix + 0.200
+        }
         let schemaVersion: Int
         let producer: UUID
         let sequence: Int
@@ -189,6 +200,7 @@ enum PhysicalGuidanceContract {
         var opticalEvidence: OpticalEvidence?
         var admissionSuccessor: PhysicalMotorAdmission.Successor?
         var calibrationResult: CalibrationResult?
+        var lightWindow: LightWindow?
     }
     struct FirstHealthSnapshot:Codable {
         let schemaVersion:Int

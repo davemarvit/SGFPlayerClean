@@ -95,13 +95,14 @@ import Foundation
             return stamp
         }
 
-        func verifiedCue() throws {
+        func verifiedCue(bound:((inout C.DriverStatus)->Void)?=nil) throws {
             var lit=try driver("adequate")
             lit.opticalEvidence = .init(policy:"captured_optical_result_v1",producer:coordinator.producer,
                 requestSequence:request.sequence,target:target,cameraContext:context,streamEpoch:coordinator.streamEpoch,
                 frameID:frameID,capturedAtUptime:now,arrivedAtUptime:now,capturedAtUnix:wall,
                 publishedAtUnix:wall,expiresAtUptime:now+1,expiresAtUnix:wall+1,
                 controllerSession:"ABCDEF01",controllerGeneration:1)
+            bound?(&lit)
             status=lit;send(.tick)
         }
 
@@ -124,6 +125,21 @@ import Foundation
         func check(_ ok:Bool,_ message:String) {precondition(ok,message);checks+=1}
         func json(_ r:R) throws -> [String:Any] {
             try JSONSerialization.jsonObject(with:encoder.encode(r)) as! [String:Any]
+        }
+        for mode in ["current","missing","mono","wall","overlong","future"] {
+            let rig=try Rig()
+            try rig.verifiedCue { driver in
+                driver.capabilities?.append("lightExpiryV1")
+                if mode != "missing" {
+                    driver.lightWindow = .init(publishedAtUptime:rig.now+(mode=="future" ? 0.01:0),
+                        expiresAtUptime:rig.now+(mode=="mono" ? 0:mode=="overlong" ? 0.2:0.1),
+                        expiresAtUnix:rig.wall+(mode=="wall" ? 0:0.1))
+                }
+            }
+            let lit=try JSONDecoder().decode(C.DriverStatus.self,from:encoder.encode(rig.status!))
+            check(lit.lightWindowCurrent(now:rig.now,wall:rig.wall)==(mode=="current"),"bound "+mode)
+            check(rig.coordinator.localCueEligible==(mode=="current"),"cue "+mode)
+            check(!lit.lightWindowCurrent(now:rig.now+0.1,wall:rig.wall+0.1),"retained cue "+mode)
         }
         // D17. The hand can interrupt an approach before the controller has
         // established a stationary hold. That transition cannot retain power.

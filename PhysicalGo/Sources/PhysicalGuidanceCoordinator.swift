@@ -36,7 +36,7 @@ final class PhysicalGuidanceCoordinator {
         case target(Target?,allowTargetlessStandby:Bool=false)
         case prepareAlignment(session:UUID,moveNumber:Int,size:Int),clearAlignment
         case camera(hand:Bool?,valid:Bool,capturedAt:Double,now:Double,context:String)
-        case cameraFrame(PhysicalLaserFrameBroker.Frame,hand:Bool?,valid:Bool,now:Double,context:String,stationaryDot:StationaryDot?=nil)
+        case cameraFrame(PhysicalLaserFrameBroker.Frame,hand:Bool?,valid:Bool,now:Double,context:String,stationaryDot:StationaryDot?=nil,primary:Bool=true)
         case dotChanged(VerifiedDotMonitor.Change)
         case verify(Verification,capturedAt:Double,now:Double)
         case resetHandEvidence,resetSetup,invalidateCamera(String),streamChanged,frame(PhysicalLaserFrameBroker.Frame?)
@@ -155,7 +155,7 @@ final class PhysicalGuidanceCoordinator {
         // Read once before any event changes the request revision.
         // The adapter has already compared this capture with the same
         // renewed source. Never relabel a receipt from the previous source.
-        if case let .cameraFrame(frame,hand,valid,_,context,comparison)=event,
+        if case let .cameraFrame(frame,hand,valid,_,context,comparison,_)=event,
            hand==true,valid,context==cameraContext,frame.streamEpoch==streamEpoch,
            let comparison,let renewal=stationaryRenewal(in:input),
            comparison.sequence==sequence,comparison.referenceFrame==renewal.id,
@@ -177,8 +177,8 @@ final class PhysicalGuidanceCoordinator {
         case let .prepareAlignment(session,move,size):prepareAlignment(session:session,moveNumber:move,size:size)
         case .clearAlignment:clearAlignmentPreparation()
         case let .camera(hand,valid,capturedAt,now,context):observeCamera(hand:hand,valid:valid,capturedAt:capturedAt,now:now,context:context)
-        case let .cameraFrame(frame,hand,valid,now,context,comparison):
-            observeCameraFrame(frame,hand:hand,valid:valid,now:now,context:context,comparison:comparison)
+        case let .cameraFrame(frame,hand,valid,now,context,comparison,primary):
+            observeCameraFrame(frame,hand:hand,valid:valid,now:now,context:context,comparison:comparison,primary:primary)
         case let .dotChanged(change):
             if change.scope==dotScope,change.proof==dotProof,change.frame.streamEpoch==streamEpoch,
                change.frame.frameID>change.proof.id,change.frame.capturedAtUptime>change.proof.capturedAt,
@@ -411,6 +411,7 @@ final class PhysicalGuidanceCoordinator {
               snapshot.streamEpoch==streamEpoch,let status=snapshot.driver,matchedStandby(status),
               status.producer==producer,status.sequence==sequence,status.mode=="hardware",
               status.state=="adequate",status.laserOn,status.illuminationConfirmed==true,
+              status.lightWindowCurrent(now:snapshot.now,wall:snapshot.wall),
               status.requiresNewRevision != true,let next=status.opticalEvidence,let target,
               next.frameID>proof.id,next.capturedAtUptime>proof.capturedAt,
               next.controllerSession==old.controllerSession,next.controllerGeneration==old.controllerGeneration,
@@ -424,7 +425,8 @@ final class PhysicalGuidanceCoordinator {
               proof.id==comparison.referenceFrame,proof.capturedAt==comparison.referenceUptime,
               let driver,matchedStandby(driver),driver.producer==producer,driver.sequence==sequence,
               driver.mode=="hardware",driver.state=="adequate",driver.laserOn,
-              driver.illuminationConfirmed==true,driver.requiresNewRevision != true,
+              driver.illuminationConfirmed==true,driver.lightWindowCurrent(now:now,wall:clockWall),
+              driver.requiresNewRevision != true,
               let point=target,let source=driver.opticalEvidence,source.frameID==proof.id,
               source.capturedAtUptime==proof.capturedAt else {return false}
         return source.current(now:now,wall:clockWall,producer:producer,sequence:sequence,
@@ -696,7 +698,7 @@ final class PhysicalGuidanceCoordinator {
         requestReconcile()
     }
     private func observeCameraFrame(_ frame:PhysicalLaserFrameBroker.Frame,hand:Bool?,valid:Bool,now:Double,context:String,
-                                    comparison:StationaryDot?) {
+                                    comparison:StationaryDot?,primary:Bool) {
         let stamp=frame.capturedAtUptime
         guard frame.streamEpoch==streamEpoch,stamp>=cameraScopeBeganAt,(0..<1.5).contains(now-stamp) else {return}
         let clear=valid && hand==false
@@ -715,7 +717,7 @@ final class PhysicalGuidanceCoordinator {
                 // A full result may supply the only safety verdict for its
                 // capture after the pending slot replaced it. Join it behind
                 // the latest clear frame without renewing current authority.
-                guard context==cameraContext,frame.frameID<recent.frameID,
+                guard primary,context==cameraContext,frame.frameID<recent.frameID,
                       (0..<0.7).contains(recent.capturedAtUptime-stamp),
                       clearAt==recent.capturedAtUptime,
                       (0..<0.7).contains(now-recent.capturedAtUptime),
@@ -741,8 +743,9 @@ final class PhysicalGuidanceCoordinator {
         currentFrameFencedByLateHazard=false
         if let clearAt,stamp-clearAt>=0.7 {clearSafetyFrames.removeAll(keepingCapacity:true)}
         observeCamera(hand:hand,valid:valid,capturedAt:stamp,now:now,context:context,comparison:steady)
-        if clear {rememberClearFrame(frame,now:now)}
-        else {noteHazard(frame,hand:hand)}
+        if clear {
+            if primary {rememberClearFrame(frame,now:now)}
+        } else {noteHazard(frame,hand:hand)}
         if input.tracing {
             effects.append(.trace("camera_safety_applied",fields:[
                 "producer":producer.uuidString,"sequence":String(sequence),
@@ -1769,7 +1772,7 @@ final class PhysicalGuidanceCoordinator {
         // laserOn alone can mean unknown output, so retain positive confirmation.
         if action=="point",let target,target.purpose==nil,let driver,connected,
            driver.sequence==sequence,driver.mode=="hardware",driver.laserOn,
-           driver.illuminationConfirmed == true,
+           driver.illuminationConfirmed == true,driver.lightWindowCurrent(now:now,wall:wall),
            driver.state=="adequate",driver.requiresNewRevision != true,
            driver.opticalEvidence?.current(now:now,wall:wall,producer:producer,sequence:sequence,
                target:target,context:cameraContext,epoch:streamEpoch,thermal:driver.thermal,schema:wireSchema)==true {
