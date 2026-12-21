@@ -11,6 +11,56 @@ import CoreGraphics
             provider:CGDataProvider(data:bytes as CFData)!,decode:nil,shouldInterpolate:false,intent:.defaultIntent)!
         var checks=0
         func check(_ condition:Bool,_ label:String) {checks+=1;precondition(condition,label)}
+        do {
+            var work=LatestSafetyWork<Int>()
+            var active=work.offer(0,capturedAt:0)!
+            var completed=[Int]()
+            // At 30 Hz a 50 ms job must finish even when one or two
+            // replacements arrive. The next job starts at completion.
+            for tick in 1...60 {
+                if tick%2==0 {
+                    check(work.offer(tick/2,capturedAt:Double(tick)/60)==nil,"Preempted active check")
+                }
+                if tick%3==0 {
+                    completed.append(active.1)
+                    let previous=active.0
+                    active=work.finished(previous)!
+                    check(active.1==tick/2,"Did not consume newest pending exposure")
+                    check(work.finished(previous)==nil,"Repeated completion advanced capture")
+                }
+            }
+            check(completed.count==20 && completed.prefix(4)==[0,1,3,4],"Starvation or backlog")
+            check(work.offer(-1,capturedAt:0.5)==nil,"Time reversal")
+            check(work.offer(-1,capturedAt:.nan)==nil,"Invalid capture")
+            work.reset()
+            let next=work.offer(31,capturedAt:0)!
+            check(work.offer(32,capturedAt:1)==nil && work.finished(active.0)==nil,"Prior scope released new job")
+            check(work.finished(next.0)?.1==32,"Prior scope displaced new job")
+            let stamp=CameraFrameTimestamp(capturedAt:0,arrivedAt:0.05,source:"cameraPresentation",
+                                           presentationSeconds:0,capturedAtUnix:0)
+            check(CameraCapture.freshStationary(stamp,now:0.199,wall:0.199),"Fresh dual clock")
+            for (mono,wall) in [(0.2,0.1),(0.1,0.2),(-0.01,0.1),(0.1,-0.01)] {
+                check(!CameraCapture.freshStationary(stamp,now:mono,wall:wall),"Invalid age accepted")
+            }
+            let blank=CGContext(data:nil,width:1920,height:1080,bitsPerComponent:8,bytesPerRow:1920,
+                                space:CGColorSpaceCreateDeviceGray(),bitmapInfo:0)!
+            blank.clear(CGRect(x:0,y:0,width:1920,height:1080))
+            for index in 0...2 {
+                if index>0 {
+                    blank.setFillColor(gray:1,alpha:1)
+                    for x in stride(from:0,to:1920,by:24) {
+                        blank.fill(CGRect(x:x,y:index==1 ? 100:480,width:12,height:120))
+                    }
+                }
+                let photo=blank.makeImage()!
+                let original=CameraFeedHealth.Sample.measure(photo)!
+                let fast=CameraFeedHealth.Sample.measure(photo,allowPartialProof:true)!
+                check(original.fingerprint==fast.fingerprint && original.severelyBlurred==fast.severelyBlurred &&
+                      fast.severelyBlurred==(index==0),"Detail proof changed feed decision")
+                check(index==2 ? fast.edgeFraction<original.edgeFraction : fast.edgeFraction==original.edgeFraction,
+                      "Detail fallback or lower bound missing")
+            }
+        }
         func frame(_ broker:PhysicalLaserFrameBroker)->PhysicalLaserFrameBroker.Frame {
             let now=ProcessInfo.processInfo.systemUptime
             let timestamp=CameraFrameTimestamp(capturedAt:now,arrivedAt:now,source:"cameraPresentation",presentationSeconds:now)

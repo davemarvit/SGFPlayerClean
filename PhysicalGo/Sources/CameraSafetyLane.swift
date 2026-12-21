@@ -113,6 +113,32 @@ final class CameraSafetyLane: @unchecked Sendable {
               broker.streamEpoch==configuration.ticket.frame.streamEpoch else {return nil}
         return configuration
     }
+    // A pending buffer cannot be relabeled for a new cue or reference.
+    struct StationaryScope:Equatable {
+        let epoch:UUID
+        let revision:Int
+        let sequence:Int
+        let placement:VerifiedDotMonitor.Scope?
+        let anchor:UInt64
+    }
+    var stationaryScope:StationaryScope? {
+        guard let config=supplementalConfiguration(),let sequence=config.supplementalSequence,
+              config.input.inspection != nil,let scene=config.activeScene,
+              scene.epoch==config.ticket.frame.streamEpoch,scene.revision==config.revision,
+              scene.sequence==config.ticket.placementScope?.sequence,
+              scene.sequence==nil || scene.sequence==sequence else {return nil}
+        return StationaryScope(epoch:scene.epoch,revision:config.revision,sequence:sequence,
+                               placement:config.ticket.placementScope,anchor:scene.frameID)
+    }
+
+    // The publication closure owns this lifetime even if an early return,
+    // timeout, supersession or invalidation prevents delivery.
+    final class CheckLifetime {
+        private let finished:()->Void
+        init(_ finished:@escaping ()->Void) {self.finished=finished}
+        deinit {finished()}
+    }
+
     func prepare(_ image:CGImage,timestamp:CameraFrameTimestamp,supplemental:Bool)->CameraAnalysisPipeline.SafetyPixels? {
         guard snapshot != nil,timestamp.source=="cameraPresentation" else {return nil}
         return pipeline.prepareSafetyPixels(image,capture:timestamp.capturedAt,supplemental:supplemental)
@@ -123,7 +149,8 @@ final class CameraSafetyLane: @unchecked Sendable {
     /// Pixels come from another health-qualified exposure while the normal
     /// capture gate waits. No Main, recognition, shadow, clock or PNG delivery.
     @discardableResult func submitSupplemental(_ image:CGImage,timestamp:CameraFrameTimestamp,
-                                               deadline:Double,prepared:CameraAnalysisPipeline.SafetyPixels?=nil)->PhysicalLaserFrameBroker.Frame? {
+                                               deadline:Double,prepared:CameraAnalysisPipeline.SafetyPixels?=nil,
+                                               lifetime:CheckLifetime?=nil)->PhysicalLaserFrameBroker.Frame? {
         guard canSubmitSupplemental,timestamp.capturedAtUnix?.isFinite==true,
               let configuration=supplementalConfiguration(),let sequence=configuration.supplementalSequence,
               let publishSupplemental,
@@ -151,6 +178,7 @@ final class CameraSafetyLane: @unchecked Sendable {
                     current.ticket.frame.streamEpoch==frame.streamEpoch &&
                     broker.workerTicketIsCurrent(ticket,safetyOnly:true)
             },publish:{[weak self] evidence,done in
+                defer {withExtendedLifetime(lifetime) {}}
                 self?.observedHand(evidence,frame:frame,configuration:configuration)
                 if input.inspection != nil,Self.clear(evidence),
                    self?.stillActive(configuration,input.inspection?.scene) != true {done();return}
@@ -164,7 +192,8 @@ final class CameraSafetyLane: @unchecked Sendable {
 
     /// Also used by offline synthetic capture: this is the same production
     /// handoff as a detached, health-qualified AVCapture frame.
-    @discardableResult func submit(_ image:CGImage,timestamp:CameraFrameTimestamp,prepared:CameraAnalysisPipeline.SafetyPixels?=nil)->PhysicalLaserFrameBroker.Frame? {
+    @discardableResult func submit(_ image:CGImage,timestamp:CameraFrameTimestamp,prepared:CameraAnalysisPipeline.SafetyPixels?=nil,
+                                   lifetime:CheckLifetime?=nil)->PhysicalLaserFrameBroker.Frame? {
         let snapshot=self.snapshot
         let now=ProcessInfo.processInfo.systemUptime
         // Allocate even without a template, on the capture side. Main must not
@@ -202,6 +231,7 @@ final class CameraSafetyLane: @unchecked Sendable {
             },comparison:snapshot.comparison.map { observe in
                 { pixels, evidence in observe(frame,pixels,evidence) }
             },publish:{[weak self] evidence in
+                defer {withExtendedLifetime(lifetime) {}}
                 self?.observedHand(evidence,frame:frame,configuration:snapshot)
                 if input.inspection != nil,Self.clear(evidence) {
                     let current:()->Bool = { [weak self] in

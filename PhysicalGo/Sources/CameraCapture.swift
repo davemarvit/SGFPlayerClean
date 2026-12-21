@@ -24,6 +24,18 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     private let delivery=LatestCameraDelivery<Delivery>()
     private var lastPTS: CMTime?
     private var sourceTiming=SourceTiming()
+    // At most one unprocessed camera buffer stays on this queue. Only the
+    // selected exposure is detached, fingerprinted, converted and examined.
+    // No capture-pool buffer crosses to the analysis or publication queues.
+    private struct WaitingFrame {
+        let buffer:CVPixelBuffer
+        let pts:CMTime
+        let stamp:CameraFrameTimestamp
+        let generation:UInt64
+        let scope:CameraSafetyLane.StationaryScope
+    }
+    private var stationaryWork=LatestSafetyWork<WaitingFrame>()
+    private var stationaryScope:CameraSafetyLane.StationaryScope?
     private var supplementalAfter = -Double.infinity
     private struct SourceTiming {
         var began:Double?
@@ -167,6 +179,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     }
     private func endSession() {
         currentSafetyLane()?.invalidate()
+        stationaryWork.reset();stationaryScope=nil
         stream += 1
         delivery.invalidate()
         retryPending = false
@@ -261,7 +274,55 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         let timestamp=CameraFrameTimestamp.make(sampleBuffer,clock:session?.synchronizationClock,arrival:now,arrivalWall:wall)
         sourceTiming.record(timestamp,stream:stream)
         guard let buffer=CMSampleBufferGetImageBuffer(sampleBuffer) else {return}
+        receive(buffer,pts:pts,timestamp:timestamp,deliveryGeneration:deliveryGeneration)
+    }
+
+    private func receive(_ buffer:CVPixelBuffer,pts:CMTime,timestamp:CameraFrameTimestamp,deliveryGeneration:UInt64) {
+        dispatchPrecondition(condition:.onQueue(queue))
+        let now=timestamp.arrivedAt
         if pts.isValid && !pts.isIndefinite, let previous=lastPTS, CMTimeCompare(pts,previous)<=0 {return}
+        let presentation=timestamp.source=="cameraPresentation" ? timestamp.capturedAt:nil
+        let scope=laserGuidance && !waitingForFirstFrame ? currentSafetyLane()?.stationaryScope:nil
+        if scope != stationaryScope {
+            stationaryWork.reset()
+            stationaryScope=scope
+        }
+        if let scope,let presentation {
+            guard Self.freshStationary(timestamp,now:now,wall:Date().timeIntervalSince1970) else {return}
+            let item=WaitingFrame(buffer:buffer,pts:pts,stamp:timestamp,generation:deliveryGeneration,scope:scope)
+            if let next=stationaryWork.offer(item,capturedAt:presentation) {startStationary(next)}
+            return
+        }
+        // Missing presentation time cannot contribute to a held scene.
+        if scope != nil {return}
+        selectFrame(buffer,pts:pts,timestamp:timestamp,deliveryGeneration:deliveryGeneration)
+    }
+
+    static func freshStationary(_ stamp:CameraFrameTimestamp,now:Double,wall:Double)->Bool {
+        guard stamp.source=="cameraPresentation",let unix=stamp.capturedAtUnix else {return false}
+        return (0..<0.2).contains(now-stamp.capturedAt) && (0..<0.2).contains(wall-unix)
+    }
+
+    private func startStationary(_ work:(UInt64,WaitingFrame)) {
+        let (token,item)=work
+        let lifetime=CameraSafetyLane.CheckLifetime { [weak self] in
+            self?.queue.async { [weak self] in
+                guard let self,let next=self.stationaryWork.finished(token) else {return}
+                self.startStationary(next)
+            }
+        }
+        guard laserGuidance,health.active,item.generation==delivery.generation,
+              item.scope==currentSafetyLane()?.stationaryScope,
+              Self.freshStationary(item.stamp,now:ProcessInfo.processInfo.systemUptime,wall:Date().timeIntervalSince1970)
+              else {return}
+        selectFrame(item.buffer,pts:item.pts,timestamp:item.stamp,deliveryGeneration:item.generation,
+                    lifetime:lifetime,scope:item.scope)
+    }
+
+    private func selectFrame(_ buffer:CVPixelBuffer,pts:CMTime,timestamp:CameraFrameTimestamp,
+                             deliveryGeneration:UInt64,lifetime:CameraSafetyLane.CheckLifetime?=nil,
+                             scope:CameraSafetyLane.StationaryScope?=nil) {
+        let now=timestamp.arrivedAt
         let presentation=timestamp.source=="cameraPresentation" ? timestamp.capturedAt:nil
         let primary=cadence.accept(at:now,interval:CameraProcessingCadence.interval(
             clock:timingClock,at:now,laserGuidance:laserGuidance),capturedAt:presentation)
@@ -269,6 +330,12 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         let supplementalDeadline:Double?
         if primary {
             safetyLane=laserGuidance ? currentSafetyLane():nil;supplementalDeadline=nil
+        } else if scope != nil {
+            // While holding an established cue, completion replaces the timer
+            // and one-extra-per-period limit. The full route keeps its clock.
+            guard let lane=currentSafetyLane(),lane.canSubmitSupplemental else {return}
+            safetyLane=lane
+            supplementalDeadline=min(timestamp.capturedAt+0.160,now+0.100)
         } else {
             // Bound CPU copies to the tested 1080p pixel count and shed
             // slow capture work until an on-budget primary or half a second.
@@ -289,7 +356,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
                 // Include the actual feed check in the budget. Back off when
                 // capture work consumes the six ms primary reserve.
                 let finished=ProcessInfo.processInfo.systemUptime
-                if finished>=supplementalDeadline {
+                if scope==nil && finished>=supplementalDeadline {
                     supplementalAfter=finished+0.5
                     timing?.mark("captureOverBudget")
                 }
@@ -317,12 +384,17 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         // Pixel conversion can overlap feed validation. No ticket is issued
         // until all feed health, distinctness and generation checks pass.
         let prepared=safetyLane?.prepare(image,timestamp:timestamp,supplemental:!primary)
-        guard let sample=CameraFeedHealth.Sample.measure(image) else {return}
+        guard let sample=CameraFeedHealth.Sample.measure(image,allowPartialProof:scope != nil) else {return}
         timing?.mark("feedHealthMeasure")
         let assessment=feedHealth.observe(sample,at:now)
         timing?.mark("feedHealthObserve")
         if let reason=assessment.reconnectReason {recover(reason:reason,force:true);return}
         guard assessment.usable else {timing?.mark("feedUnusable");return}
+        if let scope {
+            guard scope==safetyLane?.stationaryScope,deliveryGeneration==delivery.generation,
+                  Self.freshStationary(timestamp,now:ProcessInfo.processInfo.systemUptime,wall:Date().timeIntervalSince1970)
+                  else {return}
+        }
         if let supplementalDeadline,let safetyLane {
             guard assessment.distinct,delivery.generation==deliveryGeneration else {
                 timing?.mark("repeatedOrRevoked");return
@@ -333,7 +405,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             // The next primary owns its capture slot. The optional worker can
             // finish independently, and never uses time from a new exposure.
             let analysisDeadline=min(timestamp.capturedAt+0.160,now+0.100)
-            let frame=safetyLane.submitSupplemental(image,timestamp:timestamp,deadline:analysisDeadline,prepared:prepared)
+            let frame=safetyLane.submitSupplemental(image,timestamp:timestamp,deadline:analysisDeadline,prepared:prepared,lifetime:lifetime)
             if frame != nil {cadence.submittedSupplemental()}
             timing?.mark("safetySubmit")
             recordCaptureHandoff(frame,timestamp:timestamp,fields:fields)
@@ -342,7 +414,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         health.receivedFrame(now:now)
         if waitingForFirstFrame {waitingForFirstFrame=false;status("Live · \(deviceName)",state:.live)}
         let frame=offerDetachedFrame(image,timestamp:timestamp,generation:deliveryGeneration,
-            enqueued:timing != nil ? ProcessInfo.processInfo.systemUptime:nil,prepared:prepared)
+            enqueued:timing != nil ? ProcessInfo.processInfo.systemUptime:nil,prepared:prepared,lifetime:lifetime)
         if frame != nil,delivery.generation==deliveryGeneration,
            CameraProcessingCadence.recoveredAfterOverrun(primaryBegan:now,finished:ProcessInfo.processInfo.systemUptime) {
             supplementalAfter = -.infinity
@@ -363,8 +435,9 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         _=offerDetachedFrame(image,timestamp:timestamp,generation:delivery.generation,enqueued:nil)
     }
     private func offerDetachedFrame(_ image:CGImage,timestamp:CameraFrameTimestamp,generation deliveryGeneration:UInt64,
-                                    enqueued:Double?,prepared:CameraAnalysisPipeline.SafetyPixels?=nil)->PhysicalLaserFrameBroker.Frame? {
-        let laserFrame=currentSafetyLane()?.submit(image,timestamp:timestamp,prepared:prepared)
+                                    enqueued:Double?,prepared:CameraAnalysisPipeline.SafetyPixels?=nil,
+                                    lifetime:CameraSafetyLane.CheckLifetime?=nil)->PhysicalLaserFrameBroker.Frame? {
+        let laserFrame=currentSafetyLane()?.submit(image,timestamp:timestamp,prepared:prepared,lifetime:lifetime)
         let payload=Delivery(image:image,timestamp:timestamp,request:queueRequest,stream:stream,
             enqueued:enqueued,laserFrame:laserFrame)
         guard delivery.offer(payload,generation:deliveryGeneration) else {return laserFrame}

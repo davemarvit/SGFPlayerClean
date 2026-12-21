@@ -62,3 +62,34 @@ struct CameraProcessingCadence {
         return true
     }
 }
+
+/// Owned by the serial capture queue. A job holds the active token until
+/// delivery or refusal. Only a waiting exposure can be replaced.
+struct LatestSafetyWork<Value> {
+    private var active:UInt64?
+    private var pending:Value?
+    private var latest = -Double.infinity
+    private var serial:UInt64=0
+
+    mutating func reset() {
+        active=nil;pending=nil;latest = -.infinity
+    }
+    mutating func offer(_ value:Value,capturedAt:Double)->(UInt64,Value)? {
+        guard capturedAt.isFinite,capturedAt>latest else {return nil}
+        latest=capturedAt
+        if active != nil {pending=value;return nil}
+        return start(value)
+    }
+    mutating func finished(_ token:UInt64)->(UInt64,Value)? {
+        guard active==token else {return nil}
+        active=nil
+        guard let next=pending else {return nil}
+        pending=nil
+        return start(next)
+    }
+    private mutating func start(_ value:Value)->(UInt64,Value) {
+        serial &+= 1
+        active=serial
+        return (serial,value)
+    }
+}
