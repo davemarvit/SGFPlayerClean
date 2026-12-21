@@ -52,6 +52,10 @@ final class CameraSafetyLane: @unchecked Sendable {
               broker.streamEpoch==configuration.ticket.frame.streamEpoch else {return nil}
         return configuration
     }
+    func prepare(_ image:CGImage,timestamp:CameraFrameTimestamp,supplemental:Bool)->CameraAnalysisPipeline.SafetyPixels? {
+        guard snapshot != nil,timestamp.source=="cameraPresentation" else {return nil}
+        return pipeline.prepareSafetyPixels(image,capture:timestamp.capturedAt,supplemental:supplemental)
+    }
     var canSubmitSupplemental:Bool {
         guard pipeline.canSubmitSupplementalSafety,supplementalConfiguration() != nil,
               supplementalDeliverySlot.wait(timeout:.now()) == .success else {return false}
@@ -61,7 +65,7 @@ final class CameraSafetyLane: @unchecked Sendable {
     /// Pixels come from another health-qualified exposure while the normal
     /// capture gate waits. No Main, recognition, shadow, clock or PNG delivery.
     @discardableResult func submitSupplemental(_ image:CGImage,timestamp:CameraFrameTimestamp,
-                                               deadline:Double)->PhysicalLaserFrameBroker.Frame? {
+                                               deadline:Double,prepared:CameraAnalysisPipeline.SafetyPixels?=nil)->PhysicalLaserFrameBroker.Frame? {
         guard canSubmitSupplemental,timestamp.capturedAtUnix?.isFinite==true,
               let configuration=supplementalConfiguration(),let sequence=configuration.supplementalSequence,
               let publishSupplemental,
@@ -74,6 +78,7 @@ final class CameraSafetyLane: @unchecked Sendable {
                 context:configuration.ticket.context,reference:configuration.ticket.reference,
                 alignmentNeedsRecovery:false,capturedAfterUptime:configuration.ticket.capturedAfterUptime) else {return nil}
         var input=configuration.input
+        input.preparedSafetyPixels=prepared
         input.target=image;input.trackingTime=timestamp.capturedAt;input.originalCaptureUptime=timestamp.capturedAt
         input.handTimestampSource=timestamp.source
         input.traceFields=["frameID":String(frame.frameID),"streamEpoch":frame.streamEpoch.uuidString,
@@ -95,7 +100,7 @@ final class CameraSafetyLane: @unchecked Sendable {
 
     /// Also used by offline synthetic capture: this is the same production
     /// handoff as a detached, health-qualified AVCapture frame.
-    @discardableResult func submit(_ image:CGImage,timestamp:CameraFrameTimestamp)->PhysicalLaserFrameBroker.Frame? {
+    @discardableResult func submit(_ image:CGImage,timestamp:CameraFrameTimestamp,prepared:CameraAnalysisPipeline.SafetyPixels?=nil)->PhysicalLaserFrameBroker.Frame? {
         let snapshot=self.snapshot
         let now=ProcessInfo.processInfo.systemUptime
         // Allocate even without a template, on the capture side. Main must not
@@ -113,6 +118,7 @@ final class CameraSafetyLane: @unchecked Sendable {
                 alignmentNeedsRecovery:snapshot.ticket.alignmentNeedsRecovery,
                 capturedAfterUptime:snapshot.ticket.capturedAfterUptime) else {return frame}
         var input=snapshot.input
+        input.preparedSafetyPixels=prepared
         input.target=image;input.trackingTime=timestamp.capturedAt;input.originalCaptureUptime=timestamp.capturedAt
         input.handTimestampSource=timestamp.source
         input.traceFields=["frameID":String(frame.frameID),"streamEpoch":frame.streamEpoch.uuidString,

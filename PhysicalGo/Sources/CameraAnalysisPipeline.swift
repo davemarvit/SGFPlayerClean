@@ -19,6 +19,7 @@ final class CameraAnalysisPipeline {
 
     struct Input {
         var target: CGImage
+        var preparedSafetyPixels: SafetyPixels? = nil
         let calibration: BoardCalibration
         let threshold: Double
         var reference: GrayFrame?
@@ -236,6 +237,43 @@ final class CameraAnalysisPipeline {
     // Only this lane publishes direct observations. The image worker can be
     // inside Vision or a stone fit when its capture expires. It owns no
     // callbacks, tracker or cache, and can never publish after a timeout.
+    // Only immutable camera pixels are prepared concurrently. Alignment,
+    // hand history and the decision still run in original exposure order.
+    // A conversion may outlive its deadline. One slot per route prevents a
+    // stalled optional conversion from occupying a primary slot or piling up.
+    final class SafetyPixels: @unchecked Sendable {
+        private let source: CGImage
+        private let capture: Double
+        private let complete = DispatchGroup()
+        private var result: GrayFrame?
+
+        fileprivate init(_ image: CGImage, capture: Double, slot: DispatchSemaphore) {
+            source=image
+            self.capture=capture
+            complete.enter()
+            DispatchQueue.global(qos:.userInitiated).async { [self] in
+                defer { complete.leave(); slot.signal() }
+                guard ProcessInfo.processInfo.systemUptime < capture+0.2 else {return}
+                result=GrayFrame(image:image)
+            }
+        }
+
+        func read(for image:CGImage, capture:Double, before deadline:Double) -> GrayFrame? {
+            let remaining=deadline-ProcessInfo.processInfo.systemUptime
+            guard source === image, self.capture==capture, remaining>0,
+                  complete.wait(timeout:.now()+remaining) == .success,
+                  ProcessInfo.processInfo.systemUptime<deadline else {return nil}
+            return result
+        }
+    }
+    private let primaryConversion=DispatchSemaphore(value:1)
+    private let extraConversion=DispatchSemaphore(value:1)
+    func prepareSafetyPixels(_ image:CGImage,capture:Double,supplemental:Bool)->SafetyPixels? {
+        let slot=supplemental ? extraConversion:primaryConversion
+        guard capture.isFinite,slot.wait(timeout:.now()) == .success else {return nil}
+        return SafetyPixels(image,capture:capture,slot:slot)
+    }
+
     private let directPixels = DispatchQueue(label:"PhysicalGo.directPixels",qos:.userInitiated)
     private let pixelSlot = DispatchSemaphore(value:1)
     private let poseSlot = DispatchSemaphore(value:1)
@@ -249,7 +287,7 @@ final class CameraAnalysisPipeline {
 
     var canSubmitSupplementalSafety:Bool {
         safetyWorkLock.lock();defer {safetyWorkLock.unlock()}
-        guard primarySafetyJobs==0,!supplementalScheduled else {return false}
+        guard !supplementalScheduled else {return false}
         guard supplementalPixelSlot.wait(timeout:.now()) == .success else {return false}
         supplementalPixelSlot.signal()
         guard supplementalPoseSlot.wait(timeout:.now()) == .success else {return false}
@@ -299,7 +337,12 @@ final class CameraAnalysisPipeline {
                 pixelSlot.signal()
             }
             guard ProcessInfo.processInfo.systemUptime<expires else {return}
-            result.analysis=Self.processed(input,safetyOnly:true,scope:scope,reusable:candidate,
+            var prepared:GrayFrame?
+            if let pixels=input.preparedSafetyPixels, candidate == nil {
+                prepared=pixels.read(for:input.target,capture:captured,before:expires)
+                guard prepared != nil else {return}
+            }
+            result.analysis=Self.processed(input,safetyOnly:true,scope:scope,reusable:candidate,prepared:prepared,
                                            handPose:handPose,poseSlot:poseSlot,
                                            supplementalDeadline:supplementalDeadline,safety:{result.evidence=$0})
         }
@@ -419,7 +462,9 @@ final class CameraAnalysisPipeline {
             }
         }
     }
-    /// A single opportunistic job, admitted only while primary safety is idle.
+    /// One optional job can be submitted during the previous primary. Its
+    /// immutable conversion overlaps that primary, while the ordered join
+    /// still sees the previous verdict and yields to any waiting primary.
     /// No pending replacement, occupancy fallback, cache write or history update.
     /// Keep verdict application on the ordered direct lane. A soft deadline
     /// expires before the next full capture slot and the optional inference
@@ -430,7 +475,7 @@ final class CameraAnalysisPipeline {
         guard deadline-submitted>=0.020,input.handTimestampSource=="cameraPresentation",
               input.checkHands,input.checkAlignment,input.trackingFresh,input.printedGridCheck == .disabled else {return false}
         safetyWorkLock.lock()
-        guard primarySafetyJobs==0,!supplementalScheduled else {safetyWorkLock.unlock();return false}
+        guard !supplementalScheduled else {safetyWorkLock.unlock();return false}
         supplementalScheduled=true
         safetyWorkLock.unlock()
         traceJob(input,route:"supplemental",outcome:"queued",submitted:submitted)
@@ -596,7 +641,7 @@ final class CameraAnalysisPipeline {
     static func process(_ input: Input,safetyOnly:Bool=false,safety:((CameraSafety)->Void)?=nil) -> Output {
         processed(input,safetyOnly:safetyOnly,scope:nil,safety:safety).output
     }
-    private static func processed(_ input:Input,safetyOnly:Bool=false,scope:String?,reusable:RawDetectorEntry?=nil,
+    private static func processed(_ input:Input,safetyOnly:Bool=false,scope:String?,reusable:RawDetectorEntry?=nil,prepared:GrayFrame?=nil,
                                   handPose detectHandPose: @escaping (CGImage, BoardCalibration) -> HandMotionPose? = BoardHandDetector.pose,
                                   poseSlot:DispatchSemaphore?=nil,supplementalDeadline:Double?=nil,
                                   history:((HandOutlineTracker,EstablishedStoneTracker)->Void)?=nil,
@@ -624,7 +669,7 @@ final class CameraAnalysisPipeline {
         let trackingFresh = input.trackingFresh
         let trackingTime = input.trackingTime
         let timing=CameraStageTiming.start("camera_analysis_stages",capturedAt:input.originalCaptureUptime,fields:input.traceFields)
-        let frame=reusable?.frame ?? GrayFrame(image:target)
+        let frame=reusable?.frame ?? prepared ?? GrayFrame(image:target)
         timing?.mark("gray")
         let exposureFailure=frame.map {LightingCompensation.exposureFailure(frame:$0,calibration:calibration)} ?? false
         timing?.mark("exposure")

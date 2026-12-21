@@ -154,6 +154,77 @@ import ImageIO
         let templateStamp=timestamp(),template=ticket(allocate(templateStamp))
         lane.install(.init(input:input(image,templateStamp),revision:1,ticket:template,supplementalSequence:sequence))
         func awaitIdle() {_=pipeline.rawDetectorCacheSnapshotForTesting()}
+
+        let preparedStamp=timestamp()
+        let prepared=lane.prepare(image,timestamp:preparedStamp,supplemental:true)!
+        let duplicate=CGImageSourceCreateImageAtIndex(source,0,nil)!
+        let readDeadline=preparedStamp.capturedAt+0.2
+        check(prepared.read(for:duplicate,capture:preparedStamp.capturedAt,before:readDeadline)==nil,
+              "Prepared pixels accepted a distinct image with the same contents")
+        check(prepared.read(for:image,capture:preparedStamp.capturedAt.nextUp,before:readDeadline)==nil,
+              "Prepared pixels accepted a different capture timestamp")
+        check(prepared.read(for:image,capture:preparedStamp.capturedAt,before:preparedStamp.capturedAt)==nil,
+              "Prepared pixels accepted an expired deadline")
+        check(prepared.read(for:image,capture:preparedStamp.capturedAt,before:readDeadline) != nil,
+              "Prepared pixels rejected their own image and capture timestamp")
+
+        // Park the ordered queue in a completed primary's delivery callback.
+        // This holds it without spending the optional job's analysis budget.
+        let primaryEntered=DispatchSemaphore(value:0),unblockPrimary=DispatchSemaphore(value:0)
+        let overlapScope="overlap"
+        var order:[String]=[]
+        func parkPrimary() {
+            pipeline.submitPendingSafety(input(image,timestamp()),scope:overlapScope,current:{true},publish:{_ in
+                order.append("primary")
+                primaryEntered.signal()
+                _=unblockPrimary.wait(timeout:.now()+1)
+            })
+            check(primaryEntered.wait(timeout:.now()+1) == .success,"Primary did not enter its callback")
+        }
+        parkPrimary()
+        setPoseMode(.obstructed)
+        let overlapStamp=timestamp()
+        var overlapping=input(image,overlapStamp)
+        overlapping.preparedSafetyPixels=lane.prepare(image,timestamp:overlapStamp,supplemental:true)
+        let overlapDeadline=overlapStamp.capturedAt+0.15
+        var currentChecks=0
+        var completedHazard:Bool?
+        check(pipeline.submitSupplementalSafety(overlapping,scope:overlapScope,deadline:overlapDeadline,current:{
+            currentChecks+=1
+            if currentChecks==2 {
+                // Queue a newer primary after the supplemental analysis has
+                // completed, before its result reaches publication.
+                setPoseMode(.clear)
+                pipeline.submitPendingSafety(input(image,timestamp()),scope:overlapScope,current:{true},
+                    publish:{_ in order.append("next primary")})
+            }
+            return true
+        },publish:{evidence in
+            completedHazard=evidence.handObstructed
+            order.append("supplemental")
+        }),"Optional frame rejected while a previous primary was still in flight")
+        check(!pipeline.canSubmitSupplementalSafety,"Queued optional job exposed an additional slot")
+        check(!pipeline.submitSupplementalSafety(overlapping,scope:overlapScope,deadline:overlapDeadline,
+            current:{true},publish:{_ in order.append("duplicate")}),"Second optional job entered the same slot")
+        unblockPrimary.signal()
+        awaitIdle()
+        awaitIdle() // The first drain can precede the primary enqueued by current().
+        check(completedHazard==true && order==["primary","supplemental","next primary"],
+              "Completed supplemental hazard was lost or delivered out of exposure order: \(order)")
+
+        parkPrimary()
+        let cancelledStamp=timestamp()
+        let cancelled=lane.submitSupplemental(image,timestamp:cancelledStamp,deadline:cancelledStamp.capturedAt+0.15,
+            prepared:lane.prepare(image,timestamp:cancelledStamp,supplemental:true))
+        check(cancelled != nil,"Optional frame could not queue ahead of reset")
+        broker.resetStream()
+        unblockPrimary.signal()
+        awaitIdle()
+        check(extraReceived.isEmpty && !lane.canSubmitSupplemental,"Retired optional frame reached delivery")
+        let newTemplateStamp=timestamp()
+        lane.install(.init(input:input(image,newTemplateStamp),revision:2,ticket:ticket(allocate(newTemplateStamp)),
+            supplementalSequence:sequence))
+
         // Seed history through the same production primary route.
         for _ in 0..<12 {
             lane.submit(image,timestamp:timestamp())

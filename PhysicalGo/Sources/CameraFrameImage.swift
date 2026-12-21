@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreImage
 import CoreVideo
 import Foundation
 
@@ -6,6 +7,20 @@ import Foundation
 /// The provider owns a copy, never a retained camera-pool buffer. No timestamps
 /// or admission decisions are created here. Other formats/color profiles keep the CI fallback.
 enum CameraFrameImage {
+    static func copyForSafety(_ buffer: CVPixelBuffer, context: CIContext) -> CGImage? {
+        guard CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_32BGRA,
+              !CVPixelBufferIsPlanar(buffer),
+              (1...1920).contains(CVPixelBufferGetWidth(buffer)),
+              (1...1080).contains(CVPixelBufferGetHeight(buffer)) else { return nil }
+        return copyBGRA(buffer) ?? renderBGRA(buffer, context: context)
+    }
+
+    static func renderBGRA(_ buffer: CVPixelBuffer, context: CIContext) -> CGImage? {
+        let image = CIImage(cvPixelBuffer: buffer)
+        return context.createCGImage(image, from: image.extent, format: .BGRA8,
+            colorSpace: CGColorSpaceCreateDeviceRGB(), deferred: false)
+    }
+
     static func copyBGRA(_ buffer:CVPixelBuffer)->CGImage? {
         guard CVPixelBufferGetPixelFormatType(buffer)==kCVPixelFormatType_32BGRA,
               !CVPixelBufferIsPlanar(buffer),

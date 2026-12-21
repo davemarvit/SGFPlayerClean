@@ -267,7 +267,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         let safetyLane:CameraSafetyLane?
         let supplementalDeadline:Double?
         if primary {
-            safetyLane=nil;supplementalDeadline=nil
+            safetyLane=laserGuidance ? currentSafetyLane():nil;supplementalDeadline=nil
         } else {
             // Bound CPU copies to the tested 1080p pixel count and shed
             // occasional slow capture work for the next half-second.
@@ -282,9 +282,11 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         let fields=["cameraStream":String(stream),"captureRoute":primary ? "full":"supplemental"]
         let timing=CameraStageTiming.start("camera_capture_stages",capturedAt:timestamp.capturedAt,fields:fields)
         defer {
-            if !primary {
+            if let supplementalDeadline {
+                // Include the actual feed check in the budget. Back off when
+                // capture work consumes the ordered analysis reserve.
                 let finished=ProcessInfo.processInfo.systemUptime
-                if finished-now>0.010 {
+                if supplementalDeadline-finished<0.020 {
                     supplementalAfter=finished+0.5
                     timing?.mark("captureOverBudget")
                 }
@@ -298,21 +300,20 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             PhysicalLatencyTrace.shared?.record("camera_delegate_arrival",
                 fields:fields.merging(["timestampSource":timestamp.source],uniquingKeysWith:{$1}),metrics:metrics)
         }
-        // Detach camera pool bytes once. Supplemental work never starts the
-        // synchronous CI fallback or takes a second copy of a full exposure.
-        let image:CGImage?
-        if let snapshot=CameraFrameImage.copyBGRA(buffer) {image=snapshot}
-        else if primary {
-            let ci=CIImage(cvPixelBuffer:buffer)
-            image=context.createCGImage(ci,from:ci.extent,format:.BGRA8,
-                colorSpace:CGColorSpaceCreateDeviceRGB(),deferred:false)
-        } else {image=nil}
+        // The two routes must interpret tagged camera buffers identically.
+        // Only a detached image can cross the serial capture boundary.
+        let image = primary
+            ? (CameraFrameImage.copyBGRA(buffer) ?? CameraFrameImage.renderBGRA(buffer,context:context))
+            : CameraFrameImage.copyForSafety(buffer,context:context)
         guard let image else {timing?.mark("detachUnavailable");return}
         timing?.mark("detach")
         if let supplementalDeadline,supplementalDeadline-ProcessInfo.processInfo.systemUptime<0.024 {
             timing?.mark("detachOverBudget");return
         }
         if pts.isValid && !pts.isIndefinite {lastPTS=pts}
+        // Pixel conversion can overlap feed validation. No ticket is issued
+        // until all feed health, distinctness and generation checks pass.
+        let prepared=safetyLane?.prepare(image,timestamp:timestamp,supplemental:!primary)
         guard let sample=CameraFeedHealth.Sample.measure(image) else {return}
         timing?.mark("feedHealthMeasure")
         let assessment=feedHealth.observe(sample,at:now)
@@ -323,7 +324,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             guard assessment.distinct,delivery.generation==deliveryGeneration else {
                 timing?.mark("repeatedOrRevoked");return
             }
-            let frame=safetyLane.submitSupplemental(image,timestamp:timestamp,deadline:supplementalDeadline)
+            let frame=safetyLane.submitSupplemental(image,timestamp:timestamp,deadline:supplementalDeadline,prepared:prepared)
             timing?.mark("safetySubmit")
             recordCaptureHandoff(frame,timestamp:timestamp,fields:fields)
             return
@@ -331,7 +332,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         health.receivedFrame(now:now)
         if waitingForFirstFrame {waitingForFirstFrame=false;status("Live · \(deviceName)",state:.live)}
         let frame=offerDetachedFrame(image,timestamp:timestamp,generation:deliveryGeneration,
-            enqueued:timing != nil ? ProcessInfo.processInfo.systemUptime:nil)
+            enqueued:timing != nil ? ProcessInfo.processInfo.systemUptime:nil,prepared:prepared)
         timing?.mark("fullSubmit")
         recordCaptureHandoff(frame,timestamp:timestamp,fields:fields)
     }
@@ -348,8 +349,8 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         _=offerDetachedFrame(image,timestamp:timestamp,generation:delivery.generation,enqueued:nil)
     }
     private func offerDetachedFrame(_ image:CGImage,timestamp:CameraFrameTimestamp,generation deliveryGeneration:UInt64,
-                                    enqueued:Double?)->PhysicalLaserFrameBroker.Frame? {
-        let laserFrame=currentSafetyLane()?.submit(image,timestamp:timestamp)
+                                    enqueued:Double?,prepared:CameraAnalysisPipeline.SafetyPixels?=nil)->PhysicalLaserFrameBroker.Frame? {
+        let laserFrame=currentSafetyLane()?.submit(image,timestamp:timestamp,prepared:prepared)
         let payload=Delivery(image:image,timestamp:timestamp,request:queueRequest,stream:stream,
             enqueued:enqueued,laserFrame:laserFrame)
         guard delivery.offer(payload,generation:deliveryGeneration) else {return laserFrame}
