@@ -450,6 +450,26 @@ import ImageIO
             unblockPrimary.signal()
             awaitIdle()
             Thread.sleep(forTimeInterval:0.040)
+            // parkPrimary used a different history scope. The next exposure
+            // must withhold clearance before new same-scope history is ready.
+            let cold=lane.submit(image,timestamp:timestamp(),extra:extra)
+            check(cold != nil && pending.wait(timeout:.now()+2) == .success,"Cold result missing")
+            awaitIdle()
+            broker.flushForTesting()
+            let first=try safety()
+            check(first.frame==cold && first.handObstructed==nil,"Unknown hand history cleared approach")
+            for _ in 0..<12 {
+                Thread.sleep(forTimeInterval:0.045)
+                lane.submit(image,timestamp:timestamp())
+                check(pending.wait(timeout:.now()+2) == .success,"Lost regular frame")
+                awaitIdle()
+                if primaryVerdict?.handObstructed==false {break}
+            }
+            check(primaryVerdict?.handObstructed==false,"No same-scope history")
+            broker.flushForTesting()
+            let prior=try optical()
+            check(prior.frame != previous.frame,"Regular image missing")
+            Thread.sleep(forTimeInterval:0.080)
             let exposure=timestamp(age:0.040)
             let result=lane.submit(image,timestamp:exposure,prepared:lane.prepare(image,timestamp:exposure,supplemental:true),extra:extra)
             check(result != nil && pending.wait(timeout:.now()+2) == .success,"Approach delivery missing")
@@ -457,12 +477,32 @@ import ImageIO
             broker.flushForTesting()
             let plain=try safety(), unchanged=try optical()
             check(plain.frame==result && plain.frame.capturedAtUptime==exposure.capturedAt,"Reused exposure")
+            print("Approach hand",plain.handObstructed as Any,"aligned",plain.alignmentValid,"dot",plain.stationaryDot as Any,"trace",primaryVerdict!.handTraceFields)
             check(plain.handObstructed==false && plain.alignmentValid && plain.stationaryDot==nil,"Approach skipped checks")
-            check(unchanged.frame==previous.frame,"Extra approach exposure published optical image")
+            check(unchanged.frame==prior.frame,"Extra approach exposure published optical image")
             print("Approach exposure to safety readback ms \((ProcessInfo.processInfo.systemUptime-exposure.capturedAt)*1000)")
+            setPoseMode(.obstructed)
+            Thread.sleep(forTimeInterval:0.040)
+            let intrusion=lane.submit(image,timestamp:timestamp(),extra:extra)
+            check(intrusion != nil && pending.wait(timeout:.now()+2) == .success,"Lost approach hazard")
+            awaitIdle()
+            broker.flushForTesting()
+            let hazard=try safety()
+            check(hazard.frame==intrusion && hazard.handObstructed==true,"Approach concealed hand")
+            setPoseMode(.clear)
             lane.install(.init(input:input(image,newTemplateStamp),revision:2,ticket:ticket(allocate(timestamp())),
                 supplementalSequence:sequence))
         }
+        // After a real obstruction the held-cue fixture needs a new clear
+        // reference. Do not treat a synthetic hand withdrawal as proof.
+        for _ in 0..<16 {
+            Thread.sleep(forTimeInterval:0.050)
+            lane.submit(image,timestamp:timestamp())
+            check(pending.wait(timeout:.now()+2) == .success,"Lost post-hand primary")
+            awaitIdle()
+            if primaryVerdict?.handObstructed==false {break}
+        }
+        check(primaryVerdict?.handObstructed==false,"Hand withdrawal never requalified")
         func supplemental(_ photo:CGImage)->PhysicalLaserFrameBroker.Frame? {
             lane.submitSupplemental(photo,timestamp:timestamp(age:0.040),
                 deadline:ProcessInfo.processInfo.systemUptime+0.052)
