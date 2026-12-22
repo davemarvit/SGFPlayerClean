@@ -40,7 +40,7 @@ import Foundation
             precondition(analysis.frame==view.frame && analysis.readings.count==361)
             replay["recorded-\(view.frame.frameID)"]=analysis
         }
-        let cases=["armingDark","pointDark","armingHand","armingFrozen","armingTimeout","armingSetupLoss","initialDark","blockedSetup","darkTimeout","darkFreeze","blockAfterVacancy","normal","stop","hand","wall","uptime","occupied","stream","timeout","fault","shutdown","freeze",
+        let cases=["renewedWindow","expiredCache","foreignWindow","lateWindow","armingDark","pointDark","armingHand","armingFrozen","armingTimeout","armingSetupLoss","initialDark","blockedSetup","darkTimeout","darkFreeze","blockAfterVacancy","normal","stop","hand","wall","uptime","occupied","stream","timeout","fault","shutdown","freeze",
                    "unbounded","expired","earlyStop","changed","clockRollback","lateAck","beforePoint"] + replay.keys.sorted()
         for test in cases {
             let directory=root.appendingPathComponent(test)
@@ -60,8 +60,8 @@ import Foundation
             func req()->C.Request {
                 try! JSONDecoder().decode(C.Request.self,from:Data(contentsOf:laser.directory.appendingPathComponent("request.json")))
             }
-            func driver(_ state:String="off",revision:Int?=nil) throws {
-                let r=req(), held=state=="holding", off=state=="off", lit=state=="adequate"
+            func driver(_ state:String="off",revision:Int?=nil,apply:Bool=true) throws {
+                let r=req(), held=state=="holding", off=state=="off", lit=state=="adequate" || state=="approaching"
                 let mark=C.EvidenceAfter(streamEpoch:laser.frames.streamEpoch,frameID:1,timestampSource:"cameraPresentation")
                 var d=C.DriverStatus(schemaVersion:r.schemaVersion,producer:laser.producer,sequence:revision ?? r.sequence,
                     updatedAtUnix:wall,mode:"hardware",state:state,laserOn:lit,offSinceUnix:off ? wall-1:nil,
@@ -82,10 +82,14 @@ import Foundation
                         publishedAtUnix:wall,expiresAtUptime:now+1,expiresAtUnix:wall+1,
                         controllerSession:"ABCDEF01",controllerGeneration:1)
                 }
+                if state=="approaching" {
+                    d.opticalEvidence=nil
+                    d.lightWindow = .init(publishedAtUptime:now,expiresAtUptime:now+0.06,expiresAtUnix:wall+0.06)
+                }
                 if lit && test=="unbounded" {d.capabilities=["darkMotorStandbyV1"];d.lightWindow=nil}
                 if lit && test=="expired" {d.lightWindow=nil}
                 try JSONEncoder().encode(d).write(to:laser.directory.appendingPathComponent("status.json"),options:.atomic)
-                laser.tick()
+                if apply {laser.tick()}
             }
             func exposure(hand:Bool=false) {
                 id+=1;now+=0.125;wall+=0.125
@@ -183,6 +187,20 @@ import Foundation
                     r.target?.session==saved.id && r.target?.decisionReceivedAtUnix==saved.moves.last?.decisionReceivedAtUnix,
                     "earned monitored N11 cue")
                 switch test {
+                case "renewedWindow","expiredCache","foreignWindow","lateWindow":
+                    try driver("approaching")
+                    let step=test=="lateWindow" ? 0.065:0.04
+                    now+=step;wall+=step
+                    if test != "expiredCache" {
+                        try driver("approaching",revision:test=="foreignWindow" ? r.sequence+1:nil,apply:false)
+                    }
+                    now+=0.03;wall+=0.03
+                    laser.resetHandRecoveryEvidence()
+                    if test=="renewedWindow" {
+                        check(laser.observingN11 && req().action=="point","new overlapping deadline on queued event")
+                        try driver("adequate")
+                        check(laser.n11Result=="Driver reported optical confirmation","current optical receipt")
+                    } else {check(laser.n11Result=="Missing current light deadline","no qualifying renewal")}
                 case "pointDark":
                     game.setupPlayBlocker={"Missing dark view"}
                     game.n11SetupContinuity={true}

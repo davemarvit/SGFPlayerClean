@@ -602,6 +602,41 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
                 }
                 let previousSequence=coordinator.sequence,previousEpoch=coordinator.streamEpoch
                 var state=snapshot(readStatus:readStatus)
+                // An event such as a frame publication normally reuses the last
+                // driver read. The supervised test checks expiry on every event.
+                // Look once for a renewal that already overlapped both deadlines.
+                // Never wait, extend the old window or bridge a gap.
+                if !readStatus, coordinator.observingN11,
+                   let old=state.driver, old.illuminationConfirmed==true,
+                   old.mode=="hardware", old.schemaVersion==2,
+                   old.sequence==coordinator.sequence, old.producer==producer,
+                   old.capabilities?.contains("lightExpiryV1")==true,
+                   let window=old.lightWindow,
+                   old.lightWindowCurrent(now:window.publishedAtUptime,wall:old.updatedAtUnix),
+                   state.now>=window.expiresAtUptime || state.wall>=window.expiresAtUnix {
+                    let latest=snapshot(readStatus:true)
+                    var renewed=false
+                    if let d=latest.driver, d.mode==old.mode, d.schemaVersion==old.schemaVersion,
+                       d.producer==old.producer, d.sequence==old.sequence,
+                       d.streamEpoch==old.streamEpoch, d.streamEpoch==state.streamEpoch,
+                       d.playSession==old.playSession, d.cameraContext==old.cameraContext,
+                       d.setupId==old.setupId, d.thermal?.controllerSession==old.thermal?.controllerSession,
+                       d.thermal?.controllerGeneration==old.thermal?.controllerGeneration,
+                       d.illuminationConfirmed==true, d.laserOn, d.requiresNewRevision != true, d.reasonCode==nil,
+                       d.capabilities?.contains("lightExpiryV1")==true, let nextWindow=d.lightWindow,
+                       nextWindow.publishedAtUptime>window.publishedAtUptime,
+                       nextWindow.publishedAtUptime<window.expiresAtUptime,
+                       d.updatedAtUnix>old.updatedAtUnix, d.updatedAtUnix<window.expiresAtUnix,
+                       d.lightWindowCurrent(now:latest.now,wall:latest.wall) {
+                        state=latest
+                        renewed=true
+                    }
+                    // Otherwise the original expired input triggers the normal stop.
+                    PhysicalLatencyTrace.shared?.record("n11_cached_light_recheck",
+                        fields:["sequence":String(old.sequence),"renewed":String(renewed)],
+                        metrics:["oldExpiry":window.expiresAtUptime,"checked":latest.now,
+                                 "newPublication":latest.driver?.lightWindow?.publishedAtUptime ?? -1])
+                }
                 var event=next
                 if automatic,case let .cameraFrame(frame,hand,valid,_,context,_,primary)=next,hand==true,valid {
                     if let renewal=coordinator.stationaryRenewal(in:state) {
