@@ -37,6 +37,9 @@ import CoreGraphics
     var alignmentPreparation:AlignmentPreparation? {control.inspect { $0.alignmentPreparation }}
     var sequence:Int {control.inspect { $0.sequence }}
     var cameraContext:String? {control.inspect { $0.cameraContext }}
+    var currentIndication:Target? {
+        control.inspect { $0.currentIndication(now:control.uptime(),wall:control.wallTime()) }
+    }
     var lifecyclePhase:LifecyclePhase {control.inspect { $0.phase }}
     var adaptiveCalibrationAvailable:Bool {control.inspect { $0.adaptiveCalibrationAvailable }}
     var adaptiveCalibrationResult:PhysicalGuidanceContract.CalibrationResult? {
@@ -717,7 +720,7 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
             return current(request) ? .published(request):nil
         case let .indicated(target):
             guard pending.sequence==coordinator.sequence,pending.epoch==coordinator.streamEpoch,
-                  coordinator.phase.action=="point",coordinator.target==target,
+                  coordinator.audibleTarget(now:uptime(),wall:wallTime())==target,
                   coordinator.needsIndicationCue(target) else {return nil}
             let event=Coordinator.Event.indicationDelivered(target,sequence:pending.sequence)
             if automatic {send([event])} else {events.append(event)}

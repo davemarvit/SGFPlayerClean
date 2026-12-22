@@ -9,7 +9,7 @@ struct PhysicalAIPlayHeading:View {
         case .checking:return "Checking board"
         case .human:return "Playing"
         case .thinking:return "KataGo is thinking"
-        case .placing:return ai.clockPausedForCaptureCleanup ? "Removing captured stones":"Place the AI move"
+        case .placing:return ai.clockPausedForCaptureCleanup ? "Removing captured stones":"AI move pending"
         case .paused:return "Game paused"
         case .finished:return "Game finished"
         case .failed:return "Game needs attention"

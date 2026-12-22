@@ -42,7 +42,7 @@ struct PhysicalAISetupView: View {
                     }.font(.callout).padding(.top,6)
                 }
             }
-            Text("Play your stones on the physical board. Place the AI’s stones at the blue ring and remove captures. The camera confirms the board before the next turn.")
+            Text("Play on the physical board. The blue ring marks the AI move. With laser guidance, wait for a steady confirmed dot. The camera confirms the board before the next turn.")
             PhysicalCalibrationProgressView()
             PhysicalAILaserControls(laser:ai.laser)
             PhysicalAICenteringControls(ai:ai)
@@ -198,8 +198,11 @@ struct PhysicalAIPlayView: View {
                 }.accessibilityIdentifier("ai-take-back-board-check")
             }
             if !ai.takeBackAwaitingBoard,let point=ai.placementGuidancePoint {
-                Label("Place \(ai.human.opponent.rawValue.capitalized) at \(coordinate(point))",systemImage:"scope")
-                    .font(.title.bold()).foregroundStyle(.blue)
+                // Recheck expiry even when no new status reaches the view.
+                TimelineView(.periodic(from:.now,by:0.05)) { _ in
+                    Label(ai.placementLabel(at:coordinate(point)),systemImage:"scope")
+                        .font(.title.bold()).foregroundStyle(.blue)
+                }
             }
             if let point=ai.captureGuidancePoint {
                 Label("Remove captured stone at \(coordinate(point)) · \(ai.remainingCapturedStones) remaining",systemImage:"minus.circle")
@@ -224,7 +227,7 @@ struct PhysicalAIPlayView: View {
             if let cameraNotice {
                 VStack(alignment:.leading,spacing:4) {
                     if ai.phase == .thinking {Text(humanHasMoved ? "Your move was accepted. AI is thinking.":"AI is thinking.")}
-                    if ai.phase == .placing,!ai.testingN11 {Text(humanHasMoved ? "Your move was accepted. Place the AI stone at the blue ring.":"AI move ready. Place the stone at the blue ring.")}
+                    if ai.phase == .placing,!ai.testingN11 {Text("AI move pending. Waiting for a clear camera view.")}
                     Text(cameraNotice)
                 }.foregroundStyle(.orange)
             }
@@ -234,7 +237,7 @@ struct PhysicalAIPlayView: View {
                     .foregroundStyle(.orange)
             }
             if ai.hasGame,!ai.takeBackAwaitingBoard {
-                Text("Center dot: last move. Blue ring: AI move to place. Red ×: remove or correct. Games save automatically; two passes finish without assigning a score.")
+                Text("Center dot: last move. Blue ring: AI move. Red ×: remove or correct. Games save automatically; two passes finish without assigning a score.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -388,13 +391,13 @@ struct PhysicalAILaserControls: View {
             }
             Text(laser.message).font(.caption).foregroundStyle(.secondary)
             if laser.recoveringCamera || laser.interrupted {
-                Label(laser.recoveringCamera ? "Laser temporarily off — restoring the pending move":"Laser stopped — the AI move still needs placement",systemImage:"exclamationmark.triangle.fill")
+                Label(laser.recoveringCamera ? "Laser temporarily off — restoring the pending move":"Laser stopped — checking the AI move",systemImage:"exclamationmark.triangle.fill")
                     .font(.headline).foregroundStyle(.orange)
-                Text(clockRunning == true ? "Your clock is running. The blue ring shows where to place the AI stone.":"The blue ring shows where to place the AI stone.")
+                Text(clockRunning == true ? "Your clock is running. Wait for confirmation.":"Wait for confirmation.")
                     .font(.callout)
             }
             if laser.enabled {
-                Text("Requires a commissioned laser driver. Hand entry turns the light off; the camera must still verify the stone. The screen marker remains available.")
+                Text("Use a commissioned driver. Wait for a steady confirmed dot. Hand entry turns it off while the camera checks the board.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

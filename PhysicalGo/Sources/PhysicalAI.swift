@@ -507,6 +507,25 @@ final class AIHandClock: @unchecked Sendable {
         guard phase == .placing, (!captureGuidance.pending || !captureGuidance.placementConfirmed), let s=snapshot, let p=pendingPoint else {return nil}
         return .init(session:s.id,moveNumber:s.moves.count,size:size,row:p/size,col:p%size,black:human == .white)
     }
+    func placementLabel(at coordinate:String)->String {
+        let color=human.opponent.rawValue.capitalized
+        let pending="\(color) pending · \(coordinate)"
+        guard !testingN11,let move=guidanceTarget else {return pending}
+        guard laser.enabled else {return "Place \(color) at \(coordinate)"}
+        func matches(_ point:PhysicalLaserGuidance.Target)->Bool {
+            point.source=="ai" && point.purpose==nil && point.session==move.session &&
+            point.moveNumber==move.moveNumber && point.size==move.size && point.black==move.black &&
+            point.row==move.row && point.col==move.col &&
+            point.decisionReceivedAtUnix==snapshot?.moves.last?.decisionReceivedAtUnix
+        }
+        if let point=laser.currentIndication,matches(point) {
+            return "Dot confirmed · \(color) at \(coordinate)"
+        }
+        if case let .aiming(point)=laser.lifecyclePhase,matches(point) {
+            return "Aiming · \(color) at \(coordinate)"
+        }
+        return pending
+    }
     var canPass: Bool {canPass(at:ProcessInfo.processInfo.systemUptime)}
     func canPass(at now: Double)->Bool {phase == .human && lastMatch.map {(0..<1.5).contains(now-$0)} == true}
     var savedURL: URL? {snapshot.map {directory.appendingPathComponent($0.id.uuidString+".sgf")}}
@@ -2249,7 +2268,7 @@ final class AIHandClock: @unchecked Sendable {
             outcome="position_mismatch";detail["mismatchPoints"]=values.indices.filter{values[$0] != cells[$0]}
             checkingPoints=values.indices.filter{values[$0] != cells[$0]}
             mismatch = .init(expected:cells,observed:values)
-            status=phase == .placing ? "Place the AI stone at the blue ring and remove captured stones.":"Match the physical board to the game before continuing."
+            status=phase == .placing ? "Checking the AI move and any captures.":"Match the physical board to the game before continuing."
         }
     }
     func pass(now: Double = ProcessInfo.processInfo.systemUptime) {guard canPass(at:now) else {return};commit(nil,ai:false,at:now)}
@@ -2282,7 +2301,7 @@ final class AIHandClock: @unchecked Sendable {
         if let acceptedPlacementTarget {laser.confirmAcceptedPoint(acceptedPlacementTarget)}
         interruptObservation()
         if s.ended {testWorker.stop();phase = .finished;status="Both players passed. Game saved; no score has been agreed."}
-        else if ai,point != nil {phase = .placing;status="Place the AI’s \(human.opponent.rawValue) stone at the blue ring, then remove captures."}
+        else if ai,point != nil {phase = .placing;status="The blue ring marks the AI move. The camera will confirm placement."}
         else {phase = .checking;status=ai ? "AI passes. Checking the board before your turn.":"Move saved. Checking the board and capture removal."}
     }
     private func advance(at now: Double) {

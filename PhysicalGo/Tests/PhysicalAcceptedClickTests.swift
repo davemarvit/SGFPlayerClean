@@ -18,7 +18,7 @@ import Foundation
             .init(source:"ai",session:session,moveNumber:move,size:19,row:9,col:9,black:true,decisionReceivedAtUnix:wall)
         }
         func status(state:String="adequate",sequence:Int?=nil,producer:UUID?=nil,
-                    age:Double=0,on:Bool=true,confirmed:Bool?=true,mode:String="hardware",wrongSession:Bool=false,proofAge:Double=0,omitProof:Bool=false,wrongProofTarget:Bool=false,proofOverride:[String:Any]=[:])throws {
+                    age:Double=0,on:Bool=true,confirmed:Bool?=true,mode:String="hardware",wrongSession:Bool=false,lightSeconds:Double?=nil,proofAge:Double=0,omitProof:Bool=false,wrongProofTarget:Bool=false,proofOverride:[String:Any]=[:])throws {
             let request=try JSONDecoder().decode(PhysicalLaserGuidance.Request.self,
                 from:Data(contentsOf:directory.appendingPathComponent("request.json")))
             let off=state=="off",dark=state=="holding"
@@ -34,6 +34,10 @@ import Foundation
                 thermal:standby ? .init(policy:"warm_hold",sampleSequence:1,receivedAtUnix:wall,
                     sampleAgeUpperMs:50,baseC:20,tiltC:21,unavailableReason:off ? "power_off":nil):nil)
             value.thermal?.controllerSession="ABCDEF01";value.thermal?.controllerGeneration=1
+            if let seconds=lightSeconds {
+                value.capabilities?.append("lightExpiryV1")
+                value.lightWindow = .init(publishedAtUptime:now,expiresAtUptime:now+seconds,expiresAtUnix:wall+seconds)
+            }
             if !omitProof,let target=request.target {
                 var proofTarget=target
                 if wrongProofTarget {proofTarget=PhysicalLaserGuidance.Target(source:target.source,session:target.session,
@@ -95,6 +99,29 @@ import Foundation
                 target:proof.target,context:status.cameraContext,epoch:status.streamEpoch!,thermal:status.thermal,schema:2),
                 "Actual Python heartbeat cannot rejuvenate optical source proof")
         }
+        // The installed host reports bounded first light before optical proof.
+        for state in ["approaching","refining","spot_not_found","adequate"] {
+            let f=Fixture(standby:true);defer {f.close()}
+            let first=f.target();try f.admit(first)
+            try f.status(state:state,lightSeconds:0.14,omitProof:true)
+            check(f.cues==[first.id] && f.laser.currentIndication==nil,"First light clicks without placement permission")
+            try f.status(state:"refining",lightSeconds:0.14,omitProof:true)
+            try f.status(lightSeconds:0.14)
+            check(f.cues==[first.id] && f.laser.currentIndication==first,"Slide and confirmation are silent")
+            f.laser.suppress("hand_entered_board");f.laser.setTarget(nil)
+            try f.admit(first);try f.status(state:"approaching",lightSeconds:0.14,omitProof:true)
+            check(f.cues==[first.id],"Same move relit after a reach")
+        }
+        for rejection in ["expired","long","foreign","stale","session","dark","unknown","simulation","transition","arming"] {
+            let f=Fixture(standby:true);defer {f.close()}
+            try f.admit(f.target())
+            try f.status(state:rejection=="transition" ? "transitioning":rejection=="arming" ? "arming":"approaching",
+                         sequence:rejection=="stale" ? f.laser.sequence-1:nil,producer:rejection=="foreign" ? UUID():nil,
+                         on:rejection != "dark",confirmed:rejection != "unknown",mode:rejection=="simulation" ? "simulation":"hardware",
+                         wrongSession:rejection=="session",lightSeconds:rejection=="expired" ? 0:rejection=="long" ? 0.25:0.14,omitProof:true)
+            check(f.cues.isEmpty,"Invalid first light must be silent: "+rejection)
+        }
+        // Legacy fixtures below have no bounded first-light receipt.
         // Real status JSON decoding must use the source age, not refreshed
         // driver liveness. Historical adequate does not darken or fault.
         for rejection in ["expired","future","missing","wrong-target"] {
@@ -220,7 +247,7 @@ import Foundation
             let f=Fixture(standby:true);defer {f.close()}
             var special=f.target();special.purpose=purpose
             if purpose=="centering" {special.stoneCenter = .init(x:9.25,y:9)}
-            try f.admit(special);try f.status()
+            try f.admit(special);try f.status(state:"approaching",lightSeconds:0.14,omitProof:true);try f.status()
             check(f.cues.isEmpty,"\(purpose) adequate receipt played opponent-move cue")
         }
         // An unsuccessful acquisition does not consume the move's eventual cue.

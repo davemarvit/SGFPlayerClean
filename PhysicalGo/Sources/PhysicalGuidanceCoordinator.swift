@@ -599,6 +599,35 @@ final class PhysicalGuidanceCoordinator {
     }
     private var indicatedSession: UUID?
     private var indicatedMoves=Set<String>()
+    // Audio marks first light. It grants no optical or placement authority.
+    // Recheck at delivery too, since the UI queue can lag behind the driver.
+    func audibleTarget(now:Double,wall:Double)->Target? {
+        guard enabled,phase.action=="point",!suppressed,let target,target.purpose==nil,
+              target.source=="ai",let driver,driver.mode=="hardware",
+              driver.schemaVersion==wireSchema,driver.producer==producer,driver.sequence==sequence,
+              driver.laserOn,driver.illuminationConfirmed==true,driver.requiresNewRevision != true,
+              driver.reasonCode==nil,driver.lightWindowCurrent(now:now,wall:wall),
+              (0..<PhysicalGuidanceContract.driverStatusMaxAgeSeconds).contains(wall-driver.updatedAtUnix)
+        else {return nil}
+        // Legacy drivers have no bounded first-light receipt. Keep their
+        // existing optically verified fallback.
+        guard driver.lightWindow != nil else {return currentIndication(now:now,wall:wall)}
+        guard wireSchema==2,matchedStandby(driver),ordinaryAIPlacement==target,
+              ["approaching","refining","spot_not_found","adequate"].contains(driver.state)
+        else {return nil}
+        return target
+    }
+
+    func currentIndication(now:Double,wall:Double)->Target? {
+        guard case let .indicating(point)=phase,point==target,!suppressed,
+              let driver,driver.lightWindowCurrent(now:now,wall:wall),
+              (0..<PhysicalGuidanceContract.driverStatusMaxAgeSeconds).contains(wall-driver.updatedAtUnix),
+              driver.opticalEvidence?.current(now:now,wall:wall,producer:producer,sequence:sequence,
+                  target:point,context:cameraContext,epoch:streamEpoch,thermal:driver.thermal,schema:wireSchema)==true
+        else {return nil}
+        return point
+    }
+
     func needsIndicationCue(_ target:Target)->Bool {indicatedSession != target.session || !indicatedMoves.contains(target.id)}
     private let automatic: Bool
     /// Saved interruption metadata restores only the native retry requirement.
@@ -1887,16 +1916,13 @@ final class PhysicalGuidanceCoordinator {
             }
         }
         dotProof=nil
-        // Announce the first optically accepted illuminated indication. Initial
-        // acquisition flashes and refinement must not consume this move's cue.
-        // laserOn alone can mean unknown output, so retain positive confirmation.
+        // Only the optical path can establish a placement indication.
         if action=="point",let target,target.purpose==nil,let driver,connected,
            driver.sequence==sequence,driver.mode=="hardware",driver.laserOn,
            driver.illuminationConfirmed == true,driver.lightWindowCurrent(now:now,wall:wall),
            driver.state=="adequate",driver.requiresNewRevision != true,
            driver.opticalEvidence?.current(now:now,wall:wall,producer:producer,sequence:sequence,
                target:target,context:cameraContext,epoch:streamEpoch,thermal:driver.thermal,schema:wireSchema)==true {
-            if indicatedSession != target.session {indicatedSession=target.session;indicatedMoves=[]}
             phase = .indicating(target)
             if ordinaryAIPlacement==target,let setup=standbySetup,matchedStandby(driver) {
                 interruptedPlacement=(sequence,target,recoveryScope,setup)
@@ -1904,7 +1930,9 @@ final class PhysicalGuidanceCoordinator {
             if dotScope != nil,let optical=driver.opticalEvidence {
                 dotProof = .init(id:optical.frameID,capturedAt:optical.capturedAtUptime)
             }
-            if !indicatedMoves.contains(target.id) {effects.append(.indicated(target))}
+        }
+        if let target,needsIndicationCue(target),audibleTarget(now:now,wall:wall)==target {
+            effects.append(.indicated(target))
         }
         let requestReason:String
         if action=="standby",acceptedCompletion != nil {requestReason="point_accepted"}
