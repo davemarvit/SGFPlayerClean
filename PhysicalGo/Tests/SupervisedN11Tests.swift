@@ -40,7 +40,7 @@ import Foundation
             precondition(analysis.frame==view.frame && analysis.readings.count==361)
             replay["recorded-\(view.frame.frameID)"]=analysis
         }
-        let cases=["renewedWindow","expiredCache","foreignWindow","lateWindow","armingDark","pointDark","armingHand","armingFrozen","armingTimeout","armingSetupLoss","initialDark","blockedSetup","darkTimeout","darkFreeze","blockAfterVacancy","normal","stop","hand","wall","uptime","occupied","stream","timeout","fault","shutdown","freeze",
+        let cases=["overwrittenOverlap","overwrittenGap","overwrittenExpired","renewedWindow","expiredCache","foreignWindow","lateWindow","armingDark","pointDark","armingHand","armingFrozen","armingTimeout","armingSetupLoss","initialDark","blockedSetup","darkTimeout","darkFreeze","blockAfterVacancy","normal","stop","hand","wall","uptime","occupied","stream","timeout","fault","shutdown","freeze",
                    "unbounded","expired","earlyStop","changed","clockRollback","lateAck","beforePoint"] + replay.keys.sorted()
         for test in cases {
             let directory=root.appendingPathComponent(test)
@@ -187,6 +187,24 @@ import Foundation
                     r.target?.session==saved.id && r.target?.decisionReceivedAtUnix==saved.moves.last?.decisionReceivedAtUnix,
                     "earned monitored N11 cue")
                 switch test {
+                case "overwrittenOverlap","overwrittenGap","overwrittenExpired":
+                    // Window A lasts 60 ms. B is visible on a queued event at
+                    // 52 ms. C replaces B after A expires but before B expires.
+                    try driver("approaching")
+                    now+=0.04;wall+=0.04
+                    if test != "overwrittenGap" {try driver("approaching",apply:false)}
+                    now+=0.012;wall+=0.012
+                    laser.resetHandRecoveryEvidence()
+                    check(laser.observingN11,"first window remains current")
+                    now+=0.013;wall+=0.013
+                    if test != "overwrittenExpired" {try driver("approaching",apply:false)}
+                    else {now+=0.04;wall+=0.04}
+                    laser.resetHandRecoveryEvidence()
+                    if test=="overwrittenOverlap" {
+                        check(laser.observingN11 && req().action=="point","observed intermediate renewal before replacement")
+                        try driver("adequate")
+                        check(laser.n11Result=="Driver reported optical confirmation","optics required")
+                    } else {check(laser.n11Result=="Missing current light deadline","gap or expiry")}
                 case "renewedWindow","expiredCache","foreignWindow","lateWindow":
                     try driver("approaching")
                     let step=test=="lateWindow" ? 0.065:0.04
