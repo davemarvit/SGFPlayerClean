@@ -3,6 +3,7 @@ import SwiftUI
 struct PhysicalAIPlayHeading:View {
     @ObservedObject var ai:PhysicalAI
     private var title:String {
+        if ai.testingN11 {return "N11 test · clocks paused"}
         switch ai.phase {
         case .idle:return "Ready for a game?"
         case .checking:return "Checking board"
@@ -89,23 +90,23 @@ struct PhysicalAIClockPanel:View {
     }
     private var transport:some View {
         let pausing=ai.active
-        let title=pausing ? "Pause":ai.phase == .failed ? "Retry":ai.phase == .finished ? "Finished":"Resume"
+        let title=ai.testingN11 ? "Stop N11 test":pausing ? "Pause":ai.phase == .failed ? "Retry":ai.phase == .finished ? "Finished":"Resume"
         return Button {
-            if pausing {ai.pause()} else {ai.resume()}
+            if ai.testingN11 {ai.stopN11()} else if pausing {ai.pause()} else {ai.resume()}
         } label: {
             HStack(spacing:14) {
                 Image(systemName:pausing ? "pause.circle.fill":"play.circle.fill")
                     .font(.system(size:large ? 56:28,weight:.semibold))
                 VStack(alignment:.leading,spacing:2) {
                     Text(title).font(.system(size:large ? 28:20,weight:.semibold))
-                    Text("Game & elapsed time").font(.callout)
+                    Text(ai.testingN11 ? "Clocks paused":"Game & elapsed time").font(.callout)
                 }
             }.padding(.horizontal,12).padding(.vertical,4)
                 .frame(minWidth:210,minHeight:44).contentShape(Rectangle())
         }.buttonStyle(.borderedProminent)
             .disabled(!pausing && ai.phase != .paused && ai.phase != .failed)
             .disabled(ai.takeBackAwaitingBoard && !ai.canResumeAfterTakeBack)
-            .accessibilityLabel(pausing ? "Pause AI game and elapsed clocks":"\(title) AI game and elapsed clocks")
+            .accessibilityLabel(ai.testingN11 ? "Stop N11 test":pausing ? "Pause AI game and elapsed clocks":"\(title) AI game and elapsed clocks")
             .help("AI replies, confirmed human moves, and passes switch the active clock. This control pauses or resumes the game.")
     }
 }

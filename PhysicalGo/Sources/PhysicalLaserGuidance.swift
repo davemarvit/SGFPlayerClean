@@ -167,6 +167,14 @@ import CoreGraphics
 
     func restoreGameFaultRequirement(_ reason:String) {send(.restoreFault(reason))}
     func setStandbyEnabled(_ value:Bool) {onResumeWorkInvalidated?();send(.standby(value))}
+    func beginN11(_ point:Target,context:String)->Bool {
+        send(.beginN11(point,context:context))
+        return observingN11
+    }
+    var observingN11:Bool {control.inspect { $0.observingN11 }}
+    var n11Result:String? {control.inspect { $0.n11Result }}
+    var n11OffConfirmed:Bool {control.inspect { $0.n11OffConfirmed }}
+    func stopN11() {send(.stopN11)}
     func setPlaySession(_ value:PlaySession?) {send(.playSession(value))}
     func setPausedImageIdleAllowed(_ allowed:Bool) {
         guard control.automatic else {return}

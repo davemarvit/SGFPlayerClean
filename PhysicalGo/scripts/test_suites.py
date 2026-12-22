@@ -122,6 +122,7 @@ SUITES = {
     'board-transition-evidence-test': Suite('PhysicalBoardTransitionEvidenceTests', 'app', ('Tests/PhysicalBoardTransitionEvidenceTests.swift',), optimized=False),
     'ai-ambiguous-placement-test': Suite('PhysicalAIAmbiguousPlacementTests', 'app', ('Tests/PhysicalAIAmbiguousPlacementTests.swift',), optimized=False),
     'marker-scenarios-test': Suite('PhysicalMarkerScenarioTests','app',('Tests/PhysicalMarkerScenarioTests.swift',),optimized=False),
+    'supervised-n11-test': Suite('SupervisedN11Tests','app',('Tests/SupervisedN11Tests.swift',),optimized=False),
     'laser-standby-test': Suite('PhysicalLaserStandbyTests','app',('Tests/PhysicalLaserStandbyTests.swift',),optimized=False),
     'broker-epoch-test': Suite('PhysicalLaserEpochTests','app',('Tests/PhysicalLaserEpochTests.swift',),optimized=False),
     'placement-ambiguity-diagnostic-test': Suite('PlacementAmbiguityDiagnosticTests','vision',('Tests/PlacementAmbiguityDiagnosticTests.swift',),extra=('Sources/PlacementAmbiguityDiagnostic.swift','Sources/AIRecognitionTrace.swift'),optimized=False),

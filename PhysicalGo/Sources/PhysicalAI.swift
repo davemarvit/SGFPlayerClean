@@ -338,6 +338,76 @@ final class AIHandClock: @unchecked Sendable {
     private var illegalMovePlayer: SGFPlayer?
     private(set) var illegalMoveWarning: PhysicalIllegalMoveWarning.Candidate?
     var setupPlayBlocker:(()->String?)?
+    var n11CameraReady:(()->Bool)?
+    @Published private(set) var testingN11=false
+    private var n11Watch:Task<Void,Never>?
+
+    // Only the existing, unresolved Black decision is eligible. Reuse the
+    // placement analysis pipeline but never Resume, play a move or run a clock.
+    var offersN11:Bool {
+        guard !testingN11,phase == .paused,timing.anchor==nil,!loadFailed,
+              let s=snapshot,!s.ended,s.practiceTest==nil,s.settings.size==19,
+              s.moves.count==177,s.moves[175].point==276,pendingPoint==238,human == .white,
+              s.moves.last?.decisionReceivedAtUnix != nil,
+              !takeBackAwaitingBoard,s.guidanceInterruption==nil,s.laserRecheckReason==nil,
+              !captureGuidance.pending,!captureCleanupPending,lastCapturePoints.isEmpty,
+              s.verifiedPosition?.cells==referenceCells,referenceCells.count==361,
+              referenceCells[238]=="empty",cells[238]=="black" else {return false}
+        return true
+    }
+    @discardableResult func startN11()->Bool {
+        guard offersN11,let s=snapshot,let verified=s.verifiedPosition,
+              let decision=s.moves.last?.decisionReceivedAtUnix,
+              setupPlayBlocker?()==nil,n11CameraReady?()==true,
+              let data=currentSnapshotData,(try? Data(contentsOf:directory.appendingPathComponent("current.json")))==data,
+              laser.enabled,laser.standbyEnabled else {
+            if offersN11 {status="Test needs the saved position, active camera and shadow, connected bridge and monitored standby."}
+            return false
+        }
+        let target=PhysicalLaserGuidance.Target(source:"ai",session:s.id,moveNumber:s.moves.count,
+            size:size,row:238/size,col:238%size,black:true,decisionReceivedAtUnix:decision)
+        cancelResumePreparation()
+        guard laser.beginN11(target,context:verified.cameraContext) else {
+            status="Test unavailable. Waiting for matching hardware OFF and a fresh clear camera view."
+            return false
+        }
+        testingN11=true
+        phase = .placing
+        status="Testing N11. Keep hands clear and leave the intersection empty. Both clocks are paused."
+        // The independent control queue ends permission. This task only
+        // reflects its result in the UI and watches for matching full OFF.
+        n11Watch=Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds:100_000_000)
+                guard !Task.isCancelled,let self,self.testingN11 else {return}
+                self.pollN11()
+            }
+        }
+        return true
+    }
+    func pollN11() {
+        guard testingN11 else {return}
+        if laser.observingN11 {
+            if n11CameraReady?() != true || setupPlayBlocker?() != nil {laser.stopN11()}
+            else {return}
+        }
+        let result=laser.n11Result ?? "Cue ended"
+        if phase != .paused {
+            phase = .paused
+            interruptObservation()
+            status=result+". Waiting for controller OFF. Keep clear."
+        }
+        guard laser.n11OffConfirmed else {return}
+        n11Watch?.cancel()
+        n11Watch=nil
+        testingN11=false
+        status=result+". Controller reported OFF. Game and clocks remain paused."
+    }
+    func stopN11() {
+        guard testingN11 else {return}
+        laser.stopN11()
+        pollN11()
+    }
     var resumeAfterRecalibration:(()->Bool)?
 
     func archiveForNewSetup()->Bool {
@@ -389,7 +459,7 @@ final class AIHandClock: @unchecked Sendable {
     }
     var hasGame: Bool {snapshot != nil}
     var fastTestMode: Bool {(snapshot?.ended == false ? snapshot?.settings.fastTestMode:draft.fastTestMode) == true}
-    var canChangeTestMode: Bool {!hasGame || [.paused,.finished,.failed].contains(phase)}
+    var canChangeTestMode: Bool {!testingN11 && (!hasGame || [.paused,.finished,.failed].contains(phase))}
     func setFastTestMode(_ enabled:Bool) {
         cancelResumePreparation()
         guard canChangeTestMode else {return}
@@ -493,6 +563,7 @@ final class AIHandClock: @unchecked Sendable {
         return SGFWriter.serialize(SGFTree(branches:[.init(sequence:nodes)]))
     }
     private func save(_ value: Snapshot,clock: PhysicalAITiming? = nil)throws {
+        if testingN11 {throw Failure(message:"Cannot save during the N11 test.")}
         cancelResumePreparation()
         var s=value;s.timing=(clock ?? timing).saved(at:uptime())
         s.laserRecheckReason=laser.gameFaultRecheckReason
@@ -544,7 +615,7 @@ final class AIHandClock: @unchecked Sendable {
         laser.controllerResetRequired ? "controller_fault":laser.gameFaultRecheckReason
     }
     var canLoadPracticePosition:Bool {
-        !loadFailed && !active && snapshot?.practiceTest==nil && (snapshot==nil || [.paused,.finished].contains(phase))
+        !testingN11 && !loadFailed && !active && snapshot?.practiceTest==nil && (snapshot==nil || [.paused,.finished].contains(phase))
     }
     var canReturnFromPracticePosition:Bool {
         !loadFailed && !active && snapshot?.practiceTest != nil && [.paused,.finished].contains(phase)
@@ -636,6 +707,7 @@ final class AIHandClock: @unchecked Sendable {
         } catch {fail(error.localizedDescription);return false}
     }
     private func pauseForGuidanceFault(_ event:PhysicalLaserGuidance.HardFault) {
+        if testingN11 {stopN11();return}
         guard active,laser.enabled,event.session.source=="ai",var saved=snapshot,
               event.session.session==saved.id,event.session.size==saved.settings.size else {return}
         // Freeze at detection, before process cancellation or file IO can add
@@ -647,6 +719,7 @@ final class AIHandClock: @unchecked Sendable {
         status="AI game paused after a laser interruption. History, placement and clocks are preserved. Resolve the issue, recheck the laser, then Resume."
     }
     func pause() {
+        if testingN11 {stopN11();return}
         defer {syncGuidance()}
         guard active else {return}
         // Manual pause and shutdown share the fault path's timing boundary:
@@ -660,6 +733,7 @@ final class AIHandClock: @unchecked Sendable {
     }
     func shutdown() {pause();cancelResumePreparation();humanClockPress=nil;testWorker.stop()}
     var canTakeBack: Bool {
+        guard !testingN11 else {return false}
         guard let snapshot,!snapshot.ended,!snapshot.moves.isEmpty,!loadFailed else {return false}
         return active || phase == .paused
     }
@@ -1196,6 +1270,7 @@ final class AIHandClock: @unchecked Sendable {
         } else {status="Wait for a fresh, clear camera view, then choose Continue without laser again. The game remains paused."}
     }
     func resume() {
+        guard !testingN11 else {return}
         cancelResumePreparation()
         if let blocker=setupPlayBlocker?() {status=blocker;return}
         defer {syncGuidance()}
@@ -1243,6 +1318,7 @@ final class AIHandClock: @unchecked Sendable {
         }
     }
     func finish(resign: Bool = false) {
+        guard !testingN11 else {return}
         cancelResumePreparation()
         defer {syncGuidance()}
         guard var s=snapshot,!s.ended else {return}
@@ -1522,6 +1598,7 @@ final class AIHandClock: @unchecked Sendable {
         }
     }
     func consume(_ observation: BoardObservation, now: Double,appearance:AppearanceFrame?=nil) {
+        if testingN11 && (!laser.observingN11 || !observation.manualPoints.isEmpty) {stopN11();return}
         if observation.handObstructed != false || observation.lightingBlocked || !observation.manualPoints.isEmpty {
             cancelResumePreparation()
         }
@@ -1951,10 +2028,21 @@ final class AIHandClock: @unchecked Sendable {
                 p==point || transition.values[p]==cells[p] ||
                     (capturePoints.contains(p) && transition.values[p]==referenceCells[p])
             }
+            if testingN11 {
+                // No uncertain-target fallback. Outside the saved position,
+                // never invoke capture, clock or move-acceptance consumers.
+                guard vacant,boardConsistent,transition.unresolvedPoints.isEmpty,
+                      transition.values==referenceCells,!observation.coveredGridPoints.contains(point)
+                else {outcome="n11_position_unverified";stopN11();return}
+                laser.verifyEmptyTarget(capturedAt:stamp,now:now)
+                outcome="n11_vacancy_only"
+                return
+            }
             if vacant && boardConsistent {laser.verifyEmptyTarget(capturedAt:stamp,now:now)}
             else {laser.verifyMoveTarget(capturedAt:stamp,now:now)}
         } else if laser.target?.purpose==nil {laser.resetHandRecoveryEvidence()}
         guard active,generation==observationGeneration else {return}
+        if testingN11 {stopN11();return}
         observeCaptures(transition,stamp:stamp,now:now)
         guard active,generation==observationGeneration else {return}
         if let warning=observeIllegalMove(observation,ambiguous:ambiguous,stamp:stamp,now:now) {
@@ -2225,6 +2313,7 @@ final class AIHandClock: @unchecked Sendable {
         }
     }
     private func syncGuidance() {
+        guard !testingN11 else {return}
         if let offer=manualPlacementOffer,!manualOfferMatches(offer,orientation:offer.orientation) {cancelManualPlacement()}
         if !canManuallyConfirmPendingWhite {if manualPlacementAvailable {manualPlacementAvailable=false};manualReview=nil}
         laser.setPlaySession(active ? snapshot.map {.init(source:"ai",session:$0.id,size:$0.settings.size)}:nil)

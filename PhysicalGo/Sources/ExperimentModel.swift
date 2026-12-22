@@ -803,6 +803,12 @@ enum PhysicalPlayMode: String, CaseIterable {
         }
         recorder.setupPlayBlocker = { [weak self] in self?.setupPlayBlocker }
         ai.setupPlayBlocker = { [weak self] in self?.setupPlayBlocker }
+        ai.n11CameraReady = { [weak self] in
+            guard let self else {return false}
+            return self.playMode == .ai && self.running && !self.frozen && self.recognitionShadow != nil &&
+                !self.alignmentNeedsRecovery && !self.lightingNeedsRecovery &&
+                self.boardCorrections.values.isEmpty && !self.boardCorrections.isEditing
+        }
         ai.resumeAfterRecalibration = { [weak self] in
             guard let self,let setup=self.setupCalibration,setup.purpose == .continueGame,
                   let grid=self.setupGrid else {return false}

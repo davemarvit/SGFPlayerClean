@@ -156,6 +156,12 @@ struct PhysicalAIPlayView: View {
         VStack(alignment:.leading,spacing:12) {
             if ai.hasGame {
                 PhysicalAIClockPanel(ai:ai)
+                if ai.offersN11 {
+                    Button("Test N11 with clocks paused") {ai.startN11()}
+                        .accessibilityIdentifier("ai-test-n11")
+                    Text("One observed cue. Leave N11 empty. Stops on optical confirmation or after 30 seconds.")
+                        .font(.caption)
+                }
                 if ai.canConfirmLaserPhysicallyOff,!ai.hasManualPhysicalOff {
                     PhysicalAIOffConfirmationButton(ai:ai,laser:ai.laser)
                 }
@@ -218,7 +224,7 @@ struct PhysicalAIPlayView: View {
             if let cameraNotice {
                 VStack(alignment:.leading,spacing:4) {
                     if ai.phase == .thinking {Text(humanHasMoved ? "Your move was accepted. AI is thinking.":"AI is thinking.")}
-                    if ai.phase == .placing {Text(humanHasMoved ? "Your move was accepted. Place the AI stone at the blue ring.":"AI move ready. Place the stone at the blue ring.")}
+                    if ai.phase == .placing,!ai.testingN11 {Text(humanHasMoved ? "Your move was accepted. Place the AI stone at the blue ring.":"AI move ready. Place the stone at the blue ring.")}
                     Text(cameraNotice)
                 }.foregroundStyle(.orange)
             }
@@ -234,7 +240,7 @@ struct PhysicalAIPlayView: View {
         }
     }
     @ViewBuilder private var fileActions: some View {
-        Button("End game…") {ending=true}.disabled(ai.phase == .finished)
+        Button("End game…") {ending=true}.disabled(ai.phase == .finished || ai.testingN11)
         Button("Save SGF file") {export()}
     }
     @ViewBuilder private var moveActions: some View {

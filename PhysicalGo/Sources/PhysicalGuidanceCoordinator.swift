@@ -31,7 +31,25 @@ final class PhysicalGuidanceCoordinator {
     }
     enum Verification {case empty,move,centering,capture,calibration}
     typealias StationaryDot=PhysicalLaserFrameBroker.StationaryDot
+    // Flight of one diagnostic cue. It can only narrow the normal gameplay
+    // permissions. All timing decisions run here, independently of SwiftUI.
+    private struct N11Trial {
+        let target: Target
+        let context: String
+        let epoch: UUID
+        let began: Double
+        let wall: Double
+        var pointRevision: Int?
+    }
+    private var n11: N11Trial?
+    var observingN11: Bool { n11 != nil }
+    private(set) var n11Result: String?
+    // Historical UI result only. Never read by admission or renewal.
+    private(set) var n11OffConfirmed=false
+    private var n11Closing=false
+
     enum Event {
+        case beginN11(Target, context:String), stopN11
         case restoreFault(String),standby(Bool),playSession(PlaySession?),enabled(Bool)
         case target(Target?,allowTargetlessStandby:Bool=false)
         case prepareAlignment(session:UUID,moveNumber:Int,size:Int),clearAlignment
@@ -166,6 +184,10 @@ final class PhysicalGuidanceCoordinator {
         driver=input.driver
         var confirmed=false
         switch event {
+        case let .beginN11(point,context):
+            beginN11(point,context:context)
+        case .stopN11:
+            stopN11("Stopped by operator")
         case let .restoreFault(reason):verifiedIdleImageOFF=nil;restoreGameFaultRequirement(reason)
         case let .standby(value):
             if value != standbyEnabled {verifiedIdleImageOFF=nil}
@@ -247,6 +269,19 @@ final class PhysicalGuidanceCoordinator {
         // effect runs. Even without possible light or an active timer, its newer
         // OFF must be emitted; otherwise the adapter only drops the old request.
         if dirty {reconcile(previousDriver:previousDriver,force:hasPendingPublication && sequence != previousSequence)}
+        if let trial=n11 {
+            if let end=n11StopReason(trial,event:event) {
+                // Drop any point/standby queued by this reduction before the
+                // adapter sees it. Keep health evidence and teardown effects.
+                effects.removeAll {
+                    switch $0 { case .publish,.indicated: return true; default: return false }
+                }
+                stopN11(end)
+                reconcile(previousDriver:driver,force:true)
+            } else if lastAction=="point" {
+                n11?.pointRevision=sequence
+            }
+        }
         // Resume may finish the save before another worker receives frame
         // authority. In that case setPlaySession cannot revoke it a second
         // time. Give the observer a positive, ordered record of this path.
@@ -276,6 +311,68 @@ final class PhysicalGuidanceCoordinator {
                 "trigger":trigger,"cause":cause,"sequence":String(sequence)],metrics:[:]))
         }
         return Transition(serial:transitionSerial,sequence:sequence,effects:effects,confirmedPhysicalOFF:confirmed)
+    }
+    private func beginN11(_ point:Target,context:String) {
+        guard n11==nil,!n11Closing,hasPairedCameraEvidence,idleImageOFFScope,standbyEnabled,!closingStandby,!mayHaveMotorSession,
+              standbyFault==nil,standbyAvailable,context==cameraContext,
+              point.source=="ai",point.size==19,point.black,point.moveNumber==177,
+              point.row==12,point.col==10,point.purpose==nil,
+              point.decisionReceivedAtUnix.isFinite,point.decisionReceivedAtUnix>0,point.decisionReceivedAtUnix<=clockWall,
+              let driver,driver.mode=="hardware",driver.playSession==nil,
+              driver.capabilities?.contains("darkMotorStandbyV1")==true,
+              driver.requiresNewRevision != true,driver.reasonCode != "controller_fault",
+              driver.motorsHeld != true,driver.motorBusPowered != true,fullOff(driver,wall:clockWall),
+              let frame=currentFrame,frame.streamEpoch==streamEpoch,frame.capturedAtUptime==clearAt,
+              frame.freshPresentation(now:clockNow,wall:clockWall),cameraHand==false else { return }
+        setPlaySession(.init(source:"ai",session:point.session,size:19))
+        setTarget(point)
+        n11OffConfirmed=false
+        n11Result=nil
+        n11=N11Trial(target:point,context:context,epoch:streamEpoch,began:clockNow,wall:clockWall)
+    }
+
+    private func n11StopReason(_ trial:N11Trial,event:Event)->String? {
+        guard (0..<30).contains(clockNow-trial.began),(0..<30).contains(clockWall-trial.wall)
+        else {return "Acquisition timed out or a clock changed"}
+        guard enabled,standbyEnabled,!gameFaultNeedsRecheck,!controllerResetRequired,
+              !holdingInterrupted,standbyFault==nil,!suppressed,!transientRecovery.isPending,
+              trial.target==target,trial.target.session==playSession?.session,
+              cameraContext==trial.context,streamEpoch==trial.epoch else {return "Guidance interrupted"}
+        switch event {
+        case .showAgain,.streamChanged,.invalidateCamera,.resetSetup,.enabled,.standby,
+             .acceptedPoint,.capturePlacementConfirmed,.prepareAlignment,.playSession,.target:
+            return "Guidance changed"
+        case let .cameraFrame(_,hand,valid,_,context,_,_),let .camera(hand,valid,_,_,context):
+            if !valid || hand != false || context != trial.context {return "Camera clearance interrupted"}
+        default:break
+        }
+        if let revision=trial.pointRevision, lastAction != "point" || sequence != revision {
+            return "Point interrupted"
+        }
+        if lastAction=="point" {
+            guard wireSchema==2,let frame=currentFrame,frame.streamEpoch==streamEpoch,
+                  frame.freshPresentation(now:clockNow,wall:clockWall),
+                  frame.capturedAtUptime>=trial.began,clearAt==frame.capturedAtUptime,
+                  cameraHand==false else {return "No fresh clear camera view"}
+            if let d=driver,d.sequence==sequence,d.producer==producer,d.mode=="hardware",
+               d.illuminationConfirmed==true,
+               d.capabilities?.contains("lightExpiryV1") != true || !d.lightWindowCurrent(now:clockNow,wall:clockWall) {
+                return "Missing current light deadline"
+            }
+            if case .indicating = phase {return "Driver reported optical confirmation"}
+        }
+        return nil
+    }
+
+    private func stopN11(_ reason:String) {
+        guard n11 != nil else {return}
+        n11=nil
+        n11Result=reason
+        n11Closing=true
+        setTarget(nil)
+        setPlaySession(nil)
+        clearAlignmentPreparation()
+        requestReconcile()
     }
     private func requestReconcile() {dirty=true}
     private func resetFrameStream() {
@@ -1582,7 +1679,15 @@ final class PhysicalGuidanceCoordinator {
                 motorAdmission.reduce(.confirmedFullOFF)
                 standbyCameraGapBeganAt=nil
                 if closingStandby || !wantsStandby {
-                    motors = .legacy;sequence+=1
+                    // Consume the exact schema-2 terminal receipt before the
+                    // normal transition to legacy OFF changes the revision.
+                    if n11Closing,lastAction=="off",target==nil,playSession==nil,d.playSession==nil,
+                       d.illuminationConfirmed==false,d.cameraContext==cameraContext,d.streamEpoch==streamEpoch,
+                       d.requiresNewRevision != true,d.reasonCode != "controller_fault" {
+                        n11OffConfirmed=true
+                        n11Closing=false
+                    }
+                    if !n11Closing {motors = .legacy;sequence+=1}
                 } else if standbyAvailable,d.playSession==playSession,
                           let setup=d.setupId,!setup.isEmpty {
                     motors = .ready(setup:setup)
@@ -1661,7 +1766,7 @@ final class PhysicalGuidanceCoordinator {
             heldComparison=nil
             if !suppressed && cameraHand==true {suppress("hand_entered_board")}
         }
-        let canPoint=enabled && !transientRecovery.isPending && connected && capable && !gameFaultNeedsRecheck && !controllerResetRequired && standbyFault==nil && target != nil && !suppressed && (clear || stationary) && empty
+        let canPoint=(n11==nil || wireSchema==2) && enabled && !transientRecovery.isPending && connected && capable && !gameFaultNeedsRecheck && !controllerResetRequired && standbyFault==nil && target != nil && !suppressed && (clear || stationary) && empty
         let negotiating=wireSchema==1 && wantsStandby && standbyAvailable
         if negotiating,standbyFault==nil,let d=driver,fullOff(d,wall:wall) {
             motors = .negotiating(setup:nil);sequence+=1

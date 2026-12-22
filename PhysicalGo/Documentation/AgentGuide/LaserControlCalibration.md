@@ -8,6 +8,27 @@ Only the root integration chat operates hardware unless ownership is explicitly
 transferred. Read the laser [AGENTS.md](</Users/dave/Personal/Fab Files/DYNAMIXEL Go Pointer/AGENTS.md>)
 and shared handoff before any serial operation.
 
+## Supervised N11 observation
+
+The isolated N11 candidate adds a single test to the paused AI panel. Start at
+`PhysicalAI.startN11` and the `beginN11` event in `PhysicalGuidanceCoordinator`.
+The panel uses placement recognition with clocks frozen. `PhysicalAI.consume`
+returns after vacancy verification, before any move or clock consumer. The
+coordinator owns cancellation on its normal control queue, including when
+the panel cannot update. Only the normal schema 2 monitored point path can
+issue the cue. No diagnostic serial commands or replacement heartbeat exist.
+
+The optical report, request for OFF and matching terminal OFF receipt are
+separate observations. `n11OffConfirmed` is a historical display result.
+It never clears another frame. After an interruption check the retained fault
+and shutdown evidence. Never treat visibility or an OFF reply as physical
+timing proof. The integration checklist records what has actually been
+installed and qualified.
+
+Use `--supervised-n11-test` for the disposable file-exchange regression.
+The normal fixture is synthetic. The reviewed integration runner also
+pins the paused save and three archived camera results for replay.
+
 ## Ordinary AI turns after an unlit placement
 
 The December 12 source candidate on `codex/turn-continuity-20261212` checks the board in full OFF before cold startup. A monitored, beam-off hold can span turns in the same game. Check `PhysicalGuidanceCoordinator.continuesDarkStandby` and the `ordinary_turn_standby_retained` trace when investigating delays. Each target still needs its own camera evidence. In `bridge_feedback.point_feedback`, look for `unmeasured_turn_reacquisition` or `warm_turn_reacquisition` if no usable center survived. Those events begin a new measurement. They do not confirm that the dot landed. See the [shared installation checklist](/Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/IntegrationChecklist.md) and [Offline turn recovery report](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/turn-continuity/Result.md>).
