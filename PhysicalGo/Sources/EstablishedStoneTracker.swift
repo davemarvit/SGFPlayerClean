@@ -8,6 +8,9 @@ struct EstablishedStoneTracker {
         let color:Occupancy
         var shape:StoneFootprint
         var lastSeen:Double
+        // Only for neighbor-masked refits. Preserve the original outline for
+        // recognition, duplicate handling and independent first-pass checks.
+        var maskedCenter:ImagePoint?
     }
     struct Report: Codable {
         var tracked=0
@@ -19,8 +22,21 @@ struct EstablishedStoneTracker {
         var processingSeconds=0.0
         var scanned=false
     }
-    private struct Proposal {let color:Occupancy;var shape:StoneFootprint;var first:Double;var last:Double;var count:Int}
-    private struct Disk {var shape:StoneFootprint;var sources:Set<Int>;let color:Occupancy;var confidence:Double}
+    private struct Proposal {let color:Occupancy;var shape:StoneFootprint;var first:Double;var last:Double;var count:Int
+        var placement:ImagePoint?
+        var placementCount=0
+        mutating func observePlacement(_ center:ImagePoint?) {
+            if let a=placement,let b=center,hypot(a.x-b.x,a.y-b.y)<=0.09 {
+                placementCount += 1
+            } else {
+                placement=center
+                placementCount=center == nil ? 0 : 1
+            }
+        }
+    }
+    private struct Disk {var shape:StoneFootprint;var sources:Set<Int>;let color:Occupancy;var confidence:Double
+        var placements=[ImagePoint]()
+    }
     private(set) var tracks=[Int:Track]()
     private var proposals=[Int:Proposal]()
     private var context=""
@@ -120,21 +136,28 @@ struct EstablishedStoneTracker {
         guard first>=minimumMotionTracks,let refit else {
             diagnostic?("insufficient_anchors \(first)/\(anchors.count)");return shortage(first)
         }
-        guard let second=stationaryCount(anchors:anchors,fits:refit(),size:size) else {
+        // Only weak slots are remeasured with neighbor masks. A first-pass
+        // conflict already returned above and cannot be rescued by this path.
+        guard let second=stationaryCount(anchors:anchors,fits:refit(),size:size,initial:fits) else {
             diagnostic?("refit_conflict");return false
         }
         diagnostic?("refit \(first)->\(second)/\(anchors.count)")
         return second>=required || shortage(second)
     }
 
-    private static func stationaryCount(anchors:[Track],fits:[StoneFootprint?],size:Int)->Int? {
+    private static func stationaryCount(anchors:[Track],fits:[StoneFootprint?],size:Int,initial:[StoneFootprint?]?=nil)->Int? {
         guard anchors.count==fits.count,anchors.count>=minimumMotionTracks else {return nil}
         var stable=[ImagePoint]()
-        for (anchor,fit) in zip(anchors,fits) {
+        for i in anchors.indices {
+            let anchor=anchors[i],fit=fits[i]
             guard let fit,fit.quality>=0.90 else {continue}
             let p=fit.center
+            var baseline=anchor.shape.center
+            if let initial,(initial[i]?.quality ?? 0)<0.90,let masked=anchor.maskedCenter {
+                baseline=masked
+            }
             guard fit.row*size+fit.col==anchor.point,
-                  hypot(p.x-anchor.shape.center.x,p.y-anchor.shape.center.y)<=0.09,
+                  hypot(p.x-baseline.x,p.y-baseline.y)<=0.09,
                   hypot(p.x-Double(fit.col),p.y-Double(fit.row))<=0.65,
                   !stable.contains(where:{hypot(p.x-$0.x,p.y-$0.y)<0.18}) else {return nil}
             stable.append(p)
@@ -171,7 +194,7 @@ struct EstablishedStoneTracker {
         var result=[Disk]()
         // Merge two fits of the SAME physical disk, never two nearby stones.
         // Conflicting colors/outlines remain separate and block association.
-        for shape in observation.footprints+observation.placementFits {
+        for (index,shape) in (observation.footprints+observation.placementFits).enumerated() {
             let p=shape.row*observation.size+shape.col
             guard observation.readings.indices.contains(p),shape.quality>=0.90,
                   shape.center.x.isFinite,shape.center.y.isFinite,
@@ -184,10 +207,12 @@ struct EstablishedStoneTracker {
             let reading=observation.readings[p]
             if let i=result.firstIndex(where:{$0.color==reading.occupancy && distance($0.shape.center,shape.center)<0.18 &&
                 abs($0.shape.radiusCol-shape.radiusCol)<0.12 && abs($0.shape.radiusRow-shape.radiusRow)<0.12}) {
+                if index>=observation.footprints.count {result[i].placements.append(shape.center)}
                 result[i].sources.insert(p)
                 result[i].confidence=min(result[i].confidence,reading.confidence)
                 if shape.quality>result[i].shape.quality {result[i].shape=shape}
-            } else {result.append(Disk(shape:shape,sources:[p],color:reading.occupancy,confidence:reading.confidence))}
+            } else {result.append(Disk(shape:shape,sources:[p],color:reading.occupancy,confidence:reading.confidence,
+                                      placements:index>=observation.footprints.count ? [shape.center] : []))}
         }
         return result
     }
@@ -268,8 +293,14 @@ struct EstablishedStoneTracker {
                 if var proposal=proposals[p],now-proposal.last<=1.1,distance(proposal.shape.center,shape.center)<=0.12 {
                     proposal.shape=shape;proposal.last=now;proposal.count += 1;proposals[p]=proposal
                 } else {proposals[p]=Proposal(color:expected[p],shape:shape,first:now,last:now,count:1)}
+                // A masked reference must belong to this one disk and point
+                // and agree across three dark scans. Never learn from safety.
+                let disk=visible[d]
+                let placement=disk.sources==[p] && disk.placements.count==1 ? disk.placements.first : nil
+                proposals[p]?.observePlacement(placement)
                 if let proposal=proposals[p],proposal.count>=3,now-proposal.first>=1 {
-                    tracks[p]=Track(point:p,color:expected[p],shape:shape,lastSeen:now)
+                    tracks[p]=Track(point:p,color:expected[p],shape:shape,lastSeen:now,
+                                    maskedCenter:proposal.placementCount>=3 ? placement : nil)
                     report.updated += 1
                 }
             }

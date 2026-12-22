@@ -113,6 +113,44 @@ import Foundation
         conflict[0]=StoneFootprint(row:referenceAnchor.row,col:referenceAnchor.col,
             center:.init(x:referenceAnchor.center.x+0.1,y:referenceAnchor.center.y),radiusCol:0.45,radiusRow:0.45,quality:1)
         check(!steady(conflict),"A single displaced outline bypassed the full check")
+        // A high-scoring crossing-centered outline and a neighbor-masked
+        // placement estimate can differ on a stationary disk of either color.
+        for color in [Occupancy.white,.black] {
+            let stones=group.merging([12:color,40:color,68:color]) {a,_ in a}
+            let base=view(stones)
+            func offset(_ dx:Double=0,_ q:Double=0.94)->StoneFootprint {
+                StoneFootprint(row:4,col:4,center:.init(x:4.08+dx,y:3.88),radiusCol:0.5,radiusRow:0.5,quality:q)
+            }
+            func train(_ history:[[StoneFootprint]])->[EstablishedStoneTracker.Track] {
+                var tracker=EstablishedStoneTracker()
+                for (n,fits) in history.enumerated() {
+                    var frame=base
+                    frame.placementFits=fits
+                    _=tracker.observe(frame,expected:base.signature,context:"masked",now:Double(n)*0.51)
+                }
+                return tracker.tracks.values.sorted{$0.point<$1.point}
+            }
+            let good=[offset()]
+            let trained=train([good,good,good])
+            let i=trained.firstIndex{$0.point==40}!
+            check(trained[i].shape.center.x==4 && trained[i].maskedCenter==offset().center,"Mixed placement and recognition centers")
+            var first=trained.map{Optional($0.shape)}
+            for j in [i,5,6] {first[j]=nil}
+            func refitted(_ tracks:[EstablishedStoneTracker.Track],_ fit:StoneFootprint)->Bool {
+                var second=first
+                second[i]=fit
+                return EstablishedStoneTracker.stationary(anchors:tracks,fits:first,size:9,refit:{second})
+            }
+            check(refitted(trained,offset()),"Stationary masked disk refused")
+            check(!refitted(trained,offset(0.091)),"Displaced masked disk cleared")
+            check(!refitted(trained,trained[i].shape),"Switched back to outline after a masked disagreement")
+            for history in [[[],good,good],[good,good,[offset(0,0.89)]],[good,good,good+good],[good,good,[]]] {
+                check(!refitted(train(history),offset()),"Missing, weak or ambiguous placement evidence cleared")
+            }
+            first[i]=offset()
+            check(!EstablishedStoneTracker.stationary(anchors:trained,fits:first,size:9,refit:{fatalError()}),
+                  "First-pass contradiction rescued by secondary fit")
+        }
         do {
             let grid=BoardCalibration(size:9,corners:[.init(x:0.1,y:0.1),.init(x:0.9,y:0.1),
                 .init(x:0.9,y:0.9),.init(x:0.1,y:0.9)])!
