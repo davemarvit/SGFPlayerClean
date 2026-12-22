@@ -119,7 +119,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     private var boardWorking = false
     private var latestBoardID: UInt64 = 0 // lock-owned, independent of the faster safety stream
     private var retainedBoards: [URL]? // boardQueue-owned
-    private let safetyQueue=DispatchQueue(label:"PhysicalGo.laserSafety",qos:.userInitiated)
+    private let safetyQueue=DispatchQueue(label:"PhysicalGo.laserSafety",qos:.userInteractive)
     private let mirrorQueue=DispatchQueue(label:"PhysicalGo.laserSafetyMirror",qos:.userInitiated)
     private struct MirrorItem {
         let bytes:Data
@@ -141,7 +141,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     private var safetyWorking=false
     private var publishLiveSafety: ((Data)->Void)?
     private var publishStationarySafety: ((Data)->Void)?
-    private let stationaryQueue=DispatchQueue(label:"PhysicalGo.stationarySafety",qos:.userInitiated)
+    private let stationaryQueue=DispatchQueue(label:"PhysicalGo.stationarySafety",qos:.userInteractive)
     private var stationaryPending:SafetyManifest?
     private var stationaryWorking=false
     private var lastStationary:Frame?

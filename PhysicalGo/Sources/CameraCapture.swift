@@ -7,7 +7,7 @@ import AppKit
 final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     private var session: AVCaptureSession?
     private var currentOutput: AVCaptureVideoDataOutput?
-    private let queue = DispatchQueue(label: "PhysicalGo.camera", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "PhysicalGo.camera", qos: .userInteractive)
     private let context = CIContext(options: [.cacheIntermediates: false])
     private let logger = Logger(subsystem: "com.davemarvit.PhysicalGo", category: "Camera")
     private var cadence=CameraProcessingCadence()
@@ -389,7 +389,12 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         // Pixel conversion can overlap feed validation. No ticket is issued
         // until all feed health, distinctness and generation checks pass.
         let prepared=safetyLane?.prepare(image,timestamp:timestamp,supplemental:!primary)
-        guard let sample=CameraFeedHealth.Sample.measure(image,allowPartialProof:scope != nil) else {return}
+        // Renewals are time critical even before a stationary cue exists.
+        // The strip can only prove detail. Inconclusive frames use the full
+        // calculation. Both paths fingerprint the same complete sensor image.
+        let healthStart=ProcessInfo.processInfo.systemUptime
+        guard let sample=CameraFeedHealth.Sample.measure(image,allowPartialProof:laserGuidance && presentation != nil) else {return}
+        let healthEnd=ProcessInfo.processInfo.systemUptime
         timing?.mark("feedHealthMeasure")
         let assessment=feedHealth.observe(sample,at:now)
         timing?.mark("feedHealthObserve")
@@ -423,6 +428,13 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         if frame != nil,delivery.generation==deliveryGeneration,
            CameraProcessingCadence.recoveredAfterOverrun(primaryBegan:now,finished:ProcessInfo.processInfo.systemUptime) {
             supplementalAfter = -.infinity
+        }
+        // Log after submission so diagnostics cannot delay the safety queue.
+        if laserGuidance,let frame,let presentation,healthEnd-presentation>=0.080 {
+            PhysicalLatencyTrace.shared?.record("camera_slow_primary",fields:[
+                "frameID":String(frame.frameID),"streamEpoch":frame.streamEpoch.uuidString],metrics:[
+                "delegateAgeSeconds":now-presentation,"preHealthSeconds":healthStart-now,
+                "feedHealthSeconds":healthEnd-healthStart])
         }
         timing?.mark("fullSubmit")
         recordCaptureHandoff(frame,timestamp:timestamp,fields:fields)

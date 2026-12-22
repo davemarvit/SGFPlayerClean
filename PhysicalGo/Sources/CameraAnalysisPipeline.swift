@@ -199,7 +199,7 @@ final class CameraAnalysisPipeline {
     // The direct lane owns history, the one-entry raw cache and reference
     // snapshots. Full recognition takes a snapshot here, then leaves the lane
     // before inspecting pixels. The direct lane never waits for full work.
-    private let queue = DispatchQueue(label: "PhysicalGo.directSafety", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "PhysicalGo.directSafety", qos: .userInteractive)
     private let fullQueue = DispatchQueue(label: "PhysicalGo.detection", qos: .userInitiated)
     private let preparationQueue = DispatchQueue(label:"PhysicalGo.referencePreparation",qos:.utility)
     // Accessed only on the direct lane. Keep one ready reference and at
@@ -310,7 +310,7 @@ final class CameraAnalysisPipeline {
         return SafetyPixels(image,capture:capture,slot:slot)
     }
 
-    private let directPixels = DispatchQueue(label:"PhysicalGo.directPixels",qos:.userInitiated)
+    private let directPixels = DispatchQueue(label:"PhysicalGo.directPixels",qos:.userInteractive)
     private let pixelSlot = DispatchSemaphore(value:1)
     private let poseSlot = DispatchSemaphore(value:1)
     // A slow optional inference must never occupy a primary pixel or Vision slot.

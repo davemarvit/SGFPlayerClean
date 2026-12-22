@@ -57,6 +57,13 @@ import CoreGraphics
                 let fast=CameraFeedHealth.Sample.measure(photo,allowPartialProof:true)!
                 check(original.fingerprint==fast.fingerprint && original.severelyBlurred==fast.severelyBlurred &&
                       fast.severelyBlurred==(index==0),"Detail proof changed feed decision")
+                var baseline=CameraFeedHealth(),approach=CameraFeedHealth()
+                for step in 0...20 {
+                    let a=baseline.observe(original,at:Double(step)/10)
+                    let b=approach.observe(fast,at:Double(step)/10)
+                    check(a.usable==b.usable && a.reconnectReason==b.reconnectReason && a.distinct==b.distinct,
+                          "Approach changed frozen/blur supervision")
+                }
                 check(index==2 ? fast.edgeFraction<original.edgeFraction : fast.edgeFraction==original.edgeFraction,
                       "Detail fallback or lower bound missing")
             }
