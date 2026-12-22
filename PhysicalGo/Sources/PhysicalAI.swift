@@ -339,6 +339,7 @@ final class AIHandClock: @unchecked Sendable {
     private(set) var illegalMoveWarning: PhysicalIllegalMoveWarning.Candidate?
     var setupPlayBlocker:(()->String?)?
     var n11CameraReady:(()->Bool)?
+    var n11SetupContinuity:(()->Bool)?
     @Published private(set) var testingN11=false
     private var n11Watch:Task<Void,Never>?
     private var n11WaitingForDarkFrame=false
@@ -399,6 +400,13 @@ final class AIHandClock: @unchecked Sendable {
                 // Remain OFF without granting vacancy or resetting the timer.
                 if n11WaitingForDarkFrame && !n11VacancySubmitted && laser.waitingForInitialN11View {
                     status="Waiting for a verified dark board view. Clocks paused."
+                    return
+                }
+                // After a verified vacancy, standby and aiming can interrupt
+                // dark recognition. Only the polling check can use continuity.
+                // consume still requires an eligible dark board observation.
+                if n11WaitingForDarkFrame && n11VacancySubmitted && n11SetupContinuity?()==true {
+                    status="Supervising N11. Keep hands clear. Clocks paused."
                     return
                 }
                 laser.stopN11()

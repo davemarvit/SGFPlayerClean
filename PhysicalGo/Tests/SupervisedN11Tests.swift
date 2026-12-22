@@ -40,7 +40,7 @@ import Foundation
             precondition(analysis.frame==view.frame && analysis.readings.count==361)
             replay["recorded-\(view.frame.frameID)"]=analysis
         }
-        let cases=["initialDark","blockedSetup","darkTimeout","darkFreeze","blockAfterVacancy","normal","stop","hand","wall","uptime","occupied","stream","timeout","fault","shutdown","freeze",
+        let cases=["armingDark","pointDark","armingHand","armingFrozen","armingTimeout","armingSetupLoss","initialDark","blockedSetup","darkTimeout","darkFreeze","blockAfterVacancy","normal","stop","hand","wall","uptime","occupied","stream","timeout","fault","shutdown","freeze",
                    "unbounded","expired","earlyStop","changed","clockRollback","lateAck","beforePoint"] + replay.keys.sorted()
         for test in cases {
             let directory=root.appendingPathComponent(test)
@@ -155,7 +155,27 @@ import Foundation
                 game.setupPlayBlocker={"Blocked after vacancy"}
                 game.pollN11()
             }
-            if !["blockedSetup","darkTimeout","darkFreeze","blockAfterVacancy","occupied","earlyStop","changed","beforePoint"].contains(test) {
+            if test.hasPrefix("arming") {
+                check(req().action=="standby","matched vacancy starts dark standby")
+                let seq=req().sequence
+                game.setupPlayBlocker={"Missing dark view"}
+                game.n11SetupContinuity={test != "armingSetupLoss"}
+                game.interruptObservation(reason:"camera_waiting_for_dark_evidence")
+                game.pollN11()
+                if test != "armingSetupLoss" {
+                    check(req().action=="standby" && req().sequence==seq,"wait through arming")
+                    switch test {
+                    case "armingHand":exposure(hand:true)
+                    case "armingFrozen":camera=false;game.pollN11()
+                    case "armingTimeout":now+=30;wall+=30;laser.tick()
+                    default:
+                        try driver("holding");exposure();try driver("holding");board()
+                        check(req().action=="standby","no point without a new eligible dark read")
+                        game.setupPlayBlocker={nil}
+                    }
+                }
+            }
+            if !["armingHand","armingFrozen","armingTimeout","armingSetupLoss","blockedSetup","darkTimeout","darkFreeze","blockAfterVacancy","occupied","earlyStop","changed","beforePoint"].contains(test) {
                 check(req().action=="standby","dark acquisition")
                 try driver("holding");exposure();try driver("holding");board()
                 let r=req()
@@ -163,7 +183,15 @@ import Foundation
                     r.target?.session==saved.id && r.target?.decisionReceivedAtUnix==saved.moves.last?.decisionReceivedAtUnix,
                     "earned monitored N11 cue")
                 switch test {
-                case "normal","initialDark":try driver("adequate");check(laser.n11Result=="Driver reported optical confirmation","optical receipt")
+                case "pointDark":
+                    game.setupPlayBlocker={"Missing dark view"}
+                    game.n11SetupContinuity={true}
+                    game.interruptObservation(reason:"camera_waiting_for_dark_evidence")
+                    game.pollN11()
+                    check(req().action=="point" && req().sequence==r.sequence,"point while waiting for optics")
+                    try driver("adequate")
+                    check(laser.n11Result=="Driver reported optical confirmation","optics still terminate")
+                case "normal","initialDark","armingDark":try driver("adequate");check(laser.n11Result=="Driver reported optical confirmation","optical receipt")
                 case "unbounded","expired":
                     try driver("adequate")
                     check(laser.n11Result=="Missing current light deadline","reject missing window")

@@ -803,6 +803,14 @@ enum PhysicalPlayMode: String, CaseIterable {
         }
         recorder.setupPlayBlocker = { [weak self] in self?.setupPlayBlocker }
         ai.setupPlayBlocker = { [weak self] in self?.setupPlayBlocker }
+        ai.n11SetupContinuity = { [weak self] in
+            // A full read that matched the current grid, lighting and clear hand
+            // can maintain setup while the controller changes dark watermarks.
+            // It cannot prove vacancy or issue/renew permission to illuminate.
+            guard let self, self.lastVerifiedLiveFrameAt == nil,
+                  let clear=self.lastSetupHandClearAt else {return false}
+            return self.setupBlocker(verifiedAt:clear) == nil
+        }
         ai.n11CameraReady = { [weak self] in
             guard let self else {return false}
             return self.playMode == .ai && self.running && !self.frozen && self.recognitionShadow != nil &&
@@ -1332,7 +1340,8 @@ enum PhysicalPlayMode: String, CaseIterable {
             width:image.width,height:image.height,setupGeneration:setupCalibration.id).failure
     }
 
-    var setupPlayBlocker:String? {
+    var setupPlayBlocker:String? {setupBlocker(verifiedAt:lastVerifiedLiveFrameAt)}
+    private func setupBlocker(verifiedAt lastVerifiedLiveFrameAt:Double?)->String? {
         if setupSelectionUnreadable {return "The saved setup could not be read. Reset calibration to begin a fresh setup."}
         if let failure=setupBoundaryFailure {return failure}
         if sameSetupReferenceRefreshAt != nil {
