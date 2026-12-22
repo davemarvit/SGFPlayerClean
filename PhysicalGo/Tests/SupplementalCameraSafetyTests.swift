@@ -418,6 +418,51 @@ import ImageIO
             Thread.sleep(forTimeInterval:0.045)
         }
         check(primaryVerdict?.handObstructed==false,"Primary fixture never established hand history")
+        do {
+            broker.flushForTesting()
+            let previous=try optical(), stamp=timestamp()
+            let target=VerifiedDotMonitor.Target(source:"ai",session:UUID(),moveNumber:7,size:19,
+                row:8,col:3,black:true,decisionReceivedAtUnix:stamp.capturedAtUnix!)
+            var candidate=ticket(allocate(stamp))
+            candidate.approachSequence=9
+            func configure(_ revision:Int=2) {
+                lane.install(.init(input:input(image,stamp),revision:revision,ticket:candidate,supplementalSequence:nil))
+            }
+            configure()
+            check(lane.idleApproach==nil,"Approach without point identity")
+            candidate.placementScope = .init(target:target,sequence:9,epoch:broker.streamEpoch,context:"reference")
+            configure()
+            guard let extra=lane.idleApproach else {fatalError("No spare slot during ordinary aiming")}
+            configure(3)
+            check(lane.submit(image,timestamp:timestamp(),extra:extra)==nil,"Accepted changed configuration")
+            candidate.approachSequence=10
+            configure()
+            check(lane.idleApproach==nil,"Accepted changed request")
+            candidate.approachSequence=9
+            candidate.stationaryCueSequence=9
+            configure()
+            check(lane.idleApproach==nil,"Stationary cue used approach route")
+            candidate.stationaryCueSequence=nil
+            configure()
+            check(lane.submit(image,timestamp:timestamp(source:"arrival"),extra:extra)==nil,"Accepted arrival clock")
+            parkPrimary()
+            check(lane.idleApproach==nil,"Busy safety lane admitted extra work")
+            unblockPrimary.signal()
+            awaitIdle()
+            Thread.sleep(forTimeInterval:0.040)
+            let exposure=timestamp(age:0.040)
+            let result=lane.submit(image,timestamp:exposure,prepared:lane.prepare(image,timestamp:exposure,supplemental:true),extra:extra)
+            check(result != nil && pending.wait(timeout:.now()+2) == .success,"Approach delivery missing")
+            awaitIdle()
+            broker.flushForTesting()
+            let plain=try safety(), unchanged=try optical()
+            check(plain.frame==result && plain.frame.capturedAtUptime==exposure.capturedAt,"Reused exposure")
+            check(plain.handObstructed==false && plain.alignmentValid && plain.stationaryDot==nil,"Approach skipped checks")
+            check(unchanged.frame==previous.frame,"Extra approach exposure published optical image")
+            print("Approach exposure to safety readback ms \((ProcessInfo.processInfo.systemUptime-exposure.capturedAt)*1000)")
+            lane.install(.init(input:input(image,newTemplateStamp),revision:2,ticket:ticket(allocate(timestamp())),
+                supplementalSequence:sequence))
+        }
         func supplemental(_ photo:CGImage)->PhysicalLaserFrameBroker.Frame? {
             lane.submitSupplemental(photo,timestamp:timestamp(age:0.040),
                 deadline:ProcessInfo.processInfo.systemUptime+0.052)

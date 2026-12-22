@@ -259,6 +259,7 @@ import CoreGraphics
                     alignmentNeedsRecovery:alignmentNeedsRecovery,capturedAfterUptime:coordinator.cameraScopeBeganAt)
                     else {return nil}
             ticket.darkStandby=coordinator.shadowHolding
+            if context==coordinator.cameraContext {ticket.approachSequence=coordinator.approachSequence}
             if let scope=coordinator.dotScope,scope.context==context,scope.epoch==frame.streamEpoch {
                 ticket.placementScope=scope
             }

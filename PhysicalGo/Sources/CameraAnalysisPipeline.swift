@@ -348,6 +348,11 @@ final class CameraAnalysisPipeline {
         queue.sync {}
     }
 
+    var primaryIdle:Bool {
+        safetyWorkLock.lock();defer {safetyWorkLock.unlock()}
+        return primarySafetyJobs==0 && supplementalActive==nil && supplementalPending==nil
+    }
+
     var canSubmitSupplementalSafety:Bool {
         safetyWorkLock.lock();defer {safetyWorkLock.unlock()}
         guard supplementalPending==nil else {return false}

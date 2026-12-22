@@ -331,6 +331,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         let presentation=timestamp.source=="cameraPresentation" ? timestamp.capturedAt:nil
         let primary=cadence.accept(at:now,interval:CameraProcessingCadence.interval(
             clock:timingClock,at:now,laserGuidance:laserGuidance),capturedAt:presentation)
+        var approach:CameraSafetyLane.Approach?
         let safetyLane:CameraSafetyLane?
         let supplementalDeadline:Double?
         if primary {
@@ -350,7 +351,8 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
                   let presentation,(0..<0.110).contains(now-presentation),
                   let lane=currentSafetyLane() else {return}
             let recheck=lane.needsHandRecheck(capturedAt:presentation,now:now)
-            guard (recheck || now>=supplementalAfter),lane.canSubmitSupplemental,
+            approach=lane.idleApproach
+            guard (recheck || now>=supplementalAfter),approach != nil || lane.canSubmitSupplemental,
                   let deadline=cadence.supplementalDeadline(at:now,capturedAt:presentation,recheck:recheck) else {return}
             safetyLane=lane;supplementalDeadline=deadline
         }
@@ -411,6 +413,18 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             }
             guard let prepared, ProcessInfo.processInfo.systemUptime < supplementalDeadline else {
                 timing?.mark("optionalSlotUnavailable");return
+            }
+            if let approach {
+                // Spare capture slot, ordinary first-hand safety analysis. No
+                // PNG, board reading, stationary shortcuts or clock changes.
+                // Leave room for the next regular capture and never queue extras.
+                guard supplementalDeadline-ProcessInfo.processInfo.systemUptime>=0.025,
+                      Self.freshStationary(timestamp,now:ProcessInfo.processInfo.systemUptime,
+                                           wall:Date().timeIntervalSince1970) else {return}
+                let frame=safetyLane.submit(image,timestamp:timestamp,prepared:prepared,extra:approach)
+                if frame != nil {cadence.submittedSupplemental()}
+                recordCaptureHandoff(frame,timestamp:timestamp,fields:fields)
+                return
             }
             // The next primary owns its capture slot. The optional worker can
             // finish independently, and never uses time from a new exposure.

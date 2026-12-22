@@ -501,6 +501,12 @@ final class PhysicalGuidanceCoordinator {
     private var cameraAt: Double?
     private var cameraHand: Bool?
     private var heldComparison:StationaryDot?
+    // Scheduling hint only. A point in flight has no verified dot or scene.
+    var approachSequence:Int? {
+        guard case .aiming(let point)=phase,point==ordinaryAIPlacement,
+              !suppressed,lastAction=="point",enabled else {return nil}
+        return sequence
+    }
     var localCueEligible:Bool {
         guard case .indicating(let point)=phase,point==ordinaryAIPlacement,
               dotProof != nil,!suppressed,lastAction=="point" else {return false}

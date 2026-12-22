@@ -91,6 +91,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         var placementScope:VerifiedDotMonitor.Scope?
         var placementProof:VerifiedDotMonitor.Proof?
         var darkStandby=false
+        var approachSequence:Int?=nil
     }
     private struct FrameIdentity: Hashable {
         let streamEpoch: UUID
@@ -246,7 +247,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     /// offer() checks the epoch and duplicate counter atomically; both writers
     /// additionally fence queued work. Original capture/arrival times survive.
     func offerWorker(_ image:CGImage,ticket:WorkerTicket,evidence:CameraAnalysisPipeline.CameraSafety,
-                     inputCalibration:BoardCalibration?=nil,caller:String="offerWorker") {
+                     inputCalibration:BoardCalibration?=nil,caller:String="offerWorker",safetyOnly:Bool=false) {
         let age=ProcessInfo.processInfo.systemUptime-ticket.frame.capturedAtUptime
         guard age.isFinite,age>=0,age<=1.5,ticket.frame.capturedAtUptime>=ticket.capturedAfterUptime else {return}
         let direct = caller=="capture.directSafety" && !ticket.alignmentNeedsRecovery
@@ -265,7 +266,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
               reference:ticket.reference,current:poseOnly ? nil:evidence.brokerCalibration,hand:evidence.handObstructed,
               aligned:!poseOnly && evidence.brokerCalibration != nil && !evidence.exposureFailure &&
                 !ticket.alignmentNeedsRecovery && evidence.lightingBlocked == false && !evidence.possibleBoardShift,
-              cameraUnavailableReason:unavailable,
+              cameraUnavailableReason:unavailable,safetyOnly:safetyOnly,
               qualification:qualificationObservation(image,ticket:ticket,evidence:evidence,
                   inputCalibration:inputCalibration,caller:caller,possibleBoardShift:evidence.possibleBoardShift))
     }
@@ -381,7 +382,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     }
     func offer(_ image: CGImage, frame: Frame, cameraID: String, context: String,
                reference: BoardCalibration?, current: BoardCalibration?, hand: Bool?, aligned: Bool,
-               cameraUnavailableReason:CameraAnalysisPipeline.AnalysisUnavailable?=nil,
+               cameraUnavailableReason:CameraAnalysisPipeline.AnalysisUnavailable?=nil,safetyOnly:Bool=false,
                qualification:QualificationLossCapture.Observation?=nil) {
         lock.lock();let provider=lookup;lock.unlock()
         let comparison = aligned && hand==true ? provider?(frame,context):nil
@@ -397,7 +398,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         }
         lastOffered=frame
         if let qualification {qualificationLoss?.observe(image,qualification)}
-        let bulk=admitsBulkImage(frame)
+        let bulk = !safetyOnly && admitsBulkImage(frame)
         if bulk {pending=Item(image:image,manifest:manifest,generation:bulkImageGeneration)}
         safetyPending=SafetyManifest(schemaVersion:2,kind:"cameraSafety",frame:frame,publishedAtUnix:0,
             width:image.width,height:image.height,cameraID:cameraID,cameraContext:context,

@@ -165,6 +165,27 @@ final class CameraSafetyLane: @unchecked Sendable {
         return pipeline.prepareSafetyPixels(image,capture:timestamp.capturedAt,supplemental:supplemental,
                                             deferConversion:fixed)
     }
+    struct Approach:Equatable {
+        let scope:VerifiedDotMonitor.Scope
+        let revision:Int
+        let epoch:UUID
+        let context:String
+    }
+    private func approach(_ config:Configuration)->Approach? {
+        guard let sequence=config.ticket.approachSequence,config.supplementalSequence==nil,
+              config.input.inspection==nil,let scope=config.ticket.placementScope,
+              sequence==scope.sequence,scope.epoch==config.ticket.frame.streamEpoch,
+              scope.context==config.ticket.context,config.ticket.stationaryCueSequence==nil,
+              config.ticket.placementProof==nil,!config.ticket.darkStandby,
+              !config.ticket.alignmentNeedsRecovery,config.input.checkHands,config.input.checkAlignment,
+              config.input.trackingFresh,config.ticket.frame.streamEpoch==broker.streamEpoch else {return nil}
+        return Approach(scope:scope,revision:config.revision,epoch:config.ticket.frame.streamEpoch,
+                        context:config.ticket.context)
+    }
+    var idleApproach:Approach? {
+        guard pipeline.primaryIdle,let config=snapshot else {return nil}
+        return approach(config)
+    }
     var canSubmitSupplemental:Bool {
         pipeline.canSubmitSupplementalSafety && supplementalConfiguration() != nil
     }
@@ -215,8 +236,12 @@ final class CameraSafetyLane: @unchecked Sendable {
     /// Also used by offline synthetic capture: this is the same production
     /// handoff as a detached, health-qualified AVCapture frame.
     @discardableResult func submit(_ image:CGImage,timestamp:CameraFrameTimestamp,prepared:CameraAnalysisPipeline.SafetyPixels?=nil,
-                                   lifetime:CheckLifetime?=nil)->PhysicalLaserFrameBroker.Frame? {
+                                   lifetime:CheckLifetime?=nil,extra:Approach?=nil)->PhysicalLaserFrameBroker.Frame? {
         let snapshot=self.snapshot
+        if let extra {
+            guard let snapshot,approach(snapshot)==extra,pipeline.primaryIdle,
+                  timestamp.source=="cameraPresentation",timestamp.capturedAtUnix?.isFinite==true else {return nil}
+        }
         let now=ProcessInfo.processInfo.systemUptime
         // Allocate even without a template, on the capture side. Main must not
         // re-tag a queued startup/revoked capture into a later epoch.
@@ -239,10 +264,13 @@ final class CameraSafetyLane: @unchecked Sendable {
         input.target=image;input.trackingTime=timestamp.capturedAt;input.originalCaptureUptime=timestamp.capturedAt
         input.handTimestampSource=timestamp.source
         input.traceFields=["frameID":String(frame.frameID),"streamEpoch":frame.streamEpoch.uuidString,
-            "configurationRevision":String(snapshot.revision),"purpose":"direct-capture-safety"]
+            "configurationRevision":String(snapshot.revision),"purpose":extra == nil ? "direct-capture-safety":"approach-capture-safety"]
         let broker=self.broker,publish=self.publish,observe=self.observe
         pipeline.submitPendingSafety(input,scope:"\(snapshot.revision)/\(frame.streamEpoch)",
             current:{ [weak self] in
+                if let extra {
+                    guard let self,let live=self.snapshot,self.approach(live)==extra else {return false}
+                }
                 if snapshot.input.inspection != nil {
                     guard let live=self?.snapshot,live.revision==snapshot.revision,
                           live.supplementalSequence==snapshot.supplementalSequence,
@@ -250,9 +278,9 @@ final class CameraSafetyLane: @unchecked Sendable {
                           else {return false}
                 }
                 return broker.workerTicketIsCurrent(ticket)
-            },comparison:snapshot.comparison.map { observe in
+            },comparison:extra == nil ? snapshot.comparison.map { observe in
                 { pixels, evidence in observe(frame,pixels,evidence) }
-            },publish:{[weak self] evidence in
+            } : nil,publish:{[weak self] evidence in
                 defer {lifetime?.finishIfTimedOut(evidence)}
                 self?.observedHand(evidence,frame:frame,configuration:snapshot)
                 if input.inspection != nil,Self.clear(evidence) {
@@ -273,15 +301,20 @@ final class CameraSafetyLane: @unchecked Sendable {
                     // Only the disconnected timing probe uses an unlit scene.
                     guard input.inspection?.scene?.sequence==nil else {return}
                 }
+                if let extra,Self.clear(evidence) {
+                    guard let self,let live=self.snapshot,self.approach(live)==extra,
+                          frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,wall:Date().timeIntervalSince1970)
+                          else {return}
+                }
                 // Send the verdict before asynchronous IO; control never waits
                 // for PNG encoding, disk publication or MainActor application.
                 publish(frame,evidence,ticket.context,ticket.alignmentNeedsRecovery)
                 broker.offerWorker(image,ticket:ticket,evidence:evidence,
-                    inputCalibration:input.calibration,caller:"capture.directSafety")
+                    inputCalibration:input.calibration,caller:"capture.directSafety",safetyOnly:extra != nil)
                 observe?(image,ticket,evidence)
             })
         // Submit safety first. This independent crop never waits for a verdict.
-        if !ticket.alignmentNeedsRecovery {dotCapture?(image,ticket,input.calibration)}
+        if extra==nil && !ticket.alignmentNeedsRecovery {dotCapture?(image,ticket,input.calibration)}
         return frame
     }
 }
