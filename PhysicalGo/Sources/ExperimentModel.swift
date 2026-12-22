@@ -1895,6 +1895,9 @@ enum PhysicalPlayMode: String, CaseIterable {
                 // Absence of a qualified geometry anchor is an explicit refusal.
                 configuration.input.inspection = .init(scene:nil)
                 if let placement,let nomination=safetyTicket.placementProof,placement.sequence != nil {
+                    // Only the direct lane for this verified cue. Full recognition
+                    // keeps its original grid policy. Missing scenes still veto.
+                    configuration.input.printedGridCheck = analysisInput.printedGridCheck.forStationaryProof
                     let epoch=safetyTicket.frame.streamEpoch
                     let owner=placementReference
                     configuration.latestScene = {owner.scene(for:placement,epoch:epoch)}

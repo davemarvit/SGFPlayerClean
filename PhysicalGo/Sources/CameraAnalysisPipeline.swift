@@ -5,7 +5,13 @@ import CoreGraphics
 /// clock, persistence or UI dependencies. ExperimentModel checks its revision
 /// before applying a result, so a stopped or reconfigured session stays isolated.
 final class CameraAnalysisPipeline {
-    enum PrintedGridCheck { case disabled, optional, required }
+    enum PrintedGridCheck {
+        case disabled, optional, required
+        // A fixed hold tests the original rim and current pixels. A second,
+        // optional grid fit could move the coordinate system under the spot.
+        // Sparse boards still need a verified printed grid.
+        var forStationaryProof: Self { self == .optional ? .disabled : self }
+    }
 
     private static let heartbeatEnabled = !UserDefaults.standard.bool(forKey:"DisableLightweightCameraHeartbeat")
     private let handPose: (CGImage, BoardCalibration) -> HandMotionPose?

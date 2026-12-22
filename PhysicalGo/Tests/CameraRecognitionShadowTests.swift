@@ -449,6 +449,11 @@ import ImageIO
         let first=h.frame(1,1)
         let evidence = Safety(aligned:grid,handObstructed:false,exposureFailure:false,
                          lightingBlocked:false,lightweightHeartbeat:true)
+        typealias GridPolicy = CameraAnalysisPipeline.PrintedGridCheck
+        let fullPolicy = GridPolicy.optional
+        precondition(fullPolicy.forStationaryProof == .disabled && fullPolicy == .optional)
+        precondition(GridPolicy.required.forStationaryProof == .required)
+        precondition(GridPolicy.disabled.forStationaryProof == .disabled)
         // Replay the observed acquisition lag with no replacement frame.
         for count in [11,12,13,16,17] {
             let delayed=PlacementReplay()
