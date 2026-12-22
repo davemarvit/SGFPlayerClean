@@ -40,7 +40,7 @@ import Foundation
             precondition(analysis.frame==view.frame && analysis.readings.count==361)
             replay["recorded-\(view.frame.frameID)"]=analysis
         }
-        let cases=["normal","stop","hand","wall","uptime","occupied","stream","timeout","fault","shutdown","freeze",
+        let cases=["initialDark","blockedSetup","darkTimeout","darkFreeze","blockAfterVacancy","normal","stop","hand","wall","uptime","occupied","stream","timeout","fault","shutdown","freeze",
                    "unbounded","expired","earlyStop","changed","clockRollback","lateAck","beforePoint"] + replay.keys.sorted()
         for test in cases {
             let directory=root.appendingPathComponent(test)
@@ -130,10 +130,32 @@ import Foundation
             exposure();exposure()
             try driver()
             check(req().action=="off","no vacancy yet")
-            if test=="earlyStop" {game.stopN11()}
+            if ["initialDark","darkTimeout","darkFreeze","blockedSetup"].contains(test) {
+                if test != "blockedSetup" {game.interruptObservation(reason:"camera_waiting_for_dark_evidence")}
+                game.setupPlayBlocker={"Waiting for a fresh alignment"}
+                game.pollN11()
+                if test != "blockedSetup" {
+                    board()
+                    check(req().action=="off" && laser.waitingForInitialN11View,"blocked observation remains OFF")
+                    if test=="darkFreeze" {camera=false;game.pollN11()}
+                    else if test=="darkTimeout" {now+=30;wall+=30;laser.tick()}
+                    else {
+                        game.setupPlayBlocker={nil}
+                        exposure();try driver()
+                        check(req().action=="off","fresh camera alone cannot substitute for vacancy")
+                        board()
+                    }
+                }
+            }
+            else if test=="earlyStop" {game.stopN11()}
             else if test=="beforePoint" {now+=30;wall+=30;laser.tick()}
             else {board(occupied:test=="occupied")}
-            if !["occupied","earlyStop","changed","beforePoint"].contains(test) {
+            if test=="blockAfterVacancy" {
+                game.interruptObservation(reason:"camera_waiting_for_dark_evidence")
+                game.setupPlayBlocker={"Blocked after vacancy"}
+                game.pollN11()
+            }
+            if !["blockedSetup","darkTimeout","darkFreeze","blockAfterVacancy","occupied","earlyStop","changed","beforePoint"].contains(test) {
                 check(req().action=="standby","dark acquisition")
                 try driver("holding");exposure();try driver("holding");board()
                 let r=req()
@@ -141,7 +163,7 @@ import Foundation
                     r.target?.session==saved.id && r.target?.decisionReceivedAtUnix==saved.moves.last?.decisionReceivedAtUnix,
                     "earned monitored N11 cue")
                 switch test {
-                case "normal":try driver("adequate");check(laser.n11Result=="Driver reported optical confirmation","optical receipt")
+                case "normal","initialDark":try driver("adequate");check(laser.n11Result=="Driver reported optical confirmation","optical receipt")
                 case "unbounded","expired":
                     try driver("adequate")
                     check(laser.n11Result=="Missing current light deadline","reject missing window")

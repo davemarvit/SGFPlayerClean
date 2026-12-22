@@ -341,6 +341,8 @@ final class AIHandClock: @unchecked Sendable {
     var n11CameraReady:(()->Bool)?
     @Published private(set) var testingN11=false
     private var n11Watch:Task<Void,Never>?
+    private var n11WaitingForDarkFrame=false
+    private var n11VacancySubmitted=false
 
     // Only the existing, unresolved Black decision is eligible. Reuse the
     // placement analysis pipeline but never Resume, play a move or run a clock.
@@ -371,6 +373,8 @@ final class AIHandClock: @unchecked Sendable {
             status="Test unavailable. Waiting for matching hardware OFF and a fresh clear camera view."
             return false
         }
+        n11WaitingForDarkFrame=false
+        n11VacancySubmitted=false
         testingN11=true
         phase = .placing
         status="Testing N11. Keep hands clear and leave the intersection empty. Both clocks are paused."
@@ -388,8 +392,17 @@ final class AIHandClock: @unchecked Sendable {
     func pollN11() {
         guard testingN11 else {return}
         if laser.observingN11 {
-            if n11CameraReady?() != true || setupPlayBlocker?() != nil {laser.stopN11()}
-            else {return}
+            if n11CameraReady?() != true {laser.stopN11()}
+            else if setupPlayBlocker?() != nil {
+                // The first frames can predate the new OFF watermark. The
+                // camera retires its setup view until a dark frame arrives.
+                // Remain OFF without granting vacancy or resetting the timer.
+                if n11WaitingForDarkFrame && !n11VacancySubmitted && laser.waitingForInitialN11View {
+                    status="Waiting for a verified dark board view. Clocks paused."
+                    return
+                }
+                laser.stopN11()
+            } else {return}
         }
         let result=laser.n11Result ?? "Cue ended"
         if phase != .paused {
@@ -1329,6 +1342,7 @@ final class AIHandClock: @unchecked Sendable {
         catch {fail(error.localizedDescription)}
     }
     func interruptObservation(reason:String="state_reset",preserveGuidance:Bool=false) {
+        if testingN11 {n11WaitingForDarkFrame = reason=="camera_waiting_for_dark_evidence"}
         cancelResumePreparation()
         invalidateTakeBackEvidence()
         resetBoardWitness(reason:reason,preserveGuidance:preserveGuidance)
@@ -1598,7 +1612,11 @@ final class AIHandClock: @unchecked Sendable {
         }
     }
     func consume(_ observation: BoardObservation, now: Double,appearance:AppearanceFrame?=nil) {
-        if testingN11 && (!laser.observingN11 || !observation.manualPoints.isEmpty) {stopN11();return}
+        if testingN11 {
+            guard laser.observingN11,observation.manualPoints.isEmpty,n11CameraReady?()==true else {stopN11();return}
+            if setupPlayBlocker?() != nil {pollN11();return}
+            n11WaitingForDarkFrame=false
+        }
         if observation.handObstructed != false || observation.lightingBlocked || !observation.manualPoints.isEmpty {
             cancelResumePreparation()
         }
@@ -2034,6 +2052,7 @@ final class AIHandClock: @unchecked Sendable {
                 guard vacant,boardConsistent,transition.unresolvedPoints.isEmpty,
                       transition.values==referenceCells,!observation.coveredGridPoints.contains(point)
                 else {outcome="n11_position_unverified";stopN11();return}
+                n11VacancySubmitted=true
                 laser.verifyEmptyTarget(capturedAt:stamp,now:now)
                 outcome="n11_vacancy_only"
                 return

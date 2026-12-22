@@ -43,6 +43,10 @@ final class PhysicalGuidanceCoordinator {
     }
     private var n11: N11Trial?
     var observingN11: Bool { n11 != nil }
+    var waitingForInitialN11View:Bool {
+        n11 != nil && n11?.pointRevision == nil && lastAction=="off" &&
+        targetEmptyAt==nil && !mayHaveMotorSession && !closingStandby && standbyFault==nil
+    }
     private(set) var n11Result: String?
     // Historical UI result only. Never read by admission or renewal.
     private(set) var n11OffConfirmed=false

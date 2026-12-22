@@ -172,6 +172,7 @@ import CoreGraphics
         return observingN11
     }
     var observingN11:Bool {control.inspect { $0.observingN11 }}
+    var waitingForInitialN11View:Bool {control.inspect { $0.waitingForInitialN11View }}
     var n11Result:String? {control.inspect { $0.n11Result }}
     var n11OffConfirmed:Bool {control.inspect { $0.n11OffConfirmed }}
     func stopN11() {send(.stopN11)}
