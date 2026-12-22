@@ -449,6 +449,25 @@ import ImageIO
         let first=h.frame(1,1)
         let evidence = Safety(aligned:grid,handObstructed:false,exposureFailure:false,
                          lightingBlocked:false,lightweightHeartbeat:true)
+        // Replay the observed acquisition lag with no replacement frame.
+        for count in [11,12,13,16,17] {
+            let delayed=PlacementReplay()
+            for n in 0..<count {
+                let t=1+Double(n)/10
+                delayed.uptime=t+0.07;delayed.wall=1000+t+0.07
+                delayed.placement.direct(delayed.frame(UInt64(n+1),t),context:context,proof:nil,
+                    image:n==0 ? reference:smallShift,safety:evidence)
+                delayed.placement.drainForTesting()
+            }
+            delayed.placement.nominate(.init(id:1,capturedAt:1.001),context:context,epoch:delayed.epoch)
+            delayed.placement.drainForTesting()
+            precondition(delayed.placement.scene(for:context,epoch:delayed.epoch)==nil)
+            delayed.placement.nominate(.init(id:1,capturedAt:1),context:context,epoch:delayed.epoch)
+            delayed.placement.drainForTesting()
+            let anchor=delayed.placement.scene(for:context,epoch:delayed.epoch)
+            precondition(anchor?.frameID == (count<=16 ? 1:nil) && delayed.learned.isEmpty)
+            if let anchor {precondition(anchor.inspect(reference)?.rim?.maximumPixels ?? 99 < 0.01)}
+        }
         h.uptime=1.05;h.wall=1001.05
         h.placement.direct(first,context:context,proof:nil,image:reference,safety:evidence)
         h.placement.drainForTesting()

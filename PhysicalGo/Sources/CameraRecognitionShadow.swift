@@ -365,7 +365,8 @@ extension CameraRecognitionShadow {
         // camera verdict. Look up only its original qualified exposure.
         func nominate(_ p:Proof,context c:Context,epoch:UUID) {
             offer { [self] in
-                guard context==c,c.sequence != nil,latest?.streamEpoch==epoch,
+                guard context==c,c.sequence != nil,let latest,latest.streamEpoch==epoch,
+                      (0...5).contains(latest.capturedAtUptime-p.capturedAt),
                       let exact=recent.last(where:{$0.frame.frameID==p.id &&
                         $0.frame.capturedAtUptime==p.capturedAt && $0.frame.streamEpoch==epoch}) else {return}
                 freeze(exact,context:c,nomination:p)
@@ -474,7 +475,11 @@ extension CameraRecognitionShadow {
                 defer {
                     if retain && fresh(f) {
                         recent.append(sample)
-                        if recent.count>8 {recent.removeFirst()}
+                        // Acquisition can deliver the exact host proof 11–13 frames
+                        // later at 10 Hz. Keep its geometry until nomination. This
+                        // never extends the audit, pose or camera safety lifetime.
+                        let limit = c.sequence != nil && proof == nil ? 16 : 8
+                        if recent.count>limit {recent.removeFirst(recent.count-limit)}
                     }
                 }
                 if c.sequence != nil {
