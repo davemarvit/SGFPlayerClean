@@ -63,6 +63,60 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
     // sides. Neither the outside texture nor an interior average can
     // stand in for missing evidence at the entry.
     func outlineDetail(from base:StationaryPixels,centers:[Int],inside:[Int])->String? {
+        guard let reason=originalOutlineDetail(from:base,centers:centers,inside:inside) else {return nil}
+        // A sharp rim can produce individual bright differences. Verify
+        // the same exposure at the outline's 3x3 sampling scale. A match
+        // outside the board must never compensate for missing inside detail.
+        guard centers.count<=32,inside.count>=3,inside.count<centers.count else {return reason}
+        if let problem=surfaceMismatch(base,inside,boardSide:true) {return reason+"_inside_"+problem}
+        if let problem=surfaceMismatch(base,centers,boardSide:false) {return reason+"_joint_"+problem}
+        return nil
+    }
+
+    private func surfaceMismatch(_ base:StationaryPixels,_ centers:[Int],boardSide:Bool)->String? {
+        var xx=0,yy=0,xy=0,sx=0,sy=0,total=0,change=0
+        var high=0,light=0,red=0,green=0,blue=0
+        for center in centers {
+            let x=center%width,y=center/width
+            guard x>=4,y>=4,x+4<width,y+4<height else {return "bounds"}
+            var local=0,r=0,g=0,b=0
+            for row in -2...2 {for col in -2...2 {
+                let k=center+row*width+col
+                let d=abs(base[k]-self[k])
+                guard d<=(boardSide ? 40:65) else {return "peak"}
+                if d>30 {high+=1}
+                local+=d
+                r+=abs(Int(bytes[4*k+2])-Int(base.bytes[4*k+2]))
+                g+=abs(Int(bytes[4*k+1])-Int(base.bytes[4*k+1]))
+                b+=abs(Int(bytes[4*k])-Int(base.bytes[4*k]))
+            }}
+            guard local<=25*(boardSide ? 13:17),r<=25*(boardSide ? 25:28),
+                  g<=25*(boardSide ? 19:22),b<=25*40 else {return "patch"}
+            light+=local;red+=r;green+=g;blue+=b
+            // Include every overlapping footprint, with no pixel exclusions.
+            for row in -3...3 {for col in -3...3 {
+                var a=0,v=0
+                for j in -1...1 {for i in -1...1 {
+                    let k=center+(row+j)*width+col+i
+                    a+=base[k];v+=self[k]
+                }}
+                let delta=abs(a-v)
+                guard delta<=9*24 else {return "local"}
+                change+=delta;total+=1
+                sx+=a;sy+=v;xx+=a*a;yy+=v*v;xy+=a*v
+            }}
+        }
+        let n=25*centers.count
+        guard high<=(boardSide ? 1:n/50),light<=n*7,
+              red<=n*14,green<=n*10,blue<=n*20,change<=total*9*5 else {return "area"}
+        let aa=total*xx-sx*sx,bb=total*yy-sy*sy,ab=total*xy-sx*sy
+        guard min(aa,bb)>=total*total*81*81,
+              Double(ab)>0.95*sqrt(Double(aa)*Double(bb)),
+              10*ab>=8*aa,10*ab<=12*aa else {return "texture"}
+        return nil
+    }
+
+    private func originalOutlineDetail(from base:StationaryPixels,centers:[Int],inside:[Int])->String? {
         guard let reason=visibleDetail(from:base,centers:centers) else {return nil}
         guard (reason=="pixel" || reason=="texture" || reason=="flat"),
               centers.count<=32,inside.count>=3,inside.count<centers.count,
