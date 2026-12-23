@@ -122,7 +122,7 @@ import CoreGraphics
                 if surface>0 && i*i+j*j<=225 {rgb=Color(repeating:surface)}
                 if spot && (i-shift)*(i-shift)+j*j<=16 && i<cut {rgb=Color(250,248,245)}
                 if extra && (i+11)*(i+11)+(j-4)*(j-4)<=4 {rgb=Color(250,248,245)}
-                if abs(j-y)<=2 && (abs(i-x)<=2 || (second && abs(i+12)<=2)) {rgb &+= change}
+                if abs(j-y)<=2 && (abs(i-x)<=2 || (second && abs(i+4)<=2)) {rgb &+= change}
                 for c in 0..<3 {pixels[k+c]=UInt8(clamping:rgb[c]+shadow*(i+32)/64)}
             }}
             let provider=CGDataProvider(data:Data(pixels) as CFData)!
@@ -139,7 +139,10 @@ import CoreGraphics
             }
         }
         for x in [0,1,2,3,4,5,6,7] {
-            check(base.compare(patch(blue,at:x,y:0))!.changed,"Never ignore a change at the spot")
+            // A positive excursion clips to ten levels on the white
+            // core. Darken it and account for the two-sample stride.
+            let score=base.compare(patch(Color(0,0,-50),at:x,y:0))!
+            check(score.local>=38 && score.changed,"Never ignore a change at the spot")
         }
         for v in [Color(42,0,0),Color(0,42,0),Color(0,0,52),Color(22,0,42),
                   Color(0,22,42),Color(39,39,39),Color(-42,-42,-42)] {

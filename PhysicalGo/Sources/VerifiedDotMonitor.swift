@@ -200,7 +200,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
         // to find a target. Only a strong, compact white core in BOTH crops
         // can explain a remote blue fluctuation. Dim and colored returns
         // retain the ordinary stop. All coordinates use the same frozen grid.
-        private func sameCore(_ next:Patch,atX x:Int,y:Int)->Bool {
+        private func sameCore(_ next:Patch,changes:[SIMD2<Int>])->Bool {
             var a=RGB.zero,b=RGB.zero
             var overlap:Float=0
             var points=[SIMD2<Float>]()
@@ -210,7 +210,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                 let v=max(0,min(new.x,new.y,new.z)-185)
                 if u==0 && v==0 {continue}
                 // No candidate change window may touch either bright core.
-                if abs(i-x)<=3 && abs(j-y)<=3 {return false}
+                if changes.contains(where:{abs(i-$0.x)<=3 && abs(j-$0.y)<=3}) {return false}
                 let pt=RGB(Float(i),Float(j),1)
                 a+=pt*u;b+=pt*v;overlap+=min(u,v)
                 points.append(SIMD2(pt.x,pt.y))
@@ -221,6 +221,24 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             func square(_ v:SIMD2<Float>)->Float {v.x*v.x+v.y*v.y}
             guard square(old)<=144,square(new)<=144,square(old-new)<=0.25 else {return false}
             return points.allSatisfy {square($0-old)<=36 && square($0-new)<=36}
+        }
+        // Neighbouring 5x5 samples share pixels. Count one contiguous
+        // excursion once, with a fixed diameter and no other affected area.
+        private static func oneRegion(_ sites:[SIMD2<Int>])->Bool {
+            guard let first=sites.first,sites.count<=9 else {return false}
+            var region=[first]
+            for site in sites {
+                if sites.contains(where:{abs($0.x-site.x)>8 || abs($0.y-site.y)>8}) {return false}
+            }
+            var i=0
+            while i<region.count {
+                let p=region[i]
+                for q in sites where abs(p.x-q.x)<=2 && abs(p.y-q.y)<=2 && !region.contains(q) {
+                    region.append(q)
+                }
+                i+=1
+            }
+            return region.count==sites.count
         }
         func compare(_ next:Patch)->Scores? {
             guard width==next.width,height==next.height,rect==next.rect else {return nil}
@@ -239,6 +257,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             var peak=RGB.zero,peakX=0,peakY=0
             var maxRG:Float=0
             var crossings=[SIMD2<Int>]()
+            var blueSign:Float=0,uniformSign=true
             var changes=[Float]()
             // A compact change (covered or displaced light) and a broader one
             // (a different reflecting surface) are independent reasons to stop.
@@ -251,7 +270,11 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                     let residual=delta/25-light
                     let change=Self.magnitude(residual)
                     maxRG=max(maxRG,abs(residual.x),abs(residual.y))
-                    if change>=38 {crossings.append(SIMD2(x,y))}
+                    if change>=38 {
+                        if crossings.isEmpty {blueSign=residual.z}
+                        if residual.z*blueSign<=0 {uniformSign=false}
+                        crossings.append(SIMD2(x,y))
+                    }
                     if change>local {local=change;peak=residual;peakX=x;peakY=y}
                     changes.append(change)
                 }
@@ -262,18 +285,18 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             // one chroma outlier on a quiet edge. Never wait for another
             // frame. Require every crossing to be the same isolated event.
             if scores.changed,local<52,scores.broad<9,noise<8,maxRG<22,
-               Self.magnitude(light)<12,(1...4).contains(crossings.count),
-               crossings.allSatisfy({abs($0.x-peakX)<=2 && abs($0.y-peakY)<=2 &&
-                                     $0.x*$0.x+$0.y*$0.y>=100}),
-               sameCore(next,atX:peakX,y:peakY) {
-                // Include the full footprint of every overlapping window.
-                // Reject a bright new return or a loss of one in any channel.
-                var quiet=true
-                for j in (peakY-4)...(peakY+4) {for i in (peakX-4)...(peakX+4) {
-                    let old=rgb(i,j),new=next.rgb(i,j)
-                    if Self.magnitude(old)>=235 || Self.magnitude(new)>=235 {quiet=false}
-                }}
-                scores.isolatedBlue=quiet
+               Self.magnitude(light)<12,uniformSign,Self.oneRegion(crossings),
+               crossings.allSatisfy({$0.x*$0.x+$0.y*$0.y>=100}),
+               sameCore(next,changes:crossings) {
+                // Check the full footprint of every crossing, with a margin.
+                // A new bright return or the loss of one remains a stop.
+                scores.isolatedBlue=crossings.allSatisfy { site in
+                    for j in (site.y-3)...(site.y+3) {for i in (site.x-3)...(site.x+3) {
+                        let old=rgb(i,j),new=next.rgb(i,j)
+                        if Self.magnitude(old)>=235 || Self.magnitude(new)>=235 {return false}
+                    }}
+                    return true
+                }
             }
             return scores
         }
