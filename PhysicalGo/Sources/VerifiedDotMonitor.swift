@@ -102,8 +102,10 @@ final class VerifiedDotMonitor: @unchecked Sendable {
         PhysicalLatencyTrace.shared?.record("verified_dot_comparison",fields:[
             "sequence":String(current.sequence),"streamEpoch":current.epoch.uuidString,
             "referenceFrame":String(verified.id),"frameID":String(frame.frameID),
-            "changed":String(scores.changed)],metrics:["captureUptime":frame.capturedAtUptime,
-            "local":Double(scores.local),"broad":Double(scores.broad),"noise":Double(scores.noise)])
+            "changed":String(scores.changed),"isolatedBlue":String(scores.isolatedBlue)],metrics:["captureUptime":frame.capturedAtUptime,
+            "local":Double(scores.local),"broad":Double(scores.broad),"noise":Double(scores.noise),
+            "peakX":Double(scores.peakX),"peakY":Double(scores.peakY),
+            "peakR":Double(scores.peak.x),"peakG":Double(scores.peak.y),"peakB":Double(scores.peak.z)])
         if localHold {
             lock.lock()
             if scope==current,proof==verified {
@@ -188,9 +190,37 @@ final class VerifiedDotMonitor: @unchecked Sendable {
         private static func magnitude(_ c:RGB)->Float {max(abs(c.x),abs(c.y),abs(c.z))}
         struct Scores {
             let local:Float,broad:Float,noise:Float
-            // These are changes in channel levels after compensating for light.
-            // Require a substantial local difference above ordinary variation.
-            var changed:Bool {local>=max(38,noise*5) || broad>=max(25,noise*4)}
+            var peakX=0,peakY=0
+            var peak=RGB.zero
+            var isolatedBlue=false
+            var changed:Bool {broad>=max(25,noise*4) || (local>=max(38,noise*5) && !isolatedBlue)}
+        }
+
+        // This is a veto check on an already verified lit pair, never a way
+        // to find a target. Only a strong, compact white core in BOTH crops
+        // can explain a remote blue fluctuation. Dim and colored returns
+        // retain the ordinary stop. All coordinates use the same frozen grid.
+        private func sameCore(_ next:Patch,atX x:Int,y:Int)->Bool {
+            var a=RGB.zero,b=RGB.zero
+            var overlap:Float=0
+            var points=[SIMD2<Float>]()
+            for j in -20...20 {for i in -20...20 where i*i+j*j<=400 {
+                let old=rgb(i,j),new=next.rgb(i,j)
+                let u=max(0,min(old.x,old.y,old.z)-185)
+                let v=max(0,min(new.x,new.y,new.z)-185)
+                if u==0 && v==0 {continue}
+                // No candidate change window may touch either bright core.
+                if abs(i-x)<=3 && abs(j-y)<=3 {return false}
+                let pt=RGB(Float(i),Float(j),1)
+                a+=pt*u;b+=pt*v;overlap+=min(u,v)
+                points.append(SIMD2(pt.x,pt.y))
+                if points.count>100 {return false}
+            }}
+            guard min(a.z,b.z)>=900,overlap>=0.90*max(a.z,b.z) else {return false}
+            let old=SIMD2(a.x,a.y)/a.z,new=SIMD2(b.x,b.y)/b.z
+            func square(_ v:SIMD2<Float>)->Float {v.x*v.x+v.y*v.y}
+            guard square(old)<=144,square(new)<=144,square(old-new)<=0.25 else {return false}
+            return points.allSatisfy {square($0-old)<=36 && square($0-new)<=36}
         }
         func compare(_ next:Patch)->Scores? {
             guard width==next.width,height==next.height,rect==next.rect else {return nil}
@@ -206,6 +236,9 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             for channel in 0..<3 {light[channel]=outside.map{$0[channel]}.sorted()[outside.count/2]}
             let noise=outside.map {Self.magnitude($0-light)}.sorted()[outside.count/2]
             var local:Float=0
+            var peak=RGB.zero,peakX=0,peakY=0
+            var maxRG:Float=0
+            var crossings=[SIMD2<Int>]()
             var changes=[Float]()
             // A compact change (covered or displaced light) and a broader one
             // (a different reflecting surface) are independent reasons to stop.
@@ -215,12 +248,34 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                     for j in -2...2 {for i in -2...2 {
                         delta += next.rgb(x+i,y+j)-rgb(x+i,y+j)
                     }}
-                    let change=Self.magnitude(delta/25-light)
-                    local=max(local,change)
+                    let residual=delta/25-light
+                    let change=Self.magnitude(residual)
+                    maxRG=max(maxRG,abs(residual.x),abs(residual.y))
+                    if change>=38 {crossings.append(SIMD2(x,y))}
+                    if change>local {local=change;peak=residual;peakX=x;peakY=y}
                     changes.append(change)
                 }
             }
-            return Scores(local:local,broad:changes.sorted()[changes.count/2],noise:noise)
+            var scores=Scores(local:local,broad:changes.sorted()[changes.count/2],noise:noise,
+                              peakX:peakX,peakY:peakY,peak:peak)
+            // The maximum over overlapping windows and channels can select
+            // one chroma outlier on a quiet edge. Never wait for another
+            // frame. Require every crossing to be the same isolated event.
+            if scores.changed,local<52,scores.broad<9,noise<8,maxRG<22,
+               Self.magnitude(light)<12,(1...4).contains(crossings.count),
+               crossings.allSatisfy({abs($0.x-peakX)<=2 && abs($0.y-peakY)<=2 &&
+                                     $0.x*$0.x+$0.y*$0.y>=100}),
+               sameCore(next,atX:peakX,y:peakY) {
+                // Include the full footprint of every overlapping window.
+                // Reject a bright new return or a loss of one in any channel.
+                var quiet=true
+                for j in (peakY-4)...(peakY+4) {for i in (peakX-4)...(peakX+4) {
+                    let old=rgb(i,j),new=next.rgb(i,j)
+                    if Self.magnitude(old)>=235 || Self.magnitude(new)>=235 {quiet=false}
+                }}
+                scores.isolatedBlue=quiet
+            }
+            return scores
         }
     }
 }

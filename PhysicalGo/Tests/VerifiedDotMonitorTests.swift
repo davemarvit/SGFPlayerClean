@@ -107,6 +107,54 @@ import CoreGraphics
                 check(disabled.observe(covered,frame:frame(2),context:"board",calibration:grid)==nil,"Rollback")
             }
         }
+        // One fixed capture reference, one fresh comparison. Nothing here
+        // changes a detector deadline or supplies a grant.
+        let target=M.Target(source:"ai",session:session,moveNumber:91,size:19,row:9,col:9,
+                            black:true,decisionReceivedAtUnix:1090)
+        func patch(_ change:Color = .zero, at x:Int=4, y:Int=16, shift:Int=0,
+                   spot:Bool=true,shadow:Int=0,cut:Int=5,second:Bool=false,
+                   surface:Int=0,extra:Bool=false)->M.Patch {
+            let n=801
+            var pixels=[UInt8](repeating:255,count:n*n*4)
+            for j in -32...32 {for i in -32...32 {
+                let k=((j+400)*n+i+400)*4
+                var rgb=Color(161,130,100)
+                if surface>0 && i*i+j*j<=225 {rgb=Color(repeating:surface)}
+                if spot && (i-shift)*(i-shift)+j*j<=16 && i<cut {rgb=Color(250,248,245)}
+                if extra && (i+11)*(i+11)+(j-4)*(j-4)<=4 {rgb=Color(250,248,245)}
+                if abs(j-y)<=2 && (abs(i-x)<=2 || (second && abs(i+12)<=2)) {rgb &+= change}
+                for c in 0..<3 {pixels[k+c]=UInt8(clamping:rgb[c]+shadow*(i+32)/64)}
+            }}
+            let provider=CGDataProvider(data:Data(pixels) as CFData)!
+            let im=CGImage(width:n,height:n,bitsPerComponent:8,bitsPerPixel:32,bytesPerRow:n*4,
+                            space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:.init(rawValue:CGImageAlphaInfo.premultipliedLast.rawValue),
+                            provider:provider,decode:nil,shouldInterpolate:false,intent:.defaultIntent)!
+            return M.Patch(im,calibration:grid,target:target)!
+        }
+        let base=patch(),blue=Color(0,0,42)
+        for level in [-51,-43,-38,38,42,51] {
+            let other=patch(Color(0,0,level))
+            for score in [base.compare(other)!,other.compare(base)!] {
+                check(score.local>=38 && score.isolatedBlue && !score.changed,"Isolated off-core blue excursion")
+            }
+        }
+        for x in [0,1,2,3,4,5,6,7] {
+            check(base.compare(patch(blue,at:x,y:0))!.changed,"Never ignore a change at the spot")
+        }
+        for v in [Color(42,0,0),Color(0,42,0),Color(0,0,52),Color(22,0,42),
+                  Color(0,22,42),Color(39,39,39),Color(-42,-42,-42)] {
+            check(base.compare(patch(v))!.changed,"Other channels or stronger change")
+        }
+        for v in [patch(blue,spot:false),patch(blue,shift:3,cut:9),patch(blue,cut:1),
+                  patch(blue,second:true),patch(blue,surface:14),patch(blue,surface:232),patch(blue,extra:true)] {
+            check(base.compare(v)!.changed,"Motion, occupancy, lost or ambiguous light")
+        }
+        check(patch(spot:false).compare(patch(blue,spot:false))!.changed,"No white core cannot explain a change")
+        for shade in [-35,-25,-15,15,25,35] {
+            check(!base.compare(patch(shadow:shade))!.changed,"Gradual passing shade")
+            check(base.compare(patch(spot:false,shadow:shade))!.changed,"Loss in passing shade")
+            check(base.compare(patch(shift:8,shadow:shade,cut:14))!.changed,"Displacement in passing shade")
+        }
         print("PASS \(count) verified dot checks")
     }
 }
