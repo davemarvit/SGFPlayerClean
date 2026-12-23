@@ -81,7 +81,7 @@ struct StationaryScene {
 
     // No new reference or second exposure. A compact component must retain
     // local structure in the same camera coordinates as the verified cue.
-    func checkOutline(_ current:StationaryPixels,frame:HandOutlineFrame,indices:[Int])->String? {
+    func checkOutline(_ current:StationaryPixels,frame:HandOutlineFrame,indices:[Int],darkEdge:Bool=false)->String? {
         guard let (base,_)=direct,sequence != nil,frame.cells==grid.size,
               !indices.isEmpty,indices.count<=64 else {return "scope"}
         var centers=[Int](),inside=[Int]()
@@ -94,6 +94,10 @@ struct StationaryScene {
             let center=row*current.width+column
             centers.append(center)
             if frame.boundary?.contains(x:x,y:y)==true {inside.append(center)}
+        }
+        if darkEdge {
+            guard centers.count==inside.count else {return "boundary"}
+            return current.darkEdgeDetail(from:base,centers:centers)
         }
         return current.outlineDetail(from:base,centers:centers,inside:inside)
     }

@@ -146,6 +146,7 @@ struct HandOutlineTracker {
         let pose:()->HandMotionPose?
         let withinBudget:(_ previousClearCapture:Double)->Bool
         var detail:(([Int])->Bool)?=nil
+        var darkDetail:(([Int])->Bool)?=nil
         var report:((String)->Void)?=nil
     }
     // A solid crossing of the physical rim usually needs current fitted stone
@@ -171,7 +172,7 @@ struct HandOutlineTracker {
         guard recheck.withinBudget(lastTime) else {return refuse("pose_age")}
         var failure="visibility"
         guard visibleAsBefore(frame,background:background,boundary:boundary,
-            stationaryCore:recheck.detail == nil ? nil:unmasked.core,
+            stationaryCore:recheck.detail == nil ? nil:unmasked.core,darkDetail:recheck.darkDetail,
             report:{failure=$0}) else {return refuse(failure)}
         guard !darkRimCrossing(frame,background:background) else {return refuse("dark_rim")}
         // Also check disconnected interior change. A separate component must
@@ -207,16 +208,16 @@ struct HandOutlineTracker {
     // losing its measured luminance. Require a stable local edge on BOTH
     // views, independent of the rim entry that prompted this inspection.
     private func stableDarkEdge(_ i:Int,frame:HandOutlineFrame,background:HandOutlineFrame,
-                                boundary:HandBoardBoundary,core:[Bool])->Bool {
+                                boundary:HandBoardBoundary,core:[Bool],detail:(([Int])->Bool)?)->Bool {
         let point=frame.grid(i)
         let width=frame.width
         guard boundary.minimumDepth(x:point.0,y:point.1)>0.30,
               i%width>=2,i%width+2<width,i>=2*width,i+2*width<frame.pixels.count else {return false}
         var sx=0.0,sy=0.0,xx=0.0,yy=0.0,xy=0.0,change=0.0
-        var dark=0
+        var dark=0,needsPixels=false
         for row in -2...2 {for col in -2...2 {
             let k=i+row*width+col
-            guard !core[k] else {return false}
+            if core[k] {needsPixels=true}
             if k==i {continue}
             let a=background.pixels[k],b=frame.pixels[k]
             guard let old=a.valid ? a.light:background.darkLight?[k],
@@ -224,16 +225,25 @@ struct HandOutlineTracker {
                   (0...1).contains(old),(0...1).contains(now) else {return false}
             let x=Double(old),y=Double(now)
             let delta=abs(x-y)
-            guard delta<=0.10 else {return false}
+            guard delta<=0.13 else {return false}
+            if delta>0.10 {needsPixels=true}
             if max(x,y)<=0.14 {dark+=1}
             sx+=x;sy+=y;xx+=x*x;yy+=y*y;xy+=x*y;change+=delta
         }}
         let vx=xx-sx*sx/24,vy=yy-sy*sy/24,cov=xy-sx*sy/24
-        return dark>=4 && change<=24*0.025 && min(vx,vy)>=24*0.03*0.03 &&
-            cov>0.96*sqrt(vx*vy) && cov>=0.8*vx && cov<=1.2*vx
+        guard dark>=3,change<=24*0.025,min(vx,vy)>=24*0.03*0.03,
+              cov>0.96*sqrt(vx*vy),cov>=0.8*vx,cov<=1.2*vx else {return false}
+        if !needsPixels && dark>=4 {return true}
+        // A neighboring chroma change can be noise on a dark stone.
+        // Require the entire neighborhood to match the fixed lit view.
+        // This evidence never excuses a foreground component or rim entry.
+        guard let detail else {return false}
+        var indices=[Int]()
+        for row in -2...2 {for col in -2...2 {indices.append(i+row*width+col)}}
+        return detail(indices)
     }
 
-    private func visibleAsBefore(_ frame:HandOutlineFrame,background:HandOutlineFrame,boundary:HandBoardBoundary,stationaryCore:[Bool]?=nil,report:((String)->Void)?=nil)->Bool {
+    private func visibleAsBefore(_ frame:HandOutlineFrame,background:HandOutlineFrame,boundary:HandBoardBoundary,stationaryCore:[Bool]?=nil,darkDetail:(([Int])->Bool)?=nil,report:((String)->Void)?=nil)->Bool {
         // Boundary-clipped patches may be missing even in a complete view.
         // The visibility mask must still match the established outline.
         var total=0,visible=0,edges=0
@@ -250,8 +260,8 @@ struct HandOutlineTracker {
                 if max(a,b)>0.08 || abs(a-b)>0.035 {
                     edges+=1
                     guard edges<=8,min(a,b)>=0.01,max(a,b)<=0.13,abs(a-b)<=0.09,
-                          stableDarkEdge(i,frame:frame,background:background,boundary:boundary,core:core)
-                    else {report?("unstable_patch_\(i)_\(Int(a*255))_\(Int(b*255))");return false}
+                          stableDarkEdge(i,frame:frame,background:background,boundary:boundary,core:core,detail:darkDetail)
+                    else {report?("unstable_patch_\(i)_\(Int(a*255))_\(Int(b*255))_count_\(edges)");return false}
                 }
             }
             total+=1

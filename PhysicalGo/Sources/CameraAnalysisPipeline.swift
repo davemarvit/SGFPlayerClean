@@ -1122,6 +1122,13 @@ final class CameraAnalysisPipeline {
                     }
                     checkedComponents.append(indices)
                     return true
+                },darkDetail:{ indices in
+                    guard let direct,let scene=inspection?.scene else {return false}
+                    if let reason=scene.checkOutline(direct,frame:sample,indices:indices,darkEdge:true) {
+                        detailReason="dark_"+reason
+                        return false
+                    }
+                    return true
                 },report:{outlineReason=$0})
             }
             switch input.handTracking.assessStoneMasks(sample,recheck:recheck) {

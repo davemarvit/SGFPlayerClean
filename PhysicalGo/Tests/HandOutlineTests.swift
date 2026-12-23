@@ -445,7 +445,7 @@ import Foundation
             }
             // A drop in chroma on a measured black edge is local. None
             // of its neighbors may supply clearance for missing pixels.
-            func edgeCase(_ kind:String,reverse:Bool=false)->HandOutlineTracker.StoneMaskAssessment {
+            func edgeCase(_ kind:String,reverse:Bool=false,proof:Bool?=nil)->HandOutlineTracker.StoneMaskAssessment {
                 var x=wood.pixels,y=shadowedRim.pixels
                 for dy in -2...2 {for dx in -2...2 {
                     let j=idx+dy*n+dx
@@ -454,6 +454,10 @@ import Foundation
                 }}
                 var lights=[idx:Float(0.039)]
                 y[idx] = .invalid
+                if kind=="neighbor" || kind=="broad" {
+                    x[idx].light=13/255;lights[idx]=3/255
+                    y[idx+2].light-=kind=="neighbor" ? 0.11:0.15
+                }
                 if kind=="loss" {lights=[:]}
                 if kind=="black" {lights[idx]=0}
                 if kind=="bright" {x[idx].light=0.22}
@@ -464,11 +468,22 @@ import Foundation
                 let next=HandOutlineFrame(width:n,cells:size,pixels:reverse ? x:y,boundary:boundary,darkLight:reverse ? nil:lights)
                 var tracker=HandOutlineTracker()
                 for k in 0...3 {_=tracker.observe(original,pose:clear,at:Double(k)*0.1,source:"cameraPresentation")}
-                return tracker.assessStoneMasks(next,recheck:advanced)
+                var review=advanced
+                if let proof {
+                    review.darkDetail={indices in
+                        indices.count==25 && Set(indices).count==25 && indices[12]==idx && proof
+                    }
+                }
+                return tracker.assessStoneMasks(next,recheck:review)
             }
             for rev in [false,true] {
+                check(edgeCase("neighbor",reverse:rev,proof:true) == .verifiedTexture,"Stable edge with independent proof")
+                check(edgeCase("neighbor",reverse:rev,proof:false) == .required,"Contradictory raw edge")
+                check(edgeCase("neighbor",reverse:rev) == .required,"Missing raw edge")
+                check(edgeCase("broad",reverse:rev,proof:true) == .required,"Large neighboring change")
                 check(edgeCase("clear",reverse:rev) == .verifiedTexture,"Measured dark edge rejected")
                 for k in ["loss","black","bright","cover","change","clip","flat"] {
+                    check(edgeCase(k,reverse:rev,proof:true) == .required,"Raw proof cannot clear loss: "+k)
                     check(edgeCase(k,reverse:rev) == .required,"Unproven dark edge passed: "+k)
                 }
             }

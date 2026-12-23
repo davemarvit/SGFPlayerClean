@@ -104,6 +104,41 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
         return nil
     }
 
+
+    // Compare a fully measured interior edge against the original lit image.
+    // Use the same 3x3 footprint as the outline. Limit individual pixels,
+    // each sample, the full area and the change in edge contrast separately.
+    func darkEdgeDetail(from base:StationaryPixels,centers:[Int])->String? {
+        guard centers.count==25,Set(centers).count==25 else {return "area"}
+        var changed=0,light=0,red=0,green=0,blue=0
+        var sx=0,sy=0,xx=0,yy=0,xy=0
+        for center in centers {
+            let x=center%width,y=center/width
+            guard x>=1,y>=1,x+1<width,y+1<height else {return "bounds"}
+            var local=0,r=0,g=0,b=0,high=0
+            for j in -1...1 {for i in -1...1 {
+                let k=center+j*width+i
+                let a=base[k],v=self[k],d=abs(a-v)
+                guard d<=60 else {return "pixel"}
+                if d>30 {high+=1}
+                local+=d
+                r+=abs(Int(bytes[4*k+2])-Int(base.bytes[4*k+2]))
+                g+=abs(Int(bytes[4*k+1])-Int(base.bytes[4*k+1]))
+                b+=abs(Int(bytes[4*k])-Int(base.bytes[4*k]))
+                sx+=a;sy+=v;xx+=a*a;yy+=v*v;xy+=a*v
+            }}
+            guard local<=9*33,high<=3,r<=9*40,g<=9*35,b<=9*55 else {return "patch"}
+            if local>9*16 {changed+=1}
+            light+=local;red+=r;green+=g;blue+=b
+        }
+        let n=225
+        guard changed<=2,light<=n*7,red<=n*13,green<=n*10,blue<=n*25 else {return "color"}
+        let aa=n*xx-sx*sx,bb=n*yy-sy*sy,ab=n*xy-sx*sy
+        guard min(aa,bb)>=n*n*100,Double(ab)>0.98*sqrt(Double(aa)*Double(bb)),
+              10*ab>=9*aa,10*ab<=11*aa else {return "texture"}
+        return nil
+    }
+
     // Called only for an invalid color sample on a direct camera view.
     // Keep the four-pixel visibility minimum and the actual rim clipping.
     func darkPatch(_ p:ImagePoint,containsPixel:(Int,Int)->Bool)->Float? {
