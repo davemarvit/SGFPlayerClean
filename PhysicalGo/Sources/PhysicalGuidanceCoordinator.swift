@@ -214,7 +214,9 @@ final class PhysicalGuidanceCoordinator {
                         "sequence":String(sequence),"streamEpoch":streamEpoch.uuidString,
                         "referenceFrame":String(change.proof.id),"frameID":String(change.frame.frameID)],
                         metrics:["local":Double(change.scores.local),"broad":Double(change.scores.broad),
-                                 "noise":Double(change.scores.noise)]))
+                                 "noise":Double(change.scores.noise),"peakX":Double(change.scores.peakX),
+                                 "peakY":Double(change.scores.peakY),"peakR":Double(change.scores.peak.x),
+                                 "peakG":Double(change.scores.peak.y),"peakB":Double(change.scores.peak.z)]))
                 }
                 suppress("verified_dot_changed")
             }

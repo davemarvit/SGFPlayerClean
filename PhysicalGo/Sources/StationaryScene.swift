@@ -13,6 +13,21 @@ struct StationaryScene {
         let rim:StationaryRim.Measurement?
         let reason:String
         var stable:Bool {reason=="stationary_scene"}
+        var directScore:StationaryPixels.Difference?
+        var traceMetrics:[String:Double] {
+            var result:[String:Double]=["peak":peak,"mean":mean,"maximumPixels":rim?.maximumPixels ?? -1,
+                "residualCells":rim?.residualCells ?? -1,"sides":Double(rim?.sides ?? 0)]
+            if let d=directScore {
+                result["boardMean"]=d.boardMean
+                for (name,window) in [("localVeto",d.veto),("excluded",d.outside)] {
+                    if let w=window {
+                        result[name+"X"]=Double(w.x);result[name+"Y"]=Double(w.y)
+                        result[name+"Side"]=Double(w.side);result[name+"Mean"]=w.mean
+                    }
+                }
+            }
+            return result
+        }
     }
     let grid:BoardCalibration
     let epoch:UUID
@@ -25,6 +40,7 @@ struct StationaryScene {
     var supportsDirect:Bool {direct != nil}
     private let rim:StationaryRim
     private let centers:[Int]
+    private let footprint:StationaryPixels.Footprint?
     // Fixed 1080p installation. This tolerance applies only to a held cue.
     // Reacquisition and the next point use the normal alignment checks.
     private static let holdLimitPixels=1.5
@@ -48,6 +64,10 @@ struct StationaryScene {
         }
         guard !inside.isEmpty else {return nil}
         centers=inside
+        // Preserve the original whole-camera mean, local board luminance,
+        // rim checks and all checks during acquisition or dark observation.
+        footprint=sequence != nil && image.width==1920 && image.height==1080
+            ? StationaryPixels.Footprint(centers:inside):nil
         // Anchor both ends of a direct comparison to the same luminance
         // scale, without converting the full reference a second time.
         if sequence != nil,let source=image.cameraSource,let pixels=StationaryPixels(source),
@@ -61,8 +81,10 @@ struct StationaryScene {
 
     func inspect(_ current:StationaryPixels)->Reading? {
         guard let (base,profile)=direct else {return nil}
-        let score=current.difference(base,centers:centers)
-        return reading(peak:score.peak,mean:score.mean,changed:score.changed,edge:profile.measure(current))
+        let score=current.difference(base,centers:centers,footprint:footprint)
+        var value=reading(peak:score.peak,mean:score.mean,changed:score.changed,edge:profile.measure(current))
+        value.directScore=score
+        return value
     }
 
     func inspect(_ current:GrayFrame)->Reading? {

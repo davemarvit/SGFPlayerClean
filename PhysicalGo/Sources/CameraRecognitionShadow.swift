@@ -329,6 +329,8 @@ extension CameraRecognitionShadow {
             let image:GrayFrame
             var audited=false
             var grid:BoardCalibration?
+            // Inert until the driver nominates this exact image and time.
+            var prepared:StationaryScene?
         }
         private let queue=DispatchQueue(label:"PhysicalGo.placement-reference",qos:.utility)
         private let slots=DispatchSemaphore(value:6)
@@ -354,7 +356,7 @@ extension CameraRecognitionShadow {
             if c.sequence != nil {
                 guard nomination?.id==f.frameID,nomination?.capturedAt==f.capturedAtUptime else {return}
             } else if nomination != nil {return}
-            guard let scene=StationaryScene(image:sample.image,grid:grid,epoch:f.streamEpoch,
+            guard let scene=sample.prepared ?? StationaryScene(image:sample.image,grid:grid,epoch:f.streamEpoch,
                     frameID:f.frameID,captured:f.capturedAtUptime,revision:c.revision,sequence:c.sequence) else {
                 report("geometry_missing",f);return
             }
@@ -462,7 +464,7 @@ extension CameraRecognitionShadow {
                       safety.lightingBlocked==false,safety.handObstructed==false,safety.handExit==nil else {
                     interrupted=true;recent.removeAll();report("blocked",f);return
                 }
-                let sample=Sample(frame:f,image:image,grid:safety.brokerCalibration)
+                var sample=Sample(frame:f,image:image,grid:safety.brokerCalibration)
                 if c.sequence==nil && safety.lightweightHeartbeat && safety.alignmentRejection==nil {
                     freeze(sample,context:c,nomination:nil)
                 }
@@ -474,7 +476,18 @@ extension CameraRecognitionShadow {
                 var retain=true
                 defer {
                     if retain && fresh(f) {
-                        recent.append(sample)
+                        // Build candidate geometry on this serial comparison
+                        // queue after fresh clearance, before an optical reply.
+                        // Do not publish it or wait for it on the safety lane.
+                        if c.sequence != nil,proof==nil,let grid=sample.grid,
+                           scene(for:c,epoch:f.streamEpoch)==nil {
+                            sample.prepared=StationaryScene(image:image,grid:grid,epoch:f.streamEpoch,
+                                frameID:f.frameID,captured:f.capturedAtUptime,revision:c.revision,sequence:c.sequence)
+                            if !fresh(f) {
+                                report("late_preparation",f)
+                            }
+                        }
+                        if fresh(f) {recent.append(sample)}
                         // Acquisition can deliver the exact host proof 11–13 frames
                         // later at 10 Hz. Keep its geometry until nomination. This
                         // never extends the audit, pose or camera safety lifetime.

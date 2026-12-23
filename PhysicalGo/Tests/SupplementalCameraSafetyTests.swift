@@ -42,6 +42,67 @@ import ImageIO
             let delta=padded.difference(exact,centers:[0,119,120*67-1])
             check(delta.0==0 && delta.1==0 && !delta.2,"Trailing storage changed the stationary comparison")
         }
+        do {
+            // Prove the lookup retains every 32/64 pixel window touching
+            // the footprint, even at a corner or beside a row boundary.
+            let w=120,h=67
+            let centers=[0,17,w-1,2*w,w*33+53,w*(h-1),w*h-1]
+            let mask=StationaryPixels.Footprint(centers:centers)!
+            check(StationaryPixels.Footprint(centers:[])==nil,"No empty footprint")
+            check(StationaryPixels.Footprint(centers:[-1])==nil,"No underflow")
+            check(StationaryPixels.Footprint(centers:[w*h])==nil,"No overflow")
+            for n in [2,4] {
+                for y in (n-1)..<h {for x in (n-1)..<w {
+                    let hit=centers.contains { t in
+                        let dy=y-t/w,dx=x-t%w
+                        return (0..<n).contains(dx) && (0..<n).contains(dy)
+                    }
+                    precondition(mask.touches(y*w+x,side:n)==hit)
+                }}
+            }
+            func patch(x:Int=0,y:Int=0,width:Int=0,height:Int=0,b:Int=0,g:Int=0,r:Int=0)->StationaryPixels {
+                var data=Data(repeating:127,count:1920*1080*4)
+                data.withUnsafeMutableBytes { buffer in
+                    let a=buffer.bindMemory(to:UInt8.self)
+                    for i in stride(from:3,to:a.count,by:4) {a[i]=255}
+                    for j in y..<y+height {for i in x..<x+width {
+                        let k=(j*1920+i)*4
+                        a[k]=UInt8(127+b);a[k+1]=UInt8(127+g);a[k+2]=UInt8(127+r)
+                    }}
+                }
+                let provider=CGDataProvider(data:data as CFData)!
+                let flags=CGBitmapInfo.byteOrder32Little.union(CGBitmapInfo(rawValue:CGImageAlphaInfo.premultipliedFirst.rawValue))
+                let image=CGImage(width:1920,height:1080,bitsPerComponent:8,bitsPerPixel:32,
+                    bytesPerRow:1920*4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:flags,provider:provider,
+                    decode:nil,shouldInterpolate:false,intent:.defaultIntent)!
+                return StationaryPixels(image)!
+            }
+            let region=(10...55).flatMap { y in (30...88).map {x in y*w+x} }
+            let footprint=StationaryPixels.Footprint(centers:region)!
+            let unchanged=patch()
+            func changed(_ p:StationaryPixels)->Bool {
+                p.difference(unchanged,centers:region,footprint:footprint).changed
+            }
+            let outside=patch(x:192,y:0,width:64,height:64,b:24)
+            check(outside.difference(unchanged,centers:region).changed,"Full view still sees the off-board change")
+            check(!changed(outside),"Isolated color change outside all board windows")
+            let off=outside.difference(unchanged,centers:region,footprint:footprint)
+            check(off.veto==nil && off.outside?.x==192 && off.outside?.y==0 &&
+                  off.outside?.side==64 && off.outside?.mean==24,"Record first excluded window")
+            let on=patch(x:480,y:160,width:32,height:32,b:37).difference(unchanged,centers:region,footprint:footprint)
+            check(on.outside==nil && on.veto?.x==480 && on.veto?.y==160 &&
+                  on.veto?.side==32 && on.veto?.mean==37,"Record local veto")
+            check(changed(patch(x:480,y:160,width:64,height:64,b:19)),"Weak visible change on wood")
+            check(changed(patch(x:480,y:160,width:32,height:32,g:37)),"Compact change on wood")
+            check(changed(patch(x:480,y:160,width:32,height:32,b:50,g:-20,r:20)),"Hue change on wood")
+            check(changed(patch(x:432,y:112,width:64,height:64,r:19)),"Corner overlap")
+            check(changed(patch(x:1408,y:880,width:64,height:64,r:19)),"Opposite corner overlap")
+            check(changed(patch(x:464,y:144,width:32,height:32,g:37)),"Single tile overlap")
+            check(changed(patch(width:1920,height:1080,b:9)),"Whole camera chroma change")
+            check(changed(patch(x:480,y:160,width:944,height:736,b:9,g:9,r:9)),"Wood luminance drift")
+            check(changed(patch(x:0,y:0,width:352,height:1072,g:50)),"Whole-view mean remains independent")
+            check(!changed(patch(x:512,y:192,width:64,height:64,b:18)),"Original exact threshold")
+        }
         var baseline=CameraProcessingCadence(),candidate=CameraProcessingCadence()
         var fullCount=0,extraCount=0
         for index in 0..<300 {

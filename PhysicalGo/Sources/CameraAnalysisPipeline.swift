@@ -1012,6 +1012,15 @@ final class CameraAnalysisPipeline {
         // Keep pose work in parallel with lighting and outline sampling.
         var heartbeatSample:HandOutlineFrame?
         var heartbeatDetail=concurrentPose ? "prerequisite" : "not_requested"
+        if concurrentPose,inspection != nil {
+            if inspection?.scene==nil {heartbeatDetail="reference_pending"}
+            else if !trackingFresh || !checkAlignment {heartbeatDetail="tracking_unavailable"}
+            else if exposureFailure {heartbeatDetail="exposure_failure"}
+            else if input.originalCaptureUptime != trackingTime || input.handTimestampSource != "cameraPresentation" {
+                heartbeatDetail="capture_identity"
+            } else if input.perimeter.failure != nil || input.perimeter.boundary==nil {heartbeatDetail="perimeter_unavailable"}
+            else if reference==nil || referenceCalibration==nil {heartbeatDetail="calibration_unavailable"}
+        }
         var joinedPose=false
         var recheckedPreviousClearCapture:Double?
         func withinTextureRecheckBudget(_ previousClearCapture:Double)->Bool {
@@ -1046,15 +1055,12 @@ final class CameraAnalysisPipeline {
                     heartbeatDetail="scene_unavailable";return false
                 }
                 heartbeatDetail=verdict.reason
-                if CameraStageTiming.enabled {
+                if !verdict.stable || verdict.directScore?.outside != nil || CameraStageTiming.enabled {
                     PhysicalLatencyTrace.shared?.record("camera_stationary_scene",
                         fields:input.traceFields.merging(["reason":verdict.reason,"anchor":String(fixed.frameID),
                             "pixels":direct==nil ? "rendered":"directBGRA"],
                             uniquingKeysWith:{$1}),
-                        metrics:["peak":verdict.peak,"mean":verdict.mean,
-                            "maximumPixels":verdict.rim?.maximumPixels ?? -1,
-                            "residualCells":verdict.rim?.residualCells ?? -1,
-                            "sides":Double(verdict.rim?.sides ?? 0)])
+                        metrics:verdict.traceMetrics)
                 }
                 guard verdict.stable else {return false}
                 guard BoardDetector.stableReferenceLight(frame:samples,reference:reference,

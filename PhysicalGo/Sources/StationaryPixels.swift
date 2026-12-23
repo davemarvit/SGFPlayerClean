@@ -48,9 +48,46 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
         return Double(total)/Double(n*255)
     }
     func patchColor(_ p:ImagePoint)->BoardChroma? {boundedHandPatch(p){_,_ in true}?.color}
+    // A local window matters if ANY of its tiles touches the registered
+    // footprint, including the original margin. Index each rectangle by its
+    // lower right tile. Construct once per fixed scene, outside the hot path.
+    struct Footprint {
+        private let flags:[UInt8]
+        init?(centers:[Int]) {
+            let w=120,h=67
+            guard !centers.isEmpty else {return nil}
+            var mask=[UInt8](repeating:0,count:w*h)
+            for i in centers {
+                guard i>=0,i<w*h else {return nil}
+                let row=i/w,col=i%w
+                for j in 0..<min(4,h-row) {
+                    for k in 0..<min(4,w-col) {
+                        mask[i+w*j+k] |= (j<2 && k<2 ? 3:2)
+                    }
+                }
+            }
+            flags=mask
+        }
+        func touches(_ i:Int,side:Int)->Bool {
+            (flags[i] & (side==2 ? 1:2)) != 0
+        }
+    }
+    // Preserve the first local veto and the first excluded window, without
+    // saving a camera image or doing another pass over the pixels.
+    struct Window {
+        let x:Int,y:Int,side:Int,mean:Double
+        init(_ i:Int,_ tiles:Int,_ sum:Int) {
+            x=(i%120+1-tiles)*16;y=(i/120+1-tiles)*16;side=16*tiles
+            mean=Double(sum)/Double(64*tiles*tiles)
+        }
+    }
+    struct Difference {
+        let peak:Double,mean:Double,changed:Bool,boardMean:Double
+        let veto:Window?,outside:Window?
+    }
     // Read samples directly in each 16x16 tile across the whole view.
     // Check all color channels to retain changes of hue at the same brightness.
-    func difference(_ base:StationaryPixels,centers:[Int])->(peak:Double,mean:Double,changed:Bool) {
+    func difference(_ base:StationaryPixels,centers:[Int],footprint:Footprint?=nil)->Difference {
         var sums=[Int](),luminance=[Int]()
         sums.reserveCapacity(8160);luminance.reserveCapacity(8160)
         let columns=width/16
@@ -79,19 +116,32 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
         // Retain all channels for whole-view and spatial change detection.
         let wood=centers.reduce(0) {$0+luminance[$1]}
         var changed=wood>8*64*centers.count || total>8*64*sums.count
+        var veto:Window?,outside:Window?
         if peak>18*64 {
             for i in sums.indices where i%columns>0 && i>=columns {
-                if sums[i]+sums[i-1]+sums[i-columns]+sums[i-columns-1]>36*64*4 {changed=true;break}
+                let small=sums[i]+sums[i-1]+sums[i-columns]+sums[i-columns-1]
+                if small>36*64*4 {
+                    if footprint?.touches(i,side:2) != false {
+                        veto=Window(i,2,small);changed=true;break
+                    }
+                    if outside==nil {outside=Window(i,2,small)}
+                }
                 if i%columns>=3 && i>=columns*3 {
                     var area=0
                     for j in 0..<4 {
                         let k=i-j*columns
                         area+=sums[k]+sums[k-1]+sums[k-2]+sums[k-3]
                     }
-                    if area>18*64*16 {changed=true;break}
+                    if area>18*64*16 {
+                        if footprint?.touches(i,side:4) != false {
+                            veto=Window(i,4,area);changed=true;break
+                        }
+                        if outside==nil {outside=Window(i,4,area)}
+                    }
                 }
             }
         }
-        return (Double(peak)/64,Double(total)/Double(sums.count*64),changed)
+        return Difference(peak:Double(peak)/64,mean:Double(total)/Double(sums.count*64),
+            changed:changed,boardMean:Double(wood)/Double(centers.count*64),veto:veto,outside:outside)
     }
 }
