@@ -57,6 +57,53 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
               10*ab>=8*aa,10*ab<=12*aa else {return "texture"}
         return nil
     }
+    // A background pixel beyond the board can change at a sharp
+    // rim. First require the original 5x5 proof independently at every
+    // board-side center. Then inspect the wider neighborhood on both
+    // sides. Neither the outside texture nor an interior average can
+    // stand in for missing evidence at the entry.
+    func outlineDetail(from base:StationaryPixels,centers:[Int],inside:[Int])->String? {
+        guard let reason=visibleDetail(from:base,centers:centers) else {return nil}
+        guard (reason=="pixel" || reason=="texture" || reason=="flat"),
+              centers.count<=32,inside.count>=3,inside.count<centers.count,
+              visibleDetail(from:base,centers:inside)==nil else {return reason}
+        var light=0,count=0,sum=0,square=0,other=0,otherSquare=0,product=0
+        var red=0,green=0,blue=0
+        var sl=0,rr=0,gg=0,bbTotal=0
+        for center in centers {
+            let x=center%width,y=center/width
+            guard x>=4,y>=4,x+4<width,y+4<height else {return "rim_bounds"}
+            var peak=0,local=0,r=0,g=0,b=0
+            var small=0,sr=0,sg=0,sb=0
+            for j in -4...4 {for i in -4...4 {
+                let k=center+j*width+i
+                let a=base[k],v=self[k],d=abs(a-v)
+                guard d<=55 else {return "rim_peak"}
+                if d>30 {peak+=1}
+                local+=d
+                sum+=a;square+=a*a;other+=v;otherSquare+=v*v;product+=a*v
+                let dr=abs(Int(bytes[4*k+2])-Int(base.bytes[4*k+2]))
+                let dg=abs(Int(bytes[4*k+1])-Int(base.bytes[4*k+1]))
+                let db=abs(Int(bytes[4*k])-Int(base.bytes[4*k]))
+                r+=dr;g+=dg;b+=db
+                if abs(i)<=2 && abs(j)<=2 {small+=d;sr+=dr;sg+=dg;sb+=db}
+            }}
+            guard small<=25*13,sr<=25*25,sg<=25*19,sb<=25*52 else {return "small_patch"}
+            guard peak<=3,local<=81*9,r<=81*18,g<=81*13,b<=81*34 else {return "rim_patch"}
+            sl+=small;rr+=sr;gg+=sg;bbTotal+=sb
+            count+=81;light+=local;red+=r;green+=g;blue+=b
+        }
+        let n=centers.count*25
+        guard sl<=n*7,rr<=n*13,gg<=n*10,bbTotal<=n*25 else {return "small_color"}
+        guard light<=count*6,red<=count*13,green<=count*10,blue<=count*25 else {return "rim_color"}
+        let aa=square*count-sum*sum,bb=otherSquare*count-other*other
+        let ab=product*count-sum*other
+        guard min(aa,bb)>=count*count*225,
+              Double(ab)>0.96*sqrt(Double(aa)*Double(bb)),
+              10*ab>=9*aa,10*ab<=11*aa else {return "rim_detail"}
+        return nil
+    }
+
     // Called only for an invalid color sample on a direct camera view.
     // Keep the four-pixel visibility minimum and the actual rim clipping.
     func darkPatch(_ p:ImagePoint,containsPixel:(Int,Int)->Bool)->Float? {

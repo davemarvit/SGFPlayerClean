@@ -443,6 +443,35 @@ import Foundation
             for name in ["sleeve","shadow-and-loss","shadow-and-sleeve","shadow-with-covered-surface"] {
                 check(direct.assessStoneMasks(view(name),recheck:advanced) == .required,"Missing data or occlusion: "+name)
             }
+            // A drop in chroma on a measured black edge is local. None
+            // of its neighbors may supply clearance for missing pixels.
+            func edgeCase(_ kind:String,reverse:Bool=false)->HandOutlineTracker.StoneMaskAssessment {
+                var x=wood.pixels,y=shadowedRim.pixels
+                for dy in -2...2 {for dx in -2...2 {
+                    let j=idx+dy*n+dx
+                    let z:Float=dx<=0 || kind=="flat" ? 0.085:0.44
+                    x[j].light=z;y[j].light=z
+                }}
+                var lights=[idx:Float(0.039)]
+                y[idx] = .invalid
+                if kind=="loss" {lights=[:]}
+                if kind=="black" {lights[idx]=0}
+                if kind=="bright" {x[idx].light=0.22}
+                if kind=="cover" {for dx in 1...2 {y[idx+dx].light=0.085}}
+                if kind=="change" {for dx in 1...2 {for dy in -2...2 {y[idx+dx+dy*n].light-=0.09}}}
+                if kind=="clip" {y[idx-2] = .invalid}
+                let original=HandOutlineFrame(width:n,cells:size,pixels:reverse ? y:x,boundary:boundary,darkLight:reverse ? lights:nil)
+                let next=HandOutlineFrame(width:n,cells:size,pixels:reverse ? x:y,boundary:boundary,darkLight:reverse ? nil:lights)
+                var tracker=HandOutlineTracker()
+                for k in 0...3 {_=tracker.observe(original,pose:clear,at:Double(k)*0.1,source:"cameraPresentation")}
+                return tracker.assessStoneMasks(next,recheck:advanced)
+            }
+            for rev in [false,true] {
+                check(edgeCase("clear",reverse:rev) == .verifiedTexture,"Measured dark edge rejected")
+                for k in ["loss","black","bright","cover","change","clip","flat"] {
+                    check(edgeCase(k,reverse:rev) == .required,"Unproven dark edge passed: "+k)
+                }
+            }
             var shadowObservation=direct
             let reviewed=shadowObservation.observe(shadowedRim,pose:clear,at:0.4,source:"cameraPresentation")
             check(reviewed.obstructed==false && reviewed.estimate==nil,"Recheck fabricated withdrawal timing")

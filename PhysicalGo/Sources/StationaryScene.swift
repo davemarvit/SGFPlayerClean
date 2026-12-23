@@ -84,16 +84,18 @@ struct StationaryScene {
     func checkOutline(_ current:StationaryPixels,frame:HandOutlineFrame,indices:[Int])->String? {
         guard let (base,_)=direct,sequence != nil,frame.cells==grid.size,
               !indices.isEmpty,indices.count<=64 else {return "scope"}
-        var centers=[Int]()
+        var centers=[Int](),inside=[Int]()
         for i in indices {
             let (x,y)=frame.grid(i)
             let p=grid.point(col:x,row:y)
             guard p.x.isFinite,p.y.isFinite,(0...1).contains(p.x),(0...1).contains(p.y) else {return "projection"}
             let column=Int((p.x*Double(current.width-1)).rounded())
             let row=Int((p.y*Double(current.height-1)).rounded())
-            centers.append(row*current.width+column)
+            let center=row*current.width+column
+            centers.append(center)
+            if frame.boundary?.contains(x:x,y:y)==true {inside.append(center)}
         }
-        return current.visibleDetail(from:base,centers:centers)
+        return current.outlineDetail(from:base,centers:centers,inside:inside)
     }
 
     func inspect(_ current:StationaryPixels)->Reading? {

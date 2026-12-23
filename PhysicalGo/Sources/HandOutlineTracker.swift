@@ -169,7 +169,10 @@ struct HandOutlineTracker {
         guard recheck.withinBudget(lastTime) else {return refuse("prior_age")}
         guard let pose=recheck.pose(),pose.reliable,pose.hands.isEmpty else {return refuse("pose")}
         guard recheck.withinBudget(lastTime) else {return refuse("pose_age")}
-        guard visibleAsBefore(frame,background:background,boundary:boundary,permitDark:recheck.detail != nil) else {return refuse("visibility")}
+        var failure="visibility"
+        guard visibleAsBefore(frame,background:background,boundary:boundary,
+            stationaryCore:recheck.detail == nil ? nil:unmasked.core,
+            report:{failure=$0}) else {return refuse(failure)}
         guard !darkRimCrossing(frame,background:background) else {return refuse("dark_rim")}
         // Also check disconnected interior change. A separate component must
         // not borrow proof of visible wood from the first crossing.
@@ -200,25 +203,62 @@ struct HandOutlineTracker {
             !foreground(frame,background:background,direction:nil,whiteStones:[]).core.contains(true)
     }
 
-    private func visibleAsBefore(_ frame:HandOutlineFrame,background:HandOutlineFrame,boundary:HandBoardBoundary,permitDark:Bool=false)->Bool {
+    // A patch can cross the color signal floor on a black stone without
+    // losing its measured luminance. Require a stable local edge on BOTH
+    // views, independent of the rim entry that prompted this inspection.
+    private func stableDarkEdge(_ i:Int,frame:HandOutlineFrame,background:HandOutlineFrame,
+                                boundary:HandBoardBoundary,core:[Bool])->Bool {
+        let point=frame.grid(i)
+        let width=frame.width
+        guard boundary.minimumDepth(x:point.0,y:point.1)>0.30,
+              i%width>=2,i%width+2<width,i>=2*width,i+2*width<frame.pixels.count else {return false}
+        var sx=0.0,sy=0.0,xx=0.0,yy=0.0,xy=0.0,change=0.0
+        var dark=0
+        for row in -2...2 {for col in -2...2 {
+            let k=i+row*width+col
+            guard !core[k] else {return false}
+            if k==i {continue}
+            let a=background.pixels[k],b=frame.pixels[k]
+            guard let old=a.valid ? a.light:background.darkLight?[k],
+                  let now=b.valid ? b.light:frame.darkLight?[k],
+                  (0...1).contains(old),(0...1).contains(now) else {return false}
+            let x=Double(old),y=Double(now)
+            let delta=abs(x-y)
+            guard delta<=0.10 else {return false}
+            if max(x,y)<=0.14 {dark+=1}
+            sx+=x;sy+=y;xx+=x*x;yy+=y*y;xy+=x*y;change+=delta
+        }}
+        let vx=xx-sx*sx/24,vy=yy-sy*sy/24,cov=xy-sx*sy/24
+        return dark>=4 && change<=24*0.025 && min(vx,vy)>=24*0.03*0.03 &&
+            cov>0.96*sqrt(vx*vy) && cov>=0.8*vx && cov<=1.2*vx
+    }
+
+    private func visibleAsBefore(_ frame:HandOutlineFrame,background:HandOutlineFrame,boundary:HandBoardBoundary,stationaryCore:[Bool]?=nil,report:((String)->Void)?=nil)->Bool {
         // Boundary-clipped patches may be missing even in a complete view.
         // The visibility mask must still match the established outline.
-        var total=0,visible=0
+        var total=0,visible=0,edges=0
         for i in frame.pixels.indices {
             let p=frame.grid(i)
             guard boundary.contains(x:p.0,y:p.1) else {continue}
             let valid=frame.pixels[i].valid
             if valid != background.pixels[i].valid {
-                guard permitDark,
+                guard let core=stationaryCore,
                       let a=valid ? frame.pixels[i].light:frame.darkLight?[i],
                       let b=background.pixels[i].valid ? background.pixels[i].light:background.darkLight?[i],
-                      (0...0.08).contains(a),(0...0.08).contains(b),abs(a-b)<=0.035
-                      else {return false}
+                      (0...1).contains(a),(0...1).contains(b)
+                      else {report?("missing_patch_\(i)");return false}
+                if max(a,b)>0.08 || abs(a-b)>0.035 {
+                    edges+=1
+                    guard edges<=8,min(a,b)>=0.01,max(a,b)<=0.13,abs(a-b)<=0.09,
+                          stableDarkEdge(i,frame:frame,background:background,boundary:boundary,core:core)
+                    else {report?("unstable_patch_\(i)_\(Int(a*255))_\(Int(b*255))");return false}
+                }
             }
             total+=1
             if valid {visible+=1}
         }
-        return visible>total*3/5
+        if visible<=total*3/5 {report?("coverage_\(visible)_\(total)");return false}
+        return true
     }
 
     // A missing direct inference cannot start or finish a withdrawal,
