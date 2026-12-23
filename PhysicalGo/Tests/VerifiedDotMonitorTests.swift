@@ -174,6 +174,27 @@ import CoreGraphics
                         patch(rim,at:-4,cut:2,edge:weak),patch(rim,at:-4,extra:true,edge:weak)] {
             check(plain.compare(suspect)!.changed && suspect.compare(plain)!.changed,"Ambiguous blue excursion")
         }
+        let quiet=patch(edge:Color(211,181,160))
+        let faint=patch(rim,at:0,edge:Color(213,188,186))
+        let existing=patch(edge:Color(231,180,174))
+        let shoulder=patch(rim,at:0,edge:Color(237,191,186))
+        let single=patch(edge:Color(226,196,173),edgeX:4)
+        let brighter=patch(rim,at:0,edge:Color(250,222,221),edgeX:4)
+        for (a,b) in [(quiet,faint),(existing,shoulder),(single,brighter)] {
+            for score in [a.compare(b)!,b.compare(a)!] {
+                check(score.isolatedBlue && !score.changed && score.shape>=0.92,"Bounded edge fluctuation")
+            }
+        }
+        for v in [patch(rim,at:0,edge:Color(213,188,190)),
+                  patch(rim,at:0,edge:Color(251,188,186)),
+                  patch(rim,at:0,edge:Color(214,195,198)),
+                  patch(rim,at:0,edge:Color(212,188,186),edgeX:9),
+                  patch(rim,at:0,shift:2,cut:9,edge:Color(213,188,186)),
+                  patch(rim,at:0,extra:true,edge:Color(213,188,186)),
+                  patch(rim,at:0,cut:1,edge:Color(213,188,186)),
+                  patch(rim,at:0,spot:false,edge:Color(213,188,186))] {
+            check(quiet.compare(v)!.changed && v.compare(quiet)!.changed,"Ambiguous edge change")
+        }
         let red=Color(237,144,189)
         let border=patch(edge:red,edgeX:-3,edgeY:13)
         let still=patch(rim,at:-4,edge:Color(238,140,185),edgeX:-3,edgeY:13)

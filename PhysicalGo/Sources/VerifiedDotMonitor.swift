@@ -106,6 +106,9 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             "local":Double(scores.local),"broad":Double(scores.broad),"noise":Double(scores.noise),
             "crossings":Double(scores.crossings),"stableBorder":Double(scores.stableBorder),"maxRG":Double(scores.maxRG),"ambient":Double(scores.ambient),
             "coreOverlap":Double(scores.overlap),"shapeOverlap":Double(scores.shape),"fringeMass":Double(scores.fringe),
+            "fringeRadius":Double(scores.radius),"fringePeak":Double(scores.fringePeak),
+            "fringeDelta":Double(scores.fringeDelta),"coreRatio":Double(scores.ratio),
+            "coreDelta":Double(scores.delta),"coreOutliers":Double(scores.outliers),
             "peakX":Double(scores.peakX),"peakY":Double(scores.peakY),
             "peakR":Double(scores.peak.x),"peakG":Double(scores.peak.y),"peakB":Double(scores.peak.z)])
         if localHold {
@@ -198,6 +201,8 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             var decision="belowThreshold"
             var crossings=0, stableBorder=0
             var maxRG:Float=0, ambient:Float=0, overlap:Float=0, shape:Float=0, fringe:Float=0
+            var radius:Float=0,fringePeak:Float=0,fringeDelta:Float=0,ratio:Float=0,delta:Float=0
+            var outliers=0
             var changed:Bool {broad>=max(25,noise*4) || (local>=max(38,noise*5) && !isolatedBlue)}
         }
 
@@ -231,23 +236,52 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             // penalize the same shape twice in an unnormalized comparison.
             // Bound both absolute signal and spatial redistribution separately.
             scores.overlap=shared/max(a.z,b.z)
-            var fringeCount=0
+            scores.ratio=min(a.z,b.z)/max(a.z,b.z)
+            var fringeCount=0,uncertain=false
+            var compact=true,weak=true,localized=true
             for p in points {
                 scores.shape+=min(p.u/a.z,p.v/b.z)
+                scores.delta+=p.delta
                 let radius2=max(square(p.pt-old),square(p.pt-new))
+                let x=Int(p.pt.x),y=Int(p.pt.y)
+                if p.delta>=38 {
+                    scores.outliers+=1
+                    let c=rgb(x,y),d=next.rgb(x,y)
+                    // A small redistribution on a lit shoulder must remain
+                    // bright on both views and stay within the compact spot.
+                    if radius2>36 || p.delta>56 || min(c.x,d.x)<195 ||
+                        min(c.y,c.z,d.y,d.z)<150 {localized=false}
+                }
                 if radius2<=36 {continue}
-                // Even tiny edge weights count toward area, centroid, overlap
-                // and total mass. No detached, bright or changing highlight.
-                scores.decision="coreExtent"
                 fringeCount+=1
+                scores.radius=max(scores.radius,sqrt(radius2))
+                scores.fringePeak=max(scores.fringePeak,p.peak)
+                scores.fringeDelta=max(scores.fringeDelta,p.delta)
                 scores.fringe+=max(p.u,p.v)
-                guard radius2<=49,fringeCount<=2,scores.fringe<=10,p.peak<235,p.delta<22 else {return false}
+                if radius2>49 || p.peak>=235 || p.delta>=22 {
+                    uncertain=true
+                    let c=rgb(x,y),d=next.rgb(x,y)
+                    let redShoulder=min(c.x,d.x)>=220 && max(c.x,d.x)<250 &&
+                        max(c.y,c.z,d.y,d.z)<220 && abs(c.x-d.x)<15
+                    // Only an existing unsaturated edge near the neutral
+                    // cutoff, never a new bright return or a detached spot.
+                    if radius2>64 || p.delta>=32 || (p.peak>=235 && !redShoulder) ||
+                       min(c.x,d.x)<185 || min(c.y,c.z,d.y,d.z)<155 {weak=false}
+                }
+                if fringeCount>2 || scores.fringe>10 {compact=false}
             }
+            scores.delta/=Float(points.count)
+            scores.decision="coreExtent"
+            guard compact,weak,!uncertain || (fringeCount==1 && scores.fringe<=2) else {return false}
             if scores.overlap>=0.90 && fringeCount==0 {return true}
             scores.decision="coreOverlap"
-            guard scores.overlap>=0.88, min(a.z,b.z)>=0.90*max(a.z,b.z),
-                  scores.shape>=0.90,points.allSatisfy({$0.delta<38}) else {return false}
-            return true
+            guard scores.overlap>=0.88,scores.ratio>=0.90,scores.shape>=0.90 else {return false}
+            if scores.outliers==0 && !uncertain {return true}
+            // Retain every sample in the raw and normalized mass and both
+            // centroids. Limit local changes and total RGB variation together.
+            scores.decision="coreDistribution"
+            return localized && scores.outliers<=2 && points.count>=32 &&
+                scores.delta<12 && scores.shape>=0.92
         }
         // Neighbouring 5x5 samples share pixels. Count one contiguous
         // excursion once, with a fixed diameter and no other affected area.
