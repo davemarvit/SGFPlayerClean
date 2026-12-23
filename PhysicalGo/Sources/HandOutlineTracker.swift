@@ -19,6 +19,10 @@ struct HandOutlineFrame:Codable {
     let pixels:[Pixel]
     var whiteStones:[WhiteStone]=[]
     var boundary:HandBoardBoundary?=nil
+    // An available, very dark raw patch can have no reliable chroma.
+    // Keep it invalid for recognition and tracking. Only a stationary
+    // visibility comparison can consult the separately measured light.
+    var darkLight:[Int:Float]?=nil
     static let scale=10.0,margin=2.0
     func grid(_ index:Int)->(Double,Double) {
         (Double(index%width)/Self.scale-Self.margin,Double(index/width)/Self.scale-Self.margin)
@@ -141,6 +145,8 @@ struct HandOutlineTracker {
         let capturedAt:Double
         let pose:()->HandMotionPose?
         let withinBudget:(_ previousClearCapture:Double)->Bool
+        var detail:(([Int])->Bool)?=nil
+        var report:((String)->Void)?=nil
     }
     // A solid crossing of the physical rim usually needs current fitted stone
     // masks. During a stationary cue we can instead inspect the original wood
@@ -156,18 +162,30 @@ struct HandOutlineTracker {
         guard interior.contains(where:{component in
             (0..<4).contains {hasSolidExteriorCore(component,frame:frame,edge:$0)}
         }) else {return .unnecessary}
-        guard let recheck, let lastTime, source=="cameraPresentation",
-              lastTime==references.last?.time, recheck.capturedAt>lastTime,
-              recheck.withinBudget(lastTime), let pose=recheck.pose(),pose.reliable,pose.hands.isEmpty,
-              recheck.withinBudget(lastTime),visibleAsBefore(frame,background:background,boundary:boundary),
-              !darkRimCrossing(frame,background:background) else {return .required}
+        guard let recheck else {return .required}
+        func refuse(_ reason:String)->StoneMaskAssessment {recheck.report?(reason);return .required}
+        guard let lastTime,source=="cameraPresentation",lastTime==references.last?.time,
+              recheck.capturedAt>lastTime else {return refuse("history")}
+        guard recheck.withinBudget(lastTime) else {return refuse("prior_age")}
+        guard let pose=recheck.pose(),pose.reliable,pose.hands.isEmpty else {return refuse("pose")}
+        guard recheck.withinBudget(lastTime) else {return refuse("pose_age")}
+        guard visibleAsBefore(frame,background:background,boundary:boundary,permitDark:recheck.detail != nil) else {return refuse("visibility")}
+        guard !darkRimCrossing(frame,background:background) else {return refuse("dark_rim")}
         // Also check disconnected interior change. A separate component must
         // not borrow proof of visible wood from the first crossing.
         for component in interior {
-            guard recheck.withinBudget(lastTime),entryPreservesTexture(component,frame:frame,background:background)
-            else {return .required}
+            guard recheck.withinBudget(lastTime) else {return refuse("component_age")}
+            if entryPreservesTexture(component,frame:frame,background:background) {continue}
+            guard let detail=recheck.detail else {return refuse("texture")}
+            // Only color variation with little absolute brightness change
+            // qualifies for closer inspection. Every component must pass.
+            guard component.indices.allSatisfy({i in
+                let a=background.pixels[i],b=frame.pixels[i]
+                return a.valid && b.valid && abs(a.light-b.light)<=0.06
+            }) else {return refuse("brightness")}
+            guard detail(component.indices) else {return refuse("detail")}
         }
-        return recheck.withinBudget(lastTime) ? .verifiedTexture : .required
+        return recheck.withinBudget(lastTime) ? .verifiedTexture : refuse("expired")
     }
 
     /// Startup can wait on pose alone only with an established, currently
@@ -182,7 +200,7 @@ struct HandOutlineTracker {
             !foreground(frame,background:background,direction:nil,whiteStones:[]).core.contains(true)
     }
 
-    private func visibleAsBefore(_ frame:HandOutlineFrame,background:HandOutlineFrame,boundary:HandBoardBoundary)->Bool {
+    private func visibleAsBefore(_ frame:HandOutlineFrame,background:HandOutlineFrame,boundary:HandBoardBoundary,permitDark:Bool=false)->Bool {
         // Boundary-clipped patches may be missing even in a complete view.
         // The visibility mask must still match the established outline.
         var total=0,visible=0
@@ -190,7 +208,13 @@ struct HandOutlineTracker {
             let p=frame.grid(i)
             guard boundary.contains(x:p.0,y:p.1) else {continue}
             let valid=frame.pixels[i].valid
-            guard valid==background.pixels[i].valid else {return false}
+            if valid != background.pixels[i].valid {
+                guard permitDark,
+                      let a=valid ? frame.pixels[i].light:frame.darkLight?[i],
+                      let b=background.pixels[i].valid ? background.pixels[i].light:background.darkLight?[i],
+                      (0...0.08).contains(a),(0...0.08).contains(b),abs(a-b)<=0.035
+                      else {return false}
+            }
             total+=1
             if valid {visible+=1}
         }
@@ -209,10 +233,10 @@ struct HandOutlineTracker {
     }
 
     mutating func reset() {self=Self()}
-    mutating func observe(_ frame:HandOutlineFrame,pose:HandMotionPose?,at time:Double,source:String,emptyReference:EmptyReference?=nil,requireResolvedPose:Bool=false)->Result {
+    mutating func observe(_ frame:HandOutlineFrame,pose:HandMotionPose?,at time:Double,source:String,emptyReference:EmptyReference?=nil,requireResolvedPose:Bool=false,verifiedDetail:[[Int]]=[])->Result {
         stallEvidence=nil
         let before=checkpoint,previousTime=lastTime
-        var result=observeFrame(frame,pose:pose,at:time,source:source,emptyReference:emptyReference,requireResolvedPose:requireResolvedPose)
+        var result=observeFrame(frame,pose:pose,at:time,source:source,emptyReference:emptyReference,requireResolvedPose:requireResolvedPose,verifiedDetail:verifiedDetail)
         // Gaps/source changes reset this state inside observeFrame. Duplicates
         // cannot build a duration or provide additional independent evidence.
         guard time.isFinite,previousTime.map({time>$0}) ?? true else {return result}
@@ -233,7 +257,7 @@ struct HandOutlineTracker {
         }
         return result
     }
-    private mutating func observeFrame(_ frame:HandOutlineFrame,pose:HandMotionPose?,at time:Double,source:String,emptyReference:EmptyReference?,requireResolvedPose:Bool)->Result {
+    private mutating func observeFrame(_ frame:HandOutlineFrame,pose:HandMotionPose?,at time:Double,source:String,emptyReference:EmptyReference?,requireResolvedPose:Bool,verifiedDetail:[[Int]])->Result {
         guard time.isFinite else {return .init(reason:"Invalid frame time")}
         if let lastTime,time<=lastTime {return .init(obstructed:active ? true:nil,reason:"Duplicate frame")}
         if let lastTime,time-lastTime>0.65 || self.source != source {reset()}
@@ -298,6 +322,10 @@ struct HandOutlineTracker {
                             // start a track. Never release an existing track here.
                             if pose?.reliable==true,pose?.hands.isEmpty==true,
                                !hasInteriorSupport(component,frame:frame,background:background) {continue}
+                            // Same frame, same unmasked components, same tracker.
+                            // The direct recheck has already examined every one.
+                            if verifiedDetail.contains(component.indices) && frame.whiteStones.isEmpty && pose?.reliable==true &&
+                                pose?.hands.isEmpty==true {continue}
                             guard !entryPreservesTexture(component,frame:frame,background:background) else {continue}
                             active=true;edge=entries.min{boundary.depth(x:component.x,y:component.y,edge:$0)<boundary.depth(x:component.x,y:component.y,edge:$1)}!
                             center=(component.x,component.y);direction=nil;appearance=nil;clearTimes=[];timing.reset()

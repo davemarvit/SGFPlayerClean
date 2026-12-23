@@ -24,6 +24,52 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
         let k=4*i
         return (29*Int(bytes[k])+150*Int(bytes[k+1])+77*Int(bytes[k+2])+128)>>8
     }
+    // A normalized chroma ratio is unstable on dark edges. Check actual
+    // intensities and detail on this exact exposure against the original
+    // verified lit image. Include the support pixels on BOTH sides of the rim.
+    func visibleDetail(from base:StationaryPixels,centers:[Int])->String? {
+        guard !centers.isEmpty,centers.count<=64 else {return "area"}
+        var samples=0,light=0,red=0,green=0,blue=0
+        var sum=0,square=0,other=0,otherSquare=0,product=0
+        for center in centers {
+            let x=center%width,y=center/width
+            guard x>=2,y>=2,x+2<width,y+2<height else {return "bounds"}
+            var local=0,r=0,g=0,b=0
+            for j in -2...2 {for i in -2...2 {
+                let k=center+j*width+i
+                let a=base[k],v=self[k],d=abs(a-v)
+                guard d<=30 else {return "pixel"}
+                sum+=a;square+=a*a;other+=v;otherSquare+=v*v;product+=a*v
+                local+=d
+                r+=abs(Int(bytes[4*k+2])-Int(base.bytes[4*k+2]))
+                g+=abs(Int(bytes[4*k+1])-Int(base.bytes[4*k+1]))
+                b+=abs(Int(bytes[4*k])-Int(base.bytes[4*k]))
+            }}
+            guard local<=25*13 else {return "patch"}
+            guard r<=25*25,g<=25*19,b<=25*52 else {return "channel"}
+            light+=local;red+=r;green+=g;blue+=b;samples+=25
+        }
+        guard light<=samples*7,red<=samples*13,green<=samples*10,blue<=samples*25 else {return "color"}
+        let aa=square*samples-sum*sum,bb=otherSquare*samples-other*other
+        let ab=product*samples-sum*other
+        guard min(aa,bb)>=samples*samples*100 else {return "flat"}
+        guard Double(ab)>=0.96*sqrt(Double(aa)*Double(bb)),
+              10*ab>=8*aa,10*ab<=12*aa else {return "texture"}
+        return nil
+    }
+    // Called only for an invalid color sample on a direct camera view.
+    // Keep the four-pixel visibility minimum and the actual rim clipping.
+    func darkPatch(_ p:ImagePoint,containsPixel:(Int,Int)->Bool)->Float? {
+        guard p.x.isFinite,p.y.isFinite,(0...1).contains(p.x),(0...1).contains(p.y) else {return nil}
+        let x=Int((p.x*Double(width-1)).rounded()),y=Int((p.y*Double(height-1)).rounded())
+        var light=0,total=0,n=0
+        for j in max(0,y-1)...min(height-1,y+1){for i in max(0,x-1)...min(width-1,x+1) where containsPixel(i,j) {
+            let k=j*width+i
+            light+=self[k];total+=Int(bytes[4*k])+Int(bytes[4*k+1])+Int(bytes[4*k+2]);n+=1
+        }}
+        guard n>=4,Double(total)<=Double(n)*255*0.12 else {return nil}
+        return Float(light)/Float(n*255)
+    }
     func boundedHandPatch(_ p:ImagePoint,containsPixel:(Int,Int)->Bool)->(light:Double,color:BoardChroma)? {
         guard p.x.isFinite,p.y.isFinite,(0...1).contains(p.x),(0...1).contains(p.y) else {return nil}
         let x=Int((p.x*Double(width-1)).rounded()),y=Int((p.y*Double(height-1)).rounded())

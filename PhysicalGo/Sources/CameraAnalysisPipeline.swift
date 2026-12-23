@@ -1022,6 +1022,9 @@ final class CameraAnalysisPipeline {
             else if reference==nil || referenceCalibration==nil {heartbeatDetail="calibration_unavailable"}
         }
         var joinedPose=false
+        var outlineReason="state"
+        var detailReason=""
+        var checkedComponents=[[Int]]()
         var recheckedPreviousClearCapture:Double?
         func withinTextureRecheckBudget(_ previousClearCapture:Double)->Bool {
             let now=ProcessInfo.processInfo.systemUptime
@@ -1111,14 +1114,22 @@ final class CameraAnalysisPipeline {
                 },withinBudget:{ previous in
                     previousClearCapture=previous
                     return withinTextureRecheckBudget(previous)
-                })
+                },detail:{ indices in
+                    guard let direct,let scene=inspection?.scene else {return false}
+                    if let reason=scene.checkOutline(direct,frame:sample,indices:indices) {
+                        detailReason=reason
+                        return false
+                    }
+                    checkedComponents.append(indices)
+                    return true
+                },report:{outlineReason=$0})
             }
             switch input.handTracking.assessStoneMasks(sample,recheck:recheck) {
             case .unnecessary:
                 heartbeatSample=sample
             case .verifiedTexture:
                 recheckedPreviousClearCapture=previousClearCapture
-                heartbeatDetail="outline_texture_verified"
+                heartbeatDetail=checkedComponents.isEmpty ? "outline_texture_verified":"outline_detail_verified"
                 heartbeatSample=sample
             case .required:
                 // A reliable hand on the wood is already an obstruction.
@@ -1136,6 +1147,12 @@ final class CameraAnalysisPipeline {
         }
         let heartbeat=heartbeatSample != nil
         if !heartbeat && joinedPose {heartbeatDetail="outline_requires_masks"}
+        if joinedPose && (!heartbeat || !checkedComponents.isEmpty) {
+            PhysicalLatencyTrace.shared?.record("camera_outline_assessment",
+                fields:input.traceFields.merging(["reason":heartbeat ? heartbeatDetail:outlineReason,
+                    "detail":detailReason],uniquingKeysWith:{$1}),
+                metrics:["componentsPassed":Double(checkedComponents.count)])
+        }
         // Log before full detection so the cause survives a later pixel timeout.
         if concurrentPose,CameraStageTiming.enabled {
             PhysicalLatencyTrace.shared?.record("camera_direct_route",
@@ -1205,7 +1222,8 @@ final class CameraAnalysisPipeline {
             } else {emptyReference=nil}
             handOutline=handTracking.observe(heartbeatSample ?? HandOutlineSampling.sample(samples,calibration:aligned ?? calibration,observation:rawResult,boundary:input.perimeter.boundary),
                 pose:handPose,at:trackingTime,source:input.handTimestampSource,emptyReference:emptyReference,
-                requireResolvedPose:scope != nil)
+                requireResolvedPose:scope != nil,
+                verifiedDetail:recheckedPreviousClearCapture == nil ? []:checkedComponents)
         } else {handTracking.reset();handOutline=nil}
         let handObstructed=handOutline != nil ? handOutline!.obstructed:handPose?.obstructed(size:calibration.size,boundary:input.perimeter.boundary)
         timing?.mark("outline")

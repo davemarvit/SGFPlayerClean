@@ -12,6 +12,7 @@ enum HandOutlineSampling {
 
     static func sample(_ frame:BoardPatchSource,calibration:BoardCalibration,observation:BoardObservation?=nil,boundary:HandBoardBoundary?=nil)->HandOutlineFrame {
         let n=Int((Double(calibration.size-1)+2*HandOutlineFrame.margin)*HandOutlineFrame.scale)+1
+        var dark=[Int:Float]()
         var pixels=[HandOutlineFrame.Pixel]();pixels.reserveCapacity(n*n)
         let polygon=boundary?.vertices.map {vertex -> (Double,Double) in
             let p=calibration.point(col:vertex.x,row:vertex.y)
@@ -66,7 +67,13 @@ enum HandOutlineSampling {
                     pixels.append(.init(red:Float(color.red),green:Float(color.green),light:Float(light)))
                 } else if !wholePatch,let patch=frame.boundedHandPatch(point,containsPixel:{containsPixel($0,$1)==interior}) {
                     pixels.append(.init(red:Float(patch.color.red),green:Float(patch.color.green),light:Float(patch.light)))
-                } else {pixels.append(.invalid)}
+                } else {
+                    if interior,let camera=frame as? StationaryPixels,
+                       let value=camera.darkPatch(point,containsPixel:{wholePatch || containsPixel($0,$1)}) {
+                        dark[pixels.count]=value
+                    }
+                    pixels.append(.invalid)
+                }
             } else if let light=frame.patchMean(point),let color=frame.patchColor(point) {
                 pixels.append(.init(red:Float(color.red),green:Float(color.green),light:Float(light)))
             } else {pixels.append(.invalid)}
@@ -87,6 +94,6 @@ enum HandOutlineSampling {
                 $0.row==shape.row && $0.col==shape.col && $0.occupancy == .white && $0.confidence>=0.95
             }) == true
         }.map {HandOutlineFrame.WhiteStone(x:$0.center.x,y:$0.center.y,radiusX:$0.radiusCol,radiusY:$0.radiusRow)}
-        return .init(width:n,cells:calibration.size,pixels:pixels,whiteStones:stones,boundary:boundary)
+        return .init(width:n,cells:calibration.size,pixels:pixels,whiteStones:stones,boundary:boundary,darkLight:dark.isEmpty ? nil:dark)
     }
 }

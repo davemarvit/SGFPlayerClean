@@ -423,6 +423,26 @@ import Foundation
                 checkedBudget+=1
                 return abs(previous-0.3)<1e-9 && checkedBudget<4
             })) == .required && checkedBudget==4,"Recheck ignored the previous clearance deadline")
+            // Camera chroma can disappear at a dark stone even though the
+            // actual camera patch and its luminance are still available.
+            var advanced=recheck()
+            advanced.detail={_ in true}
+            var a=wood.pixels,b=shadowedRim.pixels
+            let idx=wood.index(x:3,y:3)!
+            a[idx].light=0.045;b[idx] = .invalid
+            let bg=HandOutlineFrame(width:n,cells:size,pixels:a,boundary:boundary)
+            var history=HandOutlineTracker()
+            for i in 0...3 {_=history.observe(bg,pose:clear,at:Double(i)*0.1,source:"cameraPresentation")}
+            var dark=HandOutlineFrame(width:n,cells:size,pixels:b,boundary:boundary)
+            check(history.assessStoneMasks(dark,recheck:advanced) == .required,"Absent patch")
+            dark.darkLight=[idx:0.039]
+            check(history.assessStoneMasks(dark,recheck:advanced) == .verifiedTexture,"Stable measured dark patch")
+            check(history.assessStoneMasks(dark,recheck:recheck()) == .required,"Legacy comparison unchanged")
+            dark.darkLight=[idx:0.001]
+            check(history.assessStoneMasks(dark,recheck:advanced) == .required,"Darkening is not a chroma dropout")
+            for name in ["sleeve","shadow-and-loss","shadow-and-sleeve","shadow-with-covered-surface"] {
+                check(direct.assessStoneMasks(view(name),recheck:advanced) == .required,"Missing data or occlusion: "+name)
+            }
             var shadowObservation=direct
             let reviewed=shadowObservation.observe(shadowedRim,pose:clear,at:0.4,source:"cameraPresentation")
             check(reviewed.obstructed==false && reviewed.estimate==nil,"Recheck fabricated withdrawal timing")

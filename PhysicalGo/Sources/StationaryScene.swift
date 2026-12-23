@@ -79,6 +79,23 @@ struct StationaryScene {
         self.revision=revision;self.sequence=sequence;self.image=image;self.rim=rim
     }
 
+    // No new reference or second exposure. A compact component must retain
+    // local structure in the same camera coordinates as the verified cue.
+    func checkOutline(_ current:StationaryPixels,frame:HandOutlineFrame,indices:[Int])->String? {
+        guard let (base,_)=direct,sequence != nil,frame.cells==grid.size,
+              !indices.isEmpty,indices.count<=64 else {return "scope"}
+        var centers=[Int]()
+        for i in indices {
+            let (x,y)=frame.grid(i)
+            let p=grid.point(col:x,row:y)
+            guard p.x.isFinite,p.y.isFinite,(0...1).contains(p.x),(0...1).contains(p.y) else {return "projection"}
+            let column=Int((p.x*Double(current.width-1)).rounded())
+            let row=Int((p.y*Double(current.height-1)).rounded())
+            centers.append(row*current.width+column)
+        }
+        return current.visibleDetail(from:base,centers:centers)
+    }
+
     func inspect(_ current:StationaryPixels)->Reading? {
         guard let (base,profile)=direct else {return nil}
         let score=current.difference(base,centers:centers,footprint:footprint)
