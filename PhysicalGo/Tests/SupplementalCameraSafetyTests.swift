@@ -40,7 +40,7 @@ import ImageIO
             let corner=ImagePoint(x:1,y:1)
             check(exact.patchMean(corner)==padded.patchMean(corner),"Trailing storage changed the corner patch")
             let delta=padded.difference(exact,centers:[0,119,120*67-1])
-            check(delta.0==0 && delta.1==0 && !delta.2,"Trailing storage changed the stationary comparison")
+            check(delta.peak==0 && delta.mean==0 && !delta.changed,"Trailing storage changed the stationary comparison")
         }
         do {
             // Prove the lookup retains every 32/64 pixel window touching
