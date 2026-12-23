@@ -113,7 +113,7 @@ import CoreGraphics
                             black:true,decisionReceivedAtUnix:1090)
         func patch(_ change:Color = .zero, at x:Int=4, y:Int=16, shift:Int=0,
                    spot:Bool=true,shadow:Int=0,cut:Int=5,second:Bool=false,
-                   surface:Int=0,extra:Bool=false,edge:Color?=nil,edgeX:Int=7,gain:Int=0)->M.Patch {
+                   surface:Int=0,extra:Bool=false,edge:Color?=nil,edgeX:Int=7,edgeY:Int=0,gain:Int=0)->M.Patch {
             let n=801
             var pixels=[UInt8](repeating:255,count:n*n*4)
             for j in -32...32 {for i in -32...32 {
@@ -124,7 +124,7 @@ import CoreGraphics
                 if gain != 0 && i*i+j*j<=16 {
                     rgb=Color(repeating:gain>0 && i*i+j*j<=4 ? 255:245-abs(gain))
                 }
-                if let edge,i==edgeX && j==0 {rgb=edge}
+                if let edge,i==edgeX && j==edgeY {rgb=edge}
                 if extra && (i+11)*(i+11)+(j-4)*(j-4)<=4 {rgb=Color(250,248,245)}
                 if abs(j-y)<=2 && (abs(i-x)<=2 || (second && abs(i+4)<=2)) {rgb &+= change}
                 for c in 0..<3 {pixels[k+c]=UInt8(clamping:rgb[c]+shadow*(i+32)/64)}
@@ -170,10 +170,23 @@ import CoreGraphics
         }
         for suspect in [patch(rim,at:-4,gain:-7),patch(rim,at:-4,gain:15),
                         patch(rim,at:-4,edge:Color(242,188,187)),patch(rim,at:-4,edge:Color(210,196,197)),
-                        patch(rim,at:-4,edge:weak,edgeX:8),patch(rim,at:-4,edge:weak,shift:1,cut:10),
-                        patch(rim,at:-4,edge:weak,cut:2),patch(rim,at:-4,edge:weak,extra:true)] {
+                        patch(rim,at:-4,edge:weak,edgeX:8),patch(rim,at:-4,shift:1,cut:10,edge:weak),
+                        patch(rim,at:-4,cut:2,edge:weak),patch(rim,at:-4,extra:true,edge:weak)] {
             check(plain.compare(suspect)!.changed && suspect.compare(plain)!.changed,"Ambiguous blue excursion")
         }
+        let red=Color(237,144,189)
+        let border=patch(edge:red,edgeX:-3,edgeY:13)
+        let still=patch(rim,at:-4,edge:Color(238,140,185),edgeX:-3,edgeY:13)
+        for s in [border.compare(still)!,still.compare(border)!] {
+            check(!s.changed && s.stableBorder==1,"Stable red on guard ring")
+        }
+        for c in [Color(200,144,189),Color(237,122,189),Color(237,144,220),
+                  Color(250,144,189),Color(222,144,189),Color(251,251,251)] {
+            let danger=patch(rim,at:-4,edge:c,edgeX:-3,edgeY:13)
+            check(border.compare(danger)!.changed && danger.compare(border)!.changed,"Changed guard ring")
+        }
+        check(patch(edge:red,edgeX:-3,edgeY:14).compare(patch(rim,at:-4,edge:red,edgeX:-3,edgeY:14))!.changed,
+              "Bright return in measured window")
         for shade in [-35,-25,-15,15,25,35] {
             check(!base.compare(patch(shadow:shade))!.changed,"Gradual passing shade")
             check(base.compare(patch(spot:false,shadow:shade))!.changed,"Loss in passing shade")

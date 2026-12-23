@@ -104,7 +104,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             "referenceFrame":String(verified.id),"frameID":String(frame.frameID),
             "blueDecision":scores.decision,"changed":String(scores.changed),"isolatedBlue":String(scores.isolatedBlue)],metrics:["captureUptime":frame.capturedAtUptime,
             "local":Double(scores.local),"broad":Double(scores.broad),"noise":Double(scores.noise),
-            "crossings":Double(scores.crossings),"maxRG":Double(scores.maxRG),"ambient":Double(scores.ambient),
+            "crossings":Double(scores.crossings),"stableBorder":Double(scores.stableBorder),"maxRG":Double(scores.maxRG),"ambient":Double(scores.ambient),
             "coreOverlap":Double(scores.overlap),"shapeOverlap":Double(scores.shape),"fringeMass":Double(scores.fringe),
             "peakX":Double(scores.peakX),"peakY":Double(scores.peakY),
             "peakR":Double(scores.peak.x),"peakG":Double(scores.peak.y),"peakB":Double(scores.peak.z)])
@@ -196,7 +196,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             var peak=RGB.zero
             var isolatedBlue=false
             var decision="belowThreshold"
-            var crossings=0
+            var crossings=0, stableBorder=0
             var maxRG:Float=0, ambient:Float=0, overlap:Float=0, shape:Float=0, fringe:Float=0
             var changed:Bool {broad>=max(25,noise*4) || (local>=max(38,noise*5) && !isolatedBlue)}
         }
@@ -327,7 +327,18 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                 scores.decision="brightFootprint"
                 for site in crossings {
                     for j in (site.y-3)...(site.y+3) {for i in (site.x-3)...(site.x+3) {
-                        if Self.magnitude(rgb(i,j))>=235 || Self.magnitude(next.rgb(i,j))>=235 {return scores}
+                        let old=rgb(i,j),new=next.rgb(i,j)
+                        if max(Self.magnitude(old),Self.magnitude(new))<235 {continue}
+                        // The guard ring is outside the measured window. Only
+                        // an existing, unsaturated red shoulder with small
+                        // changes in every channel can remain in that ring.
+                        guard max(abs(i-site.x),abs(j-site.y))==3 else {return scores}
+                        scores.decision="brightBorder"
+                        guard min(old.x,new.x)>=220,max(old.x,new.x)<250,
+                              max(old.y,old.z,new.y,new.z)<220,
+                              abs(old.x-new.x)<15,Self.magnitude(old-new)<22 else {return scores}
+                        scores.stableBorder+=1
+                        scores.decision="brightFootprint"
                     }}
                 }
                 scores.isolatedBlue=true
