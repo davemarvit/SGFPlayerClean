@@ -266,10 +266,34 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
     struct Difference {
         let peak:Double,mean:Double,changed:Bool,boardMean:Double
         let veto:Window?,outside:Window?
+        var perimeter:Window?=nil
+        var boardPeak:Double?=nil
+    }
+    // The 64-pixel window can straddle the rim. A change on the table
+    // should not be attributed to quiet wood. Only the verified stationary
+    // path supplies this geometry. Never clip a tile that touches the wood.
+    struct Perimeter {
+        let grid:BoardCalibration
+        let boundary:HandBoardBoundary
+        func exterior(_ tile:Int)->Bool {
+            guard grid.size==boundary.size,(0..<8040).contains(tile) else {return false}
+            let u=tile%120*16,v=tile/120*16
+            var possible=15
+            for y in [v,v+16] {for x in [u,u+16] {
+                let point=ImagePoint(x:Double(x)/1919,y:Double(y)/1079)
+                guard let p=grid.gridPoint(for:point),p.x.isFinite,p.y.isFinite else {return false}
+                for edge in 0..<4 {
+                    if !(boundary.depth(x:p.x,y:p.y,edge:edge) < -0.15) {possible &= ~(1<<edge)}
+                }
+                if possible==0 {return false}
+            }}
+            // All four corners must be beyond the same edge and margin.
+            return possible != 0
+        }
     }
     // Read samples directly in each 16x16 tile across the whole view.
     // Check all color channels to retain changes of hue at the same brightness.
-    func difference(_ base:StationaryPixels,centers:[Int],footprint:Footprint?=nil)->Difference {
+    func difference(_ base:StationaryPixels,centers:[Int],footprint:Footprint?=nil,perimeter:Perimeter?=nil)->Difference {
         var sums=[Int](),luminance=[Int]()
         sums.reserveCapacity(8160);luminance.reserveCapacity(8160)
         let columns=width/16
@@ -298,7 +322,8 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
         // Retain all channels for whole-view and spatial change detection.
         let wood=centers.reduce(0) {$0+luminance[$1]}
         var changed=wood>8*64*centers.count || total>8*64*sums.count
-        var veto:Window?,outside:Window?
+        var veto:Window?,outside:Window?,separated:Window?
+        var boardPeak:Double?
         if peak>18*64 {
             for i in sums.indices where i%columns>0 && i>=columns {
                 let small=sums[i]+sums[i-1]+sums[i-columns]+sums[i-columns-1]
@@ -316,7 +341,20 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
                     }
                     if area>18*64*16 {
                         if footprint?.touches(i,side:4) != false {
-                            veto=Window(i,4,area);changed=true;break
+                            var blocked=true
+                            if let perimeter,footprint != nil,!changed,area<=24*64*16 {
+                                var boardMax=0,allMax=0
+                                for row in 0..<4 {for col in 0..<4 {
+                                    let k=i-row*columns-col
+                                    allMax=max(allMax,sums[k])
+                                    if !perimeter.exterior(k) {boardMax=max(boardMax,sums[k])}
+                                }}
+                                if separated==nil {boardPeak=Double(boardMax)/64}
+                                blocked=boardMax>18*64 || allMax>52*64
+                            }
+                            if blocked {veto=Window(i,4,area);changed=true;break}
+                            if separated==nil {separated=Window(i,4,area)}
+                            continue
                         }
                         if outside==nil {outside=Window(i,4,area)}
                     }
@@ -324,6 +362,6 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
             }
         }
         return Difference(peak:Double(peak)/64,mean:Double(total)/Double(sums.count*64),
-            changed:changed,boardMean:Double(wood)/Double(centers.count*64),veto:veto,outside:outside)
+            changed:changed,boardMean:Double(wood)/Double(centers.count*64),veto:veto,outside:outside,perimeter:separated,boardPeak:boardPeak)
     }
 }

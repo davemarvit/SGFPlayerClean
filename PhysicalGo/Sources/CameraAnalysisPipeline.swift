@@ -1052,13 +1052,13 @@ final class CameraAnalysisPipeline {
                 guard let fixed=inspection.scene,trackingManualPoints.isEmpty,
                       input.printedGridCheck == .disabled else {heartbeatDetail="scene_unavailable";return false}
                 let reading:StationaryScene.Reading?
-                if let direct {reading=fixed.inspect(direct)}
+                if let direct {reading=fixed.inspect(direct,boundary:input.perimeter.boundary)}
                 else {reading=frame.flatMap {fixed.inspect($0)}}
                 guard let verdict=reading else {
                     heartbeatDetail="scene_unavailable";return false
                 }
                 heartbeatDetail=verdict.reason
-                if !verdict.stable || verdict.directScore?.outside != nil || CameraStageTiming.enabled {
+                if !verdict.stable || verdict.directScore?.outside != nil || verdict.directScore?.perimeter != nil || CameraStageTiming.enabled {
                     PhysicalLatencyTrace.shared?.record("camera_stationary_scene",
                         fields:input.traceFields.merging(["reason":verdict.reason,"anchor":String(fixed.frameID),
                             "pixels":direct==nil ? "rendered":"directBGRA"],

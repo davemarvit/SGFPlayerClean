@@ -101,6 +101,25 @@ import ImageIO
             check(changed(patch(width:1920,height:1080,b:9)),"Whole camera chroma change")
             check(changed(patch(x:480,y:160,width:944,height:736,b:9,g:9,r:9)),"Wood luminance drift")
             check(changed(patch(x:0,y:0,width:352,height:1072,g:50)),"Whole-view mean remains independent")
+            let grid=BoardCalibration(size:19,corners:[ImagePoint(x:0.25,y:0.15),ImagePoint(x:0.75,y:0.15),
+                ImagePoint(x:0.75,y:0.80),ImagePoint(x:0.25,y:0.80)])!
+            let boundary=HandBoardBoundary(size:19,vertices:[.init(x:-0.5,y:-0.5),.init(x:18.5,y:-0.5),
+                .init(x:18.5,y:18.5),.init(x:-0.5,y:18.5)])!
+            let perimeter=StationaryPixels.Perimeter(grid:grid,boundary:boundary)
+            func measured(_ p:StationaryPixels)->StationaryPixels.Difference {
+                p.difference(unchanged,centers:region,footprint:footprint,perimeter:perimeter)
+            }
+            // The bottom edge projects to y=882.5. The tile at 880
+            // intersects the wood. The tile at 896 is outside the margin.
+            let table=patch(x:512,y:896,width:64,height:48,b:26)
+            check(changed(table),"Original footprint remains conservative without measured perimeter")
+            let quiet=measured(table)
+            check(!quiet.changed && quiet.perimeter != nil && quiet.boardPeak==0,"Quiet wood at mixed edge")
+            check(measured(patch(x:512,y:880,width:64,height:64,r:19)).changed,"Partial wood tile changed")
+            check(measured(patch(x:512,y:896,width:64,height:48,r:34)).changed,"Strong exterior change")
+            check(measured(patch(x:512,y:880,width:32,height:32,g:37)).changed,"Compact edge change")
+            check(measured(patch(width:1920,height:1080,b:9)).changed,"Whole image independent")
+            check(!perimeter.exterior(-1) && !perimeter.exterior(w*h),"Bad tile index")
             check(!changed(patch(x:512,y:192,width:64,height:64,b:18)),"Original exact threshold")
         }
         var baseline=CameraProcessingCadence(),candidate=CameraProcessingCadence()

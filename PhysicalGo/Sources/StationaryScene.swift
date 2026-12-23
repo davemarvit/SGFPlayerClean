@@ -19,7 +19,8 @@ struct StationaryScene {
                 "residualCells":rim?.residualCells ?? -1,"sides":Double(rim?.sides ?? 0)]
             if let d=directScore {
                 result["boardMean"]=d.boardMean
-                for (name,window) in [("localVeto",d.veto),("excluded",d.outside)] {
+                result["perimeterBoardPeak"]=d.boardPeak
+                for (name,window) in [("localVeto",d.veto),("excluded",d.outside),("perimeter",d.perimeter)] {
                     if let w=window {
                         result[name+"X"]=Double(w.x);result[name+"Y"]=Double(w.y)
                         result[name+"Side"]=Double(w.side);result[name+"Mean"]=w.mean
@@ -102,9 +103,10 @@ struct StationaryScene {
         return current.outlineDetail(from:base,centers:centers,inside:inside)
     }
 
-    func inspect(_ current:StationaryPixels)->Reading? {
+    func inspect(_ current:StationaryPixels,boundary:HandBoardBoundary?=nil)->Reading? {
         guard let (base,profile)=direct else {return nil}
-        let score=current.difference(base,centers:centers,footprint:footprint)
+        let perimeter=sequence == nil ? nil:boundary.map {StationaryPixels.Perimeter(grid:grid,boundary:$0)}
+        let score=current.difference(base,centers:centers,footprint:footprint,perimeter:perimeter)
         var value=reading(peak:score.peak,mean:score.mean,changed:score.changed,edge:profile.measure(current))
         value.directScore=score
         return value
