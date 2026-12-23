@@ -102,8 +102,10 @@ final class VerifiedDotMonitor: @unchecked Sendable {
         PhysicalLatencyTrace.shared?.record("verified_dot_comparison",fields:[
             "sequence":String(current.sequence),"streamEpoch":current.epoch.uuidString,
             "referenceFrame":String(verified.id),"frameID":String(frame.frameID),
-            "changed":String(scores.changed),"isolatedBlue":String(scores.isolatedBlue)],metrics:["captureUptime":frame.capturedAtUptime,
+            "blueDecision":scores.decision,"changed":String(scores.changed),"isolatedBlue":String(scores.isolatedBlue)],metrics:["captureUptime":frame.capturedAtUptime,
             "local":Double(scores.local),"broad":Double(scores.broad),"noise":Double(scores.noise),
+            "crossings":Double(scores.crossings),"maxRG":Double(scores.maxRG),"ambient":Double(scores.ambient),
+            "coreOverlap":Double(scores.overlap),"shapeOverlap":Double(scores.shape),"fringeMass":Double(scores.fringe),
             "peakX":Double(scores.peakX),"peakY":Double(scores.peakY),
             "peakR":Double(scores.peak.x),"peakG":Double(scores.peak.y),"peakB":Double(scores.peak.z)])
         if localHold {
@@ -193,6 +195,9 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             var peakX=0,peakY=0
             var peak=RGB.zero
             var isolatedBlue=false
+            var decision="belowThreshold"
+            var crossings=0
+            var maxRG:Float=0, ambient:Float=0, overlap:Float=0, shape:Float=0, fringe:Float=0
             var changed:Bool {broad>=max(25,noise*4) || (local>=max(38,noise*5) && !isolatedBlue)}
         }
 
@@ -200,27 +205,49 @@ final class VerifiedDotMonitor: @unchecked Sendable {
         // to find a target. Only a strong, compact white core in BOTH crops
         // can explain a remote blue fluctuation. Dim and colored returns
         // retain the ordinary stop. All coordinates use the same frozen grid.
-        private func sameCore(_ next:Patch,changes:[SIMD2<Int>])->Bool {
+        private func sameCore(_ next:Patch,changes:[SIMD2<Int>],scores:inout Scores)->Bool {
             var a=RGB.zero,b=RGB.zero
-            var overlap:Float=0
-            var points=[SIMD2<Float>]()
+            var shared:Float=0
+            var points=[(pt:SIMD2<Float>,u:Float,v:Float,peak:Float,delta:Float)]()
+            scores.decision="coreContact"
             for j in -20...20 {for i in -20...20 where i*i+j*j<=400 {
                 let old=rgb(i,j),new=next.rgb(i,j)
                 let u=max(0,min(old.x,old.y,old.z)-185)
                 let v=max(0,min(new.x,new.y,new.z)-185)
                 if u==0 && v==0 {continue}
-                // No candidate change window may touch either bright core.
                 if changes.contains(where:{abs(i-$0.x)<=3 && abs(j-$0.y)<=3}) {return false}
                 let pt=RGB(Float(i),Float(j),1)
-                a+=pt*u;b+=pt*v;overlap+=min(u,v)
-                points.append(SIMD2(pt.x,pt.y))
-                if points.count>100 {return false}
+                a+=pt*u;b+=pt*v;shared+=min(u,v)
+                points.append((SIMD2(pt.x,pt.y),u,v,max(Self.magnitude(old),Self.magnitude(new)),Self.magnitude(old-new)))
+                if points.count>100 {scores.decision="coreArea";return false}
             }}
-            guard min(a.z,b.z)>=900,overlap>=0.90*max(a.z,b.z) else {return false}
+            scores.decision="weakCore"
+            guard min(a.z,b.z)>=900 else {return false}
             let old=SIMD2(a.x,a.y)/a.z,new=SIMD2(b.x,b.y)/b.z
             func square(_ v:SIMD2<Float>)->Float {v.x*v.x+v.y*v.y}
+            scores.decision="corePosition"
             guard square(old)<=144,square(new)<=144,square(old-new)<=0.25 else {return false}
-            return points.allSatisfy {square($0-old)<=36 && square($0-new)<=36}
+            // Keep the optical reference fixed. A mild change of gain can
+            // penalize the same shape twice in an unnormalized comparison.
+            // Bound both absolute signal and spatial redistribution separately.
+            scores.overlap=shared/max(a.z,b.z)
+            var fringeCount=0
+            for p in points {
+                scores.shape+=min(p.u/a.z,p.v/b.z)
+                let radius2=max(square(p.pt-old),square(p.pt-new))
+                if radius2<=36 {continue}
+                // Even tiny edge weights count toward area, centroid, overlap
+                // and total mass. No detached, bright or changing highlight.
+                scores.decision="coreExtent"
+                fringeCount+=1
+                scores.fringe+=max(p.u,p.v)
+                guard radius2<=49,fringeCount<=2,scores.fringe<=10,p.peak<235,p.delta<22 else {return false}
+            }
+            if scores.overlap>=0.90 && fringeCount==0 {return true}
+            scores.decision="coreOverlap"
+            guard scores.overlap>=0.88, min(a.z,b.z)>=0.90*max(a.z,b.z),
+                  scores.shape>=0.90,points.allSatisfy({$0.delta<38}) else {return false}
+            return true
         }
         // Neighbouring 5x5 samples share pixels. Count one contiguous
         // excursion once, with a fixed diameter and no other affected area.
@@ -284,19 +311,27 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             // The maximum over overlapping windows and channels can select
             // one chroma outlier on a quiet edge. Never wait for another
             // frame. Require every crossing to be the same isolated event.
-            if scores.changed,local<52,scores.broad<9,noise<8,maxRG<22,
-               Self.magnitude(light)<12,uniformSign,Self.oneRegion(crossings),
-               crossings.allSatisfy({$0.x*$0.x+$0.y*$0.y>=100}),
-               sameCore(next,changes:crossings) {
-                // Check the full footprint of every crossing, with a margin.
-                // A new bright return or the loss of one remains a stop.
-                scores.isolatedBlue=crossings.allSatisfy { site in
+            scores.crossings=crossings.count
+            scores.maxRG=maxRG
+            scores.ambient=Self.magnitude(light)
+            guard scores.changed else {return scores}
+            if local>=52 {scores.decision="strong"}
+            else if scores.broad>=9 {scores.decision="broad"}
+            else if noise>=8 {scores.decision="noise"}
+            else if maxRG>=22 {scores.decision="redGreen"}
+            else if scores.ambient>=12 {scores.decision="ambient"}
+            else if !uniformSign {scores.decision="mixedSign"}
+            else if !Self.oneRegion(crossings) {scores.decision="region"}
+            else if crossings.contains(where:{$0.x*$0.x+$0.y*$0.y<100}) {scores.decision="nearTarget"}
+            else if sameCore(next,changes:crossings,scores:&scores) {
+                scores.decision="brightFootprint"
+                for site in crossings {
                     for j in (site.y-3)...(site.y+3) {for i in (site.x-3)...(site.x+3) {
-                        let old=rgb(i,j),new=next.rgb(i,j)
-                        if Self.magnitude(old)>=235 || Self.magnitude(new)>=235 {return false}
+                        if Self.magnitude(rgb(i,j))>=235 || Self.magnitude(next.rgb(i,j))>=235 {return scores}
                     }}
-                    return true
                 }
+                scores.isolatedBlue=true
+                scores.decision=scores.fringe>0 ? "steadyFringe":(scores.overlap<0.90 ? "steadyShape":"steadyCore")
             }
             return scores
         }

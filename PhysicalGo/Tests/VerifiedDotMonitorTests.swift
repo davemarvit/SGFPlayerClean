@@ -113,7 +113,7 @@ import CoreGraphics
                             black:true,decisionReceivedAtUnix:1090)
         func patch(_ change:Color = .zero, at x:Int=4, y:Int=16, shift:Int=0,
                    spot:Bool=true,shadow:Int=0,cut:Int=5,second:Bool=false,
-                   surface:Int=0,extra:Bool=false)->M.Patch {
+                   surface:Int=0,extra:Bool=false,edge:Color?=nil,edgeX:Int=7,gain:Int=0)->M.Patch {
             let n=801
             var pixels=[UInt8](repeating:255,count:n*n*4)
             for j in -32...32 {for i in -32...32 {
@@ -121,6 +121,10 @@ import CoreGraphics
                 var rgb=Color(161,130,100)
                 if surface>0 && i*i+j*j<=225 {rgb=Color(repeating:surface)}
                 if spot && (i-shift)*(i-shift)+j*j<=16 && i<cut {rgb=Color(250,248,245)}
+                if gain != 0 && i*i+j*j<=16 {
+                    rgb=Color(repeating:gain>0 && i*i+j*j<=4 ? 255:245-abs(gain))
+                }
+                if let edge,i==edgeX && j==0 {rgb=edge}
                 if extra && (i+11)*(i+11)+(j-4)*(j-4)<=4 {rgb=Color(250,248,245)}
                 if abs(j-y)<=2 && (abs(i-x)<=2 || (second && abs(i+4)<=2)) {rgb &+= change}
                 for c in 0..<3 {pixels[k+c]=UInt8(clamping:rgb[c]+shadow*(i+32)/64)}
@@ -153,6 +157,23 @@ import CoreGraphics
             check(base.compare(v)!.changed,"Motion, occupancy, lost or ambiguous light")
         }
         check(patch(spot:false).compare(patch(blue,spot:false))!.changed,"No white core cannot explain a change")
+        // A static center paired with an independent, remote C18-like excursion.
+        let rim=Color(-6,9,-39),weak=Color(212,192,189)
+        let edge=patch(rim,at:-4,edge:weak)
+        let plain=patch(edge:Color(210,187,176))
+        for s in [plain.compare(edge)!,edge.compare(plain)!] {
+            check(!s.changed && s.decision=="steadyFringe" && s.fringe==4,"Weak fringe beside compact core")
+        }
+        let varying=patch(rim,at:-4,gain:9)
+        for s in [base.compare(varying)!,varying.compare(base)!] {
+            check(!s.changed && s.decision=="steadyShape" && s.overlap<0.9,"Separate gain from footprint")
+        }
+        for suspect in [patch(rim,at:-4,gain:-7),patch(rim,at:-4,gain:15),
+                        patch(rim,at:-4,edge:Color(242,188,187)),patch(rim,at:-4,edge:Color(210,196,197)),
+                        patch(rim,at:-4,edge:weak,edgeX:8),patch(rim,at:-4,edge:weak,shift:1,cut:10),
+                        patch(rim,at:-4,edge:weak,cut:2),patch(rim,at:-4,edge:weak,extra:true)] {
+            check(plain.compare(suspect)!.changed && suspect.compare(plain)!.changed,"Ambiguous blue excursion")
+        }
         for shade in [-35,-25,-15,15,25,35] {
             check(!base.compare(patch(shadow:shade))!.changed,"Gradual passing shade")
             check(base.compare(patch(spot:false,shadow:shade))!.changed,"Loss in passing shade")
