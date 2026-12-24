@@ -170,10 +170,14 @@ import CoreGraphics
         }
         // An unrelated change must not interrupt a visible, stationary cue.
         func continued(_ a:M.Patch,_ b:M.Patch)->Bool {
-            [a.compare(b)!,b.compare(a)!].allSatisfy {
-                !$0.changed && ($0.decision=="belowThreshold" ||
-                    ($0.coreResult=="steady" && $0.centroidShift>=0 && $0.centroidShift<=0.5))
+            guard let forward=a.compare(b),let reverse=b.compare(a) else {return false}
+            for result in [forward,reverse] {
+                if result.changed {return false}
+                if result.decision=="belowThreshold" {continue}
+                if result.coreResult != "steady" {return false}
+                guard result.centroidShift >= 0, result.centroidShift <= 0.5 else {return false}
             }
+            return true
         }
         for steady in [patch(rim,at:-4,gain:-7),patch(rim,at:-4,gain:15),
                         patch(rim,at:-4,edge:Color(242,188,187)),patch(rim,at:-4,edge:Color(210,196,197)),
