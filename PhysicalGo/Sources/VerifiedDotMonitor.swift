@@ -107,6 +107,8 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             "crossings":Double(scores.crossings),"stableBorder":Double(scores.stableBorder),"maxRG":Double(scores.maxRG),"ambient":Double(scores.ambient),
             "coreOverlap":Double(scores.overlap),"shapeOverlap":Double(scores.shape),"fringeMass":Double(scores.fringe),
             "fringeRadius":Double(scores.radius),"fringePeak":Double(scores.fringePeak),
+            "fringeCount":Double(scores.fringeCount),"fringeFraction":Double(scores.fringeFraction),
+            "fringeAttached":scores.attached ? 1.0:0.0,"fringeWeak":scores.weak ? 1.0:0.0,
             "fringeDelta":Double(scores.fringeDelta),"coreRatio":Double(scores.ratio),
             "coreDelta":Double(scores.delta),"coreOutliers":Double(scores.outliers),
             "peakX":Double(scores.peakX),"peakY":Double(scores.peakY),
@@ -202,7 +204,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             var crossings=0, stableBorder=0
             var maxRG:Float=0, ambient:Float=0, overlap:Float=0, shape:Float=0, fringe:Float=0
             var radius:Float=0,fringePeak:Float=0,fringeDelta:Float=0,ratio:Float=0,delta:Float=0
-            var outliers=0
+            var outliers=0,fringeCount=0,attached=false,weak=false,fringeFraction:Float=0
             var changed:Bool {broad>=max(25,noise*4) || (local>=max(38,noise*5) && !isolatedBlue)}
         }
 
@@ -238,7 +240,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             scores.overlap=shared/max(a.z,b.z)
             scores.ratio=min(a.z,b.z)/max(a.z,b.z)
             var fringeCount=0,uncertain=false
-            var compact=true,weak=true,localized=true
+            var compact=true,weak=true,localized=true,attached=true
             for p in points {
                 scores.shape+=min(p.u/a.z,p.v/b.z)
                 scores.delta+=p.delta
@@ -253,7 +255,27 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                         min(c.y,c.z,d.y,d.z)<150 {localized=false}
                 }
                 if radius2<=36 {continue}
+                // Check an existing shoulder using the same inward path
+                // on BOTH captures. A detached point cannot borrow the
+                // primary's area even if its own integrated weight is tiny.
                 fringeCount+=1
+                if radius2>49 || p.peak>=250 || p.delta>=32 {
+                    attached=false
+                } else {
+                    let center=(old+new)*0.5
+                    let step=(center-p.pt)/sqrt(square(center-p.pt))
+                    for k in 0...4 {
+                        let q=p.pt+Float(k)*step
+                        let ix=Int(q.x.rounded()),iy=Int(q.y.rounded())
+                        let c=rgb(ix,iy),d=next.rgb(ix,iy)
+                        if min(c.x,d.x)<220 || min(c.y,c.z,d.y,d.z)<155 ||
+                            Self.magnitude(c-d)>=32 || (k==0 && abs(c.x-d.x)>=15) {
+                            attached=false
+                        }
+                        if k>0 && min(c.x,c.y,c.z,d.x,d.y,d.z)>=220 {break}
+                        if k==4 {attached=false}
+                    }
+                }
                 scores.radius=max(scores.radius,sqrt(radius2))
                 scores.fringePeak=max(scores.fringePeak,p.peak)
                 scores.fringeDelta=max(scores.fringeDelta,p.delta)
@@ -272,7 +294,15 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             }
             scores.delta/=Float(points.count)
             scores.decision="coreExtent"
-            guard compact,weak,!uncertain || (fringeCount==1 && scores.fringe<=2) else {return false}
+            // Count integrated fringe contribution relative to the weaker
+            // measured core. Retain the original compact and color limits,
+            // plus the stricter distribution proof for uncertain samples.
+            scores.fringeCount=fringeCount
+            scores.attached=attached && fringeCount>0
+            scores.weak=weak
+            scores.fringeFraction=scores.fringe/min(a.z,b.z)
+            let smallShoulder=attached && 100*scores.fringe<min(a.z,b.z)
+            guard compact,weak,!uncertain || (fringeCount==1 && scores.fringe<=2) || smallShoulder else {return false}
             if scores.overlap>=0.90 && fringeCount==0 {return true}
             scores.decision="coreOverlap"
             guard scores.overlap>=0.88,scores.ratio>=0.90,scores.shape>=0.90 else {return false}
