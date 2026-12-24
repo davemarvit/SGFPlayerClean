@@ -110,7 +110,8 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             "sequence":String(current.sequence),"streamEpoch":current.epoch.uuidString,
             "referenceFrame":String(verified.id),"frameID":String(frame.frameID),
             "blueDecision":scores.decision,"changed":String(scores.changed),"isolatedBlue":String(scores.isolatedBlue),
-            "edgePolicy":"diagnostic"],metrics:["captureUptime":frame.capturedAtUptime,
+            "edgePolicy":"localDirected","lostEdges":String(scores.lostEdges),
+            "addedEdges":String(scores.addedEdges)],metrics:["captureUptime":frame.capturedAtUptime,
             "local":Double(scores.local),"broad":Double(scores.broad),"noise":Double(scores.noise),
             "crossings":Double(scores.crossings),"maxRG":Double(scores.maxRG),"ambient":Double(scores.ambient),
             "coreOverlap":Double(scores.overlap),"shapeOverlap":Double(scores.shape),"fringeMass":Double(scores.fringe),
@@ -173,7 +174,8 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                     "old":Data(a.patch.bytes).base64EncodedString(),"new":Data(b.patch.bytes).base64EncodedString(),
                     "changed":scores.changed,"reason":scores.decision,"core":scores.coreResult,
                     "centroidShift":scores.centroidShift,"surfaceLuma":scores.surfaceLuma,
-                    "peakX":scores.peakX,"peakY":scores.peakY]
+                    "peakX":scores.peakX,"peakY":scores.peakY,
+                    "lostEdges":scores.lostEdges,"addedEdges":scores.addedEdges]
                 let data=try JSONSerialization.data(withJSONObject:entry,options:[.sortedKeys])
                 try data.write(to:directory.appendingPathComponent(name),options:.withoutOverwriting)
                 if scores.changed {savedStops+=1} else {savedSteady+=1}
@@ -237,6 +239,8 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             let local:Float,broad:Float,noise:Float
             var peakX=0,peakY=0
             var peak=RGB.zero
+            var lostEdges=0,addedEdges=0
+            var contourChanged:Bool {lostEdges>8 || addedEdges>8}
             var isolatedChroma=false
             var isolatedBlue:Bool {isolatedChroma && maxRG<22} // historical trace
             var centroidShift:Float = -1, surfaceLuma:Float = -1
@@ -246,7 +250,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             var maxRG:Float=0, ambient:Float=0, overlap:Float=0, shape:Float=0, fringe:Float=0
             var radius:Float=0,fringePeak:Float=0,fringeDelta:Float=0,ratio:Float=0,delta:Float=0
             var outliers=0,fringeCount=0,fringeFraction:Float=0
-            var changed:Bool {broad>=max(25,noise*4) || (local>=max(38,noise*5) && !isolatedChroma)}
+            var changed:Bool {contourChanged || broad>=max(25,noise*4) || (local>=max(38,noise*5) && !isolatedChroma)}
         }
 
         // This is a veto check on an already verified lit pair, never a way
@@ -327,6 +331,55 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             }
             return region.count==sites.count
         }
+        // Use the entire 41x41 surface sampled by the dot monitor, including
+        // on frames with no color alarm. The rest of the patch supplies the
+        // filter margin and existing ambient reference. No board coordinates.
+        private func gradients()->[SIMD2<Int>] {
+            var l=[Int](repeating:0,count:45*45)
+            for j in 0..<45 {for i in 0..<45 {
+                let k=((j+10)*Self.side+i+10)*4
+                l[j*45+i]=(77*Int(bytes[k])+150*Int(bytes[k+1])+29*Int(bytes[k+2])+128)>>8
+            }}
+            var g=[SIMD2<Int>](repeating:.zero,count:43*43)
+            for j in 0..<43 {for i in 0..<43 {
+                let k=(j+1)*45+i+1
+                let a=l[k-46],b=l[k-44],c=l[k+44],d=l[k+46]
+                g[j*43+i]=SIMD2(b-a+d-c+2*(l[k+1]-l[k-1]),c-a+d-b+2*(l[k+45]-l[k-45]))
+            }}
+            return g
+        }
+        // Directed Sobel matching within one sample and 45 degrees. Look
+        // separately for lost and added contours. Lower contrast pairs
+        // use hysteresis on this resampled view. A lone changed sample can
+        // affect eight Sobel neighbors, so require more in one local window.
+        private static func peakMissing(_ a:[SIMD2<Int>],_ b:[SIMD2<Int>])->Int {
+            var sums=[Int](repeating:0,count:42*42)
+            @inline(__always) func lost(_ k:Int)->Int {
+                let v=a[k],strength=abs(v.x)+abs(v.y)
+                guard strength>=80 else {return 0}
+                let minimum=strength>=140 ? 100 : 55
+                for y in -1...1 {for x in -1...1 {
+                    let w=b[k+y*43+x]
+                    guard abs(w.x)+abs(w.y)>=minimum else {continue}
+                    let dot=v.x*w.x+v.y*w.y
+                    if dot>0 && abs(v.x*w.y-v.y*w.x)<=dot {return 0}
+                }}
+                return 1
+            }
+            var peak=0
+            for j in 1...41 {
+                var row=0
+                for i in 1...41 {
+                    row+=lost(j*43+i)
+                    let t=j*42+i
+                    sums[t]=sums[t-42]+row
+                    if i>=8 && j>=8 {
+                        peak=max(peak,sums[t]-sums[t-8]-sums[t-336]+sums[t-344])
+                    }
+                }
+            }
+            return peak
+        }
         func compare(_ next:Patch)->Scores? {
             guard width==next.width,height==next.height,rect==next.rect else {return nil}
             // Estimate ambient RGB drift and noise away from the intersection.
@@ -346,6 +399,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             var crossings=[SIMD2<Int>]()
             var firstColor=RGB.zero,consistentColor=true
             var secondary=[SIMD2<Int>]()
+            var channelAlarm=false
             var changes=[Float]()
             // A compact change (covered or displaced light) and a broader one
             // (a different reflecting surface) are independent reasons to stop.
@@ -364,6 +418,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                         secondary.append(SIMD2(x,y))
                     }
                     if change>=38 {
+                        if max(abs(residual.x),abs(residual.y))>=22 {channelAlarm=true}
                         if crossings.isEmpty {firstColor=residual}
                         let product=firstColor*residual
                         if product.x+product.y+product.z<=0 {consistentColor=false}
@@ -381,6 +436,9 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             scores.crossings=crossings.count
             scores.maxRG=maxRG
             scores.ambient=Self.magnitude(light)
+            let before=gradients(),after=next.gradients()
+            scores.lostEdges=Self.peakMissing(before,after)
+            scores.addedEdges=Self.peakMissing(after,before)
             guard scores.changed else {return scores}
             // Separate two questions on the same exposure. Did the
             // verified spot stay put? Did the surrounding surface change?
@@ -390,6 +448,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             scores.coreResult=stable ? "steady":scores.decision
             if local>=52 {scores.decision="strong"}
             else if !stable {return scores}
+            else if scores.contourChanged {scores.decision="surfaceEdges"}
             else if scores.broad>=9 {scores.decision="broad"}
             else if noise>=8 {scores.decision="noise"}
             else if scores.ambient>=12 {scores.decision="ambient"}
@@ -397,9 +456,9 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             else if !Self.oneRegion(crossings) {scores.decision="region"}
             else if crossings.contains(where:{$0.x*$0.x+$0.y*$0.y<100}) {scores.decision="nearTarget"}
             else {
-                // Every material residual must belong to this one remote
-                // footprint. Require low absolute luma difference, including
-                // opposite-signed edges that cancel in a window average.
+                guard !channelAlarm else {scores.decision="color";return scores}
+                // Diagnostic only. Neither surface brightness nor a stable
+                // edge map can establish an optical return.
                 scores.surfaceLuma=0
                 for site in secondary {
                     guard crossings.contains(where:{abs(site.x-$0.x)<=4 && abs(site.y-$0.y)<=4}) else {
@@ -412,10 +471,6 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                     }}
                     scores.surfaceLuma=max(scores.surfaceLuma,total/25)
                 }
-                guard scores.surfaceLuma<8 else {scores.decision="surfaceLuma";return scores}
-                // The isolated low-luma color change has already passed
-                // the surface, position, contact and visibility checks.
-                // A bright sample on its boundary adds no placement evidence.
                 scores.isolatedChroma=true
                 scores.decision=scores.fringe>0 ? "steadyFringe":(scores.overlap<0.90 ? "steadyShape":"steadyCore")
             }

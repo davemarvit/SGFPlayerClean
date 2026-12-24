@@ -136,6 +136,20 @@ import CoreGraphics
             return M.Patch(im,calibration:grid,target:target)!
         }
         let base=patch(),blue=Color(0,0,42)
+        // A new low-contrast contour below the historical RGB trigger.
+        // Mirrors, both polarities and different places across the patch.
+        for x in [-14,0,14] {for y in [-14,0,14] where x != 0 || y != 0 {
+            for level in [-26,26] {
+                let altered=patch(Color(repeating:level),at:x,y:y)
+                let added=base.compare(altered)!,lost=altered.compare(base)!
+                check(added.local<38 && added.addedEdges>8 && added.changed,"New contour")
+                check(lost.local<38 && lost.lostEdges>8 && lost.changed,"Hidden contour")
+            }
+        }}
+        let tint=patch(Color(-13,0,-44))
+        for s in [base.compare(tint)!,tint.compare(base)!] {
+            check(s.surfaceLuma>8 && s.coreResult=="steady" && !s.changed,"Steady isolated color with no contour")
+        }
         for level in [-51,-43,-38,38,42,51] {
             let other=patch(Color(0,0,level))
             for score in [base.compare(other)!,other.compare(base)!] {
