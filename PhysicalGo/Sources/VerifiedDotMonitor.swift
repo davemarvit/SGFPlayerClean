@@ -277,26 +277,18 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             if contact {scores.decision="coreContact";return false}
             scores.decision="corePosition"
             guard square(old)<=144,square(new)<=144,square(old-new)<=0.25 else {return false}
-            // Keep the optical reference fixed. A mild change of gain can
-            // penalize the same shape twice in an unnormalized comparison.
-            // Bound both absolute signal and spatial redistribution separately.
+            // Keep the two overlap statistics solely for replay. Neither
+            // the footprint intersection nor its normalization gates light.
             scores.overlap=shared/max(a.z,b.z)
             scores.ratio=min(a.z,b.z)/max(a.z,b.z)
             var fringeCount=0,uncertain=false
-            var compact=true,weak=true,localized=true,attached=true
+            var compact=true,weak=true,attached=true
             for p in points {
                 scores.shape+=min(p.u/a.z,p.v/b.z)
                 scores.delta+=p.delta
                 let radius2=max(square(p.pt-old),square(p.pt-new))
                 let x=Int(p.pt.x),y=Int(p.pt.y)
-                if p.delta>=38 {
-                    scores.outliers+=1
-                    let c=rgb(x,y),d=next.rgb(x,y)
-                    // A small redistribution on a lit shoulder must remain
-                    // bright on both views and stay within the compact spot.
-                    if radius2>36 || p.delta>56 || min(c.x,d.x)<195 ||
-                        min(c.y,c.z,d.y,d.z)<150 {localized=false}
-                }
+                if p.delta>=38 {scores.outliers+=1}
                 if radius2<=36 {continue}
                 // Check an existing shoulder using the same inward path
                 // on BOTH captures. A detached point cannot borrow the
@@ -346,15 +338,31 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             scores.fringeFraction=scores.fringe/min(a.z,b.z)
             let smallShoulder=attached && 100*scores.fringe<min(a.z,b.z)
             guard compact,weak,!uncertain || (fringeCount==1 && scores.fringe<=2) || smallShoulder else {return false}
-            if scores.overlap>=0.90 && fringeCount==0 {return true}
-            scores.decision="coreOverlap"
-            guard scores.overlap>=0.88,scores.ratio>=0.90,scores.shape>=0.90 else {return false}
-            if scores.outliers==0 && !uncertain {return true}
-            // Retain every sample in the raw and normalized mass and both
-            // centroids. Limit local changes and total RGB variation together.
-            scores.decision="coreDistribution"
-            return localized && scores.outliers<=2 && points.count>=32 &&
-                scores.delta<12 && scores.shape>=0.92
+            // Measure visibility independently in each exposure. When the
+            // white area grows, total energy can increase even though the
+            // peak and typical intensity are unchanged. Never excuse loss
+            // of more than the existing 10% signal budget in the fixed
+            // driver reference, a dark centroid.
+            scores.decision="coreSignal"
+            guard b.z>=0.90*a.z else {return false}
+            if scores.ratio<0.90 {
+                let first=points.map(\.u).filter{$0>0}
+                let second=points.map(\.v).filter{$0>0}
+                let oldMean=a.z/Float(first.count),newMean=b.z/Float(second.count)
+                let oldPeak=first.max() ?? 0,newPeak=second.max() ?? 0
+                guard min(oldMean,newMean)>=0.90*max(oldMean,newMean),
+                      min(oldPeak,newPeak)>=0.90*max(oldPeak,newPeak) else {return false}
+            }
+            // A centroid can fall in a dark gap. Require a bright sample
+            // at its center or an immediate axial neighbor in each view.
+            func supported(_ center:SIMD2<Float>,_ first:Bool)->Bool {
+                points.contains {p in
+                    let weight=first ? p.u:p.v
+                    return weight>=35 && square(p.pt-center)<=1.25
+                }
+            }
+            scores.decision="coreCenter"
+            return supported(old,true) && supported(new,false)
         }
         // Neighbouring 5x5 samples share pixels. Count one contiguous
         // excursion once, with a fixed diameter and no other affected area.
