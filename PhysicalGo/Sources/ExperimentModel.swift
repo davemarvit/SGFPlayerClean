@@ -1854,7 +1854,7 @@ enum PhysicalPlayMode: String, CaseIterable {
             printedGridCheck:printedGridCheck,
             handTracking:handOutlineTracking,handTimestampSource:frameTimestamp?.source ?? "callback",
             emptyLighting:emptyLighting,lightingContext:lightingContext,
-            perimeter:perimeter,originalCaptureUptime:captureUptime,
+            perimeter:perimeter,adaptiveDeparture:playMode == .ai && ai.active,originalCaptureUptime:captureUptime,
             traceFields:CameraStageTiming.enabled ? laserFrame.map { ["frameID":String($0.frameID),"streamEpoch":$0.streamEpoch.uuidString] } ?? [:]:[:])
         let safetyScope=laserFrame.map {"\(token)/\($0.streamEpoch)"}
         let shadow = liveSafetyInput ? recognitionShadow : nil

@@ -100,6 +100,7 @@ struct GrayFrame: BoardPatchSource {
     let height: Int
     let pixels: [UInt8]
     private let colorBytes: [UInt8]?
+    func withCameraColor<T>(_ use:(UnsafeBufferPointer<UInt8>)->T)->T? {colorBytes?.withUnsafeBufferPointer(use)}
     // Copies share an immutable image identity. Pixel transformations construct
     // a new frame, so a prepared reference cannot survive a changed image.
     let patchIdentity = UUID()

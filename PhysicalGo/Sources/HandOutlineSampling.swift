@@ -97,3 +97,40 @@ enum HandOutlineSampling {
         return .init(width:n,cells:calibration.size,pixels:pixels,whiteStones:stones,boundary:boundary,darkLight:dark.isEmpty ? nil:dark)
     }
 }
+
+extension HandOutlineSampling {
+    // Match the replay at 1/32 pixel precision. Use the existing camera buffer
+    // or rendered color plane without allocating another full-size image.
+    static func departureStrip(_ data:UnsafeBufferPointer<UInt8>,width:Int,height:Int,
+                               calibration g:BoardCalibration,boundary:HandBoardBoundary,bgra:Bool=false)->DepartureReview.Strip? {
+        guard width>=2,height>=2,data.count==width*height*4,g.size==boundary.size else{return nil}
+        let corners=boundary.vertices.map{v->(Double,Double) in
+            let p=g.point(col:v.x,row:v.y)
+            return (p.x*Double(width-1),p.y*Double(height-1))
+        }
+        var out=[UInt8]();out.reserveCapacity(4096*24)
+        for side in 0..<4 {
+            let a=corners[side],b=corners[(side+1)%4],dx=b.0-a.0,dy=b.1-a.1
+            let length=hypot(dx,dy)
+            guard length.isFinite,length>1 else{return nil}
+            let nx = -dy/length,ny=dx/length
+            for k in 0..<1024 {
+                let u=Double(k)/1024
+                for offset in [1,2,3,4,-4,-3,-2,-1] {
+                    let x=a.0+dx*u+nx*Double(offset),y=a.1+dy*u+ny*Double(offset)
+                    guard x>=0,y>=0,x<Double(width-1),y<Double(height-1) else{return nil}
+                    let xx=Int((x*32).rounded(.toNearestOrEven)),yy=Int((y*32).rounded(.toNearestOrEven))
+                    let col=xx>>5,row=yy>>5,fx=xx&31,fy=yy&31
+                    guard col+1<width,row+1<height else{return nil}
+                    for c in 0..<3 {
+                        let i=(row*width+col)*4+(bgra ? 2-c:c),j=i+width*4
+                        let top=(32-fx)*Int(data[i])+fx*Int(data[i+4])
+                        let bottom=(32-fx)*Int(data[j])+fx*Int(data[j+4])
+                        out.append(UInt8(((32-fy)*top+fy*bottom+512)>>10))
+                    }
+                }
+            }
+        }
+        return .init(rgb:out)
+    }
+}

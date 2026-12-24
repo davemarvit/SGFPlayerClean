@@ -131,6 +131,7 @@ struct HandOutlineTracker {
     private var lastTime:Double?
     private var source:String?
     private var active=false
+    var departureReview=DepartureReview()
     private var edge=0 // top, right, bottom, left
     private var center=(x:0.0,y:0.0)
     private var direction:(Double,Double,Double)?
@@ -294,6 +295,7 @@ struct HandOutlineTracker {
     // Retain the spatial track. The next real observation still checks
     // the gap against the last usable capture.
     mutating func interruptWithdrawal() -> Result {
+        departureReview.interrupt()
         clearTimes=[];timing.reset();initialization=0;references=[]
         clearPoseSince=nil;clearPoseSamples=0;stallReported=false
         removal=nil;lighting=nil;stallEvidence=nil
@@ -1227,5 +1229,78 @@ extension HandOutlineTracker.Result {
         estimate=try values.decodeIfPresent(ClockPressEstimate.self,forKey:.estimate)
         reason=try values.decode(String.self,forKey:.reason)
         clearanceDelayed=try values.decodeIfPresent(Bool.self,forKey:.clearanceDelayed) ?? false
+    }
+}
+
+// A second, independent check only during AI hand withdrawal. A quiet rim
+// never overrides an obstruction, unavailable pose or unconfirmed outline.
+struct DepartureReview {
+    struct Strip {
+        static let positions=4096, stride=24
+        let rgb:[UInt8] // at each position, four inner and four outer RGB samples
+        func broken(since base:Strip)->Bool {
+            let step=Self.stride
+            guard rgb.count==Self.positions*step,base.rgb.count==rgb.count else{return true}
+            var length=0
+            // Include runs straddling the first corner.
+            for n in 0..<(Self.positions+23) {
+                let i=(n%Self.positions)*step
+                var inside=0,outside=0
+                for j in i..<(i+12) {
+                    inside+=abs(Int(rgb[j])-Int(base.rgb[j]))
+                    outside+=abs(Int(rgb[j+12])-Int(base.rgb[j+12]))
+                }
+                length = min(inside,outside)>=20*12 ? length+1:0
+                if length>=24 {return true}
+            }
+            return false
+        }
+    }
+    private var reference:Strip?
+    private var context:String?
+    private var edge:HandBoardBoundary?
+    private var previous:Double?
+    private var lastExcluded = -Double.infinity
+    private(set) var pending=false
+    private(set) var candidates=0
+    mutating func interrupt() {candidates=0}
+    mutating func check(_ outline:HandOutlineTracker.Result,pose:HandMotionPose?,time:Double,
+                        scope:String,boundary:HandBoardBoundary,strip:()->Strip?)->HandOutlineTracker.Result {
+        guard time.isFinite else{return .init(obstructed:outline.obstructed==true ? true:nil,reason:"Invalid departure time")}
+        if context != scope || edge != boundary || previous.map({time-$0>0.65})==true {
+            self=Self();context=scope;edge=boundary
+        }
+        guard previous.map({time>$0}) ?? true else {
+            return .init(obstructed:pending || outline.obstructed==true ? true:nil,reason:"Repeated departure frame")
+        }
+        previous=time
+        let hand=pose?.obstructed(size:boundary.size,boundary:boundary)
+        if !pending {
+            // Freeze the first clear rim. An approaching arm can already be
+            // in the outer strip before either hand detector calls entry.
+            if reference == nil,outline.obstructed==false,hand==false {
+                reference=strip()
+            }
+            if outline.obstructed==true,reference != nil {pending=true}
+            if !pending {return outline}
+        }
+        guard hand==false,outline.obstructed != nil,let base=reference,let current=strip() else {
+            lastExcluded=time;interrupt()
+            return outline.obstructed==false ? .init(obstructed:hand==true ? true:nil,reason:"Waiting for resolved departure evidence"):outline
+        }
+        if current.broken(since:base) {
+            lastExcluded=time;interrupt()
+            return outline.obstructed==false ? .init(obstructed:true,reason:"Waiting for the hand to clear the rim"):outline
+        }
+        candidates+=1
+        if outline.obstructed==false {
+            pending=false;interrupt()
+            var confirmed=outline
+            if let exit=confirmed.estimate,exit.time<=lastExcluded {confirmed.estimate=nil}
+            return confirmed
+        }
+        // End the candidate without authorizing any transition on the limit.
+        if candidates>=5 {lastExcluded=time;interrupt()}
+        return outline
     }
 }

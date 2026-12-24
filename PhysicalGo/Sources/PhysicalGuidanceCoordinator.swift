@@ -390,8 +390,9 @@ final class PhysicalGuidanceCoordinator {
         refreshManualDarkBarrier()
         effects.append(.resetFrames(streamEpoch))
     }
+    private var clockModeSince = -Double.infinity
     private(set) var enabled=false {didSet {
-        if oldValue != enabled {revokeWorkerPublication()}
+        if oldValue != enabled {clockModeSince=clockNow;revokeWorkerPublication()}
     }}
     private(set) var message="Laser bridge disabled"
     private(set) var suppressed=false
@@ -1262,6 +1263,34 @@ final class PhysicalGuidanceCoordinator {
             status.schemaVersion==2 && status.capabilities?.contains("darkMotorStandbyV1")==true &&
             cameraContext != nil && status.cameraContext==cameraContext && status.streamEpoch==streamEpoch &&
             standbySetup != nil && status.setupId==standbySetup
+    }
+    // A dark recognition frame may arrive well after the hand left. Only
+    // credit a withdrawal contained in this same confirmed dark interval.
+    static func coversDeparture(_ press:ClockPressEstimate,offSince:Double,updated:Double,
+                                wallOffset:Double,through:Double)->Bool {
+        guard press.valid,let lower=press.observedLower,let upper=press.observedUpper,
+              lower.isFinite,upper.isFinite,lower<=press.time,press.time<=upper,upper<=through,
+              offSince.isFinite,updated.isFinite,wallOffset.isFinite else{return false}
+        let first=min(lower,press.earliestPlausibleTime)
+        let last=max(upper,press.latestPlausibleTime)
+        return first+wallOffset>=offSince && last+wallOffset<=updated && last<=through
+    }
+    func permitsDeparture(_ press:ClockPressEstimate,through stamp:Double,now:Double,wall:Double,
+                          epoch:UUID,context:String?)->Bool {
+        guard press.valid,let lower=press.observedLower,lower>=clockModeSince,
+              press.earliestPlausibleTime>=clockModeSince,standbyLinkRecovery==nil,
+              manualDarkBarrier==nil else{return false}
+        if !enabled && !mayHaveIlluminated && !mayHaveMotorSession {return true}
+        guard epoch==streamEpoch,context==cameraContext,let d=driver,
+              d.mode=="hardware",d.illuminationConfirmed != true,d.requiresNewRevision != true,
+              let frame=pairedClearFrame(capturedAt:stamp,now:now),
+              acceptsObservation(capturedAt:stamp,now:now,requireDarkEvidence:true,wall:wall),
+              let since=d.state=="off" ? d.offSinceUnix:d.beamOffSinceUnix else{return false}
+        // Reject a clock discontinuity rather than inferring an earlier OFF.
+        let offset=frame.capturedAtUnix-frame.capturedAtUptime
+        guard abs(offset-(wall-now))<0.05 else{return false}
+        return Self.coversDeparture(press,offSince:since,updated:d.updatedAtUnix,wallOffset:offset,through:stamp) &&
+            Self.coversDeparture(press,offSince:since,updated:d.updatedAtUnix,wallOffset:wall-now,through:stamp)
     }
     /// Darkness permits recognition; only a genuine full OFF permits shutdown.
     /// Powered darkness also requires a fresh thermal sample and exact session,

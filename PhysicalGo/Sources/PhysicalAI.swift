@@ -1446,6 +1446,12 @@ final class AIHandClock: @unchecked Sendable {
             press.context==laser.cameraContext && press.epoch==laser.frames.streamEpoch &&
             !handClock.entered(after:press.observedAt)
     }
+    // Shared by direct acceptance and the evidence saved across a pause.
+    private func supportedDeparture(since start:Double,through stamp:Double,epoch:UUID,context:String?)->ClockPressEstimate? {
+        guard let exit=handClock.withdrawal(since:start,through:stamp,epoch:epoch,context:context),
+              laser.permitsDeparture(exit,through:stamp,epoch:epoch,context:context) else{return nil}
+        return exit
+    }
     private func observeHumanClockPress(_ transition:PhysicalBoardTransitionEvidence.Result,stamp:Double) {
         guard let snapshot,turn==human,[.human,.checking,.placing].contains(phase),
               let context=laser.cameraContext else {return}
@@ -1469,7 +1475,7 @@ final class AIHandClock: @unchecked Sendable {
         }
         guard let anchor=timing.anchor else {return}
         let epoch=laser.frames.streamEpoch
-        guard let exit=handClock.withdrawal(since:max(clockEvidenceSince,anchor),through:stamp,epoch:epoch,context:context),
+        guard let exit=supportedDeparture(since:max(clockEvidenceSince,anchor),through:stamp,epoch:epoch,context:context),
               let upper=exit.observedUpper,upper>clockUnchangedAt,stamp-upper<=AIHandClock.maximumEvidenceGap else {return}
         guard added.count==1,let point=added.first,transition.uniquelyLocatedPoints.contains(point),
               transition.freshPoints.contains(point),transition.values[point]==human.rawValue,
@@ -2252,7 +2258,7 @@ final class AIHandClock: @unchecked Sendable {
             let countBefore=snapshot?.moves.count
             let interrupted=humanClockPressIsCurrent && humanClockPress?.crossedPause == true && humanClockPress?.point==p
                 ? humanClockPress:nil
-            let exit=interrupted?.estimate ?? handClock.withdrawal(since:max(clockEvidenceSince,timing.anchor ?? 0),through:stamp,
+            let exit=interrupted?.estimate ?? supportedDeparture(since:max(clockEvidenceSince,timing.anchor ?? 0),through:stamp,
                 epoch:laser.frames.streamEpoch,context:laser.cameraContext)
             let press=exit?.time ?? now
             detail["clockPressSource"]=exit?.method.rawValue ?? "acceptance"

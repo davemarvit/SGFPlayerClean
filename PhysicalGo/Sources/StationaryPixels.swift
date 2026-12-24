@@ -4,6 +4,9 @@ import CoreGraphics
 final class StationaryPixels: BoardPatchSource, RimPixels {
     private let storage:CFData
     private let bytes:UnsafeBufferPointer<UInt8>
+    func departureStrip(_ g:BoardCalibration,_ b:HandBoardBoundary)->DepartureReview.Strip? {
+        HandOutlineSampling.departureStrip(bytes,width:width,height:height,calibration:g,boundary:b,bgra:true)
+    }
     let width:Int,height:Int,count:Int
     init?(_ cg:CGImage) {
         width=cg.width;height=cg.height;count=1920*1080

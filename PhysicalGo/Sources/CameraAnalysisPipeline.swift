@@ -78,6 +78,7 @@ final class CameraAnalysisPipeline {
         var lightingContext:String?
         var perimeter:WoodenBoardPerimeter.Snapshot = .absent
         /// Original camera capture time only; redraw/processing fallback is nil.
+        var adaptiveDeparture=false
         var originalCaptureUptime:Double?=nil
         var traceFields:[String:String]=[:]
     }
@@ -1273,10 +1274,21 @@ final class CameraAnalysisPipeline {
                grid.size==calibration.size,reference.width==samples.width,reference.height==samples.height {
                 emptyReference=HandOutlineSampling.emptyReference(reference,grid:grid)
             } else {emptyReference=nil}
-            handOutline=handTracking.observe(heartbeatSample ?? HandOutlineSampling.sample(samples,calibration:aligned ?? calibration,observation:rawResult,boundary:input.perimeter.boundary),
+            let observed=handTracking.observe(heartbeatSample ?? HandOutlineSampling.sample(samples,calibration:aligned ?? calibration,observation:rawResult,boundary:input.perimeter.boundary),
                 pose:handPose,at:trackingTime,source:input.handTimestampSource,emptyReference:emptyReference,
                 requireResolvedPose:scope != nil,
                 verifiedDetail:recheckedPreviousClearCapture == nil ? []:checkedComponents)
+            if input.adaptiveDeparture,let b=input.perimeter.boundary {
+                handOutline=handTracking.departureReview.check(observed,pose:handPose,time:trackingTime,
+                    scope:trackingContext,boundary:b) {
+                    guard let grid=aligned else{return nil}
+                    if let direct {return direct.departureStrip(grid,b)}
+                    guard let frame else{return nil}
+                    return frame.withCameraColor { data in
+                        HandOutlineSampling.departureStrip(data,width:frame.width,height:frame.height,calibration:grid,boundary:b)
+                    } ?? nil
+                }
+            } else {handTracking.departureReview=DepartureReview();handOutline=observed}
         } else {handTracking.reset();handOutline=nil}
         let handObstructed=handOutline != nil ? handOutline!.obstructed:handPose?.obstructed(size:calibration.size,boundary:input.perimeter.boundary)
         timing?.mark("outline")

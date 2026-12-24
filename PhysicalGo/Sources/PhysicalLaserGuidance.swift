@@ -233,6 +233,12 @@ import CoreGraphics
     func takeBackAuthority(session:PlaySession,capturedAt:Double)->PhysicalGuidanceCoordinator.TakeBackAuthority? {
         control.inspect {$0.takeBackAuthority(session:session,capturedAt:capturedAt,now:control.uptime(),wall:control.wallTime())}
     }
+    func permitsDeparture(_ estimate:ClockPressEstimate,through stamp:Double,epoch:UUID,context:String?)->Bool {
+        control.inspect { state in
+            state.permitsDeparture(estimate,through:stamp,now:control.uptime(),wall:control.wallTime(),
+                                   epoch:epoch,context:context)
+        }
+    }
     func acceptsObservation(capturedAt:Double,now:Double,requireDarkEvidence:Bool=false,
                             allowCurrentInvalidFrame:Bool=false)->Bool {
         if control.automatic {
