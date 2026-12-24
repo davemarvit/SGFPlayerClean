@@ -110,7 +110,8 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             "sequence":String(current.sequence),"streamEpoch":current.epoch.uuidString,
             "referenceFrame":String(verified.id),"frameID":String(frame.frameID),
             "blueDecision":scores.decision,"changed":String(scores.changed),"isolatedBlue":String(scores.isolatedBlue),
-            "edgePolicy":"localContinuity","missingOld":String(scores.missingOld),
+            "edgePolicy":"supportedContours","supportedOld":String(scores.supportedOld),
+            "supportedNew":String(scores.supportedNew),"missingOld":String(scores.missingOld),
             "missingNew":String(scores.missingNew),"lostEdges":String(scores.lostEdges),
             "addedEdges":String(scores.addedEdges)],metrics:["captureUptime":frame.capturedAtUptime,
             "local":Double(scores.local),"broad":Double(scores.broad),"noise":Double(scores.noise),
@@ -241,7 +242,9 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             var peakX=0,peakY=0
             var peak=RGB.zero
             var lostEdges=0,addedEdges=0,missingOld=0,missingNew=0,confirmedContinuity=false
-            var contourChanged:Bool {(lostEdges>8 || addedEdges>8) && !confirmedContinuity}
+            var supportedOld=0,supportedNew=0
+            var unsupportedResponse=false
+            var contourChanged:Bool {(lostEdges>8 || addedEdges>8) && !confirmedContinuity && !unsupportedResponse}
             var isolatedChroma=false
             var isolatedBlue:Bool {isolatedChroma && maxRG<22} // historical trace
             var centroidShift:Float = -1, surfaceLuma:Float = -1
@@ -353,7 +356,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
         // separately for lost and added contours. Lower contrast pairs
         // use hysteresis on this resampled view. A lone changed sample can
         // affect eight Sobel neighbors, so require more in one connected contour.
-        private static func peakMissing(_ a:[SIMD2<Int>],_ b:[SIMD2<Int>],continuity:Bool=false)->Int {
+        private static func peakMissing(_ a:[SIMD2<Int>],_ b:[SIMD2<Int>],continuity:Bool=false,supported:Bool=false)->Int {
             // Scattered mismatches in the same window need not be part of
             // one contour. Count only connected edge samples. Leave the
             // one-sample border unmarked so every neighbor is in bounds.
@@ -393,9 +396,39 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                         if mask[n] {mask[n]=false;queue.append(n)}
                     }}
                 }
-                peak=max(peak,queue.count)
+                if !supported || structuralSupport(queue,a) {peak=max(peak,queue.count)}
             }
             return peak
+        }
+        // Adjacent Sobel responses share most of their pixels. On an
+        // otherwise quiet, directly verified pair, look for independent
+        // support within each component. Two strong edges suffice. Also
+        // retain weak features with opposite faces (a ridge or outline).
+        // A separation of three samples gives disjoint 3x3 kernels.
+        private static func structuralSupport(_ sites:[Int],_ field:[SIMD2<Int>])->Bool {
+            guard sites.count>8 else {return false}
+            // Bounds for strong samples and each signed dominant axis.
+            // Compare opposite faces only within the same component.
+            var boxes=[SIMD4<Int>](repeating:SIMD4(43,43,-1,-1),count:5)
+            for k in sites {
+                let g=field[k],x=k%43,y=k/43
+                let face=abs(g.x)>=abs(g.y) ? (g.x>0 ? 0:1):(g.y>0 ? 2:3)
+                func extend(_ i:Int) {
+                    let b=boxes[i]
+                    boxes[i]=SIMD4(min(b.x,x),min(b.y,y),max(b.z,x),max(b.w,y))
+                }
+                func separate(_ i:Int)->Bool {
+                    let b=boxes[i]
+                    return x-b.x>=3 || y-b.y>=3 || b.z-x>=3 || b.w-y>=3
+                }
+                if abs(g.x)+abs(g.y)>=140 {
+                    if separate(4) {return true}
+                    extend(4)
+                }
+                if separate(face ^ 1) {return true}
+                extend(face)
+            }
+            return false
         }
         func compare(_ next:Patch)->Scores? {
             guard width==next.width,height==next.height,rect==next.rect else {return nil}
@@ -469,14 +502,21 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                 scores.decision="surfaceEdges"
                 // A contrast drop can fragment an otherwise continuous line.
                 // Review only edge-only alarms on a directly verified steady
-                // pair. A color alarm, poor evidence or an actually missing
+                // pair. A color alarm, poor evidence or a supported missing
                 // connected contour still vetoes on this same exposure.
                 guard local<38,secondary.isEmpty,scores.broad<9,noise<8,scores.ambient<12 else {return scores}
                 scores.missingOld=Self.peakMissing(before,after,continuity:true)
                 scores.missingNew=Self.peakMissing(after,before,continuity:true)
-                guard scores.missingOld<=8 && scores.missingNew<=8 else {return scores}
-                scores.confirmedContinuity=true
-                scores.decision="continuousEdges"
+                if scores.missingOld>8 || scores.missingNew>8 {
+                    scores.supportedOld=Self.peakMissing(before,after,continuity:true,supported:true)
+                    scores.supportedNew=Self.peakMissing(after,before,continuity:true,supported:true)
+                    guard scores.supportedOld<=8 && scores.supportedNew<=8 else {return scores}
+                    scores.unsupportedResponse=true
+                    scores.decision="unsupportedEdges"
+                } else {
+                    scores.confirmedContinuity=true
+                    scores.decision="continuousEdges"
+                }
             }
             else if scores.broad>=9 {scores.decision="broad"}
             else if noise>=8 {scores.decision="noise"}

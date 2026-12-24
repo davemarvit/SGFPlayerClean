@@ -113,7 +113,7 @@ import CoreGraphics
                             black:true,decisionReceivedAtUnix:1090)
         func patch(_ change:Color = .zero, at x:Int=4, y:Int=16, shift:Int=0,
                    spot:Bool=true,shadow:Int=0,cut:Int=5,second:Bool=false,
-                   surface:Int=0,extra:Bool=false,edge:Color?=nil,edgeX:Int=7,edgeY:Int=0,gain:Int=0)->M.Patch {
+                   surface:Int=0,extra:Bool=false,edge:Color?=nil,edgeX:Int=7,edgeY:Int=0,gain:Int=0,ramp:Int=0,vertical:Bool=false)->M.Patch {
             let n=801
             var pixels=[UInt8](repeating:255,count:n*n*4)
             for j in -32...32 {for i in -32...32 {
@@ -124,6 +124,9 @@ import CoreGraphics
                 if gain != 0 && i*i+j*j<=16 {
                     rgb=Color(repeating:gain>0 && i*i+j*j<=4 ? 255:245-abs(gain))
                 }
+                // A single step across the crop, with flat ambient margins.
+                let t=vertical ? i:j
+                if t>=12 && t<=24 {rgb &+= Color(repeating:ramp)}
                 if let edge,i==edgeX && j==edgeY {rgb=edge}
                 if extra && (i+11)*(i+11)+(j-4)*(j-4)<=4 {rgb=Color(250,248,245)}
                 if abs(j-y)<=2 && (abs(i-x)<=2 || (second && abs(i+4)<=2)) {rgb &+= change}
@@ -160,6 +163,21 @@ import CoreGraphics
                 let dark=patch(Color(repeating:sign*35),at:x,y:y,spot:false)
                 check(dark.compare(patch(Color(repeating:sign*16),at:x,y:y,spot:false))!.changed,"Unverified contrast change")
             }
+        }}
+        for vertical in [true,false] {for sign in [-1,1] {
+            let weak=patch(ramp:sign*21,vertical:vertical)
+            let strong=patch(ramp:sign*35,vertical:vertical)
+            let outline=patch(Color(repeating:sign*21),at:13,y:12)
+            for score in [weak.compare(base)!,base.compare(weak)!] {
+                check(!score.changed && score.unsupportedResponse && score.coreResult=="steady","Weak one-sided response")
+            }
+            for other in [strong,outline] {
+                for s in [other.compare(base)!,base.compare(other)!] {
+                    check(s.changed && max(s.supportedOld,s.supportedNew)>8 || s.changed && s.maxRG>=22,"Strong step or weak closed outline")
+                }
+            }
+            check(weak.compare(patch(spot:false))!.changed,"Core loss still blocks")
+            check(weak.compare(patch(shift:3,cut:9))!.changed,"Displaced core still blocks")
         }}
         let tint=patch(Color(-13,0,-44))
         for s in [base.compare(tint)!,tint.compare(base)!] {
