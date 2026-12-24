@@ -146,6 +146,21 @@ import CoreGraphics
                 check(lost.local<38 && lost.lostEdges>8 && lost.changed,"Hidden contour")
             }
         }}
+        // Identical geometry at different contrasts, in both directions.
+        // Contrast reversal, absent core or removal of the boundary must veto.
+        for x in [-14,0,14] {for y in [-14,0,14] where x != 0 || y != 0 {
+            for sign in [-1,1] {
+                let high=patch(Color(repeating:sign*35),at:x,y:y)
+                let low=patch(Color(repeating:sign*16),at:x,y:y)
+                for s in [high.compare(low)!,low.compare(high)!] {
+                    check(!s.changed && s.confirmedContinuity && s.coreResult=="steady","Directed structure survived")
+                }
+                check(high.compare(patch(Color(repeating:-sign*16),at:x,y:y))!.changed,"Opposite polarity")
+                check(high.compare(base)!.changed,"No supporting edge")
+                let dark=patch(Color(repeating:sign*35),at:x,y:y,spot:false)
+                check(dark.compare(patch(Color(repeating:sign*16),at:x,y:y,spot:false))!.changed,"Unverified contrast change")
+            }
+        }}
         let tint=patch(Color(-13,0,-44))
         for s in [base.compare(tint)!,tint.compare(base)!] {
             check(s.surfaceLuma>8 && s.coreResult=="steady" && !s.changed,"Steady isolated color with no contour")

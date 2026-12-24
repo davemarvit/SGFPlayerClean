@@ -110,7 +110,8 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             "sequence":String(current.sequence),"streamEpoch":current.epoch.uuidString,
             "referenceFrame":String(verified.id),"frameID":String(frame.frameID),
             "blueDecision":scores.decision,"changed":String(scores.changed),"isolatedBlue":String(scores.isolatedBlue),
-            "edgePolicy":"localDirected","lostEdges":String(scores.lostEdges),
+            "edgePolicy":"localContinuity","missingOld":String(scores.missingOld),
+            "missingNew":String(scores.missingNew),"lostEdges":String(scores.lostEdges),
             "addedEdges":String(scores.addedEdges)],metrics:["captureUptime":frame.capturedAtUptime,
             "local":Double(scores.local),"broad":Double(scores.broad),"noise":Double(scores.noise),
             "crossings":Double(scores.crossings),"maxRG":Double(scores.maxRG),"ambient":Double(scores.ambient),
@@ -239,8 +240,8 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             let local:Float,broad:Float,noise:Float
             var peakX=0,peakY=0
             var peak=RGB.zero
-            var lostEdges=0,addedEdges=0
-            var contourChanged:Bool {lostEdges>8 || addedEdges>8}
+            var lostEdges=0,addedEdges=0,missingOld=0,missingNew=0,confirmedContinuity=false
+            var contourChanged:Bool {(lostEdges>8 || addedEdges>8) && !confirmedContinuity}
             var isolatedChroma=false
             var isolatedBlue:Bool {isolatedChroma && maxRG<22} // historical trace
             var centroidShift:Float = -1, surfaceLuma:Float = -1
@@ -352,7 +353,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
         // separately for lost and added contours. Lower contrast pairs
         // use hysteresis on this resampled view. A lone changed sample can
         // affect eight Sobel neighbors, so require more in one connected contour.
-        private static func peakMissing(_ a:[SIMD2<Int>],_ b:[SIMD2<Int>])->Int {
+        private static func peakMissing(_ a:[SIMD2<Int>],_ b:[SIMD2<Int>],continuity:Bool=false)->Int {
             // Scattered mismatches in the same window need not be part of
             // one contour. Count only connected edge samples. Leave the
             // one-sample border unmarked so every neighbor is in bounds.
@@ -360,7 +361,10 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             @inline(__always) func lost(_ k:Int)->Int {
                 let v=a[k],strength=abs(v.x)+abs(v.y)
                 guard strength>=80 else {return 0}
-                let minimum=strength>=140 ? 100 : 55
+                // On review ask whether the directed edge is still present
+                // at the existing weak support floor, regardless of its
+                // original contrast. Never change the search radius or angle.
+                let minimum = !continuity && strength>=140 ? 100 : 55
                 for y in -1...1 {for x in -1...1 {
                     let w=b[k+y*43+x]
                     guard abs(w.x)+abs(w.y)>=minimum else {continue}
@@ -461,7 +465,19 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             scores.coreResult=stable ? "steady":scores.decision
             if local>=52 {scores.decision="strong"}
             else if !stable {return scores}
-            else if scores.contourChanged {scores.decision="surfaceEdges"}
+            else if scores.contourChanged {
+                scores.decision="surfaceEdges"
+                // A contrast drop can fragment an otherwise continuous line.
+                // Review only edge-only alarms on a directly verified steady
+                // pair. A color alarm, poor evidence or an actually missing
+                // connected contour still vetoes on this same exposure.
+                guard local<38,secondary.isEmpty,scores.broad<9,noise<8,scores.ambient<12 else {return scores}
+                scores.missingOld=Self.peakMissing(before,after,continuity:true)
+                scores.missingNew=Self.peakMissing(after,before,continuity:true)
+                guard scores.missingOld<=8 && scores.missingNew<=8 else {return scores}
+                scores.confirmedContinuity=true
+                scores.decision="continuousEdges"
+            }
             else if scores.broad>=9 {scores.decision="broad"}
             else if noise>=8 {scores.decision="noise"}
             else if scores.ambient>=12 {scores.decision="ambient"}
