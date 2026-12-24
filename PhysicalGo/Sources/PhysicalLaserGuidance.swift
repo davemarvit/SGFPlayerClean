@@ -460,12 +460,28 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
                         "captureAgeSeconds":uptime()-frame.capturedAtUptime])
                 done()
             }
-            func current()->Bool {
-                coordinator.localCueEligible && coordinator.sequence==sequence &&
+            func fresh()->Bool {
+                coordinator.sequence==sequence &&
                     frame.streamEpoch==coordinator.streamEpoch && ticket.context==coordinator.cameraContext &&
                     frame.capturedAtUptime>=coordinator.cameraScopeBeganAt &&
                     frames.workerTicketIsCurrent(ticket,safetyOnly:true) &&
                     frame.freshPresentation(now:uptime(),wall:wallTime())
+            }
+            func current()->Bool {coordinator.localCueEligible && fresh()}
+            let valid=evidence.brokerCalibration != nil && !evidence.exposureFailure &&
+                evidence.lightingBlocked==false && !evidence.possibleBoardShift
+            var checkedRenewal=false
+            if !coordinator.localCueEligible,valid,evidence.handObstructed==false,fresh(),
+               coordinator.canPollStationaryStatus(sequence:sequence,epoch:frame.streamEpoch,context:ticket.context) {
+                outcome="awaiting_current_status"
+                let live=snapshot(readStatus:true)
+                guard coordinator.hasNewStationaryStatus(live,sequence:sequence,epoch:frame.streamEpoch,
+                    context:ticket.context),fresh() else {return}
+                // Run normal control processing, including a fresh status read.
+                // Never relabel an older observation or defer a hand or OFF.
+                send([.tick])
+                checkedRenewal=true
+                outcome="status_rechecked"
             }
             guard current() else {return}
             if let change=dotMonitor.observe(image,frame:frame,context:ticket.context,calibration:calibration) {
@@ -475,14 +491,16 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
             }
             guard current() else {return}
             let now=uptime()
-            let valid=evidence.brokerCalibration != nil && !evidence.exposureFailure &&
-                evidence.lightingBlocked==false && !evidence.possibleBoardShift
+            if checkedRenewal && dotMonitor.receipt(frame:frame,context:ticket.context,now:now)==nil {
+                outcome="renewal_missing_comparison"
+                return
+            }
             send([.cameraFrame(frame,hand:evidence.handObstructed,valid:valid,now:now,
                 context:ticket.context,primary:false)])
             // Preserve even a veto which just changed the request revision.
             // Advancing a clear lease requires the original stationary scope.
             guard !valid || evidence.handObstructed != false || current() else {return}
-            outcome="verdict_applied"
+            outcome=checkedRenewal ? "renewal_applied":"verdict_applied"
             let receipt=dotMonitor.receipt(frame:frame,context:ticket.context,now:uptime())
             frames.offerStationarySafety(image,ticket:ticket,evidence:evidence,
                 calibration:calibration,producer:producer,sequence:sequence,dot:receipt)

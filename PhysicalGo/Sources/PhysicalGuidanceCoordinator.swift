@@ -514,6 +514,37 @@ final class PhysicalGuidanceCoordinator {
               dotProof != nil,!suppressed,lastAction=="point" else {return false}
         return true
     }
+    // A short-lived light status can lapse between camera events while a
+    // newer controller report is already in flight. Only request an early
+    // ordinary tick. Neither the previous status nor this check grants light.
+    func canPollStationaryStatus(sequence expected:Int,epoch:UUID,context:String)->Bool {
+        enabled && !suppressed && !localCueEligible && lastAction=="point" &&
+        sequence==expected && streamEpoch==epoch && cameraContext==context &&
+        interruptedPlacementRevision==sequence && dotScope != nil &&
+        !transientRecovery.isPending && standbyFault==nil && !controllerResetRequired
+    }
+    func hasNewStationaryStatus(_ input:Input,sequence expected:Int,epoch:UUID,context:String)->Bool {
+        guard canPollStationaryStatus(sequence:expected,epoch:epoch,context:context),
+              input.streamEpoch==epoch,!input.liveStatusInvalidated,let target=ordinaryAIPlacement,
+              let previous=driver,let status=input.driver,
+              matchedStandby(previous),matchedStandby(status),
+              previous.producer==producer,previous.sequence==sequence,previous.mode=="hardware",
+              previous.state=="adequate",previous.laserOn,previous.illuminationConfirmed==true,
+              previous.requiresNewRevision != true,previous.reasonCode==nil,
+              let first=previous.lightWindow,let window=status.lightWindow,
+              window.publishedAtUptime>first.publishedAtUptime,status.updatedAtUnix>previous.updatedAtUnix,
+              status.producer==producer,status.sequence==sequence,status.mode=="hardware",
+              status.state=="adequate",status.laserOn,status.illuminationConfirmed==true,
+              status.requiresNewRevision != true,status.reasonCode==nil,
+              status.lightWindowCurrent(now:input.now,wall:input.wall),
+              let old=previous.opticalEvidence,let next=status.opticalEvidence,
+              old.controllerSession==next.controllerSession,old.controllerGeneration==next.controllerGeneration,
+              (next.frameID==old.frameID && next.capturedAtUptime==old.capturedAtUptime ||
+               next.frameID>old.frameID && next.capturedAtUptime>old.capturedAtUptime) else {return false}
+        return next.current(now:input.now,wall:input.wall,producer:producer,sequence:sequence,
+            target:target,context:context,epoch:epoch,thermal:status.thermal,schema:wireSchema)
+    }
+
     func acceptsScene(_ frame:PhysicalLaserFrameBroker.Frame,scope:VerifiedDotMonitor.Scope,
                       now:Double,wall:Double)->Bool {
         localCueEligible && dotScope==scope && frame.streamEpoch==streamEpoch &&
