@@ -14,12 +14,14 @@ final class CameraAnalysisPipeline {
     }
 
     private static let heartbeatEnabled = !UserDefaults.standard.bool(forKey:"DisableLightweightCameraHeartbeat")
+    private let nativePose:Bool
     private let handPose: (CGImage, BoardCalibration) -> HandMotionPose?
     private let prepareReference: (GrayFrame, ()->Bool) -> GrayFrame?
 
-    init(handPose: @escaping (CGImage, BoardCalibration) -> HandMotionPose? = BoardHandDetector.pose,
+    init(handPose: ((CGImage, BoardCalibration) -> HandMotionPose?)? = nil,
          prepareReference: @escaping (GrayFrame, ()->Bool) -> GrayFrame? = {$0.preparingPatchSamples(while:$1)}) {
-        self.handPose = handPose
+        self.nativePose = handPose == nil
+        self.handPose = handPose ?? BoardHandDetector.pose
         self.prepareReference = prepareReference
     }
 
@@ -479,6 +481,40 @@ final class CameraAnalysisPipeline {
             slot:slot,fields:input.traceFields,prior:input.priorForScheduling,detector:handPose)
         return job
     }
+    // One job, one exposure and the existing direct pose slot. A timeout
+    // cannot release the slot early or make the result reusable.
+    final class ImagePose {
+        let image:CGImage
+        let capture:Double
+        private let done=DispatchGroup()
+        private var result:BoardHandDetector.ImageHands?
+        init?(image:CGImage,capture:Double,slot:DispatchSemaphore,fields:[String:String],
+              detect:@escaping (CGImage)->BoardHandDetector.ImageHands?=BoardHandDetector.imageHands) {
+            guard slot.wait(timeout:.now()) == .success else {return nil}
+            self.image=image;self.capture=capture
+            done.enter()
+            DispatchQueue.global(qos:.userInitiated).async { [self] in
+                defer {slot.signal();done.leave()}
+                let start=ProcessInfo.processInfo.systemUptime
+                result=detect(image)
+                if CameraStageTiming.enabled {
+                    PhysicalLatencyTrace.shared?.record("camera_pose_analysis",fields:fields.merging(
+                        ["route":"direct_image","outcome":result==nil ? "pose_failed":"completed"],uniquingKeysWith:{$1}),
+                        metrics:["startUptime":start,"durationSeconds":ProcessInfo.processInfo.systemUptime-start])
+                }
+            }
+        }
+        func read(_ source:CGImage,capture:Double,calibration:BoardCalibration,until:DispatchTime,
+                  validBefore:Double,unavailable:inout AnalysisUnavailable?)->HandMotionPose? {
+            guard source===image,capture==self.capture else {unavailable = .poseFailed;return nil}
+            guard done.wait(timeout:until) == .success else {unavailable = .poseTimeout;return nil}
+            guard let result else {unavailable = .poseFailed;return nil}
+            let pose=result.project(calibration)
+            guard ProcessInfo.processInfo.systemUptime<validBefore else {unavailable = .poseTimeout;return nil}
+            return pose
+        }
+    }
+
     private final class PoseReply {var pose:HandMotionPose?}
     static func freshForSafety(_ input:Input)->Bool {
         guard let t=input.originalCaptureUptime else {return false}
@@ -506,6 +542,12 @@ final class CameraAnalysisPipeline {
             return unavailable(.busy,"Previous camera analysis still in flight")
         }
         let expires=min(captured+Self.directLifetime,supplementalDeadline ?? .infinity)
+        // Start camera-space inference before conversion and alignment.
+        // Never borrow another image, calibration, pose slot or deadline.
+        let imagePose = nativePose && !supplemental && input.inspection==nil && input.checkHands &&
+            input.earlyPose==nil && input.trackingTime==captured && input.originalCaptureUptime==captured &&
+            ProcessInfo.processInfo.systemUptime<expires
+            ? ImagePose(image:input.target,capture:captured,slot:poseSlot,fields:input.traceFields):nil
         // This queue already owns the bounded wait for pixel completion.
         // Do not also park a pixel worker waiting for the same conversion.
         let prepared:GrayFrame?
@@ -537,7 +579,7 @@ final class CameraAnalysisPipeline {
             }
             guard ProcessInfo.processInfo.systemUptime<expires else {return}
             result.analysis=Self.processed(input,safetyOnly:true,scope:scope,reusable:candidate,prepared:prepared,
-                                           handPose:handPose,poseSlot:poseSlot,
+                                           handPose:handPose,poseSlot:poseSlot,imagePose:imagePose,
                                            supplementalDeadline:supplementalDeadline,safety:{result.evidence=$0})
         }
         pixels.async(execute:work)
@@ -917,7 +959,7 @@ final class CameraAnalysisPipeline {
     }
     private static func processed(_ input:Input,safetyOnly:Bool=false,scope:String?,reusable:RawDetectorEntry?=nil,prepared:GrayFrame?=nil,
                                   handPose detectHandPose: @escaping (CGImage, BoardCalibration) -> HandMotionPose? = BoardHandDetector.pose,
-                                  poseSlot:DispatchSemaphore?=nil,supplementalDeadline:Double?=nil,
+                                  poseSlot:DispatchSemaphore?=nil,imagePose:ImagePose?=nil,supplementalDeadline:Double?=nil,
                                   history:((HandOutlineTracker,EstablishedStoneTracker)->Void)?=nil,
                                   safety:((CameraSafety)->Void)?=nil)->Processed {
         var cacheOutcome=scope == nil ? "disabled" : (reusable == nil ? "miss":"key_miss")
@@ -995,12 +1037,16 @@ final class CameraAnalysisPipeline {
             defer {poseSlot?.signal()}
             reply.pose=measuredPose()
         }
-        let started=concurrentPose && early==nil && poseSlot?.wait(timeout:.now()) == .success
+        let started=concurrentPose && early==nil && imagePose==nil && poseSlot?.wait(timeout:.now()) == .success
         if started {DispatchQueue.global(qos:.userInitiated).async(execute:poseWork)}
         var poseUnavailable:AnalysisUnavailable?
         func joinPose() -> HandMotionPose? {
             if let early {
                 return early.read(input,aligned:aligned,scope:scope,until:poseDeadline,validBefore:end,unavailable:&poseUnavailable)
+            }
+            if let imagePose {
+                return imagePose.read(target,capture:trackingTime,calibration:aligned ?? calibration,
+                    until:poseDeadline,validBefore:end,unavailable:&poseUnavailable)
             }
             guard started else {poseUnavailable = .poseSlotBusy;return nil}
             guard poseWork.wait(timeout:poseDeadline) == .success else {poseUnavailable = .poseTimeout;return nil}

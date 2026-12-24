@@ -57,20 +57,41 @@ enum BoardHandDetector {
         pose(image:image,calibration:calibration)?.obstructed(size:calibration.size,boundary:boundary)
     }
     static func pose(image:CGImage,calibration:BoardCalibration)->HandMotionPose? {
+        imageHands(image)?.project(calibration)
+    }
+
+    // Vision observes the immutable exposure in camera coordinates. Only
+    // the calibrated projection may supply a board-space hand decision.
+    struct ImageHands {
+        struct Joint {
+            let id:String,location:ImagePoint,confidence:Double
+        }
+        let hands:[[Joint]]
+        func project(_ calibration:BoardCalibration)->HandMotionPose {
+            let mapped=hands.map { hand in
+                hand.compactMap { joint -> HandMotionPose.Point? in
+                    guard let grid=calibration.gridPoint(for:joint.location) else {return nil}
+                    return .init(id:joint.id,x:grid.x,y:grid.y,confidence:joint.confidence)
+                }
+            }
+            return HandMotionPose(hands:mapped,reliable:mapped.allSatisfy{$0.count>=8})
+        }
+    }
+    static func imageHands(_ image:CGImage)->ImageHands? {
         let request=Self.request()
         do {
             try VNImageRequestHandler(cgImage:image,options:[:]).perform([request])
-            var hands=[[HandMotionPose.Point]]()
+            var hands=[[ImageHands.Joint]]()
             for hand in request.results ?? [] {
                 let points=try hand.recognizedPoints(.all)
-                var joints=[HandMotionPose.Point]()
+                var joints=[ImageHands.Joint]()
                 for (name,point) in points where point.confidence>=0.25 {
-                    guard let grid=calibration.gridPoint(for:.init(x:point.location.x,y:1-point.location.y)) else {continue}
-                    joints.append(.init(id:name.rawValue.rawValue,x:grid.x,y:grid.y,confidence:Double(point.confidence)))
+                    joints.append(.init(id:name.rawValue.rawValue,
+                        location:.init(x:point.location.x,y:1-point.location.y),confidence:Double(point.confidence)))
                 }
                 hands.append(joints)
             }
-            return HandMotionPose(hands:hands,reliable:hands.allSatisfy{$0.count>=8})
+            return .init(hands:hands)
         } catch {return nil}
     }
 }
