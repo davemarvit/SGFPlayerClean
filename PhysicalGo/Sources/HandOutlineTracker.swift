@@ -204,17 +204,21 @@ struct HandOutlineTracker {
             !foreground(frame,background:background,direction:nil,whiteStones:[]).core.contains(true)
     }
 
-    // A patch can cross the color signal floor on a black stone without
-    // losing its measured luminance. Require a stable local edge on BOTH
-    // views, independent of the rim entry that prompted this inspection.
+    // The color ratio can become undefined while both luminance samples
+    // still show a dark surface. Use the outline's existing low-light band
+    // and the same absolute difference allowed for a texture inspection.
+    static func measuredDarkPair(_ old:Float,_ now:Float)->Bool {
+        (0.01...0.08).contains(old) && (0.01...0.08).contains(now) && abs(old-now)<=0.06
+    }
+
     private func stableDarkEdge(_ i:Int,frame:HandOutlineFrame,background:HandOutlineFrame,
-                                boundary:HandBoardBoundary,core:[Bool],detail:(([Int])->Bool)?)->Bool {
+                                boundary:HandBoardBoundary,core:[Bool],measuredDark:Bool,detail:(([Int])->Bool)?)->Bool {
         let point=frame.grid(i)
         let width=frame.width
         guard boundary.minimumDepth(x:point.0,y:point.1)>0.30,
               i%width>=2,i%width+2<width,i>=2*width,i+2*width<frame.pixels.count else {return false}
         var sx=0.0,sy=0.0,xx=0.0,yy=0.0,xy=0.0,change=0.0
-        var dark=0,needsPixels=false
+        var dark=0,needsPixels=false,neighborChange=false
         for row in -2...2 {for col in -2...2 {
             let k=i+row*width+col
             if core[k] {needsPixels=true}
@@ -226,7 +230,7 @@ struct HandOutlineTracker {
             let x=Double(old),y=Double(now)
             let delta=abs(x-y)
             guard delta<=0.13 else {return false}
-            if delta>0.10 {needsPixels=true}
+            if delta>0.10 {needsPixels=true;neighborChange=true}
             if max(x,y)<=0.14 {dark+=1}
             sx+=x;sy+=y;xx+=x*x;yy+=y*y;xy+=x*y;change+=delta
         }}
@@ -234,6 +238,20 @@ struct HandOutlineTracker {
         guard dark>=3,change<=24*0.025,min(vx,vy)>=24*0.03*0.03,
               cov>0.96*sqrt(vx*vy),cov>=0.8*vx,cov<=1.2*vx else {return false}
         if !needsPixels && dark>=4 {return true}
+        // Visibility and foreground are independent. A nearby color core
+        // still needs its own full component test below assessStoneMasks.
+        // Only an isolated, measured dark-to-dark transition can use the
+        // stable 24-neighbor luminance proof without that second color test.
+        if measuredDark && !neighborChange && dark>=4 {
+            var isolated=true
+            for row in -2...2 {for col in -2...2 {
+                let k=i+row*width+col
+                if k != i && background.pixels[k].valid != frame.pixels[k].valid {
+                    isolated=false
+                }
+            }}
+            if isolated {return true}
+        }
         // A neighboring chroma change can be noise on a dark stone.
         // Require the entire neighborhood to match the fixed lit view.
         // This evidence never excuses a foreground component or rim entry.
@@ -260,7 +278,7 @@ struct HandOutlineTracker {
                 if max(a,b)>0.08 || abs(a-b)>0.035 {
                     edges+=1
                     guard edges<=8,min(a,b)>=0.01,max(a,b)<=0.13,abs(a-b)<=0.09,
-                          stableDarkEdge(i,frame:frame,background:background,boundary:boundary,core:core,detail:darkDetail)
+                          stableDarkEdge(i,frame:frame,background:background,boundary:boundary,core:core,measuredDark:Self.measuredDarkPair(a,b),detail:darkDetail)
                     else {report?("unstable_patch_\(i)_\(Int(a*255))_\(Int(b*255))_count_\(edges)");return false}
                 }
             }
