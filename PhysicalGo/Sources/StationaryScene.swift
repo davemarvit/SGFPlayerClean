@@ -117,6 +117,41 @@ struct StationaryScene {
         return value
     }
 
+    // Opt in only for an attended diagnostic run. Consume the slot once
+    // per process, including on write failure. Never encode or wait here.
+    private static let saveIncident=ProcessInfo.processInfo.environment["PHYSICAL_GO_SCENE_INCIDENT"]=="1"
+    private static let incidentSlot=DispatchSemaphore(value:1)
+    struct Incident:Codable {
+        let format:String
+        let referenceID:UInt64,referenceTime:Double,sequence:Int
+        let current:PhysicalLaserFrameBroker.Frame
+        let grid:BoardCalibration,boundary:HandBoardBoundary
+        let reason:String,metrics:[String:Double]
+        let referencePixels:Data,currentPixels:Data
+    }
+    func recordIncident(_ reading:Reading,_ pixels:StationaryPixels,
+                        capture:PhysicalLaserFrameBroker.Frame,boundary:HandBoardBoundary) {
+        guard Self.saveIncident,!reading.stable,let sequence,let (base,_)=direct,
+              capture.streamEpoch==epoch,capture.frameID>frameID,
+              Self.incidentSlot.wait(timeout:.now()) == .success else {return}
+        DispatchQueue.global(qos:.utility).async {
+            let file="ScenePair-\(epoch.uuidString)-\(sequence)-\(frameID)-\(capture.frameID).plist"
+            let directory=CaptureFolders.root.appendingPathComponent("Calibration",isDirectory:true)
+            do {
+                try CaptureFolders.prepareDirectory(directory)
+                let pair=Incident(format:"BGRA8-1920x1080",referenceID:frameID,referenceTime:captured,
+                    sequence:sequence,current:capture,grid:grid,boundary:boundary,reason:reading.reason,
+                    metrics:reading.traceMetrics,referencePixels:base.diagnosticBytes(),currentPixels:pixels.diagnosticBytes())
+                let encoder=PropertyListEncoder()
+                encoder.outputFormat = .binary
+                try encoder.encode(pair).write(to:directory.appendingPathComponent(file),options:.withoutOverwriting)
+                PhysicalLatencyTrace.shared?.record("scene_incident_saved",fields:["file":file],metrics:[:])
+            } catch {
+                PhysicalLatencyTrace.shared?.record("scene_incident_failed",fields:["file":file],metrics:[:])
+            }
+        }
+    }
+
     func inspect(_ current:GrayFrame)->Reading? {
         guard let score=CameraTileDifference.compare(current:.init(pixels:current.pixels,width:current.width,height:current.height),
             previous:nil,reference:.init(pixels:image.pixels,width:image.width,height:image.height)).reference else {return nil}

@@ -1106,6 +1106,14 @@ final class CameraAnalysisPipeline {
                     heartbeatDetail="scene_unavailable";return false
                 }
                 heartbeatDetail=verdict.reason
+                if let d=verdict.directScore,let e=d.edges,let region=d.reviewed {
+                    PhysicalLatencyTrace.shared?.record("camera_board_edges",
+                        fields:input.traceFields.merging(["reason":e.reason,"anchor":String(fixed.frameID)],
+                            uniquingKeysWith:{$1}),
+                        metrics:["reference":Double(e.reference),"lost":Double(e.lost),"added":Double(e.added),
+                            "peakLossPercent":Double(e.maxLoss),"peakAddedPercent":Double(e.maxAddition),
+                            "x":Double(region.x),"y":Double(region.y),"mean":region.mean])
+                }
                 if !verdict.stable || verdict.directScore?.outside != nil || verdict.directScore?.perimeter != nil || CameraStageTiming.enabled {
                     PhysicalLatencyTrace.shared?.record("camera_stationary_scene",
                         fields:input.traceFields.merging(["reason":verdict.reason,"anchor":String(fixed.frameID),
@@ -1113,7 +1121,12 @@ final class CameraAnalysisPipeline {
                             uniquingKeysWith:{$1}),
                         metrics:verdict.traceMetrics)
                 }
-                guard verdict.stable else {return false}
+                guard verdict.stable else {
+                    if let capture,let direct,let boundary=input.perimeter.boundary {
+                        fixed.recordIncident(verdict,direct,capture:capture,boundary:boundary)
+                    }
+                    return false
+                }
                 guard BoardDetector.stableReferenceLight(frame:samples,reference:reference,
                     calibration:aligned,referenceCalibration:referenceCalibration) else {
                     heartbeatDetail="lighting";return false

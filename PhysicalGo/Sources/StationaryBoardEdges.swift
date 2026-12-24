@@ -1,0 +1,121 @@
+import Foundation
+
+extension StationaryPixels {
+    /// Structural evidence for the current exposure only. Never reused as a
+    /// reference or as evidence of a clear hand, a dot or an unchanged move.
+    struct BoardEdges {
+        var reference=0, lost=0, added=0, maxLoss=0, maxAddition=0
+        var reason="geometry"
+        var clear:Bool { reason=="visible" }
+    }
+
+    private struct Tile {
+        var old=0, missing=0, new=0, added=0
+        mutating func merge(_ t:Tile) {
+            old+=t.old;missing+=t.missing;new+=t.new;added+=t.added
+        }
+    }
+
+    // Pixel support of the projected wooden quadrilateral with a small guard
+    // band on all four sides. Don't require any particular board orientation.
+    private func spans(_ p:Perimeter)->[Range<Int>]? {
+        guard p.grid.size==p.boundary.size,p.boundary.vertices.count==4 else {return nil}
+        let corners=p.boundary.vertices.map { v -> (Double,Double) in
+            let q=p.grid.point(col:v.x,row:v.y)
+            return (q.x*Double(width-1),q.y*Double(height-1))
+        }
+        guard corners.allSatisfy({$0.0>=10 && $0.0<Double(width-10) &&
+                                   $0.1>=10 && $0.1<Double(height-10)}) else {return nil}
+        var left=[Double](repeating:0,count:height),right=[Double](repeating:Double(width-1),count:height)
+        for i in 0..<4 {
+            let (x,y)=corners[i],b=corners[(i+1)%4],c=corners[(i+2)%4]
+            let dx=b.0-x,dy=b.1-y,length=hypot(dx,dy)
+            guard length>=100,dx*(c.1-y)-dy*(c.0-x)>10*length else {return nil}
+            for row in 0..<height {
+                let limit=dx*(Double(row)-y)+3*length
+                if dy>0 {right[row]=min(right[row],x+limit/dy)}
+                else if dy<0 {left[row]=max(left[row],x+limit/dy)}
+                else if limit<0 {right[row] = -1}
+            }
+        }
+        var spans=[Range<Int>](),area=0
+        for row in 0..<height {
+            if left[row]>right[row] {spans.append(0..<0);continue}
+            let lo=Int(ceil(left[row])),hi=Int(floor(right[row]))+1
+            guard lo>=2,hi<=width-2,row>=2,row<height-2 else {return nil}
+            spans.append(lo..<hi);area+=hi-lo
+        }
+        return area>=10000 ? spans:nil
+    }
+
+    /// Compare both directed Sobel maps over the whole playing surface.
+    /// A 32 px window on a 16 px stride can detect loss masked by a high
+    /// global match rate. Extra contours cannot replace a hidden grid line.
+    func boardEdges(from base:StationaryPixels,perimeter:Perimeter,review:Set<Int>)->BoardEdges {
+        var result=BoardEdges()
+        guard width==base.width,height==base.height,let rows=spans(perimeter) else {return result}
+        let w=width,columns=w/16
+        var tiles=[Tile](repeating:Tile(),count:columns*((height+15)/16))
+        var old=[Int16](repeating:0,count:count),now=old
+        // The Sobel kernel and one-pixel search each need one neighbor.
+        // Fill the whole width, including both sides of the wooden rim.
+        guard let first=rows.firstIndex(where:{!$0.isEmpty}),
+              let last=rows.lastIndex(where:{!$0.isEmpty}) else {return result}
+        for i in (first-2)*w..<(last+3)*w {
+            old[i]=Int16(base[i]);now[i]=Int16(self[i])
+        }
+        @inline(__always) func gradient(_ v:[Int16],_ i:Int)->(Int,Int) {
+            let a=Int(v[i-w-1]),b=Int(v[i-w+1]),c=Int(v[i+w-1]),d=Int(v[i+w+1])
+            return (b-a+d-c+2*(Int(v[i+1])-Int(v[i-1])),
+                    c-a+d-b+2*(Int(v[i+w])-Int(v[i-w])))
+        }
+        @inline(__always) func matches(_ a:(Int,Int),_ b:(Int,Int))->Bool {
+            let dot=a.0*b.0+a.1*b.1
+            return abs(b.0)+abs(b.1)>=100 && dot>0 && abs(a.0*b.1-a.1*b.0)<=dot
+        }
+        func nearby(_ a:(Int,Int),_ v:[Int16],_ i:Int)->Bool {
+            for y in -1...1 {for x in -1...1 where x != 0 || y != 0 {
+                if matches(a,gradient(v,i+y*w+x)) {return true}
+            }}
+            return false
+        }
+        for y in first...last {
+            for x in rows[y] {
+                let i=y*w+x,k=y/16*columns+x/16
+                let a=gradient(old,i),b=gradient(now,i)
+                if abs(a.0)+abs(a.1)>=140 {
+                    tiles[k].old+=1
+                    if !matches(a,b) && !nearby(a,now,i) {tiles[k].missing+=1}
+                }
+                if abs(b.0)+abs(b.1)>=140 {
+                    tiles[k].new+=1
+                    if !matches(b,a) && !nearby(b,old,i) {tiles[k].added+=1}
+                }
+            }
+        }
+        var supported=Set<Int>(),loss=false,addition=false
+        for k in tiles.indices {
+            let t=tiles[k]
+            result.reference+=t.old;result.lost+=t.missing;result.added+=t.added
+            guard k>=columns,k%columns>0 else {continue}
+            var box=t
+            box.merge(tiles[k-1]);box.merge(tiles[k-columns]);box.merge(tiles[k-columns-1])
+            if box.old>=40 {
+                result.maxLoss=max(result.maxLoss,100*box.missing/box.old)
+                if box.missing*2>box.old {loss=true}
+                if !review.isEmpty {
+                    for j in [k,k-1,k-columns,k-columns-1] where review.contains(j) {supported.insert(j)}
+                }
+            }
+            if box.new>=40 {
+                result.maxAddition=max(result.maxAddition,100*box.added/box.new)
+                if box.added*2>box.new {addition=true}
+            }
+        }
+        if loss {result.reason="loss"}
+        else if addition {result.reason="new_contour"}
+        else if result.reference<40 || supported != review {result.reason="sparse"}
+        else {result.reason="visible"}
+        return result
+    }
+}
