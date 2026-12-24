@@ -351,9 +351,12 @@ final class VerifiedDotMonitor: @unchecked Sendable {
         // Directed Sobel matching within one sample and 45 degrees. Look
         // separately for lost and added contours. Lower contrast pairs
         // use hysteresis on this resampled view. A lone changed sample can
-        // affect eight Sobel neighbors, so require more in one local window.
+        // affect eight Sobel neighbors, so require more in one connected contour.
         private static func peakMissing(_ a:[SIMD2<Int>],_ b:[SIMD2<Int>])->Int {
-            var sums=[Int](repeating:0,count:42*42)
+            // Scattered mismatches in the same window need not be part of
+            // one contour. Count only connected edge samples. Leave the
+            // one-sample border unmarked so every neighbor is in bounds.
+            var mask=[Bool](repeating:false,count:43*43)
             @inline(__always) func lost(_ k:Int)->Int {
                 let v=a[k],strength=abs(v.x)+abs(v.y)
                 guard strength>=80 else {return 0}
@@ -366,17 +369,27 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                 }}
                 return 1
             }
-            var peak=0
-            for j in 1...41 {
-                var row=0
-                for i in 1...41 {
-                    row+=lost(j*43+i)
-                    let t=j*42+i
-                    sums[t]=sums[t-42]+row
-                    if i>=8 && j>=8 {
-                        peak=max(peak,sums[t]-sums[t-8]-sums[t-336]+sums[t-344])
-                    }
+            var count=0
+            for j in 1...41 {for i in 1...41 {
+                let k=j*43+i
+                if lost(k)>0 {mask[k]=true;count+=1}
+            }}
+            guard count>0 else {return 0}
+            var peak=0,queue=[Int]()
+            for k in mask.indices where mask[k] {
+                mask[k]=false
+                queue.removeAll(keepingCapacity:true)
+                queue.append(k)
+                var cursor=0
+                while cursor<queue.count {
+                    let site=queue[cursor]
+                    cursor+=1
+                    for j in -1...1 {for i in -1...1 {
+                        let n=site+j*43+i
+                        if mask[n] {mask[n]=false;queue.append(n)}
+                    }}
                 }
+                peak=max(peak,queue.count)
             }
             return peak
         }
