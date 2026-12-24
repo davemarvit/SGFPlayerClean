@@ -484,3 +484,145 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
             changed:changed,boardMean:Double(wood)/Double(centers.count*64),veto:veto,outside:outside,perimeter:separated,boardPeak:boardPeak)
     }
 }
+
+extension StationaryPixels {
+    // A difference at the perimeter starts a search. Only a connected
+    // change onto the wood can supply evidence for a new outline.
+    struct EntryEvidence {
+        var breaks=0,regions=0,area=0,edges=0,lost=0,peakLoss=0
+        var reason="quiet"
+        var clear:Bool {reason=="quiet" || reason=="visible"}
+    }
+
+    func entryEvidence(from base:StationaryPixels,grid:BoardCalibration,boundary:HandBoardBoundary)->EntryEvidence {
+        var result=EntryEvidence()
+        guard grid.size==boundary.size,boundary.vertices.count==4,
+              width==base.width,height==base.height else {result.reason="geometry";return result}
+        let corners=boundary.vertices.map { point -> (Double,Double) in
+            let p=grid.point(col:point.x,row:point.y)
+            return (p.x*Double(width-1),p.y*Double(height-1))
+        }
+        guard corners.allSatisfy({$0.0>=10 && $0.0<Double(width-10) && $0.1>=10 && $0.1<Double(height-10)}) else {
+            result.reason="projection";return result
+        }
+        let w=width
+        @inline(__always) func change(_ i:Int)->Int {
+            let k=i*4
+            return abs(Int(bytes[k])-Int(base.bytes[k])) +
+                abs(Int(bytes[k+1])-Int(base.bytes[k+1])) +
+                abs(Int(bytes[k+2])-Int(base.bytes[k+2]))
+        }
+        var normals=[(Double,Double,Double)](),seeds=[Int]()
+        var spacing=0.0
+        for side in 0..<4 {
+            let a=corners[side],b=corners[(side+1)%4]
+            let length=hypot(b.0-a.0,b.1-a.1)
+            guard length.isFinite,length>=100,length<2400 else {
+                result.reason="projection";return result
+            }
+            spacing+=length
+            let dx=(b.0-a.0)/length,dy=(b.1-a.1)/length
+            let nx = -dy,ny=dx
+            let c=corners[(side+2)%4]
+            guard (c.0-a.0)*nx+(c.1-a.1)*ny>10 else {result.reason="geometry";return result}
+            normals.append((nx,ny,-nx*a.0-ny*a.1))
+            // Four consecutive camera positions with a change on both sides.
+            var run=0
+            for t in 0..<Int(length.rounded(.up)) {
+                let x=a.0+Double(t)*dx,y=a.1+Double(t)*dy
+                var inside=0,outside=0
+                for k in 1...4 {
+                    let u=Double(k)*nx,v=Double(k)*ny
+                    inside+=change(Int((y+v).rounded())*w+Int((x+u).rounded()))
+                    outside+=change(Int((y-v).rounded())*w+Int((x-u).rounded()))
+                }
+                run=min(inside,outside)>=240 ? run+1:0
+                if run>=4 {
+                    if run==4 {result.breaks+=1}
+                    for k in 1...4 {
+                        let i=Int((y+Double(k)*ny).rounded())*w+Int((x+Double(k)*nx).rounded())
+                        if change(i)>=60 {seeds.append(i);break}
+                    }
+                }
+            }
+        }
+        guard !seeds.isEmpty else {return result}
+        // Adjacent overlapping windows approximately one intersection apart
+        // in size. Use the old edge population as denominator. Extra shadow
+        // contours cannot count as lost grid detail.
+        let step=max(8,Int((spacing/(8*Double(max(1,grid.size)))).rounded()))
+        let cols=w/step+3
+        let capacity=cols*(height/step+3)
+        var seen=[UInt8](repeating:0,count:count)
+        var windows=[(samples:Int,edges:Int,lost:Int)](repeating:(0,0,0),count:capacity)
+        var used=[Int]()
+        @inline(__always) func gradient(_ image:StationaryPixels,_ i:Int)->(Int,Int) {
+            let a=image[i-w-1],b=image[i-w+1],c=image[i+w-1],d=image[i+w+1]
+            return ((b-a)+(d-c)+2*(image[i+1]-image[i-1]),
+                    (c-a)+(d-b)+2*(image[i+w]-image[i-w]))
+        }
+        @inline(__always) func retained(_ i:Int,_ x:Int,_ y:Int)->Bool {
+            for r in -1...1 {for c in -1...1 {
+                let (u,v)=gradient(self,i+r*w+c)
+                if abs(u)+abs(v)>=100 && x*u+y*v>0 && abs(x*v-y*u)<=x*u+y*v {return true}
+            }}
+            return false
+        }
+        var queue=[Int]()
+        let offsets=[-w-1,-w,-w+1,-1,1,w-1,w,w+1]
+        for start in seeds where seen[start]==0 {
+            queue.removeAll(keepingCapacity:true)
+            queue.append(start);seen[start]=1
+            var cursor=0,edgeCount=0,loss=0
+            while cursor<queue.count {
+                let i=queue[cursor];cursor+=1
+                let x=i%w,y=i/w
+                guard x>=3,x<w-3,y>=3,y<height-3 else {result.reason="clipped";return result}
+                if !normals.allSatisfy({$0.0*Double(x)+$0.1*Double(y)+$0.2 >= -0.5}) {continue}
+                result.area+=1
+                // Bounded work. A broad or unresolved change goes to the
+                // existing full assessment, never to the clear path.
+                if result.area>32768 {result.reason="extent";return result}
+                let (gx,gy)=gradient(base,i)
+                let edge=abs(gx)+abs(gy)>=140
+                let lost=edge && !retained(i,gx,gy)
+                if edge {edgeCount+=1}
+                if lost {loss+=1}
+                let cell=(y/step)*cols+x/step
+                for index in [cell,cell+1,cell+cols,cell+cols+1] {
+                    if windows[index].samples==0 {used.append(index)}
+                    windows[index].samples+=1
+                    if edge {windows[index].edges+=1}
+                    if lost {windows[index].lost+=1}
+                }
+                // Cross single-pixel holes. Only originally changed pixels
+                // contribute area or gradients. Do not pool separate regions.
+                for offset in offsets {
+                    let j=i+offset
+                    if seen[j]==0 {
+                        if change(j)>=60 {seen[j]=1;queue.append(j);continue}
+                        seen[j]=2
+                    }
+                    if seen[j]==2 && seen[j+offset]==0 && change(j+offset)>=60 {
+                        seen[j+offset]=1;queue.append(j+offset)
+                    }
+                }
+            }
+            result.regions+=1;result.edges+=edgeCount;result.lost+=loss
+            for index in used {
+                let v=windows[index]
+                if v.samples>=step*step && v.edges>=max(20,step*2) {
+                    result.peakLoss=max(result.peakLoss,100*v.lost/v.edges)
+                }
+                windows[index]=(0,0,0)
+            }
+            used.removeAll(keepingCapacity:true)
+            if result.peakLoss>=75 {result.reason="edge_loss";return result}
+            if queue.count>=step*step && (edgeCount<step || loss*3>=edgeCount) {
+                result.reason="uncertain";return result
+            }
+        }
+        result.reason="visible"
+        return result
+    }
+}

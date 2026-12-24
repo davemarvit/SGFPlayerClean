@@ -80,6 +80,11 @@ struct StationaryScene {
         self.revision=revision;self.sequence=sequence;self.image=image;self.rim=rim
     }
 
+    func entryEvidence(_ current:StationaryPixels,boundary:HandBoardBoundary)->StationaryPixels.EntryEvidence? {
+        guard sequence != nil,let (base,_)=direct else {return nil}
+        return current.entryEvidence(from:base,grid:grid,boundary:boundary)
+    }
+
     // No new reference or second exposure. A compact component must retain
     // local structure in the same camera coordinates as the verified cue.
     func checkOutline(_ current:StationaryPixels,frame:HandOutlineFrame,indices:[Int],darkEdge:Bool=false)->String? {

@@ -149,6 +149,7 @@ struct HandOutlineTracker {
         var detail:(([Int])->Bool)?=nil
         var darkDetail:(([Int])->Bool)?=nil
         var report:((String)->Void)?=nil
+        var inspectEntry:(([[Int]])->Bool)?=nil
     }
     // A solid crossing of the physical rim usually needs current fitted stone
     // masks. During a stationary cue we can instead inspect the original wood
@@ -161,9 +162,10 @@ struct HandOutlineTracker {
               background.pixels.count==frame.pixels.count else {return .required}
         let unmasked=foreground(frame,background:background,direction:nil,whiteStones:[])
         let interior=components(unmasked.core,core:unmasked.core,frame:frame).filter(\.coreInside)
-        guard interior.contains(where:{component in
+        let crossings=interior.filter {component in
             (0..<4).contains {hasSolidExteriorCore(component,frame:frame,edge:$0)}
-        }) else {return .unnecessary}
+        }
+        guard !crossings.isEmpty else {return .unnecessary}
         guard let recheck else {return .required}
         func refuse(_ reason:String)->StoneMaskAssessment {recheck.report?(reason);return .required}
         guard let lastTime,source=="cameraPresentation",lastTime==references.last?.time,
@@ -176,6 +178,14 @@ struct HandOutlineTracker {
             stationaryCore:recheck.detail == nil ? nil:unmasked.core,darkDetail:recheck.darkDetail,
             report:{failure=$0}) else {return refuse(failure)}
         guard !darkRimCrossing(frame,background:background) else {return refuse("dark_rim")}
+        // The fixed, registered camera pair can resolve the entire perimeter
+        // on this exposure. Only crossing groups may be marked reviewed.
+        // An independent change still goes through the scene and stone paths.
+        if let inspect=recheck.inspectEntry {
+            guard inspect(crossings.map { $0.indices }) else {return refuse("entry")}
+            return recheck.withinBudget(lastTime) ? .verifiedTexture : refuse("expired")
+        }
+        // Legacy sampling without a registered camera pair.
         // Also check disconnected interior change. A separate component must
         // not borrow proof of visible wood from the first crossing.
         for component in interior {

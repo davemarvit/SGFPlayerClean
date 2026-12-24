@@ -1072,6 +1072,7 @@ final class CameraAnalysisPipeline {
         var outlineReason="state"
         var detailReason=""
         var checkedComponents=[[Int]]()
+        var entryMetrics=[String:Double]()
         var recheckedPreviousClearCapture:Double?
         func withinTextureRecheckBudget(_ previousClearCapture:Double)->Bool {
             let now=ProcessInfo.processInfo.systemUptime
@@ -1176,7 +1177,20 @@ final class CameraAnalysisPipeline {
                         return false
                     }
                     return true
-                },report:{outlineReason=$0})
+                },report:{outlineReason=$0},inspectEntry:{ groups in
+                    guard let direct,let scene=inspection?.scene,
+                          let evidence=scene.entryEvidence(direct,boundary:boundary) else {
+                        detailReason="entry_unavailable";return false
+                    }
+                    detailReason="entry_"+evidence.reason
+                    entryMetrics=["entryBreaks":Double(evidence.breaks),"entryRegions":Double(evidence.regions),
+                        "entryPixels":Double(evidence.area),"entryEdges":Double(evidence.edges),
+                        "entryLost":Double(evidence.lost),"entryPeakLoss":Double(evidence.peakLoss),
+                        "entryReference":Double(scene.frameID)]
+                    guard evidence.clear else {return false}
+                    checkedComponents=groups
+                    return true
+                })
             }
             switch input.handTracking.assessStoneMasks(sample,recheck:recheck) {
             case .unnecessary:
@@ -1205,7 +1219,7 @@ final class CameraAnalysisPipeline {
             PhysicalLatencyTrace.shared?.record("camera_outline_assessment",
                 fields:input.traceFields.merging(["reason":heartbeat ? heartbeatDetail:outlineReason,
                     "detail":detailReason],uniquingKeysWith:{$1}),
-                metrics:["componentsPassed":Double(checkedComponents.count)])
+                metrics:entryMetrics.merging(["componentsPassed":Double(checkedComponents.count)],uniquingKeysWith:{$1}))
         }
         // Log before full detection so the cause survives a later pixel timeout.
         if concurrentPose,CameraStageTiming.enabled {
