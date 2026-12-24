@@ -60,11 +60,17 @@ import ImageIO
                     precondition(mask.touches(y*w+x,side:n)==hit)
                 }}
             }
-            func patch(x:Int=0,y:Int=0,width:Int=0,height:Int=0,b:Int=0,g:Int=0,r:Int=0)->StationaryPixels {
+            func patch(x:Int=0,y:Int=0,width:Int=0,height:Int=0,b:Int=0,g:Int=0,r:Int=0,rim:Int?=nil)->StationaryPixels {
                 var data=Data(repeating:127,count:1920*1080*4)
                 data.withUnsafeMutableBytes { buffer in
                     let a=buffer.bindMemory(to:UInt8.self)
                     for i in stride(from:3,to:a.count,by:4) {a[i]=255}
+                    if let rim {
+                        for j in rim-14...rim {for i in 478...606 {
+                            let k=(j*1920+i)*4
+                            for c in 0...2 {a[k+c]=200}
+                        }}
+                    }
                     for j in y..<y+height {for i in x..<x+width {
                         let k=(j*1920+i)*4
                         a[k]=UInt8(127+b);a[k+1]=UInt8(127+g);a[k+2]=UInt8(127+r)
@@ -119,6 +125,24 @@ import ImageIO
             check(measured(patch(x:512,y:896,width:64,height:48,r:34)).changed,"Strong exterior change")
             check(measured(patch(x:512,y:880,width:32,height:32,g:37)).changed,"Compact edge change")
             check(measured(patch(width:1920,height:1080,b:9)).changed,"Whole image independent")
+            // A visible boundary at 891 lies within the uncertainty
+            // margin of the changed tile at 896. Only continuous stationarity
+            // on the inner strip distinguishes this from an intrusion.
+            let rimGrid=BoardCalibration(size:19,corners:grid.corners.map {
+                ImagePoint(x:$0.x,y:$0.y+9/1079.0)
+            })!
+            let rim=StationaryPixels.Perimeter(grid:rimGrid,boundary:boundary)
+            let anchor=patch(rim:891)
+            let face=patch(x:512,y:896,width:64,height:48,b:26,rim:891)
+            let candidate=56*w+32
+            check(!rim.exterior(candidate),"Inside the calibration margin")
+            check(rim.beyondVisibleEdge(candidate,from:anchor,to:face),"Verified face beyond stable edge")
+            check(!face.difference(anchor,centers:region,footprint:footprint,perimeter:rim).changed,"Face only")
+            check(!rim.beyondVisibleEdge(candidate,from:unchanged,to:table),"Unmeasured boundary")
+            check(!rim.beyondVisibleEdge(candidate,from:anchor,to:patch(rim:894)),"Edge shift")
+            check(!rim.beyondVisibleEdge(candidate,from:anchor,to:patch(x:513,y:884,width:12,height:5,r:30,rim:891)),"Interior change")
+            check(!rim.beyondVisibleEdge(candidate,from:anchor,to:patch(x:516,y:885,width:4,height:20,rim:891)),"Rim break")
+            check(!rim.beyondVisibleEdge(candidate-w,from:anchor,to:face),"Projected surface remains guarded")
             check(!perimeter.exterior(-1) && !perimeter.exterior(w*h),"Bad tile index")
             check(!changed(patch(x:512,y:192,width:64,height:64,b:18)),"Original exact threshold")
         }

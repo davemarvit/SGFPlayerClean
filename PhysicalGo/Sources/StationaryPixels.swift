@@ -322,6 +322,89 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
             // All four corners must be beyond the same edge and margin.
             return possible != 0
         }
+
+        // A tile inside the calibration margin is normally part of the
+        // surface. It can be excluded only beyond a measured, continuous
+        // edge in BOTH views, with the inside strip still visible. This
+        // does not move the calibration or change the hand boundary.
+        func beyondVisibleEdge(_ tile:Int,from base:StationaryPixels,to current:StationaryPixels)->Bool {
+            guard grid.size==boundary.size,(0..<8040).contains(tile) else {return false}
+            let x=tile%120*16,y=tile/120*16
+            let center=grid.point(col:Double(grid.size-1)/2,row:Double(grid.size-1)/2)
+            for edge in 0..<4 {
+                let a=boundary.vertices[edge],b=boundary.vertices[(edge+1)%4]
+                let p=grid.point(col:a.x,row:a.y),q=grid.point(col:b.x,row:b.y)
+                let dx=(q.x-p.x)*1919,dy=(q.y-p.y)*1079
+                guard dx.isFinite,dy.isFinite,hypot(dx,dy)>16,
+                      (0...1).contains(p.x),(0...1).contains(p.y),
+                      (0...1).contains(q.x),(0...1).contains(q.y),
+                      dx*(center.y-p.y)*1079-dy*(center.x-p.x)*1919>0 else {return false}
+                // Scan along the dominant axis. The quadrilateral is wound
+                // clockwise in camera coordinates. Normal points OUT.
+                let horizontal=abs(dx)>=abs(dy)
+                let along=horizontal ? x:y,across=horizontal ? y:x
+                let origin=horizontal ? p.x*1919:p.y*1079
+                let span=horizontal ? dx:dy
+                let normal=horizontal ? (dx>0 ? -1:1):(dy>0 ? 1:-1)
+                let start=horizontal ? p.y*1079:p.x*1919
+                let rise=horizontal ? dy:dx
+                let limit=horizontal ? 1080:1920
+                let nearest=normal>0 ? across:across+15
+                // Never extrapolate across corners. Check both ends of the
+                // tile against the projected edge before reading any pixels.
+                let first=(Double(along)-origin)/span,last=(Double(along+15)-origin)/span
+                guard min(first,last)>0,max(first,last)<1 else {continue}
+                let d0=(Double(nearest)-start-rise*first)*Double(normal)
+                let d1=(Double(nearest)-start-rise*last)*Double(normal)
+                guard min(d0,d1)>=3,min(d0,d1)<=16 else {continue}
+                var polarity=0
+                for group in stride(from:along,to:along+16,by:4) {
+                    var indices=[Int]()
+                    for t in group..<group+4 {
+                        let predicted=start+rise*((Double(t)-origin)/span)
+                        guard predicted>=12,predicted<Double(limit-12) else {return false}
+                        let n=Int(predicted.rounded())
+                        indices.append(horizontal ? n*1920+t:t*1920+n)
+                    }
+                    let step=horizontal ? normal*1920:normal
+                    func transition(_ pixels:StationaryPixels)->(Int,Int) {
+                        var best=0,offset=0
+                        for k in -4...4 {
+                            var contrast=0
+                            for i in indices {
+                                contrast+=pixels[i+k*step]-pixels[i+(k+1)*step]
+                            }
+                            if abs(contrast)>abs(best) {best=contrast;offset=k}
+                        }
+                        return (offset,best)
+                    }
+                    let (before,c0)=transition(base), (now,c1)=transition(current)
+                    guard abs(before-now)<=1,abs(c0)>=4*24,abs(c1)>=4*24,c0*c1>0,
+                          polarity==0 || polarity*c0>0 else {return false}
+                    polarity=c0
+                    for i in indices {
+                        let n=horizontal ? i/1920:i%1920
+                        guard (nearest-n)*normal-max(before,now)>=3 else {return false}
+                        // A changed finger-width band reaching onto the wood
+                        // must not be explained away by a strong rim.
+                        var sum=0
+                        for k in 2...7 {
+                            let j=(i+(min(before,now)-k)*step)*4
+                            var delta=0
+                            for c in 0..<3 {
+                                delta=max(delta,abs(Int(base.bytes[j+c])-Int(current.bytes[j+c])))
+                            }
+                            guard delta<=36 else {return false}
+                            sum+=delta
+                        }
+                        guard sum<=6*18 else {return false}
+                    }
+                }
+                return true
+            }
+            return false
+        }
+
     }
     // Read samples directly in each 16x16 tile across the whole view.
     // Check all color channels to retain changes of hue at the same brightness.
@@ -379,7 +462,11 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
                                 for row in 0..<4 {for col in 0..<4 {
                                     let k=i-row*columns-col
                                     allMax=max(allMax,sums[k])
-                                    if !perimeter.exterior(k) {boardMax=max(boardMax,sums[k])}
+                                    if !perimeter.exterior(k) {
+                                        if sums[k]>18*64 && sums[k]<=52*64 &&
+                                            perimeter.beyondVisibleEdge(k,from:base,to:self) {continue}
+                                        boardMax=max(boardMax,sums[k])
+                                    }
                                 }}
                                 if separated==nil {boardPeak=Double(boardMax)/64}
                                 blocked=boardMax>18*64 || allMax>52*64
