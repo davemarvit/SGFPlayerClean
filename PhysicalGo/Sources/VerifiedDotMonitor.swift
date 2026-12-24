@@ -99,7 +99,14 @@ final class VerifiedDotMonitor: @unchecked Sendable {
         guard let verified,let base,frame.frameID>verified.id,
               (0...5).contains(frame.capturedAtUptime-verified.capturedAt),
               let scores=base.patch.compare(patch) else {return nil}
+        // The optional recorder receives only the already sampled pair. No
+        // compression or file access on the camera or guidance queues.
+        if scores.changed || scores.isolatedChroma {
+            Self.saveComparison(base, sample, scope:current, scores:scores)
+        }
         PhysicalLatencyTrace.shared?.record("verified_dot_comparison",fields:[
+            "centroidShift":String(scores.centroidShift),"surfaceLuma":String(scores.surfaceLuma),
+            "coreResult":scores.coreResult,"isolatedChroma":String(scores.isolatedChroma),
             "sequence":String(current.sequence),"streamEpoch":current.epoch.uuidString,
             "referenceFrame":String(verified.id),"frameID":String(frame.frameID),
             "blueDecision":scores.decision,"changed":String(scores.changed),"isolatedBlue":String(scores.isolatedBlue),
@@ -143,6 +150,37 @@ final class VerifiedDotMonitor: @unchecked Sendable {
         lock.lock();defer {lock.unlock()}
         return expected != nil && scope==expected && verified != nil && verified==proof &&
             steady.contains {$0.capturedAtUptime==capturedAt}
+    }
+
+    // Only explicitly instrumented sessions save crops. Never use this
+    // directory as an input to a safety decision. Bound work and file count.
+    private static let pairWriter=DispatchQueue(label:"PhysicalGo.DotEvidence",qos:.utility)
+    private static let pairSlot=DispatchSemaphore(value:2)
+    private static var savedStops=0, savedSteady=0 // pairWriter only
+    private static let savePairs=ProcessInfo.processInfo.environment["PHYSICAL_GO_SAVE_DOT_PAIRS"]=="1"
+    private static func saveComparison(_ a:Sample,_ b:Sample,scope:Scope,scores:Patch.Scores) {
+        guard savePairs,pairSlot.wait(timeout:.now()) == .success else{return}
+        pairWriter.async {
+            defer {pairSlot.signal()}
+            guard scores.changed ? savedStops<8 : savedSteady<8 else{return}
+            let directory=CaptureFolders.root.appendingPathComponent("Calibration",isDirectory:true)
+            let name="DotPair-\(scope.epoch.uuidString)-\(scope.sequence)-\(a.frame.frameID)-\(b.frame.frameID).json"
+            do {
+                try CaptureFolders.prepareDirectory(directory)
+                let entry:[String:Any]=["schema":1,"format":"RGBA8","side":Patch.side,
+                    "epoch":scope.epoch.uuidString,"sequence":scope.sequence,"reference":a.frame.frameID,
+                    "current":b.frame.frameID,"referenceTime":a.frame.capturedAtUptime,"currentTime":b.frame.capturedAtUptime,
+                    "old":Data(a.patch.bytes).base64EncodedString(),"new":Data(b.patch.bytes).base64EncodedString(),
+                    "changed":scores.changed,"reason":scores.decision,"core":scores.coreResult,
+                    "centroidShift":scores.centroidShift,"surfaceLuma":scores.surfaceLuma,
+                    "peakX":scores.peakX,"peakY":scores.peakY]
+                let data=try JSONSerialization.data(withJSONObject:entry,options:[.sortedKeys])
+                try data.write(to:directory.appendingPathComponent(name),options:.withoutOverwriting)
+                if scores.changed {savedStops+=1} else {savedSteady+=1}
+            } catch {
+                PhysicalLatencyTrace.shared?.record("dot_pair_write_failed")
+            }
+        }
     }
 
     /// A fixed sampling density in local grid units makes the comparison
@@ -199,30 +237,33 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             let local:Float,broad:Float,noise:Float
             var peakX=0,peakY=0
             var peak=RGB.zero
-            var isolatedBlue=false
+            var isolatedChroma=false
+            var isolatedBlue:Bool {isolatedChroma && maxRG<22} // historical trace
+            var centroidShift:Float = -1, surfaceLuma:Float = -1
+            var coreResult="unmeasured"
             var decision="belowThreshold"
             var crossings=0, stableBorder=0
             var maxRG:Float=0, ambient:Float=0, overlap:Float=0, shape:Float=0, fringe:Float=0
             var radius:Float=0,fringePeak:Float=0,fringeDelta:Float=0,ratio:Float=0,delta:Float=0
             var outliers=0,fringeCount=0,attached=false,weak=false,fringeFraction:Float=0
-            var changed:Bool {broad>=max(25,noise*4) || (local>=max(38,noise*5) && !isolatedBlue)}
+            var changed:Bool {broad>=max(25,noise*4) || (local>=max(38,noise*5) && !isolatedChroma)}
         }
 
         // This is a veto check on an already verified lit pair, never a way
         // to find a target. Only a strong, compact white core in BOTH crops
-        // can explain a remote blue fluctuation. Dim and colored returns
+        // can explain a remote color fluctuation. Dim and colored returns
         // retain the ordinary stop. All coordinates use the same frozen grid.
         private func sameCore(_ next:Patch,changes:[SIMD2<Int>],scores:inout Scores)->Bool {
             var a=RGB.zero,b=RGB.zero
             var shared:Float=0
             var points=[(pt:SIMD2<Float>,u:Float,v:Float,peak:Float,delta:Float)]()
-            scores.decision="coreContact"
+            var contact=false
             for j in -20...20 {for i in -20...20 where i*i+j*j<=400 {
                 let old=rgb(i,j),new=next.rgb(i,j)
                 let u=max(0,min(old.x,old.y,old.z)-185)
                 let v=max(0,min(new.x,new.y,new.z)-185)
                 if u==0 && v==0 {continue}
-                if changes.contains(where:{abs(i-$0.x)<=3 && abs(j-$0.y)<=3}) {return false}
+                if changes.contains(where:{abs(i-$0.x)<=3 && abs(j-$0.y)<=3}) {contact=true}
                 let pt=RGB(Float(i),Float(j),1)
                 a+=pt*u;b+=pt*v;shared+=min(u,v)
                 points.append((SIMD2(pt.x,pt.y),u,v,max(Self.magnitude(old),Self.magnitude(new)),Self.magnitude(old-new)))
@@ -232,6 +273,8 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             guard min(a.z,b.z)>=900 else {return false}
             let old=SIMD2(a.x,a.y)/a.z,new=SIMD2(b.x,b.y)/b.z
             func square(_ v:SIMD2<Float>)->Float {v.x*v.x+v.y*v.y}
+            scores.centroidShift=sqrt(square(old-new))
+            if contact {scores.decision="coreContact";return false}
             scores.decision="corePosition"
             guard square(old)<=144,square(new)<=144,square(old-new)<=0.25 else {return false}
             // Keep the optical reference fixed. A mild change of gain can
@@ -348,7 +391,8 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             var peak=RGB.zero,peakX=0,peakY=0
             var maxRG:Float=0
             var crossings=[SIMD2<Int>]()
-            var blueSign:Float=0,uniformSign=true
+            var firstColor=RGB.zero,consistentColor=true
+            var secondary=[SIMD2<Int>]()
             var changes=[Float]()
             // A compact change (covered or displaced light) and a broader one
             // (a different reflecting surface) are independent reasons to stop.
@@ -361,9 +405,15 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                     let residual=delta/25-light
                     let change=Self.magnitude(residual)
                     maxRG=max(maxRG,abs(residual.x),abs(residual.y))
+                    // Retain independent red/green alarms elsewhere. A
+                    // material color change can be explained only locally.
+                    if change>=38 || max(abs(residual.x),abs(residual.y))>=22 {
+                        secondary.append(SIMD2(x,y))
+                    }
                     if change>=38 {
-                        if crossings.isEmpty {blueSign=residual.z}
-                        if residual.z*blueSign<=0 {uniformSign=false}
+                        if crossings.isEmpty {firstColor=residual}
+                        let product=firstColor*residual
+                        if product.x+product.y+product.z<=0 {consistentColor=false}
                         crossings.append(SIMD2(x,y))
                     }
                     if change>local {local=change;peak=residual;peakX=x;peakY=y}
@@ -379,15 +429,37 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             scores.maxRG=maxRG
             scores.ambient=Self.magnitude(light)
             guard scores.changed else {return scores}
+            // Separate two questions on the same exposure. Did the
+            // verified spot stay put? Did the surrounding surface change?
+            // Never infer stability from a centroid alone: a symmetric
+            // eclipse or a split can leave its first moment unchanged.
+            let stable=sameCore(next,changes:crossings,scores:&scores)
+            scores.coreResult=stable ? "steady":scores.decision
             if local>=52 {scores.decision="strong"}
+            else if !stable {return scores}
             else if scores.broad>=9 {scores.decision="broad"}
             else if noise>=8 {scores.decision="noise"}
-            else if maxRG>=22 {scores.decision="redGreen"}
             else if scores.ambient>=12 {scores.decision="ambient"}
-            else if !uniformSign {scores.decision="mixedSign"}
+            else if !consistentColor {scores.decision="mixedSign"}
             else if !Self.oneRegion(crossings) {scores.decision="region"}
             else if crossings.contains(where:{$0.x*$0.x+$0.y*$0.y<100}) {scores.decision="nearTarget"}
-            else if sameCore(next,changes:crossings,scores:&scores) {
+            else {
+                // Every material residual must belong to this one remote
+                // footprint. Require low absolute luma difference, including
+                // opposite-signed edges that cancel in a window average.
+                scores.surfaceLuma=0
+                for site in secondary {
+                    guard crossings.contains(where:{abs(site.x-$0.x)<=4 && abs(site.y-$0.y)<=4}) else {
+                        scores.decision="separateChange";return scores
+                    }
+                    var total:Float=0
+                    for y in (site.y-2)...(site.y+2) {for x in (site.x-2)...(site.x+2) {
+                        let c=next.rgb(x,y)-rgb(x,y)-light
+                        total+=abs(0.299*c.x + 0.587*c.y + 0.114*c.z)
+                    }}
+                    scores.surfaceLuma=max(scores.surfaceLuma,total/25)
+                }
+                guard scores.surfaceLuma<8 else {scores.decision="surfaceLuma";return scores}
                 scores.decision="brightFootprint"
                 for site in crossings {
                     for j in (site.y-3)...(site.y+3) {for i in (site.x-3)...(site.x+3) {
@@ -405,7 +477,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                         scores.decision="brightFootprint"
                     }}
                 }
-                scores.isolatedBlue=true
+                scores.isolatedChroma=true
                 scores.decision=scores.fringe>0 ? "steadyFringe":(scores.overlap<0.90 ? "steadyShape":"steadyCore")
             }
             return scores
