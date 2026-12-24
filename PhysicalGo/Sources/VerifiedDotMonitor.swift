@@ -110,7 +110,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             "sequence":String(current.sequence),"streamEpoch":current.epoch.uuidString,
             "referenceFrame":String(verified.id),"frameID":String(frame.frameID),
             "blueDecision":scores.decision,"changed":String(scores.changed),"isolatedBlue":String(scores.isolatedBlue),
-            "edgePolicy":"supportedContours","supportedOld":String(scores.supportedOld),
+            "edgePolicy":"outlineOrBoundary","supportedOld":String(scores.supportedOld),
             "supportedNew":String(scores.supportedNew),"missingOld":String(scores.missingOld),
             "missingNew":String(scores.missingNew),"lostEdges":String(scores.lostEdges),
             "addedEdges":String(scores.addedEdges)],metrics:["captureUptime":frame.capturedAtUptime,
@@ -400,35 +400,33 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             }
             return peak
         }
-        // Adjacent Sobel responses share most of their pixels. On an
-        // otherwise quiet, directly verified pair, look for independent
-        // support within each component. Two strong edges suffice. Also
-        // retain weak features with opposite faces (a ridge or outline).
-        // A separation of three samples gives disjoint 3x3 kernels.
+        // The sensitive map requests review. An edge-only change on a
+        // directly steady, otherwise quiet pair needs object-scale support.
+        // Two nearby opposite responses can be a thin line. Look for
+        // opposite faces on BOTH axes spanning at least the 5x5 sampling
+        // window, with consistent polarity (bright inside or dark inside).
+        // An open boundary can independently qualify using only the strong
+        // band, over at least a quarter of the 40-sample intersection pitch.
         private static func structuralSupport(_ sites:[Int],_ field:[SIMD2<Int>])->Bool {
             guard sites.count>8 else {return false}
-            // Bounds for strong samples and each signed dominant axis.
-            // Compare opposite faces only within the same component.
-            var boxes=[SIMD4<Int>](repeating:SIMD4(43,43,-1,-1),count:5)
+            var lo=SIMD4<Int>(repeating:43),hi=SIMD4<Int>(repeating:-1)
+            var strong=0,left=43,right = -1,top=43,bottom = -1
             for k in sites {
                 let g=field[k],x=k%43,y=k/43
-                let face=abs(g.x)>=abs(g.y) ? (g.x>0 ? 0:1):(g.y>0 ? 2:3)
-                func extend(_ i:Int) {
-                    let b=boxes[i]
-                    boxes[i]=SIMD4(min(b.x,x),min(b.y,y),max(b.z,x),max(b.w,y))
-                }
-                func separate(_ i:Int)->Bool {
-                    let b=boxes[i]
-                    return x-b.x>=3 || y-b.y>=3 || b.z-x>=3 || b.w-y>=3
-                }
+                let horizontal=abs(g.x)>=abs(g.y)
+                let face=horizontal ? (g.x>0 ? 0:1):(g.y>0 ? 2:3)
+                let location=horizontal ? x:y
+                lo[face]=min(lo[face],location)
+                hi[face]=max(hi[face],location)
                 if abs(g.x)+abs(g.y)>=140 {
-                    if separate(4) {return true}
-                    extend(4)
+                    strong+=1
+                    left=min(left,x);right=max(right,x)
+                    top=min(top,y);bottom=max(bottom,y)
                 }
-                if separate(face ^ 1) {return true}
-                extend(face)
             }
-            return false
+            let bright=hi[1]-lo[0]>=4 && hi[3]-lo[2]>=4
+            let dark=hi[0]-lo[1]>=4 && hi[2]-lo[3]>=4
+            return bright || dark || (strong>8 && max(right-left,bottom-top)>=10)
         }
         func compare(_ next:Patch)->Scores? {
             guard width==next.width,height==next.height,rect==next.rect else {return nil}
