@@ -110,9 +110,9 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             "sequence":String(current.sequence),"streamEpoch":current.epoch.uuidString,
             "referenceFrame":String(verified.id),"frameID":String(frame.frameID),
             "blueDecision":scores.decision,"changed":String(scores.changed),"isolatedBlue":String(scores.isolatedBlue),
-            "fringeAttached":String(scores.attached),"fringeWeak":String(scores.weak)],metrics:["captureUptime":frame.capturedAtUptime,
+            "edgePolicy":"diagnostic"],metrics:["captureUptime":frame.capturedAtUptime,
             "local":Double(scores.local),"broad":Double(scores.broad),"noise":Double(scores.noise),
-            "crossings":Double(scores.crossings),"stableBorder":Double(scores.stableBorder),"maxRG":Double(scores.maxRG),"ambient":Double(scores.ambient),
+            "crossings":Double(scores.crossings),"maxRG":Double(scores.maxRG),"ambient":Double(scores.ambient),
             "coreOverlap":Double(scores.overlap),"shapeOverlap":Double(scores.shape),"fringeMass":Double(scores.fringe),
             "fringeRadius":Double(scores.radius),"fringePeak":Double(scores.fringePeak),
             "fringeCount":Double(scores.fringeCount),"fringeFraction":Double(scores.fringeFraction),
@@ -242,10 +242,10 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             var centroidShift:Float = -1, surfaceLuma:Float = -1
             var coreResult="unmeasured"
             var decision="belowThreshold"
-            var crossings=0, stableBorder=0
+            var crossings=0
             var maxRG:Float=0, ambient:Float=0, overlap:Float=0, shape:Float=0, fringe:Float=0
             var radius:Float=0,fringePeak:Float=0,fringeDelta:Float=0,ratio:Float=0,delta:Float=0
-            var outliers=0,fringeCount=0,attached=false,weak=false,fringeFraction:Float=0
+            var outliers=0,fringeCount=0,fringeFraction:Float=0
             var changed:Bool {broad>=max(25,noise*4) || (local>=max(38,noise*5) && !isolatedChroma)}
         }
 
@@ -281,78 +281,23 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             // the footprint intersection nor its normalization gates light.
             scores.overlap=shared/max(a.z,b.z)
             scores.ratio=min(a.z,b.z)/max(a.z,b.z)
-            var fringeCount=0,uncertain=false
-            var compact=true,weak=true,attached=true
+            // In a verified stationary hold, changes in edge brightness
+            // and relative gain do not by themselves change the indicated
+            // intersection. Record them without creating a second veto.
             for p in points {
                 scores.shape+=min(p.u/a.z,p.v/b.z)
                 scores.delta+=p.delta
                 let radius2=max(square(p.pt-old),square(p.pt-new))
-                let x=Int(p.pt.x),y=Int(p.pt.y)
                 if p.delta>=38 {scores.outliers+=1}
                 if radius2<=36 {continue}
-                // Check an existing shoulder using the same inward path
-                // on BOTH captures. A detached point cannot borrow the
-                // primary's area even if its own integrated weight is tiny.
-                fringeCount+=1
-                if radius2>49 || p.peak>=250 || p.delta>=32 {
-                    attached=false
-                } else {
-                    let center=(old+new)*0.5
-                    let step=(center-p.pt)/sqrt(square(center-p.pt))
-                    for k in 0...4 {
-                        let q=p.pt+Float(k)*step
-                        let ix=Int(q.x.rounded()),iy=Int(q.y.rounded())
-                        let c=rgb(ix,iy),d=next.rgb(ix,iy)
-                        if min(c.x,d.x)<220 || min(c.y,c.z,d.y,d.z)<155 ||
-                            Self.magnitude(c-d)>=32 || (k==0 && abs(c.x-d.x)>=15) {
-                            attached=false
-                        }
-                        if k>0 && min(c.x,c.y,c.z,d.x,d.y,d.z)>=220 {break}
-                        if k==4 {attached=false}
-                    }
-                }
+                scores.fringeCount+=1
                 scores.radius=max(scores.radius,sqrt(radius2))
                 scores.fringePeak=max(scores.fringePeak,p.peak)
                 scores.fringeDelta=max(scores.fringeDelta,p.delta)
                 scores.fringe+=max(p.u,p.v)
-                if radius2>49 || p.peak>=235 || p.delta>=22 {
-                    uncertain=true
-                    let c=rgb(x,y),d=next.rgb(x,y)
-                    let redShoulder=min(c.x,d.x)>=220 && max(c.x,d.x)<250 &&
-                        max(c.y,c.z,d.y,d.z)<220 && abs(c.x-d.x)<15
-                    // Only an existing unsaturated edge near the neutral
-                    // cutoff, never a new bright return or a detached spot.
-                    if radius2>64 || p.delta>=32 || (p.peak>=235 && !redShoulder) ||
-                       min(c.x,d.x)<185 || min(c.y,c.z,d.y,d.z)<155 {weak=false}
-                }
-                if fringeCount>2 || scores.fringe>10 {compact=false}
             }
             scores.delta/=Float(points.count)
-            scores.decision="coreExtent"
-            // Count integrated fringe contribution relative to the weaker
-            // measured core. Retain the original compact and color limits,
-            // plus the stricter distribution proof for uncertain samples.
-            scores.fringeCount=fringeCount
-            scores.attached=attached && fringeCount>0
-            scores.weak=weak
             scores.fringeFraction=scores.fringe/min(a.z,b.z)
-            let smallShoulder=attached && 100*scores.fringe<min(a.z,b.z)
-            guard compact,weak,!uncertain || (fringeCount==1 && scores.fringe<=2) || smallShoulder else {return false}
-            // Measure visibility independently in each exposure. When the
-            // white area grows, total energy can increase even though the
-            // peak and typical intensity are unchanged. Never excuse loss
-            // of more than the existing 10% signal budget in the fixed
-            // driver reference, a dark centroid.
-            scores.decision="coreSignal"
-            guard b.z>=0.90*a.z else {return false}
-            if scores.ratio<0.90 {
-                let first=points.map(\.u).filter{$0>0}
-                let second=points.map(\.v).filter{$0>0}
-                let oldMean=a.z/Float(first.count),newMean=b.z/Float(second.count)
-                let oldPeak=first.max() ?? 0,newPeak=second.max() ?? 0
-                guard min(oldMean,newMean)>=0.90*max(oldMean,newMean),
-                      min(oldPeak,newPeak)>=0.90*max(oldPeak,newPeak) else {return false}
-            }
             // A centroid can fall in a dark gap. Require a bright sample
             // at its center or an immediate axial neighbor in each view.
             func supported(_ center:SIMD2<Float>,_ first:Bool)->Bool {
@@ -468,23 +413,9 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                     scores.surfaceLuma=max(scores.surfaceLuma,total/25)
                 }
                 guard scores.surfaceLuma<8 else {scores.decision="surfaceLuma";return scores}
-                scores.decision="brightFootprint"
-                for site in crossings {
-                    for j in (site.y-3)...(site.y+3) {for i in (site.x-3)...(site.x+3) {
-                        let old=rgb(i,j),new=next.rgb(i,j)
-                        if max(Self.magnitude(old),Self.magnitude(new))<235 {continue}
-                        // The guard ring is outside the measured window. Only
-                        // an existing, unsaturated red shoulder with small
-                        // changes in every channel can remain in that ring.
-                        guard max(abs(i-site.x),abs(j-site.y))==3 else {return scores}
-                        scores.decision="brightBorder"
-                        guard min(old.x,new.x)>=220,max(old.x,new.x)<250,
-                              max(old.y,old.z,new.y,new.z)<220,
-                              abs(old.x-new.x)<15,Self.magnitude(old-new)<22 else {return scores}
-                        scores.stableBorder+=1
-                        scores.decision="brightFootprint"
-                    }}
-                }
+                // The isolated low-luma color change has already passed
+                // the surface, position, contact and visibility checks.
+                // A bright sample on its boundary adds no placement evidence.
                 scores.isolatedChroma=true
                 scores.decision=scores.fringe>0 ? "steadyFringe":(scores.overlap<0.90 ? "steadyShape":"steadyCore")
             }

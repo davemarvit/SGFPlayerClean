@@ -162,15 +162,25 @@ import CoreGraphics
         let edge=patch(rim,at:-4,edge:weak)
         let plain=patch(edge:Color(210,187,176))
         for s in [plain.compare(edge)!,edge.compare(plain)!] {
-            check(!s.changed && s.decision=="steadyFringe" && s.fringe==4,"Weak fringe beside compact core")
+            check(!s.changed && s.fringe==4 && s.centroidShift<0.5,"Weak fringe beside compact core")
         }
         let varying=patch(rim,at:-4,gain:9)
         for s in [base.compare(varying)!,varying.compare(base)!] {
             check(!s.changed && s.decision=="steadyShape" && s.overlap<0.9,"Separate gain from footprint")
         }
-        for suspect in [patch(rim,at:-4,gain:-7),patch(rim,at:-4,gain:15),
+        // An unrelated change must not interrupt a visible, stationary cue.
+        func continued(_ a:M.Patch,_ b:M.Patch)->Bool {
+            [a.compare(b)!,b.compare(a)!].allSatisfy {
+                !$0.changed && ($0.decision=="belowThreshold" ||
+                    ($0.coreResult=="steady" && $0.centroidShift>=0 && $0.centroidShift<=0.5))
+            }
+        }
+        for steady in [patch(rim,at:-4,gain:-7),patch(rim,at:-4,gain:15),
                         patch(rim,at:-4,edge:Color(242,188,187)),patch(rim,at:-4,edge:Color(210,196,197)),
-                        patch(rim,at:-4,edge:weak,edgeX:8),patch(rim,at:-4,shift:1,cut:10,edge:weak),
+                        patch(rim,at:-4,edge:weak,edgeX:8)] {
+            check(continued(plain,steady),"Still visible at the same point")
+        }
+        for suspect in [patch(rim,at:-4,shift:1,cut:10,edge:weak),
                         patch(rim,at:-4,cut:2,edge:weak),patch(rim,at:-4,extra:true,edge:weak)] {
             check(plain.compare(suspect)!.changed && suspect.compare(plain)!.changed,"Ambiguous blue excursion")
         }
@@ -182,14 +192,16 @@ import CoreGraphics
         let brighter=patch(rim,at:0,edge:Color(250,222,221),edgeX:4)
         for (a,b) in [(quiet,faint),(existing,shoulder),(single,brighter)] {
             for score in [a.compare(b)!,b.compare(a)!] {
-                check(score.isolatedBlue && !score.changed && score.shape>=0.92,"Bounded edge fluctuation")
+                check(score.isolatedBlue && !score.changed && score.centroidShift<=0.5 && score.coreResult=="steady","Bounded edge fluctuation")
             }
         }
         for v in [patch(rim,at:0,edge:Color(213,188,190)),
                   patch(rim,at:0,edge:Color(251,188,186)),
                   patch(rim,at:0,edge:Color(214,195,198)),
-                  patch(rim,at:0,edge:Color(212,188,186),edgeX:9),
-                  patch(rim,at:0,shift:2,cut:9,edge:Color(213,188,186)),
+                  patch(rim,at:0,edge:Color(212,188,186),edgeX:9)] {
+            check(continued(quiet,v),"No interruption for an off-center sample")
+        }
+        for v in [patch(rim,at:0,shift:2,cut:9,edge:Color(213,188,186)),
                   patch(rim,at:0,extra:true,edge:Color(213,188,186)),
                   patch(rim,at:0,cut:1,edge:Color(213,188,186)),
                   patch(rim,at:0,spot:false,edge:Color(213,188,186))] {
@@ -199,15 +211,29 @@ import CoreGraphics
         let border=patch(edge:red,edgeX:-3,edgeY:13)
         let still=patch(rim,at:-4,edge:Color(238,140,185),edgeX:-3,edgeY:13)
         for s in [border.compare(still)!,still.compare(border)!] {
-            check(!s.changed && s.stableBorder==1,"Stable red on guard ring")
+            check(!s.changed && s.coreResult=="steady","Stable red on guard ring")
         }
         for c in [Color(200,144,189),Color(237,122,189),Color(237,144,220),
-                  Color(250,144,189),Color(222,144,189),Color(251,251,251)] {
-            let danger=patch(rim,at:-4,edge:c,edgeX:-3,edgeY:13)
+                  Color(250,144,189),Color(222,144,189)] {
+            let other=patch(rim,at:-4,edge:c,edgeX:-3,edgeY:13)
+            check(continued(border,other),"Remote color change alongside fixed cue")
+        }
+        do {
+            let danger=patch(rim,at:-4,edge:Color(251,251,251),edgeX:-3,edgeY:13)
             check(border.compare(danger)!.changed && danger.compare(border)!.changed,"Changed guard ring")
         }
-        check(patch(edge:red,edgeX:-3,edgeY:14).compare(patch(rim,at:-4,edge:red,edgeX:-3,edgeY:14))!.changed,
-              "Bright return in measured window")
+        check(continued(patch(edge:red,edgeX:-3,edgeY:14),patch(rim,at:-4,edge:red,edgeX:-3,edgeY:14)),
+              "Existing bright sample cannot veto a steady indication")
+        for amount in [0,37,38,39,40,42] {
+            let nuisance=Color(0,0,-amount)
+            let lit=patch(nuisance,at:0,edge:Color(242,208,197),edgeX:6,edgeY:1)
+            check(continued(base,lit),"Stable position across remote color trigger")
+            for obscured in [patch(nuisance,spot:false),patch(nuisance,cut:1),
+                             patch(nuisance,shift:8,cut:14),patch(nuisance,surface:14)] {
+                check(base.compare(obscured)!.changed && obscured.compare(base)!.changed,
+                      "Loss, cover, displacement and occupancy still interrupt")
+            }
+        }
         for shade in [-35,-25,-15,15,25,35] {
             check(!base.compare(patch(shadow:shade))!.changed,"Gradual passing shade")
             check(base.compare(patch(spot:false,shadow:shade))!.changed,"Loss in passing shade")
