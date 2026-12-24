@@ -410,6 +410,34 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
         }
 
     }
+    // Independent coarse edge scan, even when all color windows are quiet.
+    // Compare contrast counts in each 8x8 subsample, in both directions.
+    // A 2px shift inside a tile can preserve support. A flat cover cannot.
+    // This only requests the full resolution test and never clears a veto.
+    private func detailTrigger(_ base:StationaryPixels,_ centers:[Int],_ perimeter:Perimeter)->Int? {
+        for k in centers {
+            let origin=k/120*16*width+k%120*16+width+1
+            var loss=0,gain=0
+            @inline(__always) func compare(_ a:Int,_ b:Int) {
+                loss += (a>=36 ? 1:0) - (b>=14 ? 1:0)
+                gain += (b>=36 ? 1:0) - (a>=14 ? 1:0)
+            }
+            for y in 0..<8 {
+                let start=origin+2*y*width
+                var previous=base[start],current=self[start]
+                for x in 0..<8 {
+                    let i=start+2*x
+                    let a=base[i],b=self[i]
+                    if x>0 {compare(abs(a-previous),abs(b-current))}
+                    if y>0 {compare(abs(a-base[i-2*width]),abs(b-self[i-2*width]))}
+                    previous=a;current=b
+                }
+            }
+            if max(loss,gain)>=6 && !perimeter.exterior(k) {return k}
+        }
+        return nil
+    }
+
     // Read samples directly in each 16x16 tile across the whole view.
     // Check all color channels to retain changes of hue at the same brightness.
     func difference(_ base:StationaryPixels,centers:[Int],footprint:Footprint?=nil,perimeter:Perimeter?=nil)->Difference {
@@ -504,6 +532,11 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
                 if candidate==nil {candidate=Window(k,1,sums[k])}
                 review.insert(k)
             }
+        }
+        if !changed,candidate==nil,let perimeter,footprint != nil,
+           let k=detailTrigger(base,centers,perimeter) {
+            // Local support requirements on color exceptions remain separate.
+            candidate=Window(k,1,sums[k])
         }
         var edges:BoardEdges?
         if !changed,let candidate,let perimeter {
