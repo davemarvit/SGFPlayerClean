@@ -75,7 +75,8 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
 
     private func surfaceMismatch(_ base:StationaryPixels,_ centers:[Int],boardSide:Bool)->String? {
         var xx=0,yy=0,xy=0,sx=0,sy=0,total=0,change=0
-        var high=0,light=0,red=0,green=0,blue=0
+        var high=Set<Int>(),jointHigh=0
+        var light=0,red=0,green=0,blue=0
         for center in centers {
             let x=center%width,y=center/width
             guard x>=4,y>=4,x+4<width,y+4<height else {return "bounds"}
@@ -84,7 +85,12 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
                 let k=center+row*width+col
                 let d=abs(base[k]-self[k])
                 guard d<=(boardSide ? 40:65) else {return "peak"}
-                if d>30 {high+=1}
+                // Adjacent samples can share a camera pixel. Keep every
+                // local test but count the same board-side peak only once.
+                if d>30 {
+                    if boardSide {high.insert(k)} else {jointHigh+=1}
+                    if boardSide && high.count>1 {return "area"}
+                }
                 local+=d
                 r+=abs(Int(bytes[4*k+2])-Int(base.bytes[4*k+2]))
                 g+=abs(Int(bytes[4*k+1])-Int(base.bytes[4*k+1]))
@@ -107,7 +113,7 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
             }}
         }
         let n=25*centers.count
-        guard high<=(boardSide ? 1:n/50),light<=n*7,
+        guard boardSide || jointHigh<=n/50,light<=n*7,
               red<=n*14,green<=n*10,blue<=n*20,change<=total*9*5 else {return "area"}
         let aa=total*xx-sx*sx,bb=total*yy-sy*sy,ab=total*xy-sx*sy
         guard min(aa,bb)>=total*total*81*81,
@@ -164,6 +170,7 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
     // each sample, the full area and the change in edge contrast separately.
     func darkEdgeDetail(from base:StationaryPixels,centers:[Int])->String? {
         guard centers.count==25,Set(centers).count==25 else {return "area"}
+        var strong=Set<Int>()
         var changed=0,light=0,red=0,green=0,blue=0
         var sx=0,sy=0,xx=0,yy=0,xy=0
         for center in centers {
@@ -173,7 +180,11 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
             for j in -1...1 {for i in -1...1 {
                 let k=center+j*width+i
                 let a=base[k],v=self[k],d=abs(a-v)
-                guard d<=60 else {return "pixel"}
+                if d>60 {
+                    strong.insert(k)
+                    guard strong.count==1,d<=90,
+                          retainedEdge(base,center:center,peak:d) else {return "pixel"}
+                }
                 if d>30 {high+=1}
                 local+=d
                 r+=abs(Int(bytes[4*k+2])-Int(base.bytes[4*k+2]))
@@ -191,6 +202,24 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
         guard min(aa,bb)>=n*n*100,Double(ab)>0.98*sqrt(Double(aa)*Double(bb)),
               10*ab>=9*aa,10*ab<=11*aa else {return "texture"}
         return nil
+    }
+
+    // A single high difference on a sharp edge can exceed an absolute
+    // cutoff. Require the same edge in BOTH 3x3 observations. A new step,
+    // a flat patch or an isolated spike cannot supply the missing contrast.
+    // All original local sums, channel bounds and full texture tests follow.
+    private func retainedEdge(_ base:StationaryPixels,center:Int,peak:Int)->Bool {
+        var sx=0,sy=0,xx=0,yy=0,xy=0
+        var lo=255,hi=0,otherLo=255,otherHi=0
+        for j in -1...1 {for i in -1...1 {
+            let index=center+j*width+i
+            let a=base[index],b=self[index]
+            lo=min(lo,a);hi=max(hi,a);otherLo=min(otherLo,b);otherHi=max(otherHi,b)
+            sx+=a;sy+=b;xx+=a*a;yy+=b*b;xy+=a*b
+        }}
+        let aa=9*xx-sx*sx,bb=9*yy-sy*sy,ab=9*xy-sx*sy
+        return min(hi-lo,otherHi-otherLo)>peak && 2*ab>max(aa,bb)
+            && Double(ab)>0.90*sqrt(Double(aa)*Double(bb))
     }
 
     // Called only for an invalid color sample on a direct camera view.
