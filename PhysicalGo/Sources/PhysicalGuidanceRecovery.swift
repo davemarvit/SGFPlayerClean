@@ -88,6 +88,9 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
         var last:Double?
         var count=0
         var qualifiedFrames=[Double]()
+        // Exact observations admitted after the current dark receipt. These
+        // never populate the ordinary three-observation recovery streak.
+        var darkFrames=[Double]()
         var retainsWarmHold=false
         var lastPositiveHandAt:Double?
         // A verified dark hold can outwait a positively observed hand.
@@ -95,12 +98,29 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
         var deadline:Double {
             max(began,lastPositiveHandAt ?? began)+PhysicalGuidanceRecovery.retainedDarkRecoverySeconds
         }
-        mutating func resetWitnesses() {first=nil;last=nil;count=0;qualifiedFrames.removeAll(keepingCapacity:true)}
+        mutating func resetWitnesses() {first=nil;last=nil;count=0;qualifiedFrames.removeAll(keepingCapacity:true);darkFrames.removeAll(keepingCapacity:true)}
         var ready:Bool {count>=3 && first != nil && last != nil && last!-first!>=0.45}
     }
     private var pending:Pending?
     var isPending:Bool {pending != nil}
     var isRetainedCameraPending:Bool {pending?.retainsWarmHold == true}
+
+    // The coordinator binds a host-classified expiry to the interrupted
+    // placement. A fresh paired vacancy may finish this recovery alone.
+    // All other recovery causes continue through the unchanged verifier.
+    mutating func recoverExpiredLight(scope:Scope,target:Target,receipt:Receipt,
+                                     capturedAt:Double,now:Double)->Effect {
+        guard let p=pending,p.retainsWarmHold,p.cause == .camera,p.lastPositiveHandAt==nil,
+              p.operation.target==target,p.scope==scope,p.scope.schema==2,
+              receipt.retainedHold,receipt.scope==scope,receipt.setup==p.setup,
+              receipt.offSince != nil,receipt.offSince==p.offSince,
+              receipt.watermark != nil,receipt.watermark==p.watermark,
+              now<p.deadline,capturedAt>p.began,
+              (0..<CameraFrameTimestamp.safetyMaximumAge).contains(now-capturedAt),
+              p.darkFrames.contains(where:{abs($0-capturedAt)<0.000001}) else {return .none}
+        pending=nil
+        return .recovered(at:capturedAt,cause:.camera)
+    }
 
     func canCompleteHeldTarget(_ target:Target,scope:Scope,receipt:Receipt,now:Double)->Bool {
         guard let p=pending,p.retainsWarmHold,p.operation.target==target,p.scope==scope,
@@ -173,6 +193,10 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
             if let last=p.last,stamp-last>0.6 {p.resetWitnesses()}
             if p.first==nil {p.first=stamp}
             p.last=stamp;p.count+=1
+            if p.retainsWarmHold && p.cause == .camera {
+                if p.darkFrames.count==16 {p.darkFrames.removeFirst()}
+                p.darkFrames.append(stamp)
+            }
             if p.ready {
                 p.qualifiedFrames.removeAll {o.now-$0>=0.5}
                 if p.qualifiedFrames.count==16 {p.qualifiedFrames.removeFirst()}

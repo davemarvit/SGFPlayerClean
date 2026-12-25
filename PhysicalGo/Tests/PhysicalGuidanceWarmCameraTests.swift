@@ -126,6 +126,43 @@ import Foundation
         func json(_ r:R) throws -> [String:Any] {
             try JSONSerialization.jsonObject(with:encoder.encode(r)) as! [String:Any]
         }
+        // The driver's typed cause belongs only to a previously verified
+        // stationary revision. One eligible dark exposure may carry vacancy.
+        for mode in ["timed","lag","before","after","unknown","other","hand","invalid","tooEarly","missing","stale","uncertain","noProof","watermark","unpaired"] {
+            let rig=try Rig(),point=rig.request!
+            rig.exposure(90)
+            if mode != "noProof" {
+                try rig.verifiedCue { d in
+                    d.capabilities?.append("lightExpiryV1")
+                    d.lightWindow = .init(publishedAtUptime:rig.now,expiresAtUptime:rig.now+0.1,expiresAtUnix:rig.wall+0.1)
+                }
+            }
+            rig.now+=0.12
+            var stop=try rig.driver("transitioning",reason:"camera_frame_stale")
+            stop.capabilities?.append("lightExpiryV1")
+            if mode != "unknown" {stop.expiredLightSequence=point.sequence+(mode=="other" ? 1:0)}
+            rig.status=try JSONDecoder().decode(C.DriverStatus.self,from:encoder.encode(stop))
+            rig.send(.tick)
+            let dark=rig.wall,began=rig.now
+            check(rig.request.action=="standby","Timing recovery must first remain dark: "+mode)
+            if mode=="hand" || mode=="invalid" {
+                rig.now+=0.04
+                rig.exposure(91,hand:mode=="hand",valid:mode != "invalid")
+            }
+            let delay=["tooEarly":0.28,"before":0.299,"after":0.301][mode] ?? 0.35
+            rig.now=began+delay
+            if mode != "missing" {try rig.deliver("holding",offSince:dark,watermark:mode=="watermark" ? 92:90)}
+            let stamp = mode=="unpaired" ? rig.camera():rig.exposure(92)
+            if mode=="lag" {rig.now+=0.025;rig.exposure(93)}
+            if mode=="stale" {rig.now+=0.26}
+            rig.send(.verify(mode=="uncertain" ? .move:.empty,capturedAt:stamp,now:rig.now))
+            let resumed=rig.request.action=="point"
+            check(resumed==(mode=="timed" || mode=="lag" || mode=="after"),"Single vacant exposure: "+mode)
+            if resumed {
+                check(rig.request.target==point.target && rig.request.sequence>point.sequence &&
+                      !rig.coordinator.localCueEligible,"Recovery must still earn a newly verified cue")
+            }
+        }
         for mode in ["current","missing","mono","wall","overlong","overlong wall","future"] {
             let rig=try Rig()
             try rig.verifiedCue { driver in

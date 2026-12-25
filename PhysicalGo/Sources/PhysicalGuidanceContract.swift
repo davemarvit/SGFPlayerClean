@@ -201,6 +201,8 @@ enum PhysicalGuidanceContract {
         var admissionSuccessor: PhysicalMotorAdmission.Successor?
         var calibrationResult: CalibrationResult?
         var lightWindow: LightWindow?
+        // Optional cause on the outgoing point only. No permission to emit.
+        var expiredLightSequence:Int?
     }
     struct FirstHealthSnapshot:Codable {
         let schemaVersion:Int

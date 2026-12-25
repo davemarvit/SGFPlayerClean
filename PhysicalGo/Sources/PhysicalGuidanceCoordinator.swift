@@ -595,6 +595,7 @@ final class PhysicalGuidanceCoordinator {
     private var lastHazardFrameID:UInt64?
     private var lastPositiveHandFrameID:UInt64?
     private var cueReturnNeedsVacancy=false
+    private var expiredLightRecovery:(point:Int,standby:Int?)?
     // A hand verdict can publish standby before the host's stop reaches us.
     // Keep only the point withdrawn for this AI placement and camera scope.
     private var interruptedPlacement:(sequence:Int,target:Target,scope:Recovery.Scope,setup:String)?
@@ -1013,6 +1014,26 @@ final class PhysicalGuidanceCoordinator {
         if suppressed && reason=="stone_seen_at_target" {return}
         if transientRecovery.isPending {
             let now=transientRecovery.isRetainedCameraPending ? clockNow:now
+            // One qualified vacancy only after a timed interruption of an
+            // already indicated target. An earlier clear frame, a hand,
+            // uncertain vacancy or a replacement scope cannot take this path.
+            if verifiedVacancy,enabled,let origin=expiredLightRecovery,
+               origin.standby==sequence,origin.point==interruptedPlacementRevision,
+               reason==Recovery.Cause.camera.rawValue,cueReturnNeedsVacancy,
+               let point=ordinaryAIPlacement,hasPairedCameraEvidence,cameraHand==false,
+               !currentFrameFencedByLateHazard,let d=driver,
+               let receipt=retainedCameraReceipt(d,wall:clockWall),
+               let frame=pairedClearFrame(capturedAt:capturedAt,now:now),
+               frame.timestampSource=="cameraPresentation",
+               (0..<CameraFrameTimestamp.safetyMaximumAge).contains(clockWall-frame.capturedAtUnix),
+               acceptsObservation(capturedAt:capturedAt,now:now,requireDarkEvidence:true) {
+                let effect=transientRecovery.recoverExpiredLight(scope:recoveryScope,target:point,
+                    receipt:receipt,capturedAt:capturedAt,now:now)
+                if case .recovered=effect {
+                    finishTransientRecovery(effect)
+                    targetEmptyAt=capturedAt;requestReconcile();return
+                }
+            }
             let effect=transientRecovery.reduce(.verify(.init(enabled:enabled,hasTarget:target != nil,
                 capturedAt:capturedAt,clearAt:matchingClearAt,
                 healthyOFF:driver.map {fullOff($0,wall:clockWall)}==true,
@@ -1045,7 +1066,7 @@ final class PhysicalGuidanceCoordinator {
         }
         targetEmptyAt=capturedAt;requestReconcile()
     }
-    private func resetHandRecoveryEvidence() {handEmptyFirst=nil;handEmptyLast=nil;handEmptyCount=0}
+    private func resetHandRecoveryEvidence() {expiredLightRecovery=nil;handEmptyFirst=nil;handEmptyLast=nil;handEmptyCount=0}
     private func invalidateCamera() {
         resetSafetyFrameScope()
         revokeWorkerPublication();cameraAt=nil;cameraHand=nil;clearAt=nil;targetEmptyAt=nil
@@ -1426,7 +1447,12 @@ final class PhysicalGuidanceCoordinator {
             deferredColdStandby=(recoveryScope,setup)
         }
         if placementStop {cueReturnNeedsVacancy=true}
+        let timingOnly = retainWarm && cause == .camera && d.expiredLightSequence==d.sequence &&
+            d.capabilities?.contains("lightExpiryV1")==true && d.sequence==interruptedPlacementRevision &&
+            d.setupId==interruptedPlacement?.setup && cameraHand==false && !suppressed &&
+            !currentFrameFencedByLateHazard && d.requiresNewRevision != true
         enterTransientRecovery(cause:cause,setup:d.setupId,now:now,retainWarm:retainWarm)
+        if timingOnly {expiredLightRecovery=(d.sequence,nil)}
     }
     /// The camera gate can expire before the host's matching timeout reaches
     /// the status mailbox. Classify that local event BEFORE changing revision,
@@ -1952,6 +1978,13 @@ final class PhysicalGuidanceCoordinator {
         if action != lastAction {
             if action != "point" {targetEmptyAt=nil;emptyEvidenceAfter=now}
             sequence+=1;lastAction=action
+        }
+        // The action and retainOnly transitions both allocate revisions.
+        // Bind exactly once, after both, to the revision sent on the wire.
+        if let origin=expiredLightRecovery,origin.standby==nil {
+            if case .cameraRecovery=phase,retainedCameraSourceRevision==origin.point {
+                expiredLightRecovery=(origin.point,sequence)
+            } else {expiredLightRecovery=nil}
         }
         if action != "standby" || retainOnly != true {retainOnlyPredecessor=nil}
         if action != "point" || warmPointOrigin?.revision != sequence {warmPointOrigin=nil}
