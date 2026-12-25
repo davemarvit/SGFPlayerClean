@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Combine
 
@@ -1643,6 +1644,28 @@ final class AIHandClock: @unchecked Sendable {
            observation.readings.contains(where:{(0..<size).contains($0.row) && (0..<size).contains($0.col) && $0.row*size+$0.col==point && ($0.occupancy == .black || $0.occupancy == .white) && $0.confidence>=0.8}) {
             laser.suppress("stone_seen_at_target")
         }
+    }
+    /// A timed resume can read one exposure before general game admission.
+    /// This read-only reconciliation cannot consume a move or update history.
+    func checkTimedVacancy(_ raw:BoardObservation,frame:PhysicalLaserFrameBroker.Frame,
+                           image:CGImage,grid:BoardCalibration) {
+        guard active,!testingN11,!takeBackAwaitingBoard,phase == .placing,
+              raw.capturedAt==frame.capturedAtUptime,raw.size==size,raw.manualPoints.isEmpty,
+              raw.handObstructed==false,!raw.lightingBlocked,
+              let target=laser.timedTarget(frame),let point=pendingPoint,cells.indices.contains(point),
+              target.row*size+target.col==point,!raw.coveredGridPoints.contains(point),
+              raw.trackedAssignments[point]==nil,!raw.trackedAssignments.values.contains(point),
+              let patch=VerifiedDotMonitor.Patch(image,calibration:grid,target:target),
+              patch.noResidualCore else {return}
+        let result=PhysicalBoardTransitionEvidence.reconcile(observation:raw,expected:cells,
+            accepted:verifiedCells,pendingPoint:point,expectedPlacementColor:Occupancy(rawValue:cells[point]),
+            quarantined:observationChallenges,weakWhiteChallenges:observationWeakWhiteChallenges,
+            prisonerPoints:Set(lastCapturePoints))
+        guard result.valid,result.freshPoints.contains(point),result.values[point]=="empty",
+              result.freshPoints.allSatisfy({$0==point || result.values[$0]==cells[$0] ||
+                  (lastCapturePoints.contains($0) && referenceCells.indices.contains($0) &&
+                   result.values[$0]==referenceCells[$0])}) else {return}
+        laser.verifyTimedVacancy(target,frame:frame)
     }
     func consume(_ observation: BoardObservation, now: Double,appearance:AppearanceFrame?=nil) {
         if testingN11 {

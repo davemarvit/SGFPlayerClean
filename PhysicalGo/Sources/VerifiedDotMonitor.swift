@@ -230,6 +230,15 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             let i=((32+y)*Self.side+32+x)*4
             return RGB(Float(bytes[i]),Float(bytes[i+1]),Float(bytes[i+2]))
         }
+        // Extra veto for buffered pixels in the timed-only return. Even
+        // one bright white core sample or strong blue return blocks it.
+        var noResidualCore:Bool {
+            for y in -20...20 {for x in -20...20 where x*x+y*y<=400 {
+                let p=rgb(x,y)
+                if min(p.x,p.y,p.z)>185 || (p.z>185 && p.z>max(p.x,p.y)) {return false}
+            }}
+            return true
+        }
         private func mean(_ x:Int,_ y:Int)->RGB {
             var total=RGB.zero
             for j in -1...1 {for i in -1...1 {total += rgb(x+i,y+j)}}

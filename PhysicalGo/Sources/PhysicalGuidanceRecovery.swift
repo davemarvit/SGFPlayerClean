@@ -49,6 +49,7 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
         let frameAdmissible:Bool
         let now:Double
         var positiveHandAt:Double?=nil
+        var timedExposure=false
     }
     struct Verification {
         let enabled:Bool
@@ -189,7 +190,17 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
             // Frame publication may precede its verdict. Duplicate analysis
             // adds no witness, but must not erase the already counted streak.
             if let last=p.last,stamp<=last {pending=p;return .none}
-            guard o.frameAdmissible else {p.resetWitnesses();pending=p;return .none}
+            guard o.frameAdmissible else {
+                // Early timed frames can never contribute to an ordinary streak.
+                if o.timedExposure,p.retainsWarmHold,p.cause == .camera,p.lastPositiveHandAt==nil {
+                    p.first=nil;p.last=nil;p.count=0;p.qualifiedFrames.removeAll(keepingCapacity:true)
+                    if p.darkFrames.last.map({stamp>$0}) ?? true {
+                        if p.darkFrames.count==16 {p.darkFrames.removeFirst()}
+                        p.darkFrames.append(stamp)
+                    }
+                } else {p.resetWitnesses()}
+                pending=p;return .none
+            }
             if let last=p.last,stamp-last>0.6 {p.resetWitnesses()}
             if p.first==nil {p.first=stamp}
             p.last=stamp;p.count+=1

@@ -2192,7 +2192,18 @@ enum PhysicalPlayMode: String, CaseIterable {
                     raw.capturedAt=alignmentTime;raw.handObstructed=analysis.handObstructed
                     self.ai.observeForInhibition(raw,now:ProcessInfo.processInfo.systemUptime)
                 }
-                self.ai.interruptObservation(reason:"camera_waiting_for_dark_evidence")
+                // A buffered result can clear ordinary board witnesses without
+                // erasing a typed expiry before its dark receipt arrives.
+                let waiting=self.ai.laser.awaitingTimedDark && freshView && !needsDiagnostic && !self.lightingNeedsRecovery &&
+                    analysis.handObstructed==false && !self.movementRecoveryPending &&
+                    !self.boardCorrections.isEditing && self.boardCorrections.values.isEmpty
+                self.ai.interruptObservation(reason:"camera_waiting_for_dark_evidence",preserveGuidance:waiting)
+                if waiting,self.playMode == .ai,let aligned,let laserFrame,let captureUptime,
+                   captureUptime==alignmentTime,laserFrame.capturedAtUptime==alignmentTime,
+                   var raw=analysis.rawResult {
+                    raw.capturedAt=alignmentTime;raw.handObstructed=analysis.handObstructed
+                    self.ai.checkTimedVacancy(raw,frame:laserFrame,image:target,grid:aligned)
+                }
                 self.observation=nil;self.trackedBoardObservation=nil
                 self.lastVerifiedLiveFrameAt=nil;self.stable=false;self.stability.reset();self.emptyBoardVerifier.reset()
                 diagnosticOutcome="laser guidance; waiting for confirmed dark camera evidence"

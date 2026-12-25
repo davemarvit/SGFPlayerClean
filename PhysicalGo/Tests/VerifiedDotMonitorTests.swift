@@ -42,6 +42,11 @@ import CoreGraphics
                         provider:provider,decode:nil,shouldInterpolate:false,intent:.defaultIntent)!
                 }
                 let baseline=picture(light),covered=picture(nil)
+                check(M.Patch(covered,calibration:grid,target:target)?.noResidualCore==true,"Bare wood")
+                for residual in [Color(255,248,240),Color(110,112,240)] {
+                    check(M.Patch(picture(residual),calibration:grid,target:target)?.noResidualCore==false,
+                          "Residual bright dot blocks early return")
+                }
                 let watch=M(enabled:true,localHold:true)
                 func sample(_ image:CGImage,_ id:UInt64,_ ctx:String="board")->M.Change? {
                     watch.observe(image,frame:frame(id),context:ctx,calibration:grid)

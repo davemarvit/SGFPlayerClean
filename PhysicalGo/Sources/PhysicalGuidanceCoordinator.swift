@@ -29,7 +29,10 @@ final class PhysicalGuidanceCoordinator {
             switch self {case .aiming,.indicating:return "point";case .standby,.cameraRecovery:return "standby";default:return "off"}
         }
     }
-    enum Verification {case empty,move,centering,capture,calibration}
+    enum Verification {
+        case empty,move,centering,capture,calibration
+        case timedVacancy(Target,PhysicalLaserFrameBroker.Frame)
+    }
     typealias StationaryDot=PhysicalLaserFrameBroker.StationaryDot
     // Flight of one diagnostic cue. It can only narrow the normal gameplay
     // permissions. All timing decisions run here, independently of SwiftUI.
@@ -222,6 +225,11 @@ final class PhysicalGuidanceCoordinator {
             }
         case let .verify(kind,capturedAt,now):
             switch kind {
+            case let .timedVacancy(target,frame):
+                guard frame.capturedAtUptime==capturedAt,let d=driver,
+                      timedFrame(capturedAt,now:max(clockNow,now),wall:clockWall,driver:d)==frame,
+                      target==ordinaryAIPlacement else {break}
+                verifyTarget(capturedAt:capturedAt,now:now,verifiedVacancy:true,timed:true)
             case .empty:verifyEmptyTarget(capturedAt:capturedAt,now:now)
             case .move:verifyMoveTarget(capturedAt:capturedAt,now:now)
             case .centering:verifyCenteringTarget(capturedAt:capturedAt,now:now)
@@ -596,6 +604,7 @@ final class PhysicalGuidanceCoordinator {
     private var lastPositiveHandFrameID:UInt64?
     private var cueReturnNeedsVacancy=false
     private var expiredLightRecovery:(point:Int,standby:Int?)?
+    var awaitingTimedDark:Bool {expiredLightRecovery != nil && transientRecovery.isRetainedCameraPending}
     // A hand verdict can publish standby before the host's stop reaches us.
     // Keep only the point withdrawn for this AI placement and camera scope.
     private var interruptedPlacement:(sequence:Int,target:Target,scope:Recovery.Scope,setup:String)?
@@ -999,7 +1008,31 @@ final class PhysicalGuidanceCoordinator {
         guard target?.purpose=="capture" else {return}
         verifyTarget(capturedAt:capturedAt,now:now)
     }
-    private func verifyTarget(capturedAt:Double,now:Double,verifiedVacancy:Bool=false) {
+    // Only an exact frame from a retained, verified point can take this route.
+    // Never change acceptsObservation, which also serves stones and clocks.
+    func timedTarget(for frame:PhysicalLaserFrameBroker.Frame,now:Double,wall:Double)->Target? {
+        guard let d=driver,timedFrame(frame.capturedAtUptime,now:now,wall:wall,driver:d)==frame else {return nil}
+        return ordinaryAIPlacement
+    }
+    private func timedFrame(_ stamp:Double,now:Double,wall:Double,driver d:DriverStatus)->PhysicalLaserFrameBroker.Frame? {
+        guard enabled,standbyLinkRecovery==nil,reason==Recovery.Cause.camera.rawValue,
+              let origin=expiredLightRecovery,origin.standby==sequence,
+              origin.point==interruptedPlacementRevision,cueReturnNeedsVacancy,
+              hasPairedCameraEvidence,cameraHand==false,!currentFrameFencedByLateHazard,
+              d.mode=="hardware",d.state=="holding",!d.laserOn,d.illuminationConfirmed != true,
+              d.requiresNewRevision != true,d.producer==producer,d.schemaVersion==2,
+              (0..<PhysicalGuidanceContract.driverStatusMaxAgeSeconds).contains(wall-d.updatedAtUnix),
+              let receipt=retainedCameraReceipt(d,wall:wall),let off=receipt.offSince,
+              off.isFinite,off>0,off<=d.updatedAtUnix,let mark=receipt.watermark,
+              let barrier=mark.confirmedDarkUptime,barrier.isFinite,barrier>0,
+              mark.timestampSource=="cameraPresentation",mark.streamEpoch==streamEpoch,
+              let f=pairedClearFrame(capturedAt:stamp,now:now),
+              f.streamEpoch==mark.streamEpoch,f.frameID>mark.frameID,f.capturedAtUptime==stamp,
+              f.freshPresentation(now:now,wall:wall),f.arrivedAtUptime<=now,
+              f.capturedAtUptime>barrier,f.capturedAtUnix>off,wall-(now-stamp)>off else {return nil}
+        return f
+    }
+    private func verifyTarget(capturedAt:Double,now:Double,verifiedVacancy:Bool=false,timed:Bool=false) {
         let now=hasPairedCameraEvidence ? max(now,clockNow):now
         let matchingClearAt=clearEvidenceAt(capturedAt:capturedAt,now:now)
         // A delayed full result without an exact match is not a new loss of
@@ -1026,7 +1059,8 @@ final class PhysicalGuidanceCoordinator {
                let frame=pairedClearFrame(capturedAt:capturedAt,now:now),
                frame.timestampSource=="cameraPresentation",
                (0..<CameraFrameTimestamp.safetyMaximumAge).contains(clockWall-frame.capturedAtUnix),
-               acceptsObservation(capturedAt:capturedAt,now:now,requireDarkEvidence:true) {
+               (timed ? timedFrame(capturedAt,now:now,wall:clockWall,driver:d)==frame :
+                  acceptsObservation(capturedAt:capturedAt,now:now,requireDarkEvidence:true)) {
                 let effect=transientRecovery.recoverExpiredLight(scope:recoveryScope,target:point,
                     receipt:receipt,capturedAt:capturedAt,now:now)
                 if case .recovered=effect {
@@ -1034,6 +1068,7 @@ final class PhysicalGuidanceCoordinator {
                     targetEmptyAt=capturedAt;requestReconcile();return
                 }
             }
+            if timed {return}
             let effect=transientRecovery.reduce(.verify(.init(enabled:enabled,hasTarget:target != nil,
                 capturedAt:capturedAt,clearAt:matchingClearAt,
                 healthyOFF:driver.map {fullOff($0,wall:clockWall)}==true,
@@ -1582,10 +1617,11 @@ final class PhysicalGuidanceCoordinator {
         // confirms the move. A provisional sighting grants no new authority.
         let occupiedHold=transientRecovery.isRetainedCameraPending && ordinaryAIPlacement != nil &&
             suppressed && reason=="stone_seen_at_target"
+        let timed=clearAt.flatMap {stamp in driver.flatMap {timedFrame(stamp,now:now,wall:wall,driver:$0)}} != nil
         let effect=transientRecovery.reduce(.observe(.init(scope:recoveryScope,target:target,enabled:enabled,
             cause:occupiedHold ? .camera:Recovery.Cause(rawValue:reason),receipt:receipt,clearAt:clearAt,
             frameAdmissible:enabled && clearAt.map {acceptsObservation(capturedAt:$0,now:now,requireDarkEvidence:true)}==true,
-            now:now,positiveHandAt:ordinaryAIPlacement != nil ? freshPositiveHandAt(now:now):nil)))
+            now:now,positiveHandAt:ordinaryAIPlacement != nil ? freshPositiveHandAt(now:now):nil,timedExposure:timed)))
         if effect == .scopeChanged {
             suppressed=target != nil;reason="recovery_scope_changed"
             if wireSchema==2 {latchStandby("recovery_scope_changed")}

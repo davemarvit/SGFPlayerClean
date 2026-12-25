@@ -126,6 +126,45 @@ import Foundation
         func json(_ r:R) throws -> [String:Any] {
             try JSONSerialization.jsonObject(with:encoder.encode(r)) as! [String:Any]
         }
+        // Early recovery may request the same point, never qualify a move.
+        for mode in ["first","lag","before","equal","wall","mono","future","callback","unknown",
+                     "watermark","replacement","mismatch","noHold","stale","hand","invalid","other","noCause"] {
+            let rig=try Rig(),point=rig.request!
+            rig.exposure(90)
+            try rig.verifiedCue { d in
+                d.capabilities?.append("lightExpiryV1")
+                d.lightWindow = .init(publishedAtUptime:rig.now,expiresAtUptime:rig.now+0.1,expiresAtUnix:rig.wall+0.1)
+            }
+            rig.now+=0.12
+            var stop=try rig.driver("transitioning",reason:"camera_frame_stale")
+            stop.capabilities?.append("lightExpiryV1")
+            if mode != "noCause" {stop.expiredLightSequence=point.sequence}
+            rig.status=stop;rig.send(.tick)
+            let dark=rig.wall,barrier=rig.now
+            check(rig.request.action=="standby","Timed standby "+mode)
+            if mode=="hand" || mode=="invalid" {
+                rig.now+=0.004;rig.exposure(91,hand:mode=="hand",valid:mode != "invalid")
+            }
+            rig.now=barrier+0.04
+            var held=try rig.driver("holding",offSince:dark,watermark:mode=="watermark" ? 92:90)
+            if mode != "unknown" {held.darkEvidenceAfter?.confirmedDarkUptime=barrier}
+            if mode != "noHold" {rig.status=held;rig.send(.tick)}
+            let delta=["before": -0.001,"equal":0.0,"mono":0.0,"first":0.001][mode] ?? 0.02
+            let stamp=barrier+delta
+            let f=PhysicalLaserFrameBroker.Frame(streamEpoch:rig.coordinator.streamEpoch,frameID:92,
+                capturedAtUptime:stamp,arrivedAtUptime:mode=="future" ? rig.now+1:rig.now,
+                capturedAtUnix:mode=="wall" ? dark:dark+(mode=="mono" ? 0.02:delta),
+                timestampSource:mode=="callback" ? "callback":"cameraPresentation",presentationSeconds:stamp)
+            rig.send(.cameraFrame(f,hand:false,valid:true,now:rig.now,context:rig.context))
+            check(!rig.coordinator.acceptsObservation(capturedAt:stamp,now:rig.now),"No early move authority "+mode)
+            if mode=="lag" {rig.now+=0.01;rig.exposure(93)}
+            if mode=="stale" {rig.now+=0.25}
+            if mode=="replacement" {held.darkEvidenceAfter?.confirmedDarkUptime=rig.now;rig.status=held;rig.send(.tick)}
+            let offered=mode=="other" ? try Rig().target:rig.target
+            rig.send(.verify(.timedVacancy(offered,f),capturedAt:mode=="mismatch" ? stamp+0.0001:stamp,now:rig.now))
+            check((rig.request.action=="point") == (mode=="first" || mode=="lag"),"After dark "+mode)
+            check(!rig.coordinator.localCueEligible,"Never synthesize optical proof")
+        }
         // The driver's typed cause belongs only to a previously verified
         // stationary revision. One eligible dark exposure may carry vacancy.
         for mode in ["timed","lag","before","after","unknown","other","hand","invalid","tooEarly","missing","stale","uncertain","noProof","watermark","unpaired"] {

@@ -119,6 +119,8 @@ enum PhysicalGuidanceContract {
         let frameID: UInt64
         let timestampSource: String
         var callbackFlushSeconds: Double?
+        // Paired with beamOffSinceUnix at the verified stationary H receipt.
+        var confirmedDarkUptime:Double?
     }
     /// Immutable actual optical source evidence. Status heartbeats describe
     /// driver liveness; they cannot renew these timestamps or a move's cue.

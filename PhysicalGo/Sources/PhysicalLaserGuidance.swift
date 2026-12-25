@@ -208,6 +208,13 @@ import CoreGraphics
     func observeCameraFrame(_ frame:PhysicalLaserFrameBroker.Frame,hand:Bool?,valid:Bool,now:Double,context:String) {
         send(.cameraFrame(frame,hand:hand,valid:valid,now:now,context:context))
     }
+    var awaitingTimedDark:Bool {control.inspect {$0.awaitingTimedDark}}
+    func timedTarget(_ frame:PhysicalLaserFrameBroker.Frame)->Target? {
+        control.inspect {$0.timedTarget(for:frame,now:control.uptime(),wall:control.wallTime())}
+    }
+    func verifyTimedVacancy(_ target:Target,frame:PhysicalLaserFrameBroker.Frame) {
+        send(.verify(.timedVacancy(target,frame),capturedAt:frame.capturedAtUptime,now:control.uptime()))
+    }
     func verifyEmptyTarget(capturedAt:Double,now:Double) {send(.verify(.empty,capturedAt:capturedAt,now:now))}
     func verifyMoveTarget(capturedAt:Double,now:Double) {send(.verify(.move,capturedAt:capturedAt,now:now))}
     func verifyCenteringTarget(capturedAt:Double,now:Double) {send(.verify(.centering,capturedAt:capturedAt,now:now))}
