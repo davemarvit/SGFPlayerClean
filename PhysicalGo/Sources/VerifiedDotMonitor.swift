@@ -69,7 +69,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
         for frame in pending where frame.frameID>verified.id &&
             frame.capturedAtUptime>verified.capturedAt && frame.capturedAtUptime-verified.capturedAt<=5 {
             guard let sample=samples.last(where:{$0.frame==frame}),
-                  let scores=reference.patch.compare(sample.patch),!scores.changed else {
+                  let scores=reference.patch.compare(sample.patch),scores.confirmsSteady else {
                 steady.removeAll(keepingCapacity:true)
                 return
             }
@@ -101,12 +101,12 @@ final class VerifiedDotMonitor: @unchecked Sendable {
               let scores=base.patch.compare(patch) else {return nil}
         // The optional recorder receives only the already sampled pair. No
         // compression or file access on the camera or guidance queues.
-        if scores.changed || scores.isolatedChroma || scores.decision=="sharedWeakEdge" {
+        if scores.changed || scores.isolatedChroma || scores.requiresClearHand {
             Self.saveComparison(base, sample, scope:current, scores:scores)
         }
         PhysicalLatencyTrace.shared?.record("verified_dot_comparison",fields:[
             "centroidShift":String(scores.centroidShift),"surfaceLuma":String(scores.surfaceLuma),
-            "coreResult":scores.coreResult,"isolatedChroma":String(scores.isolatedChroma),
+            "requiresClearHand":String(scores.requiresClearHand),"coreResult":scores.coreResult,"isolatedChroma":String(scores.isolatedChroma),
             "sequence":String(current.sequence),"streamEpoch":current.epoch.uuidString,
             "referenceFrame":String(verified.id),"frameID":String(frame.frameID),
             "blueDecision":scores.decision,"changed":String(scores.changed),"isolatedBlue":String(scores.isolatedBlue),
@@ -126,7 +126,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
         if localHold {
             lock.lock()
             if scope==current,proof==verified {
-                if scores.changed {steady.removeAll(keepingCapacity:true)}
+                if !scores.confirmsSteady {steady.removeAll(keepingCapacity:true)}
                 else if frame.timestampSource=="cameraPresentation" {
                     steady.append(frame)
                     if steady.count>16 {steady.removeFirst()}
@@ -252,6 +252,12 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             var peak=RGB.zero
             var lostEdges=0,addedEdges=0,missingOld=0,missingNew=0,confirmedContinuity=false
             var supportedOld=0,supportedNew=0
+            // A single peripheral disturbance does not prove an obstruction.
+            // It also cannot clear a hand. The coordinator requires a steady
+            // receipt for that exact exposure when a hand is present. Unknown
+            // or invalid camera evidence retains its independent stop.
+            var requiresClearHand=false
+            var confirmsSteady:Bool {!changed && !requiresClearHand}
             var unsupportedResponse=false
             var contourChanged:Bool {(lostEdges>8 || addedEdges>8) && !confirmedContinuity && !unsupportedResponse}
             var isolatedChroma=false
@@ -639,7 +645,8 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                     scores.supportedNew=Self.peakMissing(after,before,continuity:true,supported:true)
                     guard scores.supportedOld<=8 && scores.supportedNew<=8 else {return scores}
                     scores.unsupportedResponse=true
-                    scores.decision=secondary.isEmpty ? "unsupportedEdges":"sharedWeakEdge"
+                    scores.requiresClearHand = !secondary.isEmpty
+                    scores.decision=scores.requiresClearHand ? "sharedWeakEdge":"unsupportedEdges"
                 } else {
                     scores.confirmedContinuity=true
                     scores.decision="continuousEdges"

@@ -161,12 +161,47 @@ import CoreGraphics
                 for s in [base.compare(other)!,other.compare(base)!] {
                     check(max(s.addedEdges,s.lostEdges)>8 && s.maxRG>=22 && s.local<38,
                           "Exercise both inputs")
-                    check(!s.changed && s.decision=="sharedWeakEdge" && s.coreResult=="steady",
+                    check(!s.changed && !s.confirmsSteady && s.requiresClearHand && s.decision=="sharedWeakEdge" && s.coreResult=="steady",
                           "Only one weak feature")
                 }
             }
         }
         let shared=bands(12,6)
+        // Drive the real monitor in both orders. An unresolved peripheral
+        // change supplies no independent OFF and no hand exemption. A later
+        // reference must not turn the original negative result into proof.
+        func cameraImage(_ patch:M.Patch)->CGImage {
+            var data=[UInt8](repeating:255,count:801*801*4)
+            for y in 0..<65 {
+                let k=4*((368+y)*801+368)
+                data.replaceSubrange(k..<(k+260),with:patch.bytes[(260*y)..<(260*y+260)])
+            }
+            return CGImage(width:801,height:801,bitsPerComponent:8,bitsPerPixel:32,bytesPerRow:3204,
+                space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:.init(rawValue:CGImageAlphaInfo.premultipliedLast.rawValue),
+                provider:CGDataProvider(data:Data(data) as CFData)!,decode:nil,shouldInterpolate:false,intent:.defaultIntent)!
+        }
+        for reverse in [false,true] {
+            let monitor=M(enabled:true,localHold:true)
+            let scope=M.Scope(target:target,sequence:7,epoch:epoch,context:"board")
+            let plain=cameraImage(base),edge=cameraImage(patch(sensor:shared))
+            func observe(_ im:CGImage,_ id:UInt64)->M.Change? {
+                monitor.observe(im,frame:frame(id),context:"board",calibration:grid)
+            }
+            func hasReceipt(_ id:UInt64)->Bool {
+                monitor.receipt(frame:frame(id),context:"board",now:frame(id).capturedAtUptime+0.1) != nil
+            }
+            let reference=reverse ? edge:plain
+            monitor.configure(scope,proof:nil)
+            _=observe(reference,1)
+            monitor.configure(scope,proof:.init(id:1,capturedAt:frame(1).capturedAtUptime))
+            check(observe(reference,2)==nil && hasReceipt(2),"Steady crop permits distant hand")
+            check(observe(reverse ? plain:edge,3)==nil,"No direct OFF from one peripheral variation")
+            check(!hasReceipt(3) && !hasReceipt(2),"Hand cannot use this crop or an older receipt")
+            monitor.configure(scope,proof:.init(id:2,capturedAt:frame(2).capturedAtUptime))
+            check(!hasReceipt(3),"No exemption after rollover")
+            check(observe(reference,4)==nil && hasReceipt(4),"A fresh steady frame can qualify again")
+            check(observe(cameraImage(patch(spot:false)),5) != nil,"Lost spot stops without a hand")
+        }
         // A flat red offset must not excuse a green edge, even if
         // the offset itself takes the connected sample count from 8 to 10.
         for green in [16,18] {

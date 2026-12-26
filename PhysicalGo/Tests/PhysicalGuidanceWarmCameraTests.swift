@@ -660,7 +660,7 @@ import Foundation
         }
         for mode in ["steady","changed","expired","wrong point","wrong proof","misaligned",
                      "unknown","unknown-invalid","unknown-unverified","unknown-expired","unknown-thermal",
-                     "no crop","stale","manual"] {
+                     "no crop","clear without exemption","stale","manual"] {
             let rig=try Rig(),initial=rig.request!
             let began=rig.now,reference=rig.frameID
             let scope=try require(rig.coordinator.dotScope)
@@ -685,6 +685,17 @@ import Foundation
             }
             rig.now+=mode=="unknown-expired" ? 1.05:0.25
             if mode=="unknown-thermal" {rig.status?.thermal?.sampleAgeUpperMs=5001}
+            if mode=="clear without exemption" {
+                rig.send(.cameraFrame(frame(reference+1),hand:false,valid:true,now:rig.now,
+                                      context:rig.context,stationaryDot:nil))
+                check(rig.request.action=="point" && rig.request.sequence==initial.sequence,
+                      "Clear hand verdict needs no hand exemption")
+                rig.now+=0.04
+                rig.send(.cameraFrame(frame(reference+2),hand:true,valid:true,now:rig.now,
+                                      context:rig.context,stationaryDot:nil))
+                check(rig.request.action != "point","A hand and unresolved local change stop together")
+                continue
+            }
             if mode=="manual" {rig.camera(hand:true)}
             else {
                 rig.send(.cameraFrame(frame(reference+1),hand:mode.hasPrefix("unknown") ? nil:true,
