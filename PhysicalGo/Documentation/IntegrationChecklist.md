@@ -1,3 +1,9 @@
+## December 26 · PG-W05 / PG-W15 / CAM-03 / TIME-01 / HOLD-01 / TEST-01 · Bounded stationary hold tested offline
+
+[Bounded 300 ms experiment](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/stationary300/Findings.md>) · Integration reproduced silent rejection with a direct 300 ms change. Bounding the remaining grant and retaining early scheduling cleared the fast-frame and slow-write controls. Both policies completed a virtual hour. Four of five recorded late transactions fit the modeled timing. Window10 still missed host completion by 20.346 ms. No physical recovery established.
+
+Build 416 faac4ab with 3edb868 and v44 remains installed. Build 417 stays inactive. Last verified game and clocks paused at pending Black 183 C18, full controller OFF 48, native targetless OFF 49, torque released and ports closed. Both cables left connected. No native, Vision, hardware, saved game, calibration, rollback or production timing change. The reported laser replacement still requires setup review. Keep 250 ms exclusive on both clocks and 240 ms projection for operation. Next isolate frame availability before position queries and child dispatch delay offline. Do not extend independent deadlines.
+
 ## December 26 · PG-W05 / PG-W15 / CAM-03 / TIME-01 / HOLD-01 / TEST-01 · Stationary timeout replay
 
 [Timeout replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/timeout417/Findings.md>) · Integration evaluated signed 416, inactive 417 and historical traces against unchanged v44 offline. No production timing change. The last verified state remains paused at pending Black 183 C18 with controller OFF 48 and native OFF 49, torque released and ports closed. No live action. The reported replacement laser still requires setup review.
