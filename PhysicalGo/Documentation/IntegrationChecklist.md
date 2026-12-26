@@ -1,3 +1,17 @@
+## December 26 · PG-W05 / PG-W15 / REL-01 / TEST-01 · C18 20-minute packet qualified offline
+
+[Offline qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/qualify414/Qualification.md>) · [Last attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/diag414/Attended.md>)
+
+Integration owns this inactive package. Last verified installed state is signed Build 414 efad548, driver 4ed7f46 and AimControl v44. The 90.006 s attended diagnostic ended with Black 183 C18 pending after 182 accepted moves, clocks and game paused, full OFF 20, targetless native OFF 21, torque released, ports closed, both cables connected. The installed rollback is 7cb21b0. No new hardware observation.
+
+Offline qualification passed for 519e858 and the revised trial reader. The inactive 5,084-file package passed 1,462 selected regressions, 271 integration tests, 26 publication cases, rollback and pairing checks. The simulated monitor completed 1,200 s and stopped on a last-poll withdrawal. No installation or live clearance.
+
+All 361 intersections matched in each of three archived views. The clock replay covered 1,230.669 virtual seconds. All 18 historical prompt resets replayed with the original costs. A 4 ms journal check avoided all 18 in replay, while 25.084 ms could still miss three. No display or safety deadline changed.
+
+Keep the game and clocks paused, laser off and cables connected. A new authorization and attendance are required for installation, fresh load, lighting, board and OFF checks and one supervised 20-minute C18 hold. No stone placement or Retry. Stop on the first interruption. Physical endurance and a one-hour simulation on this revision remain open.
+
+Mac 91.26 GB free, below the 100 GB review threshold. T9 staging image about 70 GB free. Idle queue clear, no transfer failures. Review before bulk work.
+
 ## December 26 · PG-W05 / PG-W15 / ARCH-02 / HOLD-01 / TIME-01 / TEST-01 · C18 prompt and trace replay
 
 [Offline review](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/observe414/Results.md>) · [Attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/diag414/Attended.md>) · [Preparation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c18-tools/README.md>)
