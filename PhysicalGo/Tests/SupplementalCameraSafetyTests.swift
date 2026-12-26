@@ -60,13 +60,13 @@ import ImageIO
                     precondition(mask.touches(y*w+x,side:n)==hit)
                 }}
             }
-            func patch(x:Int=0,y:Int=0,width:Int=0,height:Int=0,b:Int=0,g:Int=0,r:Int=0,rim:Int?=nil)->StationaryPixels {
+            func patch(x:Int=0,y:Int=0,width:Int=0,height:Int=0,b:Int=0,g:Int=0,r:Int=0,rim:Int?=nil,band:Int=14)->StationaryPixels {
                 var data=Data(repeating:127,count:1920*1080*4)
                 data.withUnsafeMutableBytes { buffer in
                     let a=buffer.bindMemory(to:UInt8.self)
                     for i in stride(from:3,to:a.count,by:4) {a[i]=255}
                     if let rim {
-                        for j in rim-14...rim {for i in 478...606 {
+                        for j in rim-band...rim {for i in 478...606 {
                             let k=(j*1920+i)*4
                             for c in 0...2 {a[k+c]=200}
                         }}
@@ -143,6 +143,23 @@ import ImageIO
             check(!rim.beyondVisibleEdge(candidate,from:anchor,to:patch(x:513,y:884,width:12,height:5,r:30,rim:891)),"Interior change")
             check(!rim.beyondVisibleEdge(candidate,from:anchor,to:patch(x:516,y:885,width:4,height:20,rim:891)),"Rim break")
             check(!rim.beyondVisibleEdge(candidate-w,from:anchor,to:face),"Projected surface remains guarded")
+            // No visible contrast at the rim itself. An exterior tile
+            // needs a quiet strip out to intact interior detail on every
+            // scanline. A flat field, one changed guard pixel, overlap,
+            // removal or displacement must not borrow distant evidence.
+            let lined=patch(rim:862,band:3)
+            func supported(_ current:StationaryPixels,_ tile:Int)->Bool {
+                current.boardEdges(from:lined,perimeter:rim,review:[tile]).clear
+            }
+            let beyond=patch(x:512,y:896,width:16,height:16,b:20,rim:862,band:3)
+            check(supported(beyond,candidate),"Stable inward detail from exterior tile")
+            check(!supported(beyond,candidate-w),"Never extend support inside")
+            check(!supported(beyond,candidate+8),"No support on an empty side")
+            check(!supported(unchanged,candidate),"Hidden inner line")
+            check(!supported(patch(rim:864,band:3),candidate),"Moved inner line")
+            for y in [894,889,878] {
+                check(!supported(patch(x:523,y:y,width:1,height:1,r:19,rim:862,band:3),candidate),"Guard and surface must stay quiet")
+            }
             check(!perimeter.exterior(-1) && !perimeter.exterior(w*h),"Bad tile index")
             check(!changed(patch(x:512,y:192,width:64,height:64,b:18)),"Original exact threshold")
         }

@@ -112,9 +112,55 @@ extension StationaryPixels {
                 if box.added*2>box.new {addition=true}
             }
         }
+        // A reviewed tile entirely outside the guarded map has no board
+        // samples of its own. At a low-contrast rim, require positive support
+        // straight in from EVERY scanline instead. Never borrow support along
+        // the rim, across a corner or for a tile touching the guarded wood.
+        func interiorSupport(_ k:Int)->Bool {
+            guard (0..<8040).contains(k) else {return false}
+            let x=k%columns*16,y=k/columns*16
+            for j in y..<y+16 where rows[j].overlaps(x..<x+16) {return false}
+            for direction in [1,-1,w,-w] {
+                let vertical=abs(direction)==w
+                let start=(direction>0 ? (vertical ? (y+15)*w+x:y*w+x+15):y*w+x)
+                var count=0,previous=0
+                for line in 0..<16 {
+                    let origin=start+line*(vertical ? 1:w)
+                    var gap=0,found=false
+                    for n in 1...52 {
+                        let i=origin+n*direction
+                        guard i>=0,i<self.count,(vertical || i/w==origin/w) else {break}
+                        if !rows[i/w].contains(i%w) {
+                            if gap>0 || n>=16 {break}
+                            continue
+                        }
+                        if gap==0 {
+                            guard line==0 || abs(n-previous)<=1 else {return false}
+                            previous=n
+                            gap=n
+                        }
+                        if n-gap>=36 {break}
+                        let a=gradient(old,i),b=gradient(now,i)
+                        let strong=abs(a.0)+abs(a.1)>=140 || abs(b.0)+abs(b.1)>=140
+                        if strong {
+                            // Don't skip a displaced or obscured contour to
+                            // find a more distant match behind it.
+                            if n-gap>=12,matches(a,b),matches(b,a) {
+                                found=true
+                                count+=1
+                            } else if !found {return false}
+                        }
+                        if !found && !quietPixel(i,from:base) {return false}
+                    }
+                    if !found {break}
+                    if line==15 && count>=40 {return true}
+                }
+            }
+            return false
+        }
         if loss {result.reason="loss"}
         else if addition {result.reason="new_contour"}
-        else if result.reference<40 || supported != review {result.reason="sparse"}
+        else if result.reference<40 || !review.subtracting(supported).allSatisfy(interiorSupport) {result.reason="sparse"}
         else {result.reason="visible"}
         return result
     }

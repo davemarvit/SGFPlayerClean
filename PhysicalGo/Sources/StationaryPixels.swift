@@ -29,6 +29,12 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
         let k=4*i
         return (29*Int(bytes[k])+150*Int(bytes[k+1])+77*Int(bytes[k+2])+128)>>8
     }
+    // Full-resolution maximum channel change at one guarded map pixel.
+    func quietPixel(_ i:Int,from base:StationaryPixels)->Bool {
+        let k=i*4
+        for c in 0..<3 where abs(Int(bytes[k+c])-Int(base.bytes[k+c]))>18 {return false}
+        return true
+    }
     // A normalized chroma ratio is unstable on dark edges. Check actual
     // intensities and detail on this exact exposure against the original
     // verified lit image. Include the support pixels on BOTH sides of the rim.
