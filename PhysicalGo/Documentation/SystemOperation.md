@@ -1,5 +1,17 @@
 # Physical Go system operation
 
+## December 26 · PG-W05 / PG-W15 / ARCH-02 / HOLD-01 / TIME-01 / REL-01 / TEST-01 · C18 interrupted at 184.429 s
+
+[Attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/qualify414/Attended.md>) · [Timing reconstruction](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/qualify414/interruption.log>)
+
+Integration installed driver 519e858 with signed Build 414 efad548 and unchanged AimControl v44. Black 183 C18 pending after 182 accepted moves. Game and clocks paused, hardware full OFF 23, native targetless OFF 24, torque released, driver stopped and ports closed. Camera active, bridge enabled, standby disabled, no Retry. Both cables connected. Preserve 4ed7f46 and older rollback.
+
+The single attended 20-minute hold stopped at 184.429 s on request 14. No stone or retry. The adaptive map worker held the command lock for 150.083 ms with 0.121 ms CPU. The supervisor acquired it 5.230 ms after the renewal boundary. The exact cause of the wait is unknown.
+
+All three fresh views matched 361 cells. Seven safety handoffs arrived while the gate was held before dispatch closed. There were 38 separate prompt rechecks. No missing offers in the retained host range. White elapsed +202.689 s. Position, SGF and Black time unchanged.
+
+Investigate optional mapping and standby preparation offline during pointing. Reproduce the stall with a suspended background worker. Preserve all deadlines and independent protections. Physical endurance remains open. Keep paused and OFF. Fresh authorization and attendance required before another attempt.
+
 ## December 26 · PG-W05 / PG-W15 / REL-01 / TEST-01 · C18 20-minute packet qualified offline
 
 [Offline qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/qualify414/Qualification.md>) · [Last attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/diag414/Attended.md>)
