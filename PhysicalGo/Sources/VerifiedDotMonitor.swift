@@ -101,12 +101,12 @@ final class VerifiedDotMonitor: @unchecked Sendable {
               let scores=base.patch.compare(patch) else {return nil}
         // The optional recorder receives only the already sampled pair. No
         // compression or file access on the camera or guidance queues.
-        if scores.changed || scores.isolatedChroma || scores.requiresClearHand {
+        if scores.changed || scores.isolatedChroma || scores.sharedEdgeSpan != nil {
             Self.saveComparison(base, sample, scope:current, scores:scores)
         }
         PhysicalLatencyTrace.shared?.record("verified_dot_comparison",fields:[
             "centroidShift":String(scores.centroidShift),"surfaceLuma":String(scores.surfaceLuma),
-            "requiresClearHand":String(scores.requiresClearHand),"coreResult":scores.coreResult,"isolatedChroma":String(scores.isolatedChroma),
+            "requiresClearHand":String(scores.requiresClearHand),"sharedEdgeSpan":String(scores.sharedEdgeSpan ?? -1),"coreResult":scores.coreResult,"isolatedChroma":String(scores.isolatedChroma),
             "sequence":String(current.sequence),"streamEpoch":current.epoch.uuidString,
             "referenceFrame":String(verified.id),"frameID":String(frame.frameID),
             "blueDecision":scores.decision,"changed":String(scores.changed),"isolatedBlue":String(scores.isolatedBlue),
@@ -252,11 +252,11 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             var peak=RGB.zero
             var lostEdges=0,addedEdges=0,missingOld=0,missingNew=0,confirmedContinuity=false
             var supportedOld=0,supportedNew=0
-            // A single peripheral disturbance does not prove an obstruction.
-            // It also cannot clear a hand. The coordinator requires a steady
-            // receipt for that exact exposure when a hand is present. Unknown
-            // or invalid camera evidence retains its independent stop.
-            var requiresClearHand=false
+            // Only a weak, isolated feature away from a directly verified
+            // core reaches this classification. A short one is steady even
+            // with a hand elsewhere. A longer one cannot clear a hand.
+            var sharedEdgeSpan:Int?
+            var requiresClearHand:Bool { (sharedEdgeSpan ?? 0)>=Patch.boundarySpan }
             var confirmsSteady:Bool {!changed && !requiresClearHand}
             var unsupportedResponse=false
             var contourChanged:Bool {(lostEdges>8 || addedEdges>8) && !confirmedContinuity && !unsupportedResponse}
@@ -424,6 +424,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
         // window, with consistent polarity (bright inside or dark inside).
         // An open boundary can independently qualify using only the strong
         // band, over at least a quarter of the 40-sample intersection pitch.
+        private static let boundarySpan=10 // a quarter of the normalized grid pitch
         private static func structuralSupport(_ sites:[Int],_ field:[SIMD2<Int>])->Bool {
             guard sites.count>8 else {return false}
             var lo=SIMD4<Int>(repeating:43),hi=SIMD4<Int>(repeating:-1)
@@ -443,17 +444,17 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             }
             let bright=hi[1]-lo[0]>=4 && hi[3]-lo[2]>=4
             let dark=hi[0]-lo[1]>=4 && hi[2]-lo[3]>=4
-            return bright || dark || (strong>8 && max(right-left,bottom-top)>=10)
+            return bright || dark || (strong>8 && max(right-left,bottom-top)>=boundarySpan)
         }
         // A secondary channel excursion isn't a second witness when its
         // own pixels are needed to form a weak, unsupported edge. Require
         // both tests below on the original pair. Neither creates a reference
         // or changes the samples used by any independent detector.
-        private func sharedWeakEdge(_ other:Patch, sites:[SIMD2<Int>],channel:Int,
-                                    edge:[SIMD2<Int>],reference:[SIMD2<Int>])->Bool {
+        private func sharedWeakEdgeSpan(_ other:Patch, sites:[SIMD2<Int>],channel:Int,
+                                    edge:[SIMD2<Int>],reference:[SIMD2<Int>])->Int? {
             var groups=[[Int]]()
             _=Self.peakMissing(edge,reference,continuity:true) {groups.append($0)}
-            guard groups.count==1 else {return false}
+            guard groups.count==1 else {return nil}
             let group=groups[0]
             // Reject any strong sample or contact with either bright core.
             func remote(_ x:Int,_ y:Int)->Bool {
@@ -465,7 +466,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             }
             guard group.allSatisfy({k in
                 abs(edge[k].x)+abs(edge[k].y)<140 && remote(k%43-21,k/43-21)
-            }) else {return false}
+            }) else {return nil}
 
             func covers(_ site:SIMD2<Int>,_ k:Int)->Bool {
                 abs(k%43-21-site.x)<=2 && abs(k/43-21-site.y)<=2
@@ -495,14 +496,14 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             for site in sites {
                 guard group.contains(where:{k in
                     covers(site,k) && contributes(k)
-                }) else {return false}
+                }) else {return nil}
                 for y in site.y-2...site.y+2 {for x in site.x-2...site.x+2 {
-                    guard remote(x,y) else {return false}
+                    guard remote(x,y) else {return nil}
                     let index=((32+y)*Self.side+32+x)*4+channel
                     restored[index]=other.bytes[index]
                 }}
             }
-            guard Self.peakMissing(Self.gradients(restored),reference,continuity:true)<=8 else {return false}
+            guard Self.peakMissing(Self.gradients(restored),reference,continuity:true)<=8 else {return nil}
 
             // A patch boundary could itself split an edge. Independently
             // restore the complete Sobel stencils and discount only samples
@@ -519,7 +520,13 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             for k in group where sites.contains(where:{covers($0,k)}) {
                 if abs(full[k].x)+abs(full[k].y)<80 {remaining[k] = .zero}
             }
-            return Self.peakMissing(remaining,reference,continuity:true)<=8
+            guard Self.peakMissing(remaining,reference,continuity:true)<=8 else {return nil}
+            var left=43,right=0,top=43,bottom=0
+            for k in group {
+                left=min(left,k%43);right=max(right,k%43)
+                top=min(top,k/43);bottom=max(bottom,k/43)
+            }
+            return max(right-left,bottom-top)
         }
 
         // Each center must lie inside every other 5x5 window. At the
@@ -632,21 +639,23 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                 guard local<38,scores.broad<9,noise<8,scores.ambient<12 else {return scores}
                 scores.missingOld=Self.peakMissing(before,after,continuity:true)
                 scores.missingNew=Self.peakMissing(after,before,continuity:true)
+                var sharedSpan:Int?
                 if !secondary.isEmpty {
                     guard peakLuma<9,(scores.lostEdges>8) != (scores.addedEdges>8),
                           let channel=Self.sharedChannel(secondary,excursions:excursions) else {return scores}
                     let added=scores.addedEdges>8
                     let source=added ? next:self
-                    guard source.sharedWeakEdge(added ? self:next,sites:secondary,channel:channel,
-                            edge:added ? after:before,reference:added ? before:after) else {return scores}
+                    sharedSpan=source.sharedWeakEdgeSpan(added ? self:next,sites:secondary,channel:channel,
+                            edge:added ? after:before,reference:added ? before:after)
+                    guard sharedSpan != nil else {return scores}
                 }
                 if scores.missingOld>8 || scores.missingNew>8 {
                     scores.supportedOld=Self.peakMissing(before,after,continuity:true,supported:true)
                     scores.supportedNew=Self.peakMissing(after,before,continuity:true,supported:true)
                     guard scores.supportedOld<=8 && scores.supportedNew<=8 else {return scores}
                     scores.unsupportedResponse=true
-                    scores.requiresClearHand = !secondary.isEmpty
-                    scores.decision=scores.requiresClearHand ? "sharedWeakEdge":"unsupportedEdges"
+                    scores.sharedEdgeSpan=sharedSpan
+                    scores.decision=sharedSpan == nil ? "unsupportedEdges":"sharedWeakEdge"
                 } else {
                     scores.confirmedContinuity=true
                     scores.decision="continuousEdges"

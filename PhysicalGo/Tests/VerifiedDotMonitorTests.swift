@@ -161,15 +161,22 @@ import CoreGraphics
                 for s in [base.compare(other)!,other.compare(base)!] {
                     check(max(s.addedEdges,s.lostEdges)>8 && s.maxRG>=22 && s.local<38,
                           "Exercise both inputs")
-                    check(!s.changed && !s.confirmsSteady && s.requiresClearHand && s.decision=="sharedWeakEdge" && s.coreResult=="steady",
+                    check(!s.changed && s.confirmsSteady && !s.requiresClearHand && s.decision=="sharedWeakEdge" && s.coreResult=="steady",
                           "Only one weak feature")
                 }
             }
         }
         let shared=bands(12,6)
-        // Drive the real monitor in both orders. An unresolved peripheral
-        // change supplies no independent OFF and no hand exemption. A later
-        // reference must not turn the original negative result into proof.
+        // Hold color, contrast and the bright core fixed. Vary only the
+        // extent of the same weak feature across the quarter-pitch boundary.
+        func extended(_ span:Int)->M.Patch {
+            patch(sensor:{ x,y in
+                if abs(x-12)>2 && x>=7 && x<=7+span && abs(y-6)<=2 {
+                    return Color(repeating:y<=6 ? -12:10)
+                }
+                return shared(x,y)
+            })
+        }
         func cameraImage(_ patch:M.Patch)->CGImage {
             var data=[UInt8](repeating:255,count:801*801*4)
             for y in 0..<65 {
@@ -180,10 +187,14 @@ import CoreGraphics
                 space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:.init(rawValue:CGImageAlphaInfo.premultipliedLast.rawValue),
                 provider:CGDataProvider(data:Data(data) as CFData)!,decode:nil,shouldInterpolate:false,intent:.defaultIntent)!
         }
-        for reverse in [false,true] {
+        for span in [8,9,10,11] {for reverse in [false,true] {
+            let altered=extended(span)
+            let score=reverse ? altered.compare(base)!:base.compare(altered)!
+            check(score.sharedEdgeSpan==span && score.requiresClearHand==(span>=10),
+                  "Same weak variation, different extent")
             let monitor=M(enabled:true,localHold:true)
             let scope=M.Scope(target:target,sequence:7,epoch:epoch,context:"board")
-            let plain=cameraImage(base),edge=cameraImage(patch(sensor:shared))
+            let plain=cameraImage(base),edge=cameraImage(altered)
             func observe(_ im:CGImage,_ id:UInt64)->M.Change? {
                 monitor.observe(im,frame:frame(id),context:"board",calibration:grid)
             }
@@ -196,12 +207,13 @@ import CoreGraphics
             monitor.configure(scope,proof:.init(id:1,capturedAt:frame(1).capturedAtUptime))
             check(observe(reference,2)==nil && hasReceipt(2),"Steady crop permits distant hand")
             check(observe(reverse ? plain:edge,3)==nil,"No direct OFF from one peripheral variation")
-            check(!hasReceipt(3) && !hasReceipt(2),"Hand cannot use this crop or an older receipt")
+            check(hasReceipt(3)==(span<10),"Only a small variation permits the same-frame hand")
+            if span>=10 {check(!hasReceipt(2),"A larger change revokes older steady evidence")}
             monitor.configure(scope,proof:.init(id:2,capturedAt:frame(2).capturedAtUptime))
-            check(!hasReceipt(3),"No exemption after rollover")
+            check(hasReceipt(3)==(span<10),"Same rule after proof rollover")
             check(observe(reference,4)==nil && hasReceipt(4),"A fresh steady frame can qualify again")
             check(observe(cameraImage(patch(spot:false)),5) != nil,"Lost spot stops without a hand")
-        }
+        }}
         // A flat red offset must not excuse a green edge, even if
         // the offset itself takes the connected sample count from 8 to 10.
         for green in [16,18] {
