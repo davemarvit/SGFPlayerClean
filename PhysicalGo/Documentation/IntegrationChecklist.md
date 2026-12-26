@@ -1,3 +1,9 @@
+## December 26 · PG-W05 / PG-W15 / CAM-03 / TIME-01 / HOLD-01 / TEST-01 · Stationary timeout replay
+
+[Timeout replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/timeout417/Findings.md>) · Integration evaluated signed 416, inactive 417 and historical traces against unchanged v44 offline. No production timing change. The last verified state remains paused at pending Black 183 C18 with controller OFF 48 and native OFF 49, torque released and ports closed. No live action. The reported replacement laser still requires setup review.
+
+Two extra seconds would put every directly extended grant outside the firmware horizon. At 300 ms four of five measured late simulated transactions fit numerically. Two of seven physical interruptions might get past a recorded check. No proven rescue. Keep both exposure clocks strictly below 250 ms and projection at 240 ms for operation.
+
 ## December 26 · PG-W05 / PG-W15 / GEO-03 / GEO-07 / CAM-03 / HOLD-01 / TIME-01 / REL-01 / TEST-01 · Laser replacement reported, Build 417 offline only
 
 [Native review](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/live417/Native.md>) · [Run evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/live417/Hardware.md>)
