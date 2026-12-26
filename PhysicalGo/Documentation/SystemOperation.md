@@ -1,5 +1,17 @@
 # Physical Go system operation
 
+## December 26 · PG-W05 / PG-W15 / GEO-03 / CAM-03 / HOLD-01 / REL-01 / TEST-01 · Build 415 stopped at 53.733 seconds
+
+[Native review](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/live415/Native.md>) · [Run evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/live415/Attended.md>)
+
+At verified closure Integration had installed signed Build 415 (46e1224) with 3edb868 and v44. Black 183 C18 pending after 182 accepted moves. Game and clocks paused. Full OFF 23, targetless native OFF 24, torque released, ports closed, camera active, bridge enabled, standby disabled and both cables connected.
+
+Three fresh views matched 361/361 with C18 empty. A camera veto ended the supervised hold after 53.733 seconds. No placement or retry. White elapsed time advanced 70.301 seconds. Board and SGF unchanged.
+
+Frame 2684 passed direct dot comparison. A single exterior tile in the whole-board review had no local structural support. The exact pair reproduced the sparse refusal. No positive hand verdict. Integration is testing guarded inward support on 416a6d7 with Build 416 faac4ab offline. Four pre-existing faint peripheral misses in 2,988 synthetic local tests remain.
+
+Verify the exterior case and adverse controls, signed staging and rollback before the next authorized supervised attempt. Require attendance, lighting, fresh load and board checks. Stop, pause and verify OFF at first interruption or after 1,200 seconds. No stone placement.
+
 ## December 26 · PG-W05 / PG-W15 / GEO-03 / HOLD-01 / CAM-03 / TEST-01 · Small changes stay below the hand stop
 
 [Attended stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/map414/Attended.md>) · [Decision table and offline replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/surface415/Hand.md>)
