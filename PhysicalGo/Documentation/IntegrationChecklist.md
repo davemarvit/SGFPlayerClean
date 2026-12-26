@@ -1,3 +1,1671 @@
+## December 25 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / THERM-01 / TEST-01 · Independent thermal report processing
+
+[Thermal report results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/report414/Results.md>) · [Reproduction](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/report414/Method.md>) · [Previous disruptions](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/joint414/Results.md>) · [Earlier hour](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/thermal414/Hour.md>) · [Last attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/go414/Attended.md>)
+
+Integration owns the offline work. Installed state unchanged at signed Build 414 efad548, Mac driver 7cb21b0 and AimControl v44. Last verified paused after 182 accepted moves with Black 183 C18 pending. Full OFF 20 and targetless OFF 21, torque released and ports closed. No fresh live observation or installation.
+
+Integration tested a5daf8f on codex/report414 offline. All 82 cases without an injected camera pause stayed continuous, including the 13 previous thermal stops. Overall 87/90 stayed continuous, up from 73/90 on b764379. The other three stopped during camera delays. No late renewal or duplicate acknowledgment in the simulated wire audit. Nine further 200 ms overlaps passed.
+
+The initial worker in 293e0bb stalled on a completed receipt in finalE011. The next report waited 110.47 ms to enter the parser. On a5daf8f it waited 1.30 ms at that phase. The remaining fixedM031, 034 and 035 interruptions had no pending thermal acknowledgment. One delayed frame renewed with 7 ms remaining. The other two camera pauses exceeded the grant. One position admission expired before dispatch. Verified T9 offline volume has about 71.06 GB available. Idle queue clear, no transfer failures. Mac has about 89.40 GB free, below the 100 GB review threshold. Review before bulk work.
+
+Repeat one offline hour on this revision before any staging decision. The 60-second control passed with 83 ms minimum margin. Report 354 waited 51.19 ms during overlapping worker delays. The earlier hour belongs to 089d4d7. Review fresh camera delivery following pauses separately. Verify package, launcher and rollback before any attended C18 work. Keep game and clocks paused, laser off and both cables connected. Preserve Vision, all independent protections, saved game, calibration, evidence and rollback. Require fresh authorization, attendance, lighting and board verification before hardware activity.
+
+## December 25 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / THERM-01 / TEST-01 · Simultaneous delay tests and guarded position assistance
+
+[Disruption results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/joint414/Results.md>) · [Reproduction](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/joint414/Method.md>) · [Earlier hour](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/thermal414/Hour.md>) · [Last attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/go414/Attended.md>)
+
+Integration owns the offline work. Installed state unchanged at signed Build 414 efad548, Mac driver 7cb21b0 and AimControl v44. Last verified paused after 182 accepted moves with Black 183 C18 pending. Full OFF 20 and targetless OFF 21, torque released and ports closed. No fresh live observation or installation.
+
+Integration tested b764379 on codex/joint414 offline. The six reconstructed overlaps improved from 0/6 to 6/6 continuous. The final driver completed 73/90 disrupted holds, including all 40 with requested delays up to 130 ms. All 90 verified simulated cutoff ordering and shutdown. Passed 798 regressions, 284 combined cases, 1,241 clock and recovery cases and 144 serial cutoffs. The new control lasted 60 s. The previous one-hour result belongs to 089d4d7. Synthetic move 177 only.
+
+Thirteen stops without camera injection involved a new report without timely acknowledgment. Four more included delayed camera publication. Minimum completed renewal margin was 7 ms. The point owner cannot process unread telemetry. Preserve protective shutdown. The simulated stopped-parent and native firmware interrupt tests passed. Physical shutdown timing remains unmeasured. Verified T9 offline volume has about 71.29 GB available. Idle queue clear, no transfer failures. Internal free space about 90.55 GB, below the 100 GB review threshold. Review before bulk work.
+
+Measure arrival through validation of new thermal reports during supervisor stalls. Preserve one ordered report consumer. Repeat offline endurance on the resulting revision and verify package, launcher and rollback before supervised C18. Keep game and clocks paused, laser off and both cables connected. Preserve Vision, all independent protections, saved game, calibration, evidence and rollback. Require fresh authorization, attendance, lighting and board verification before hardware activity.
+
+## December 25 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / THERM-01 / TEST-01 · One continuous offline hour after five interruptions
+
+[Hour results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/thermal414/Hour.md>) · [Design and test method](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/thermal414/Method.md>) · [Thermal handoff](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/thermal414/Findings.md>) · [Last attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/go414/Attended.md>)
+
+Integration owns the offline work. Installed state unchanged at signed Build 414 efad548, Mac driver 7cb21b0 and AimControl v44. Last verified paused after 182 accepted moves with Black 183 C18 pending. Full OFF 20 and targetless OFF 21, torque released and ports closed. No fresh live observation or installation.
+
+Integration tested 089d4d7 on codex/thermal414. One 3600.003 s offline run verified 151,007 uninterrupted renewals, 32,144 position reads and 37,505 thermal acknowledgments. Minimum margin 36 ms. No recovery or trace drops. Simulated OFF, STATUS, OFF and closure confirmed. Passed 785 regressions, 1,241 timing and recovery cases and 144 serial cutoffs. Synthetic move 177 only.
+
+Trials 06 through 10 ended with a late renewal, protective clock rejection, delayed permit and wake, position admission expiry, then overlapping host delays. The last stop occurred on the passing revision. A backward wall adjustment of about 61 ms in trial 07 correctly prevented a write. Keep both original clock checks and the 5 ms agreement limit. A backward discontinuity exception remains unimplemented. Verified T9 offline volume has about 71.53 GB available. Idle queue clear, no transfer failures. Internal free space about 92.13 GB, below the 100 GB review threshold. Review before bulk work.
+
+Replay overlapping supervisor and renewal delays and verify independent shutdown offline. Evaluate clock discontinuity evidence separately without extending any grant. Verify package, launcher and rollback before supervised C18. Keep game and clocks paused, laser off and both cables connected. Preserve Vision, all independent protections, saved game, calibration, evidence and rollback. Require fresh authorization, attendance, lighting and board verification before hardware activity.
+
+## December 25 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / THERM-01 / TEST-01 · Stationary thermal acknowledgments outside the command gate during reply waits
+
+[Thermal results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/thermal414/Findings.md>) · [Design and test method](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/thermal414/Method.md>) · [Previous reference](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/clock414/Hour.md>) · [Last attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/go414/Attended.md>)
+
+Integration owns the offline work. Installed state unchanged at signed Build 414 efad548, Mac driver 7cb21b0 and AimControl v44. Last verified paused after 182 accepted moves with Black 183 C18 pending. Full OFF 20 and targetless OFF 21, torque released and ports closed. No fresh live observation or installation.
+
+Integration tested 4110663 on codex/thermal414. The simulated 300.006 s hold completed 12,593 renewals with 78 ms minimum wire margin. The renewal worker finished 203 of 3,093 split acknowledgments. Passed 777 selected regressions, 1,241 timing and recovery cases and 144 serial cutoff cases. Synthetic move 177 only. The earlier hour pass belongs to 0aef820.
+
+An early trial rejected a valid same-revision heartbeat. Compare all non-time request fields and preserve both original deadlines. Repeated supervisor delays near 190 ms passed offline. Existing confirmation, Vision, motor, firmware and camera limits remain intact. Verified T9 offline volume has about 71.77 GB available. Idle queue clear, no transfer failures. Internal free space about 92.91 GB, below the 100 GB review threshold. Review before bulk work.
+
+Repeat longer endurance on the changed driver and verify shutdown under faults, package integrity, launcher policy and rollback offline before supervised C18 validation. Keep game and clocks paused, laser off and both cables connected. Preserve Vision, all independent protections, saved game, calibration, evidence and rollback. Require fresh authorization, attendance, lighting and board verification before hardware activity.
+
+## December 25 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / THERM-01 / TEST-01 · Passive scheduling comparison complete
+
+[Replay findings and reproduction](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/scheduler414/Findings.md>) · [Previous simulated hour](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/clock414/Hour.md>) · [Last attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/go414/Attended.md>)
+
+Integration owns the offline work. Installed state unchanged at signed Build 414 efad548, Mac driver 7cb21b0 and AimControl v44. Last verified paused after 182 accepted moves with Black 183 C18 pending. Full OFF 20 and targetless OFF 21, torque released and ports closed. No fresh live observation or installation.
+
+Integration tested passive model 0824e0d on codex/scheduler414 against 25 simulated interruptions, four controls, one closure exception and the retained C18 refusal. Sixteen boundary tests passed after fixing thermal latching and competing deadlines. The two replay reports matched byte for byte. Keep driver 0aef820 as the offline reference after its 3,600.003 s run with 25 ms minimum margin. No runtime changes.
+
+Keep the validated motor report and its expiry. Silence gives no clearance. Temperature, torque, other motor checks and the light clock share this report. Keep acknowledgment and stop paths independent of low-priority diagnostics. Verified T9 offline volume has about 71.94 GB available. Idle queue clear, no transfer failures. Internal free space about 91.72 GB, below the 100 GB review threshold. Review before bulk work.
+
+Measure receiver eligibility, vetoes and mandatory deadlines together offline before choosing a scheduler. Verify independent shutdown under stalls, candidate packaging and rollback before physical work. Keep game and clocks paused, laser off and both cables connected. Preserve Vision, all independent protections, saved game, calibration, evidence and rollback. Require fresh authorization, attendance, lighting and board verification before hardware activity.
+
+## December 25 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / THERM-01 / TEST-01 · One uninterrupted hour after serial scheduling repairs
+
+[Hour results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/clock414/Hour.md>) · [Proposed scheduler and risks](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/clock414/Scheduling.md>) · [Last attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/go414/Attended.md>)
+
+Integration owns the offline work. Installed state unchanged at signed Build 414 efad548, Mac driver 7cb21b0 and AimControl v44. Last verified paused after 182 accepted moves with Black 183 C18 pending. Full OFF 20 and targetless OFF 21, torque released and ports closed. No fresh live observation or installation.
+
+Integration verified offline driver 0aef820 on codex/clock414 for one uninterrupted 3,600.003 s simulation after three interrupted attempts. All 150,955 renewals matched the simulated wire, with a minimum 25 ms margin. There were 32,109 position queries, 37,510 thermal acknowledgments, no recovery and verified simulated OFF, STATUS, OFF closure. Passed 763 selected tests, 1,241 timing and recovery cases and 144 serial cutoff cases. Simulated move 177 only.
+
+The first stop followed a 188.53 ms thermal gate hold. The second correctly rejected a future publication after wall clock rollback. The third involved a 101 ms permit operation overlapping a missed wake. No change to the rollback refusal. Preserve independent stop, serial and firmware protections. Verified T9 offline volume has about 72.10 GB available. Idle queue clear, no transfer failures. Internal free space about 92.82 GB, below the 100 GB review threshold. Review storage before further bulk work.
+
+Compare one parent scheduler passively against the recorded incidents. Test priority OFF and mandatory thermal and position work before considering adoption. Verify the candidate package, launcher policy and rollback offline before any attended C18 test. Keep game and clocks paused, laser off and both cables connected. Preserve Vision, all independent protections, saved game, calibration, evidence and rollback. Require fresh authorization, attendance, lighting and board verification before hardware activity.
+
+## December 25 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / THERM-01 / TEST-01 · Clock and dark recovery tests
+
+[Fault and recovery results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/clock414/Findings.md>) · [Previous endurance](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/pose414/Findings.md>) · [Last attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/go414/Attended.md>)
+
+Integration owns the offline work. Installed state unchanged at signed Build 414 efad548, Mac driver 7cb21b0 and AimControl v44. Last verified paused after 182 accepted moves with Black 183 C18 pending. Full OFF 20 and targetless OFF 21, torque released and ports closed. No fresh live observation or installation.
+
+Integration verified b800f0a on codex/clock414 with 759 selected tests, 1,241 clock and recovery cases and 144 independent serial cutoff cases. A separate 300.002 s simulation completed 12,558 renewals with a minimum simulated wire margin of 80 ms and no interruption. The earlier 20-minute and one-hour runs belong to 0a8950a.
+
+A timed return now binds the confirmed dark receipt, the same session and target, a later clear exposure on both clocks and retained motor evidence through RS dispatch. A valid RS stays dark until a new independent light grant and guarded command. A lost clock history or changed motor proof requires OFF. No retry on timeout. Verified T9 offline volume has about 72.29 GB available. Idle queue clear, no transfer failures. Internal free space about 92.38 GB, below the 100 GB review threshold. Review storage before further bulk work.
+
+Verify packaging, launcher scheduling, rollback and the release candidate offline before any attended C18 test. Physical timing and real optical recovery are still unverified. Keep game and clocks paused, laser off and both cables connected. Preserve Vision, all independent protections, saved game, calibration, evidence and rollback. Require fresh authorization, attendance, lighting and board verification before hardware activity.
+
+## December 25 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / THERM-01 / TEST-01 · One-hour simulation verified
+
+[Offline results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/pose414/Findings.md>) · [CPU and GPU comparison](</Volumes/PGN11Dec23/n11-supervised/pose414/pressure.log>) · [Last attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/go414/Attended.md>)
+
+Integration owns the offline work. Installed state unchanged at signed Build 414 efad548, Mac driver 7cb21b0 and AimControl v44. Last verified paused after 182 accepted moves with Black 183 C18 pending. Full OFF 20 and targetless OFF 21, torque released and ports closed. No fresh live observation or installation.
+
+Offline driver 0a8950a on codex/pose414 passed 647 selected tests, a 1,200.003 s simulation and a separate 3,600.003 s simulation. Minimum margins were 21 and 64 ms. The hour had 151,617 renewals and 32,131 position reads. Both passed independent wire, timing, lock and shutdown audits. The simulator used move 177 and taskpolicy -a -l 0 -t 0. No installed launcher change, live C18 result or physical safety certification.
+
+Prior failures include simultaneous delayed wakes and three wall clock steps. Keep both exposure clocks and the controller cutoff. One additional hour reached its endpoint but failed the command count after a delayed shutdown. Move simulator OFF confirmation ahead of waiting for camera log export. Retain the strict audit. No fragments combined or live recovery attempted. Verified T9 offline volume has about 72.45 GB available. Idle queue clear, no transfer failures. Internal free space about 90.30 GB, below the 100 GB review threshold. Review storage before further bulk work.
+
+Test clock changes, scheduling stalls and independent shutdown and recovery offline. Verify packaging, launch settings and rollback before proposing an attended trial. Keep the game and clocks paused, laser off and both cables connected. Preserve Vision, all independent checks, game, calibration, evidence and rollback. Require fresh authorization, attendance, lighting and board checks for any live test. No placement. Stop on the first interruption.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / THERM-01 / TEST-01 · Permit ordering tested offline, continuity failed
+
+[Offline results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/order414/Findings.md>) · [Interaction map](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/order414/CommandOrdering.md>) · [Last attended test](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/go414/Attended.md>)
+
+Integration owns the offline work. Installed state unchanged at signed Build 414 efad548, Mac driver 7cb21b0 and AimControl v44. Last verified paused after 182 accepted moves with Black 183 C18 pending. Full OFF 20 and targetless OFF 21, torque released and ports closed. No fresh live observation, calibration change or installation.
+
+Offline driver 234efa2 on codex/order414 passed 617 selected tests and 10 focused recovery checks. All 523 permit waits preceded their position dispatches. The first hold in the final measurement stopped at 317.529 s. Ten interruptions across 1,200.003 s of separate observations failed continuity. Three position writes held the gate 215–307 ms and three began with 24–36 ms left. No injected load. Recovery eligibility passed a separate gap replay. Visible return and 20 uninterrupted minutes remain unverified.
+
+A simulated 254.065 ms publication gap can allow same-point recovery in ordinary play only after confirmed dark standby, supervised motors, a new request and independent fresh evidence. Full OFF ends that path. A new cue requires new light authority and optical proof. Any interruption fails the supervised trial. Verified T9 offline volume has 73.00 GB available. Idle queue clear, no transfer failures. Internal free space 93.16 GB, below the 100 GB review threshold.
+
+Measure host wake, dispatch and device margin together offline. Isolate scheduling delays before considering a single parent owner for serial ordering. Preserve the independent stop path. Recommend a fresh uninterrupted 1,200 s simulation before activation. No physical action authorized. Preserve Vision and every independent protection. Keep game and clocks paused, laser off and both cables connected. Require fresh authorization, attendance, lighting and board checks for any new trial. No placement. Stop on first interruption.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / TIME-01 / THERM-01 / REC-02 / TEST-01 / REL-01 · Build 414 driver 7cb21b0 stopped at 28.921 seconds
+
+[Attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/go414/Attended.md>) · [Verified closure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/go414/attended-verified.json>) · [Timing](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/go414/trial-inspect.log>) · [Offline reproduction](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/go414/pose-reproduction.log>) · [Reusable preparation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c18-tools/README.md>)
+
+Integration installed signed Build 414 efad548 with Mac driver 7cb21b0 and unchanged AimControl v44. Black 183 C18 remains pending after 182 accepted moves. Game and clocks paused. Full OFF 20, targetless OFF 21, torque released, ports closed, both cables connected. Camera active. Retry laser visible and untouched. Black unchanged, White elapsed advanced 46.479 s. No placement or relight.
+
+The single supervised attempt stopped after 28.921 s. Thread-12 (_point) tried POSE while a stationary permit was unconfirmed. The parent refused dispatch with zero bytes and zero attempts. The first OFF write finished 0.379 ms later. Confirmed holding for 20 minutes remains open. Frame 1538 left 160.842 ms projected at grant and about 158.109 ms when POSE failed. Both child priority requests succeeded. Three local socket reproductions forced the same rejection before timely positive replies. The final live permit outcome is unknown. CPU load is not established as the cause. The earlier long scheduling delay remains unresolved.
+
+Verified 5,050 files, 1,211 staged package tests, 26 timing tests, 263 integration checks before and after installation, five rollback injections and signed pairing refusals. App and firmware unchanged. The installed driver failed endurance. Native frames 172, 174 and 175 matched 361/361 each, C18 empty, no shifts. Registration passed with 32, 31 and 32 inliers. Verified T9 offline volume has 73.24 GB available. Idle queue clear, no transfer failures. Internal free space 93.47 GB, below the 100 GB review threshold.
+
+Resolve the pending permit overlap offline across POSE and other commands. Test bounded coordination, denied and late replies, priority OFF, expiry, replacement and periodic pose reads in a long simulation. Keep every validation and original deadline. The attended authorization is spent. Do not press Retry. Require fresh attendance, usable lighting and authorization for another physical attempt.
+
+[Reusable preparation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c18-tools/README.md>) generated 56 fresh source files in rehearsal for both prior closure pairs. It grants no hardware permissions. Rebind candidate, release, shutdown hash, paused Retry state and OFF sequences to this checkpoint. Verify the reader, installation and live board afresh.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / HOLD-01 / TIME-01 / THERM-01 / TEST-01 · Serial priority and stationary permit reply outside the command lock
+
+[Serial priority and stationary permits](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/permit414/Findings.md>) · [Previous offline delay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/lock414/Findings.md>) · [Last attended attempt](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold414/Attended.md>)
+
+Last verified live state remains signed Build 414 efad548, Mac driver adafae4 and AimControl v44. Paused at Black 183 C18 after 182 moves. Game and clocks paused. Full OFF 23, targetless OFF 24, torque released, ports closed and both cables connected. No stone, hardware access, activation or fresh physical observation.
+
+Integration tested driver 742de3c offline on codex/permit414. Both serial threads reported interactive QoS. All 597 tests passed. The five-minute simulation completed 11,263 renewals with 60 ms minimum margin. All 7,768 stationary permit waits began outside the gate. A 136 ms pause after acknowledgment allowed three independently checked renewals. Eight diagnostic offers were missing. The wire log matched every cutoff. The prior live stall remains unattributed.
+
+Only ImageTrail and PhotoSift received temporary background scheduling on their running instances. No permanent system setting changed.
+
+Run a longer offline comparison with the separate simulated controller and no added load. Distinguish the renewal worker’s 68 ms pre-service delay from the later light write and keep direct command ordering. Keep prior hand-transition, trace and saturation issues open. The previous live trial ended. Require fresh authorization, attendance and usable lighting for any new physical test. Preserve Vision, all independent protections, calibration, history, clocks, evidence and rollback. One supervised uninterrupted 20-minute C18 hold remains unverified. No stone. Stop at the first interruption.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / HOLD-01 / TIME-01 / TEST-01 · Command lock traced offline
+
+[Offline lock investigation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/lock414/Findings.md>) · [Last live result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold414/Attended.md>) · [Preparation timing](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/lock414/Preparation.md>)
+
+Signed Build 414 efad548, driver adafae4 and AimControl v44 remain installed. Last verified state after 182 moves is Black 183 C18 pending, game and clocks paused, full OFF 23 and targetless OFF 24, torque released, ports closed, both cables connected. No installation, launch, new hardware observation or stone.
+
+Integration tested driver 47c28ab offline on codex/lock414. All 588 regressions passed. With no added CPU load the simulated hold stopped at 130.850 s. The supervisor held the command lock for 131.050 ms during a simulated permit wait. Renewal waited 162.269 ms and entered after expiry. The prior 342.303 ms live admission delay still has no identified owner.
+
+The requested 1 ms simulated sleep took 130.961 ms. A separate 24-exchange local socket control reached 0.430 ms. A deliberate 342.303 ms delay in a simulated camera read correctly identified the renewal worker blocking both supervisor and request reader. No late renewal. Neither ordering proves the live cause.
+
+Preserve calibration, game, Vision, independent safety checks, evidence and rollback.
+
+Compare permit and gate timing with a separate simulated controller under the full stationary workload offline. Keep every deadline, independent veto and priority OFF. Investigate time inside the transport and after release before changing lock scope. The prior live attempt ended. Require fresh attendance, usable lighting and authorization before a new supervised 20-minute C18 hold. No placement. Stop on first interruption. Recovery timing and uneven lighting remain separate.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / TIME-01 / THERM-01 / REC-02 / TEST-01 / REL-01 · Driver adafae4 installed, C18 interrupted at 199.054 s
+
+[Attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold414/Attended.md>) · [Verified closure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold414/attended-verified.json>) · [Audit](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold414/audit-live.log>) · [Delay replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold414/replay-delay.log>) · [Installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold414/installed-receipt.json>) · [Evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold414/incident-evidence.json>)
+
+Integration installed signed Build 414 efad548 with Mac driver adafae4 and unchanged AimControl v44. Paused at Black 183 C18 after 182 accepted moves. No stone or relight. Full OFF 23, targetless OFF 24, torque released, ports closed, Retry absent, both cables connected. Both clocks paused. Black 1088.1763867059512 s, White elapsed 23332.33062529324 s.
+
+The supervised driver received the macOS latency-critical activity. The signed app and firmware stayed unchanged. Verified 5,041 package files, 1,197 staged tests, 263 checks before and after activation, serial loopback and five injected rollback faults. Retain 414 with b5d8351 and all earlier rollback inputs. Fresh frames 196, 198 and 200 matched 361/361 each, C18 empty, no shifts. Registration passed with 31, 32 and 32 inliers.
+
+The single attended trial stopped at 199.054 s from confirmation. Frame 8633 left 159.960 ms. Six newer safety handoffs preceded expiry. All 8,408 dot comparisons reported unchanged. No second attempt. The 20-minute live objective and recovery latency remain unverified. The supervisor spent 342.303 ms entering and sampling the shared gate. The controller reported light expiry before another write. CPU averaged 93.24% and reached 99.84%. Offline replay of this delay withheld renewal. Zero and 50 ms controls renewed. The lock owner and scheduler contribution remain unknown.
+
+T9 verified, idle queue clear, no transfer failures. Internal free space 88.32 GB, below the 100 GB review threshold. Instrument shared gate acquisition, release and ownership on both supervisor and renewal threads, with independent wake and thread CPU times. Reproduce overlapping request and optical work offline. Keep prior saturation, hand-transition and trace issues open. Require fresh attendance, usable lighting and authorization for a new trial. One uninterrupted 20-minute C18 hold, no stone. Stop at the first interruption. Keep recovery timing separate and uneven lighting next after continuity.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / TIME-01 / REC-02 / THERM-01 / TEST-01 / REL-01 · 20 minutes uninterrupted offline, 3 ms minimum margin
+
+[Stationary hold d71d03b](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/endurance414/Findings.md>) · [Prior driver](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/decode414/Findings.md>) · [Attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dark414/Attended.md>)
+
+Integration owns offline driver d71d03b on codex/hold414. Signed Build 414 efad548, Mac driver b5d8351 and AimControl v44 remain installed. Black 183 C18 after 182 accepted moves. Game and clocks paused, laser off, torque released, both cables connected. No new observation or activation.
+
+After thermal service, the supervisor skips a duplicate generic permit exchange only for the identical acknowledged, unexpired stationary scope and bounds. The driver rechecks health, ownership and evidence. The child still enforces heartbeat, expiry and every write. No new permission, optical change or deadline extension.
+
+Four offline interruptions preceded one 1,200.001 s pass with 41,688 renewals and 3 ms minimum margin. No added CPU load. Separate synthetic sender, simulated controller and temporary macOS timing request. All 483 selected tests passed. No physical continuity result. The tightest renewal spanned 147.300 ms including a 99.946 ms worker wait and 38.223 ms waiting for the gate. Final validation through simulated write took 0.053 ms then, peaking at 46.614 ms elsewhere. The earlier live 83.066 ms gap remains unexplained.
+
+T9 verified. No pending transfers or failures. Internal free space 87.26 GB at review, below 100 GB. Before staging, measure wakeup, gate wait, child reply, validation and status publication together with serial loopback. Keep prior saturation, trace loss and hand-transition issues open. Preserve original deadlines. A future supervised 20-minute C18 hold requires separate qualification, fresh authorization, attendance and usable lighting. No stone. Stop at the first interruption. Measure recovery separately and keep uneven lighting next after continuity.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / TIME-01 / REC-02 / THERM-01 / TEST-01 / REL-01 · Camera decoding and ownership calculations reduced offline
+
+[Driver 7594d07](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/decode414/Findings.md>) · [Prior worker](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/renew414/Findings.md>) · [Attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dark414/Attended.md>)
+
+Integration owns offline driver 7594d07 on codex/decode414. Signed 414 efad548, driver b5d8351 and AimControl v44 remain installed. Black 183 C18 with 182 accepted moves, game and clocks paused, laser off, motor power released and both cables connected. No new activation or stone.
+
+Reuse the receiver’s parse only with the original safety bytes. Read the channel again before dispatch and copy nested metadata for each consumer. Invalidate malformed replacements. Reuse only normalized scalar owner values and the stream UUID. Compare all current inputs on each check. Vision, hand, alignment, dot, thermal, motor, gate, expiry and stop protections are unchanged.
+
+A new live supplemental exposure required one decode instead of three and one owner construction instead of 14. All 14 ownership reads and both independent deadline calculations remained. Median repeated evidence CPU under load fell from 17.360 to 11.003 µs. The 83.066 ms delay remains unexplained. At 100% CPU with simulated local socket input, 5,202 renewals in 120 s, longest gap 72.036 ms and smallest prior simulated margin 103 ms. Camera silence and blocked exchange expired safely. No physical continuity result. All 391 selected tests passed on unchanged rerun. The initial run had one publication clock mismatch. A busy file publisher reproduced this symptom on both revisions without the renewal worker.
+
+T9 verified, queue clear, no transfer failures. Internal free space 89.12 GB at review, below the 100 GB threshold. Measure shared gate waits, serial replies, validation and status publication together offline. Keep the earlier hand-transition and saturation issues open. Fresh attendance, lighting and authorization are required before another live trial.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / THERM-01 / TEST-01 / REL-01 · Stationary renewal isolated offline
+
+[Offline renewal tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/renew414/Findings.md>) · [Attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dark414/Attended.md>) · [Incident timing](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dark414/review414/Budget.md>)
+
+Integration owns driver cf54a90 on codex/renew414, based on b5d8351. Offline source only. Signed Build 414 efad548, Mac driver b5d8351 and AimControl v44 remain installed. Black 183 C18 and both clocks remain paused with 182 accepted moves. Full OFF 23, targetless OFF 24, torque released and both cables connected. No activation, new observation or stone.
+
+At 100% CPU the simulated worker completed 5,207 renewals in 120 s. Longest gap 119.331 ms, smallest prior cutoff margin 53 ms. A 210 ms logging pause expired the baseline. The candidate renewed nine times during the pause. Camera silence and a blocked controller exchange still expired safely. 1,217 driver tests passed with deployed settings after stress. During overlapping load, six file-runtime assertions failed and two guarded departure cases were refused as obsolete. Separate file-runtime tests encountered timing failures on both revisions during load and passed on both afterward. The long simulation recorded 479 general trace drops. Counts came from the simulated controller.
+
+For one supplemental renewal the driver now computes capture bounds twice instead of five times. The unchanged follow-up computes them once instead of three times. Never reuse evidence across final validation. Replaying 47.979 ms of delay with 15.730 ms left still withheld the write. The attended stall and the earlier 351 ms delay remain unexplained.
+
+T9 verified, queue clear, no transfer failure. Internal free space 88.32 GB at review, below the 100 GB threshold. Before staging, measure command-gate wait, controller reply, validation and status publication together under load with loopback serial and concurrent file traffic. Investigate hand transitions and trace loss. Keep original deadlines. A future supervised 20-minute C18 hold needs separate qualification, fresh attendance, usable lighting and authorization. No stone. Stop at the first interruption. Measure recovery separately and keep uneven lighting next after continuity.
+
+Keep Vision, recognition, shadow, hand and direct dot checks, both exposure ages strictly below 250 ms, 240 ms projection, independent pre-write validation, controller expiry, thermal and motor protections, pause and stop controls. Preserve the game, calibration, evidence, both cables and rollback.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Build 414 installed, C18 renewal refused at final validation
+
+[Attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dark414/Attended.md>) · [Verified closure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dark414/attended-verified.json>) · [Timing audit](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dark414/review414/audit.log>) · [Validation replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dark414/review414/validation.log>) · [Paired activation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dark414/PairedActivation.md>) · [Incident evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dark414/incident-evidence.json>)
+
+Integration installed signed Build 414 efad548 and Mac driver b5d8351 with AimControl v44. Paused at Black 183 C18 after 182 accepted moves, no stone. Full OFF 23, targetless OFF 24, motor power released, ports closed, Retry absent. Both cables connected. Black 1088.1763867059512 s and White elapsed 23114.535587959912 s. Both clocks paused.
+
+The original installer assumed a driver-only update. The paired transaction passed five rollback faults and a successful swap. Verified 5,034 files, 1,174 staged driver tests and 261 installed checks. Preserve signed 413 with 780debb and c5c1ea9 rollback. Three fresh 361/361 matches on frames 158, 160 and 161, no shifts, C18 empty. Registration passed with 32 inliers each.
+
+The single attended trial stopped on light expiry at 154.782175 s from confirmation to detection. No relight or accepted move. All 6,930 dot comparisons reported unchanged. Uninterrupted 20 minutes and recovery latency remain unverified. Frame 7163 left 178.644 ms. Three newer camera handoffs preceded cutoff. Serial service returned 83.066 ms after the generic permit log. Final renewal validation started with 15.730 ms left and took 47.979 ms. The driver refused the write with zero attempts and zero bytes. Simulating that delay reproduced dark standby. Both on-time controls renewed. The cause of overlapping delays remains open. [CPU and repeated checks](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dark414/review414/Budget.md>) · The supervision thread used 1.277 ms CPU in 191.996 ms. Ten earlier load windows were at least as busy. CPU contention remains unproven.
+
+T9 verified. Idle queue clear, no transfer failures. Internal free space 90.25 GB at closure, below the 100 GB review threshold. Investigate the delay offline before another trial. Compare serial return, lock waits and final camera evidence validation against an independent native timer and concurrent file writes. Preserve the original deadlines and independent safety checks. Require fresh attendance, lighting confirmation and authorization for a new supervised 20-minute no-stone C18 hold. Any blink ends it. Measure recovery separately. Keep uneven lighting next after continuity.
+
+Keep Vision, full recognition, shadow, independent hand and direct dot checks, both original exposure ages strictly below 250 ms, 240 ms projection, thermal and motor supervision, controller expiry and stop controls. Preserve calibration, evidence, saved game, both cables and rollback. The separate permission process remains offline.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Build 414 staged offline
+
+[Build 414](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dark414/Stage.md>) · [Timing and recovery](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dark414/Findings.md>) · [Last attended trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/wake413/Attended.md>)
+
+Integration installed signed Build 413 ac18735 with Mac driver 780debb and AimControl v44. Paused at Black 183 C18 after 182 accepted moves, no stone. Full OFF 23, targetless OFF 24, closed ports, Retry absent, both cables connected. Black 1088.1763867059512 s, White elapsed 22940.632553709893 s.
+
+Integration staged signed Build 414 efad548 and driver b5d8351. Neither is installed. For an expired verified stationary cue, a confirmed dark hold and one fresh paired vacant exposure strictly later on both clocks can replace the 300 ms wait and three clear views. The early path vetoes residual bright dots and cannot accept moves or change clocks.
+
+The previous C18 hold ended after a 351.450 ms driver wait. The monitor reported the interruption at 275.079589 s. The driver wrote no late grant. A deliberate interpreter stall reproduced a similar Python delay while a native timer continued, with far fewer involuntary switches. Root cause unresolved. The independent permission process remains an offline prototype.
+
+1,174 staged driver and 261 controller tests passed. The first cleanup raced the final simulated OFF file writer. A separate fixture startup timed out once. Test cleanup now joins that writer. Production shutdown is unchanged. All 12 app suites and 16,830 scoped recovery checks passed. Archived views 157, 159 and 161 matched the paused game. No measured physical restart or new hold.
+
+With fresh authorization and attendance, recheck load and the prepared pair before activation. Confirm the paused game, calibration, three 361/361 matches, empty C18 and stop controls. Run a supervised 20-minute hold without a stone. Any blink ends this continuity trial. Measure restart latency separately. Keep uneven lighting next. Preserve Vision, independent interlocks, calibration, evidence, both cables and rollback.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 · One exposure after a light deadline, offline
+
+[Permission and recovery](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/permission413/Findings.md>) · [Last attended trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/wake413/Attended.md>)
+
+Integration installed signed Build 413 ac18735 with Mac driver 780debb and AimControl v44. Paused at Black 183 C18 after 182 accepted moves, no stone. Full OFF 23, targetless OFF 24, closed ports, Retry absent, both cables connected. Black 1088.1763867059512 s, White elapsed 22940.632553709893 s.
+
+Integration tested native fbc14c6 and driver 3db8328 offline. Neither is installed. A verified stationary placement interrupted solely by light expiry can use the first eligible clear exposure proving the same target vacant. Both components rejected 299 ms and admitted 301 ms after confirmed darkness in separate simulations. Visible recovery time remains unmeasured.
+
+The latest trial stopped at 275.079589 s. No late light grant arrived. A 5 ms driver wait took 351.450 ms. The separate permission process sustained 14 renewals with a simulated independent feed and owner during a 396 ms mock optical pause. It runs only in tests. The actual stall remains unexplained.
+
+380 app checks, 218 distinct driver tests, 16,830 recovery checks and 12 app suites passed. The 300 ms dark guard remains. Preserve Vision, independent stop and thermal protection, vacancy, both exposure clocks, the 240 ms projected cutoff and direct dot confirmation.
+
+Test the paired status exchange and independent dispatch during an owner stall offline. Qualify recovery separately from an uninterrupted, attended 20-minute hold at C18. Any blink breaks continuity. Keep uneven lighting next. No stone or cable changes. Preserve calibration, evidence and c5c1ea9 rollback.
+
+## December 24 · PG-W05 / PG-W15 / CAM-03 / HOLD-01 / TEST-01 / TIME-01 / REL-01 · C18 expired after 275 seconds with 780debb
+
+[Attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/wake413/Attended.md>) · [Evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/wake413/attended-verified.json>) · [Events](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/wake413/incident.log>) · [Offline findings](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/wake413/Findings.md>)
+
+Integration installed signed Build 413 ac18735 with Mac driver 780debb and AimControl v44. Paused at Black 183 C18 after 182 accepted moves, no stone. Full OFF 23, targetless OFF 24, closed ports, Retry absent, both cables connected. Black 1088.1763867059512 s, White elapsed 22940.632553709893 s.
+
+5,024 files, 1,172 staged driver tests and 259 installed checks passed. Three 361/361 matches on frames 157, 159 and 161, C18 empty. Retain c5c1ea9 rollback.
+
+Interruption detected 275.079589 s after confirmation. The Mac driver missed renewal. The controller reported expired illumination authority and the driver entered dark recheck. No relight. The 20-minute objective remains open.
+
+All 12,301 dot comparisons and 11 whole-board reviews passed. Connected one-sided edges separate the quiet example from approaches but also include sharp synthetic shadows. Four recorded approaches had no majority loss of reference structure. Offline only. Retain Vision and independent checks.
+
+5 ms wait took 351.450 ms. Camera, request and position reply processing in the Mac driver stalled together while the native camera continued. Both scheduling hints accepted, no GC or page faults measured. CPU averaged 87.35%, GPU 15.47%. Cause unresolved. Keep the 240 ms projection and both exposure checks.
+
+T9 verified. Storage idle queue clear. Internal free space 91.79 GB, below the 100 GB review threshold. Preserve the working set and rollback.
+
+Isolate the Mac driver stall in a hardware-free reproduction with independent timing outside the interpreter. Qualify a remedy before repeating the attended C18 hold. Keep uneven lighting next. No stone or cable changes.
+
+## December 24 · TIME-01 / REL-01 / HOLD-01 / TEST-01 · Wake and configuration timing on signed 413
+
+[Driver 780debb](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/wake413/Findings.md>) · [Prepared](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/wake413/Stage.md>) · [Installed](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/wake413/installed-receipt.json>)
+
+Integration installed driver 780debb against unchanged signed Build 413 ac18735 and AimControl v44, retaining c5c1ea9 rollback. 259 installed checks passed. No permit, optical or independent protections changed. Interactive scheduling requested for the short input, supervision and controller loops. Request user-initiated service for the configuration reader. Trace signal timing, wait floor and independent integrity progress without using the timestamps as permission. No proof of the original scheduler cause. A 393.598 ms delay reproduced expiry in simulation. The 600 ms integrity check would also have required a preexisting delay to expire during that interval.
+
+## December 24 · PG-W05 / PG-W15 / CAM-03 / HOLD-01 / TEST-01 / TIME-01 / REL-01 · Build 413 driver c5c1ea9 missed renewal
+
+[Attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/poll413/Attended.md>) · [Evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/poll413/attended-verified.json>) · [Events](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/poll413/incident.log>) · [Offline findings](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/poll413/Findings.md>)
+
+Integration installed signed Build 413 ac18735 with driver c5c1ea9 and AimControl v44. Black 183 C18 pending after 182 accepted moves. No stone. Paused and verified full OFF 27, targetless OFF 28, ports closed, Retry absent, both cables connected. Black 1088.1763867059512 s, White elapsed 22647.495115918213 s.
+
+5,018 files and 259 installed checks passed. Three 361/361 matches on frames 267, 269 and 271 with empty C18. Retained d77e3e9 rollback.
+
+The monitor recorded interruption 1.485 s after confirmation on point 21. The controller light deadline passed during a delayed poll. The driver then rejected stale configuration evidence. No placement prompt or accepted move.
+
+All 52 local comparisons passed. No optical change triggered this stop. Whole-board one-sided changes separated the quiet trial from approaches offline. Sharp synthetic shadows also triggered the test. Four approaches had no majority loss of interior structure.
+
+A requested 5 ms wait took 393.598 ms with 0.045 ms thread CPU. The process consumed 223 ms CPU, no cyclic collections or major faults. Live requests and camera reads continued. The cause of the wait remains unproven.
+
+T9 verified, idle queue clear. Internal space 91.49 GB after closure, below review level. Preserve incidents and rollback.
+
+Investigate blocked scheduling across control tasks under load offline. Repeat the attended C18 test after qualification, preserving all deadlines and independent checks. Keep uneven lighting next on the queue.
+
+## December 24 · TIME-01 / REL-01 / HOLD-01 / TEST-01 · Startup memory and delayed polls
+
+[Driver c5c1ea9](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/poll413/Findings.md>) · [Prepared](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/poll413/Stage.md>) · [Installed](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/poll413/installed-receipt.json>)
+
+Integration installed driver c5c1ea9 against unchanged signed Build 413 ac18735 and AimControl v44, retaining d77e3e9 rollback. 259 installed checks passed. No permit, optical or independent protections changed. The preceding 209.553 ms wait crossed the controller cutoff. Isolate startup objects from later cyclic scans, retain session collection and record process CPU, collection, fault and switch counts in delayed-poll trace records. No conclusive root cause for the global pause.
+
+## December 24 · PG-W05 / PG-W15 / CAM-03 / HOLD-01 / TEST-01 / TIME-01 / REL-01 · Build 413 renewal expired
+
+[Attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot413/Attended.md>) · [Evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot413/attended-verified.json>) · [Events](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot413/incident.log>) · [Offline findings](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot413/Findings.md>)
+
+Integration installed signed Build 413 ac18735 with d77e3e9 and AimControl v44. Paused at Black 183 C18 after 182 accepted moves. No stone. OFF 23 and targetless OFF 24. Retry displayed, ports closed and both cables connected. Black 1088.1763867059512 s, White elapsed 22610.09173591818 s.
+
+5,012 files and 259 installed checks passed. Fresh 361/361 matches 219, 221 and 223, C18 empty. 412 rollback preserved.
+
+Permit expired before the next poll. Monitor detected interruption at 11.378 s. No optical alarm or relight.
+
+All 469 local comparisons and seven whole-board reviews passed. Added offline whole-board count and one-sided area studies. Sharp shadows can change contiguous regions while leaving reference structure visible.
+
+A requested 5 ms wait took 209.553 ms with 3.401 ms thread CPU, negligible gate time. All host traces paused together. Candidate c5c1ea9 isolates the startup heap and captures resource counters. Underlying pause cause remains open.
+
+T9 verified and idle queue clear. 94.19 GB free internally after closure, below review level.
+
+Qualify c5c1ea9 against signed 413 and retry attended C18. Do not relax deadlines or change the independent checks. Uneven lighting is next.
+
+## December 24 · PG-W05 / PG-W15 / CAM-03 / HOLD-01 / ARCH-02 / GEO-03 / TEST-01 / REL-01 · Review weak outlines across both axes
+
+[Build 413](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot413/Findings.md>) · [Stage](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot413/Stage.md>) · [Installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot413/installed-receipt.json>)
+
+Integration installed signed 413 ac18735 with unchanged driver d77e3e9 and AimControl v44. Preserved Build 412 rollback. 259 installed controller checks passed. Reopened paused for verification. No endurance claim at installation.
+
+A weak stripe can have opposing gradients on one axis. For an edge-only alert on an otherwise quiet directly verified pair, look for opposite faces spanning a window on both axes, or a strong extended boundary. Preserve the separate optical, whole-board, hand and timing checks.
+
+The 239 to 288 pair cleared, including its reverse and rotations. All 616 adverse controls stopped. Keep uneven lighting high in the queue after a stable hold.
+
+## December 24 · PG-W05 / PG-W15 / CAM-03 / HOLD-01 / TEST-01 / TIME-01 / REL-01 · Build 412 stopped at 1.555 seconds
+
+[Attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot412/Attended.md>) · [Evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot412/attended-verified.json>) · [Events](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot412/incident.log>) · [Offline findings](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot412/Findings.md>)
+
+Integration installed signed 412 7d271d6 with d77e3e9 and AimControl v44. Paused at Black 183 C18 after 182 accepted moves. No stone. Controller OFF 22 and targetless native OFF 23. Ports closed, both cables connected, no Retry. Black 1088.1763867059512 seconds, White elapsed 22575.613999876532.
+
+5,002 files and 259 installed checks passed. Three fresh 361/361 matches with C18 empty. Signed 411 rollback preserved.
+
+Standby 16 interrupted point 14 at 1.555 s. Frame 288 against 239 had a steady core and no color crossing. Ten unmatched responses on one stripe sufficed for refusal.
+
+Build 413 candidate ac18735 separates a faint stripe from outline evidence across both axes or a strong extended boundary. Direct verification and independent checks preserved.
+
+63 renewals, maximum gap 71.056 ms, no expiry. No load sample inside the brief interval.
+
+T9 verified and queue clear. 96.11 GB free internally after closure, below review level.
+
+Finish Build 413 qualification and repeat the no-stone hold with attendance. Uneven illumination is second in the queue. Keep both cables connected and preserve rollback, calibration, evidence and paused position.
+
+## December 24 · PG-W05 / PG-W15 / CAM-03 / HOLD-01 / ARCH-02 / GEO-03 / TEST-01 / REL-01 · Independent contour evidence on a verified pair
+
+[Build 412](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot412/Findings.md>) · [Stage](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot412/Stage.md>) · [Installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot412/installed-receipt.json>)
+
+Integration installed signed 412 7d271d6 with unchanged driver d77e3e9 and AimControl v44. Preserved Build 411 rollback. 259 installed controller checks passed. Reopened paused for verification. No endurance claim at installation.
+
+A single weak step produces many overlapping Sobel responses. On a directly verified quiet pair, require disjoint strong samples or opposite faces in each surviving contour. The same rule covers every position on the 41 by 41 surface and both directions. Preserve whole-board monitoring, direct dot evidence, Vision and independent shutdowns.
+
+The 685 to 745 pair cleared, including its reverse and rotations. All 588 adverse controls stopped. Review the recorded and synthetic lighting evidence separately from physical performance.
+
+## December 24 · PG-W05 / PG-W15 / CAM-03 / HOLD-01 / TEST-01 / TIME-01 / REL-01 · Build 411 stopped at 11.503 seconds
+
+[Attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot411/Attended.md>) · [Evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot411/attended-verified.json>) · [Events](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot411/incident.log>) · [Offline findings](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot411/Findings.md>)
+
+Integration installed signed 411 60a4b4f with d77e3e9 and AimControl v44. Paused at Black 183 C18 after 182 accepted moves. No stone. Controller OFF 22 and targetless native OFF 23. Ports closed, both cables connected, no Retry. Black 1088.1763867059512 seconds, White elapsed 22556.003685251566.
+
+4,992 files and 259 installed checks passed. Three fresh 361/361 matches with C18 empty. Signed 410 rollback preserved.
+
+Standby 16 interrupted point 14 at 11.503 s. Frame 745 compared with 685 had a steady direct core, no color crossing and 13 unmatched weak responses. No relight.
+
+All 13 gradients pointed down. No strong edge. Build 412 candidate 7d271d6 checks for disjoint strong supports or opposite faces on a quiet verified pair. Preserve Vision, whole-board and independent safety checks.
+
+501 renewals, maximum gap 150.164 ms, no expiry. Two samples averaged 88.86% CPU busy and 19.5% GPU. Reproduced offline.
+
+T9 verified and queue clear. Internal 95.93 GB free after closure, below review level.
+
+Finish offline Build 412 qualification and repeat the no-stone hold with attendance. Preserve the game, calibration, evidence, rollback and both cables. No unattended activation or automatic relight.
+
+## December 24 · PG-W05 / PG-W15 / CAM-03 / HOLD-01 / ARCH-02 / GEO-03 / TEST-01 / REL-01 · Directed continuity at any verified target
+
+[Build 411](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot411/Findings.md>) · [Stage](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot411/Stage.md>) · [Installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot411/installed-receipt.json>)
+
+Integration installed signed 411 60a4b4f with unchanged driver d77e3e9 and AimControl v44. Preserved Build 410 rollback. 259 installed controller checks passed. Reopened paused for verification. No endurance claim at installation.
+
+A strong feature may lose contrast and still be present. After a local edge-only alarm, require a steady direct core and quiet independent checks before reviewing both directions at the existing weak support floor. A genuinely missing contour still blocks on that exposure. No waiting, steering or changes to Vision or the whole-board review.
+
+The 621 to 667 pair cleared, including its reverse and rotations. 560 adverse controls still stopped. Two of six stress runs missed supplemental clearance under concurrent work. The three runs after other suites ended were complete. Preserve all budgets and retain the failed runs.
+
+## December 24 · PG-W05 / PG-W15 / CAM-03 / HOLD-01 / TEST-01 / TIME-01 / REL-01 · Build 410 stopped at 9.746 seconds
+
+[Attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot410/Attended.md>) · [Evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot410/attended-verified.json>) · [Events](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot410/incident.log>) · [Offline findings](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot410/Findings.md>)
+
+Integration installed signed 410 29c406b with d77e3e9 and AimControl v44. Paused at Black 183 C18 after 182 accepted moves. No stone. Controller OFF 22 and targetless native OFF 23. Ports closed, both cables connected, no Retry. Black 1088.1763867059512 seconds, White elapsed 22525.761431668234.
+
+4,982 files and 259 installed checks passed. Three fresh 361/361 matches with C18 empty. Signed 409 rollback preserved.
+
+Standby 16 interrupted sequence 14 at 9.746 s. Frame 667 compared with 621 had a steady core, no color crossing and nine connected edge losses. No relight.
+
+Eight of the nine losses retained directed responses between 60 and 98. Strong edges required 100. Build 411 candidate 60a4b4f reviews continuity on the same frame under direct core and independent color guards. No steering is indicated by this event.
+
+425 renewals. Maximum gap 111.435 ms. Two samples averaged 90.5% CPU busy and 17% GPU. Reproduced on saved pixels.
+
+T9 verified and queue clear. Internal 97.48 GB at shutdown, below review threshold.
+
+Finish offline Build 411 qualification and repeat the no-stone hold with attendance. Preserve the game, calibration, evidence, rollback, Vision and independent safeguards. No unattended activation or automatic relight.
+
+## December 24 · PG-W05 / PG-W15 / CAM-03 / HOLD-01 / ARCH-02 / GEO-03 / TEST-01 / REL-01 · Local contours for any verified dot
+
+[Build 410](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot410/Findings.md>) · [Stage](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot410/Stage.md>) · [Installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot410/installed-receipt.json>)
+
+Integration installed signed 410 29c406b with unchanged driver d77e3e9 and AimControl v44. Preserved Build 409 rollback. 259 installed controller checks passed. Reopened paused for verification. No endurance claim at installation.
+
+A stable whole-board edge map cannot prove the laser spot. Two directions of structural comparison now cover the entire local 41 by 41 surface, even below the color trigger. A connected contour can signal a change independently. Absolute surface luminance stays diagnostic. A steady core and independent optical, hand, Vision and timing checks remain required where applicable. The dot monitor cannot accept placement or aim. Correct a measured error with valid feedback and authority. Reacquire from dark on uncertainty.
+
+One of 19 forward recordings changed, clearing the 11045 refusal. 532 simulated disturbances still stopped. An initial window count introduced two quiet refusals, both resolved by counting connected contours. All 206 additional dot and 489 scene decisions matched 409. Tests and timing limits are in the findings.
+
+## December 24 · PG-W05 / PG-W15 / CAM-03 / HOLD-01 / TEST-01 / TIME-01 / REL-01 · C18 stopped at 255.628 seconds
+
+[Attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/watch409/Attended.md>) · [Evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/watch409/attended-verified.json>) · [Dot replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/watch409/incident.log>) · [Edge controls](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/watch409/local-edge.log>)
+
+Integration · Signed Build 409 68add56, driver d77e3e9 and AimControl v44 installed. Paused after 182 accepted moves, Black 183 C18 pending. No stone. Controller OFF 22 and targetless native OFF 23 no_pending_move. No motor power, ports closed. Camera active, bridge checkbox on, Keep Ready off and no Retry at readback.
+
+4,972 files and 259 installed checks passed. Reconciled expired driver_link_lost OFF 36 against controller OFF 25 and verified a new disabled process before connecting. Three fresh 361/361 matches, empty C18 and registration passed.
+
+Trial supervisor handshake and normal shutdown verified. No loss of monitor or relight. Abrupt loss and ordinary operation without an AI supervisor remain offline-tested only.
+
+The authorized hold stopped at 255.628 s. The app requested standby 16 for verified_dot_changed on frame 11045. Steady core, blue residual 40.09 and surface luminance residual 9.109 against a limit below 8. Pixel replay reproduced the refusal and two earlier accepted cases.
+
+All 1,045 board edge reviews reported visible structure. Neighboring frames 11044 and 11046 were reviewed. No full map for 11045. The independent dot veto retained 557/559 strong samples in crop replay. A simulated loss of the white core retained 558/559. Preserve direct optical proof, Vision and all independent protections.
+
+10,800 renewals, maximum gap 109.164 ms. No stationary safety rejection or expiry. CPU 91.43% and GPU 17.59% means. The prior 214.411 ms cause remains open.
+
+Black 1088.1763867059512 seconds, White elapsed 22497.1159093349. SGF and accepted position unchanged. Reverified 5,352 evidence entries and 414 protected inputs. Preserve game, calibration, incident, rollback and both cables. T9 verified, queue empty and no failures. Internal 97.13 GB free, below review level.
+
+Work offline on local dot surface discrimination. Compare quiet fluctuations against obstruction, movement, split, contact and reflectance changes. Keep direct core and independent protections. No further physical actions without fresh attendance and authorization. The 20-minute no-stone C18 goal remains open.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Trial monitor loss and standalone operation tested offline
+
+[Driver stage](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/watch409/Stage.md>) · [Supervision and gap tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/watch409/Findings.md>) · [Latest physical result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold409timing/Attended.md>)
+
+Integration · Signed Build 409 68add56, driver 049ba9c and AimControl v44 remain installed. Driver d77e3e9 staged and inactive. Black 183 C18 pending after 182 accepted moves. Game and clocks paused. Controller OFF 25 and native OFF 33 driver_link_lost at last verified closure. Ports closed, no motor power. Camera active, bridge checkbox on, Keep Ready off and Retry laser visible at that readback. No live action in this stage.
+
+Dave requires deployed Physical Go to operate without Codex or an AI supervisor. Local safety protections remain independent. Only an explicitly monitored trial depends on its trial monitor. Loss of that monitor ends the trial and invokes full OFF.
+
+Trial-only progress pipe, independent driver stop and normal OFF barrier tested with fake hardware. Killed the monitor before launch, at startup, during light and in recovery. Also tested launcher death. The normal entry remained active without a heartbeat after its initiating client exited and accepted a local stop.
+
+After frame 6214 the prior driver missed renewal following a 214.411 ms interval from serial stage to next poll. Nine offline delay injections isolated interval selection, wait and gate admission. All three long stalls went dark with no late renewal. The original stall source is unknown. New timing fields survive in worker history.
+
+4,972 files paired with signed 409. Passed 1,172 staged regression tests, 259 controller checks, 78 observer checks and 26 publication checks with overlap. Virtual 409 and 408 holds exceeded 20 minutes. Physical endurance remains open.
+
+Black 1088.1763867059512 seconds, White elapsed 22224.45811525155. Preserve the SGF, saved game, calibration, incident, signed and active rollback packages and both cables. T9 verified. Internal free space about 98.39 GB, below 100 GB review level. No cleanup or transfer failures.
+
+Wait for fresh attendance and authorization. Reconcile Retry and both OFF states, check storage and load, verify the stage and activate d77e3e9. Verify three fresh paused board matches and independent registration. Supervise one 20-minute C18 hold without a stone. Verify full OFF at the first interruption or completion. No automatic retry.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · 409 with 049ba9c installed · monitor loss and C18 expiry
+
+[Attended 409 timing trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold409timing/Attended.md>) · 4,966 files and 248 installed tests passed. Signed 409 unchanged. Retain previous 409 driver 4f47c13 and signed 408.
+
+Integration · Signed Build 409 68add56 with driver 049ba9c and AimControl v44 installed. Game and clocks paused after 182 accepted moves, Black 183 C18 pending. No stone. Controller OFF 25, targetless native OFF 33 driver_link_lost, motor bus off and ports closed. Camera active, bridge checkbox enabled, Keep Ready off and Retry laser visible at readback. Both cables connected.
+
+Frames 144, 146 and 148 matched 361/361 with empty C18 and passed registration. The monitor last sampled at 100.004 seconds. Its watchdog and trace collectors stopped with the interrupted session. Physical Go and the driver survived. Automatic relighting occurred after the first stop. Integration stopped the launcher and recovered verified full OFF separately. The 20-minute hold failed.
+
+Driver 049ba9c logged LightAuthorityExpired at 133.436 seconds after a 214.411 ms gap between the serial stage and next poll. Shadow observations continued. CPU 90.20% and GPU 7% averages end before the gap. Its underlying cause and any link to the quit remain unknown.
+
+Black 1088.1763867059512 seconds unchanged. White elapsed advanced 192.3726 seconds to 22224.45811525155. Verified 5,243 evidence entries and 414 protected inputs. T9 verified, idle queue empty, no failures. Internal free space 98.52 GB, below review level. Preserve both cables, game, SGF, calibration, incident evidence and 409 and 408 rollback.
+
+Before another physical attempt, investigate the poll gap and ensure loss of the trial supervisor independently stops the driver and prevents relighting. Test abrupt exit offline. Preserve Vision and all independent limits. No Retry or Resume without fresh attendance, authorization, reconciliation and new board checks.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Driver 049ba9c staged for Build 409
+
+[409 driver stage](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold409timing/Stage.md>) · [Timing evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold409timing/Findings.md>) · [Last attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/board409/Attended.md>)
+
+Integration · Signed Build 409 68add56, driver 4f47c13 and AimControl v44 remain installed. Driver 049ba9c is staged offline and inactive. Black 183 C18 pending after 182 accepted moves. Game and clocks paused. At last verified closure controller OFF 21, native OFF 22, motors unpowered, ports closed and camera active. Both cables connected. No new live checks or stone placement.
+
+The installed driver rejected four legitimate publications during a read. The staged driver accepted all four and still refused a publication 1 µs beyond the completed read. Both selection and final write validation now take a fresh immutable sample before checking both clocks. The previous 89.565-second stop had the same error, but the exact live predicate was not recorded. New diagnostics retain that predicate and read timing.
+
+Verified 4,966 files against signed 409 and rollback. Passed 1,161 staged driver tests, 248 controller checks, 78 observer checks and 26 publication checks with overlap. Archived frames 141, 143 and 145 passed all 361 points, empty C18 and registration. The 409 replay completed 1,253.958 virtual seconds with 56,532 renewals. A separate 200 ms stall at frame 4277 caused expiry without a late write. The 408 replay completed 1,230.669 virtual seconds. Physical continuity, timing under load and real shadow tolerance remain open.
+
+Black 1088.1763867059512 seconds and White elapsed 22032.08551545993 seconds. Preserve the save, SGF, calibration, evidence, active 409 package, signed 408 rollback and both cables. T9 verified. Internal free space about 98.9 GB, below the 100 GB review level. Idle queue empty, no transfers, cleanup or failures.
+
+Preserve Apple Vision, whole-board edges, hand, alignment, dot, thermal, motor and independent shutdown checks. Original 240 ms projection, 250 ms exclusion and all request and controller deadlines remain in force. Wait for fresh attendance and explicit authorization. Check load and storage, verify the stage, activate the driver, verify three new paused board matches with empty C18 and independent registration, then supervise one 20-minute C18 hold with no stone. Stop at the first interruption and verify full OFF. No automatic retry.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · 409 installed, C18 interrupted at 89.565 seconds
+
+[Attended 409](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/board409/Attended.md>) · Integration · Signed Build 409 68add56, driver 4f47c13 and AimControl v44 installed. Black 183 C18 pending after 182 accepted moves. Game and clocks paused. Full controller OFF 21, native OFF 22, motors unpowered, ports closed and both cables connected. Camera active at closure. No stone or Retry.
+
+Fresh frames 141, 143 and 145 matched 361/361 with empty C18 and passed independent registration. Guidance 15 ended after 89.565 seconds when the driver rejected stationary camera safety scope or timing. The app published OFF 17. All 4,038 dot comparisons were unchanged and 4,038 camera verdicts valid. No edge veto. Keep Apple Vision and all independent protections enabled. The full edge map was not called during the hold. Both logged reviews after withdrawal found visible structure. Real shadow tolerance remains open.
+
+CPU averaged 88.82%, GPU 10.24%. Frame 4277 cleared in the app 1.281 ms before refusal with 153.59 ms left on the previous camera limit. The installed driver reproduced the exception offline when publication followed the clock sample by one microsecond but preceded the read. Exact live predicate unknown. No causal attribution to load. Investigate the driver offline. Preserve the rejected message fields, validation predicate and read interval. Test read ordering against concurrent publication and stale or wrong evidence with all deadlines intact. The 20-minute no-stone C18 hold remains open. Wait for fresh attendance, explicit authorization and new board verification before another physical attempt.
+
+White elapsed advanced 108.42836 seconds to 22032.08551545993. Black unchanged at 1088.1763867059512. SGF unchanged. Verified 5,133 evidence entries and 414 protected inputs. Preserve the game, calibration, incident records, signed 408 rollback and both cables. T9 verified. Idle queue empty with no transfer failures. Internal free space 98.87 GB, below the 100 GB review threshold. No cleanup.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Whole-board Build 409 staged offline
+
+[Build 409 stage](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/board409/Stage.md>) · Integration · Signed Build 408 fe66a6f, driver 4f47c13 and AimControl v44 remain installed. Black 183 C18 pending after 182 accepted moves. Game and clocks paused. Controller full OFF 23, native OFF 24, motors unpowered and ports closed at last verified closure. Both cables connected. Build 409 68add56 staged offline only. No live checks or activation.
+
+[Edge comparison](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/board409/Findings.md>) · All 453 archived scene decisions matched 408, including 206 quiet pairs and 81 approach stops. Eight simulated lighting stops cleared. All 54 cover cases stopped. The exact 297 and 11624 images are missing. The last interruption at 256.603 seconds was a local color veto at 18.796875 against 18. Dave saw no board or lighting change. The underlying cause remains uncertain. Direct scene p95 increased from 3.00 to 18.93 ms. The overloaded optional camera burst failed twice in eight 409 runs and twice in three 408 controls. That fixture has no fixed scene inspection. No deadline changes. Avoid simultaneous heavy builds and record demand during the next authorized trial.
+
+Wait for fresh attendance and explicit authorization before any live checks, activation or Resume. Require three fresh 361/361 matches, empty C18 and independent registration. Supervise a 20-minute no-stone C18 hold, stop at the first interruption and verify full OFF. No automatic retry. T9 verified with no transfer failures. About 99.9 GB internal free, below the 100 GB review threshold. Preserve the recorder reserve, game, calibration, evidence, rollback and both cables. No cleanup.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Driver 4f47c13 installed, C18 interrupted at 256.603 seconds
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold408timing/Attended.md>) · Integration · Signed Build 408 fe66a6f, driver 4f47c13 and AimControl v44 installed. Black 183 C18 pending after 182 accepted moves. Game and clocks paused. Controller full OFF 23 and native OFF 24 verified at closure. Motors unpowered, ports closed, both cables connected. Vision enabled.
+
+Frames 128, 130 and 132 each matched 361/361 with C18 empty. Independent registration passed. Standby 12 succeeded. Guidance 14 ended at 256.603 seconds when camera frame 11624 triggered standby 17. Local color difference 18.797 exceeded 18 near the front face. Dot unchanged. No timing refusal or confirmed hand. Dave observed no change to the board or lighting. No stone, no Retry. Black 1088.1763867059512 s unchanged. White elapsed 21923.657155793266 s after advancing 280.109 s during Resume. SGF unchanged. Verified 5,035 evidence entries and 414 protected inputs. Preserve the game, calibration, evidence, rollback and both cables.
+
+[Whole-board edge maps](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold408timing/BoardMaps.md>) · Of 537 offline comparisons, no significant local edge loss in 206 quiet C18 pairs or 24 synthetic lighting cases. Loss alone flagged 80/81 approach frames, with Vision 81/81. Three of six hand-free controls signaled loss. Missing exact veto images prevent direct replay. No live detector change. Compare edge maps of the entire playing surface offline, with local checks of grid lines and stones against a fixed verified reference. Preserve independent safety checks. No restart without fresh attendance, authorization and board verification. The uninterrupted 20-minute C18 no-stone hold remains open.
+
+T9 verified, no pending transfers or failures. Internal free space 101.67 GB at closure, then 99.4 GB at review. Below the 100 GB review level. No cleanup.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / TIME-01 / TEST-01 / REL-01 · Driver 4f47c13 staged
+
+[Staged Build 408 pairing](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold408timing/Stage.md>) · Integration · Signed Build 408 fe66a6f with driver 26c5ff6 and AimControl v44 remains installed. Black 183 C18 pending after 182 accepted moves. Game and clocks paused. Last verified full OFF 25 and native OFF 26, motors unpowered and ports closed. Both cables connected.
+
+Staged 4f47c13 against the unchanged signed app. Verified 4,950 files, the old release, wrong-app and wrong-manifest refusals and successful rollback after five simulated publication failures. All 1,154 regression checks and 241 controller checks passed. No installation or live checks. The new reader and staged registration passed archived frames 113, 115 and 117. No fresh clearance. The fresh observer records polling stages at display transitions. Host trace, expiry, simulated 1,230.669-second hold and interruption checks passed. Last physical result 123.129 seconds. The causes of both original failures remain unconfirmed.
+
+Wait for Dave to confirm he is back with lighting restored and explicitly authorize physical testing. Leave play and clocks paused. Keep both cables connected and Vision enabled. After authorization revalidate the paused state, activate the staged driver, repeat installed checks and require three fresh board matches with C18 empty and independent registration before the supervised 20-minute hold. No stone.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / HOLD-01 / REC-02 / TIME-01 / TEST-01 · 4f47c13 replay only
+
+Integration · [Offline C18 replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/timing408/night/Findings.md>) · Build 408 and driver 26c5ff6 remain installed. Black 183 C18 pending. Leave play and clocks paused. No live checks until lighting returns and Dave confirms attendance and explicitly authorizes physical testing. Keep both cables connected and Vision enabled.
+
+4f47c13 passed 1,230.669 simulated seconds at the recorded cadence. A 130 ms stall stopped renewal. In simulation, after two lost standby renewals the next tick fell within 1 ms of expiry. Actual delivery remains unknown. In 48 of 52 switches to checking, both previous observer deadlines had elapsed despite fresh evidence on the new sample. This cannot establish physical darkness. A blocked trace writer did not prevent expiry. The first run had four missing JSON inputs and one unexplained timeout entering a fake standby query. After restoring the test inputs on T9, all 1,154 default checks passed. The timeout did not recur in 20 isolated repeats. Background load makes elapsed times unsuitable for benchmarking.
+
+Measure observer guard, file reads, classification, publication and wait time alongside host request, serial and camera evidence. Keep all expiry and withdrawal checks. The physical result remains 123.129 seconds. The 20-minute no-stone hold remains open.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Driver 4f47c13 offline
+
+[Driver timing investigation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/timing408/Findings.md>) · Integration · Signed Build 408 fe66a6f, driver 26c5ff6 and AimControl v44 remain installed. Game and clocks paused after 182 accepted moves. Black 183 C18 pending. Last verified controller full OFF 25 and native OFF 26, motors unpowered and ports closed. Both cables connected.
+
+The installed pair held C18 for 123.129 seconds. The original host trace was missing. A delayed clock read reproduced the refusal. The expired standby bound remains unknown. Candidate 4f47c13 brackets light clock reads, wakes the existing request reader and adds timing diagnostics. All 1,154 deployed-settings tests and 347 checks on a separate Python test tree passed. The simulated hold lasted 1,201.005 seconds. No installation or physical test.
+
+Stage and verify the driver against unchanged 408, bind a fresh observer and reader and use the timing408 launch and trace templates. Keep Vision enabled. Require Dave’s fresh attendance and explicit authorization before any physical test. Verify three fresh views and empty C18 before the 20-minute no-stone hold.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / PLAY-01 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Build 408 installed, C18 held 123.129 seconds before driver timing refusal
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate408/Attended.md>) · Integration · December 24, 2026 · Signed Build 408 fe66a6fbc426f12f1f6a165988c1c063f6e59c6c installed. Driver 26c5ff6ebb53752d43ee82683649b4ddb6eaf9e7 and AimControl v44 unchanged. Game and clocks paused after 182 accepted moves. Black 183 C18 remains pending. Full controller OFF 25 and native OFF 26 verified. Motors unpowered, ports closed, camera active and bridge enabled. Both cables remain connected.
+
+Installed signed Build 408 fe66a6f with driver 26c5ff6 and AimControl v44 unchanged. All 236 staged and 236 installed controller tests passed. Frames 113, 115 and 117 matched all 361 points with C18 empty and passed independent registration.
+
+The no-stone C18 hold stopped after 123.129 seconds on camera_evidence_unavailable with the driver reporting unverified elapsed time during a stationary clock change. All 5,615 recorded dot comparisons remained below the change trigger. The 20-minute goal remains open. Confirmed light 49.542 seconds from OFF, placement prompt 50.226 seconds. The observer switched to checking 52 times. White advanced 143.497 seconds. Black unchanged.
+
+Investigate both driver timing refusals offline. Distinguish request publication, driver receipt, serial authority and camera-bound deadlines. Test whether a delay between paired clock reads can mimic a clock adjustment. Restore optional driver timing capture for the next authorized trial. Keep camera and controller safety limits intact. See [offline comparison](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate408/Findings.md>). The 20-minute no-stone goal remains open. Require fresh attendance, explicit authorization and board verification before illuminating.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / PLAY-01 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Build 407 installed, measured boundary replay passed, C18 interrupted on hand-outline texture at 20.878 seconds
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate407/Attended.md>) · Integration · December 24, 2026 · Installed signed Build 407 de4ced6 with driver 26c5ff6 and AimControl v44 unchanged. Game and clocks paused after 182 accepted moves. Black 183 C18 pending. Controller full OFF 23, native OFF 24, motors off and ports closed. Camera active and bridge enabled. Leave both cables connected.
+
+Installed signed Build 407 de4ced6 with driver 26c5ff6 and AimControl v44 unchanged. All 236 staged and 236 installed controller checks passed. Frames 140, 142 and 144 each matched all 361 points with C18 empty and passed independent registration.
+
+[Edge comparison](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/connected407/edge/Findings.md>) · 407 offline only. In photo 131 the fingers hid 120 of 193 reference edge pixels and nearby shade hid one of 493. All nine selected hand photos reached at least 95% local loss. A new stone and the wooden margin also triggered after withdrawal. Excluding both by size and position hid a real entry missed by Vision at the experimental threshold. Test independently recognized stone changes during withdrawal, shadows, edge moves and re-entry on separate recordings. Verify effects on gameplay and laser-off timing. Retain exact disputed views. Build 407 unchanged.
+
+[Connected changes](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/connected407/Findings.md>) · Offline only, Build 407 unchanged. The two-sided perimeter screen skipped all 182 C18 comparisons. The exact refusal frame is missing. Connected differences at the same break flagged nine selected overlap photos and none of six controls. In separate timed recordings two final overlaps lacked a qualifying break and one clear view had a large connected change.
+
+The no-stone C18 hold stopped after 20.878 seconds on outline texture uncertainty. All 942 dot comparisons were below trigger. The driver recorded 939 deadline writes and a clearance veto. No renewal timeout. From OFF to confirmed light 54.412 seconds. First placement display 55.201 seconds. White advanced 37.816 seconds. Black unchanged. The observer reported ten checking and ten place intervals.
+
+Investigate how the hand-outline check distinguishes actual boundary crossings from unrelated patches inside the board. Capture component positions, counts, texture measurements and exact evidence for a refusal. Replay real hands and independent interior changes before modifying clearance. [Surface design and safety results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate407/Findings.md>) cover the previous fault. The uninterrupted 20-minute goal remains open. Require attendance and a fresh board check for another no-stone hold.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / PLAY-01 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Driver 26c5ff6 installed, C18 held 55.106 seconds before an exterior scene veto
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate406/Attended.md>) · Integration · December 24, 2026 · Installed driver 26c5ff6 with signed Build 405 4b3c196 and AimControl v44. Game and clocks paused after 182 accepted moves. Black 183 C18 pending. Controller full OFF 22, native OFF 23, motors off and ports closed. Camera active, bridge enabled. Leave both cables connected.
+
+Installed driver 26c5ff6 with signed app 405 4b3c196 and AimControl v44 unchanged. Staged and installed checks passed 236 each. Frames 138, 140 and 142 matched 361 intersections with C18 empty. All three also passed independent driver registration. Camera active.
+
+The C18 hold ended at 55.106 seconds on frame 2671 withholding scene clearance. Two 64 by 64 windows beginning at row 928 crossed the 18-level threshold. All 2,441 dot comparisons were below trigger. No renewal timeout in this run. From OFF to confirmation 55.826 seconds, first placement display 56.586 seconds. White advanced 73.256 seconds, Black unchanged. The supervisor saw 18 checking and 17 place intervals. Separate observer transitions from native display.
+
+Review how stationary scene clearance distinguishes the playing surface from the side face and table. [Driver analysis and tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate406/Findings.md>) cover the earlier timing failure. Test the physical boundary against real hand entries, shifted boards and changed stones before changing the scene rule. Keep all darkness, thermal, location and movement safeguards. Require attendance and fresh board verification for another no-stone trial. The uninterrupted 20-minute goal remains open.
+
+## December 24 · PG-W05 / PG-W15 / PLAY-01 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Build 405 passed stationary replay and was installed, C18 interrupted by light renewal expiry at 15.988 seconds
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold405registered/Attended.md>) · Integration · December 24, 2026 · Signed Build 405 4b3c196 installed with driver c62ece2 and AimControl v44. Game and clocks paused after 182 accepted moves. Black 183 C18 pending. Controller full OFF 45, native OFF 46, motors off, serial ports closed. Camera active and bridge enabled. Leave both cables connected.
+
+Signed Build 405 4b3c196 installed. Driver c62ece2 and AimControl v44 unchanged. All 230 staged and 230 installed controller checks passed. Frames 4222, 4223 and 4225 each matched all 361 intersections with C18 empty and passed offline driver registration. Preserved a preflight refusal on 2429 and a prior UI stall.
+
+The no-stone C18 trial stopped on light renewal expiry at 15.988 seconds. All 696 dot comparisons were below the initial trigger. The camera continued delivering clear views. The app awaited updated driver status on 1017 and 1019. Last controller renewal used 1014. Confirmation 56.288 seconds from OFF. First placement observation 57.854 seconds. White advanced 63.224 seconds across attempts. Black unchanged.
+
+Investigate the timing between fresh camera evidence and driver light confirmation. [Review the last renewal](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold405registered/Findings.md>) and reproduce it offline before a further release or physical test. Keep the existing cutoff and all safety protections. Require fresh attendance and board verification for another no-stone test. The 20-minute goal remains open.
+
+## December 23 · PG-W05 / PG-W15 / PLAY-01 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Build 404 removed overlap scores, C18 stopped on an edge comparison at 37.352 seconds
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate404/Attended.md>) · Integration · December 23, 2026 · Installed Build 404 ff23a4f, driver c62ece2 and AimControl v44. Game and clocks paused after 182 accepted moves. Black 183 C18 pending. Full OFF 22 verified, native OFF 23, motors unpowered and serial ports closed. Camera active, bridge enabled, both cables connected.
+
+Installed signed Build 404 ff23a4f. Driver c62ece2 and AimControl v44 unchanged. Both sets of 230 controller checks passed. Frames 116, 118 and 119 matched all 361 points with C18 empty.
+
+The no-stone C18 test stopped after 37.352 s. All 33 position checks identified C18. A remote blue change triggered an edge test on the old and new centers. Neither change alone stopped the cue. The disputed sample shifted the center by 0.000919 grid interval. Confirmation 47.272 s from OFF. Observer prompt 47.946 s. White advanced 54.030 s.
+
+Offline only, the position and visibility experiment retained 153 of 153 quiet pairs versus 134 in 404, detected eight recorded placements and removed all eight inconsistent decisions in 16 paired controls. Thirteen small simulated shifts remained below the trigger. No release or live validation. Apply the player experience and gameplay criterion. Count unnecessary interruptions and actual misdirection separately. Stop hardware iteration at the architectural issue. [Review the controlled replays](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate404/architecture/Result.md>). Separate the verified cue’s location and visibility from evidence of obstruction. A tiny change that cannot affect either should have no independent veto. Test these decisions with and without unrelated variation, including actual placement, before another release. Require fresh attendance and board verification for the next no-stone trial.
+
+## December 23 · PG-W05 / PG-W15 / PLAY-01 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Build 403 separated color and brightness, C18 stopped on overlap at 113.126 seconds
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate403/Attended.md>) · Integration · December 23, 2026 · Build 403 8f75377, driver c62ece2 and AimControl v44. Game and clocks paused after 182 accepted moves. Black 183 C18 still pending. Full OFF 22 verified, native OFF 23. Ports closed. Camera active, bridge enabled, both cables connected.
+
+Installed signed Build 403 8f75377. Driver c62ece2 and AimControl v44 unchanged. Both sets of 230 controller checks passed. Frames 111, 112 and 114 matched all 361 points with C18 empty.
+
+The timed C18 trial stopped after 113.126 s. The weighted center shifted just 0.297 of 40 samples per cell. The white signal grew from 1584 to 1826. Dividing shared signal by the brighter total gave 85.2% overlap. That caused standby. Confirmation 44.989 s from OFF. Observer prompt 45.665 s. White advanced 130.654 s.
+
+Dave requested removing the overlap requirement. Verify the measured center and independent loss, coverage and obstruction safeguards against these exact crops and adverse cases. If qualified, install and repeat the 20-minute C18 test without placing a stone.
+
+## December 23 · PG-W05 / PG-W15 / PLAY-01 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Build 402 installed, C18 interrupted at 170.802 seconds
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate402/Attended.md>) · Integration · December 23, 2026 · Build 402 f879176 with driver c62ece2 and AimControl v44. Game and clocks paused after 182 accepted moves. Black 183 C18 still pending. Full OFF 22 verified, native OFF 23, motors unpowered and ports closed. Camera active with the bridge enabled. Both cables connected.
+
+Installed signed Build 402 f879176 on unchanged driver c62ece2 and AimControl v44. Both sets of 230 controller checks passed. The previous release and game remain available for rollback. Frames 98, 99 and 101 each matched all 361 points with C18 empty.
+
+The 20-minute trial stopped after 170.802 s. Two overlapping windows changed on frame 8123 versus 8075. Blue reached 39.75 levels. Red at 23.39 tripped the 22-level veto before comparing the white dot. The hand check was clear. Confirmation 43.478 s from OFF, observer prompt 44.133 s. White advanced 188.193 s. No placement during the test. Hand timing now requires darkness through the full supported interval at ordinary and interrupted acceptance.
+
+Pause physical retries for a stationary dot review. Save both original comparison crops on a stop. Evaluate the dot and nearby surface separately on the same exposure, including actual hand entry, stone coverage, drift, light loss and broad color changes. Keep standby on unresolved evidence.
+
+## December 23 · PG-W05 / PG-W15 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · C18 interrupted at 669.503 seconds by an unresolved request for stone masks
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate401primary/Attended.md>) · Integration · December 23, 2026 · Build 401 4ac029f, installed driver c62ece2 and unchanged AimControl v44. Black 183 C18 is still pending after 182 accepted moves. The game and clocks are paused. Controller full OFF 25, native targetless OFF 26, motors off and ports closed. Camera and bridge active at verification. Both cables remain connected.
+
+Installed driver c62ece2 with the signed native 401 4ac029f and AimControl v44. The small white-component scan is disabled for a dominant verified stationary primary. Initial targeting and competing peaks retain their checks. After Retry appeared during connection, repeated verification passed all 361 points with C18 empty in frames 389, 391 and 393.
+
+The 20-minute test stopped at 669.503 s. All 588 stationary primary confirmations and 31,169 local dot comparisons held. Standby followed a hand-outline request for additional stone evidence on frame 31431. Confirmed 45.730 s from OFF, first observer placement at 46.393 s. White advanced 687.705 s. There were 106 checking entries and 101 expired prior display windows. Track these separately from optical interruptions.
+
+[Adaptive departure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/vision401/Adaptive.md>) · December 23, offline only. Only a withdrawal while the laser beam is off can count as a clock press. In guided play, verify darkness at withdrawal. Turning the beam off later cannot qualify an earlier withdrawal. Confirm departure as soon as the evidence supports it. Review at most five frames for a possible exit. If still unresolved, keep the turn open. Eight of nine exits confirmed before the fifth candidate frame. Median delay 33 ms. Build 401 lacks a check of beam state at the withdrawal itself. No installation or live retry.
+
+[Five-frame replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/vision401/Departure.md>) · Offline, December 23. Vision and the experimental rim both missed two consecutive exposures twice. Five consecutive clear views after entry confirmed all nine labeled departures at 30 fps without an early release. Median delay 133 ms. A lingering finger keeps the player’s clock running. Build 401 remains unchanged.
+
+**December 23 · Offline hand replay.** [Hand replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/vision401/Result.md>) · Offline with Build 401, 1,770 exposures. Two real entries and two withdrawals blocked by the outline tracker would have been clear by pose alone. Vision plus the experimental two-sided rim caught all nine overlaps and ignored six clear boards in a selected set. The rim alone missed fingers on a stone. No installation or 20-minute retry. Keep the installed outline tracker. Test Vision with two-sided rim changes on independent episodes, especially simultaneous misses, weak contrast, every edge, shadows, bowl activity, lost visibility and exit timing. Preserve tracking through withdrawal and darkness on uncertainty.
+
+Pause physical testing for the [camera decision review](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate401primary/architecture/Result.md>). The stationary camera path can request fitted stone masks but cannot obtain them on that path. Resolve the same exposure before the verdict or retain immediate darkness on uncertainty. Preserve all current interlocks. Dave requested iteration until stable or an architectural problem emerged.
+
+## December 23 · PG-W05 / PG-W15 / GEO-03 / HOLD-01 / TEST-01 · Removing the separate white spot check
+
+[Paired replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/reflection401/Result.md>) · Integration tested the installed 401 4ac029f and c886bac offline. Omitting the separate white spot check cleared the real 6992 interruption. It also allowed four simulated second marks through the stationary publication decision. A smaller copy of the C18 signal at empty C19 left the same 0.105-cell C18 bound. The local dot, board and outline comparisons missed the extra mark. No wrong aim or player error demonstrated.
+
+Keep the installed check pending independent evidence of player-visible ambiguity. Compare actual player views with the intended point hidden, including clean cues, competing marks and lighting changes. Keep the game paused. No threshold patch, release or repeat hold from this result.
+
+## December 23 · PG-W05 / PG-W15 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · C18 reflection refusal at 147.350 seconds and first principles review
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate401signal/Attended.md>) · Integration · December 23, 2026 · Build 401 4ac029f, driver c886bac and AimControl v44. The 20-minute trial failed after 147.350 seconds. Black 183 C18 remains pending with 182 accepted moves. Game and clocks paused. Controller full OFF 20, native targetless OFF 21, ports closed. Camera and bridge active, Retry visible. Both cables connected.
+
+Installed driver c886bac, signed native 401 4ac029f and unchanged AimControl v44. The hold failed. After the paused Retry transition, fresh views 402, 404 and 406 matched 361/361 with C18 empty.
+
+C18 remained confirmed for 147.350 seconds. All 124 location observations and 6,800 stationary app comparisons agreed. The separate driver check refused three new white pixels. Controller at 17.448 s, first light audio dispatch 43.303 s, confirmed at 46.078 s, prompt at 46.755 s. White advanced 164.803 s. 6,792 renewal writes, largest gap 84.845 ms. 15 placement prompt entries.
+
+Dave asked to stop incremental changes on recurrence. Keep live testing paused. Reconsider the need for a reflection detector from first principles and define independent tests for each decision. Do not tune another cutoff. The trial covered a stationary cue only. [Decision review and proof plan](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate401signal/Proof.md>)
+
+## December 23 · PG-W05 / PG-W15 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · C18 three-pixel signal against one dark after 539.894 seconds
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate401fit/Attended.md>) · Integration · December 23, 2026 · Build 401 4ac029f, driver d29e33f and AimControl v44. C18 stayed confirmed for 539.894 s. Black 183 C18 remains pending with 182 accepted moves. Game and clocks paused. Controller full OFF 20, native targetless OFF 21, ports closed. Camera and bridge active, Retry visible. Both cables connected.
+
+Installed driver d29e33f. Native 401 4ac029f and AimControl v44 unchanged. After a paused Retry transition, fresh views 406, 407 and 409 matched 361/361 with C18 empty.
+
+C18 remained confirmed for 539.894 s. All 24,950 native dot comparisons were steady. A separate optical comparison of frame 25144 to frame 149 exceeded a brightness threshold. Controller 17.063 s, first light audio dispatch 42.525 s, confirmed at 45.735 s and prompt at 46.445 s. White advanced 557.000 s. 24,924 renewal writes and 107.234 ms maximum gap. 64 returns to place including initial prompt.
+
+Test isolated brightness against the two unlit views and all seven lit views. Preserve the complete location check. A simulated neutral competitor exposed an earlier fallback problem. Test the fix before another 1,201-second hold. Require three fresh board checks. No gameplay.
+
+## December 23 · PG-W05 / PG-W15 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · C18 unlit refusal on a secondary feature map
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate401/Attended.md>) · Integration · December 23, 2026 · Build 401 4ac029f, driver f8e0587 and AimControl v44. Frame 101 failed initial alignment. No confirmed light or hold. Black 183 C18 remains pending with 182 accepted moves. Game and clocks paused. Controller full OFF 19, native targetless OFF 20, ports closed, camera and bridge active, Retry visible. Both cables connected.
+
+Installed Build 401 4ac029f and driver f8e0587. AimControl v44 unchanged. Views 99, 101 and 103 matched 361/361 with C18 empty before Resume.
+
+Initial dark alignment refused before light. No hold duration. Physical recovery remains untested. Controller after 19.118 s, paused at 41.534 s. White advanced 10.288 s. Forward corrections require a new post-step exposure and agreement across host and camera clocks plus continuous elapsed time. Original deadlines and reserve preserved.
+
+Recheck the weaker landmark set on the saved image. Test fresh unlit alignment for a secondary map that crosses the board horizon. Keep the same time and attempt limits and preserve every alignment veto. Require three new board checks before another supervised 1,201-second hold. No gameplay.
+
+## December 23 · PG-W05 / PG-W15 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · C18 confirmed for 549.163 seconds until a wall clock correction
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate400/Attended.md>) · Integration · December 23, 2026 · Build 400 d07b2a4 with driver aa1aadd and AimControl v44. C18 confirmed for 549.163 seconds. Black 183 C18 remains pending with 182 accepted moves. Game and clocks paused. Controller full OFF 20 and native targetless OFF 21 verified. Camera and bridge active, ports idle and Retry absent. Both cables connected.
+
+Installed Build 400 d07b2a4. Unchanged driver aa1aadd and AimControl v44. Views 86, 88 and 90 matched 361/361 with C18 empty.
+
+C18 confirmed for 549.163 seconds with all 467 positions consistent. The host faulted when the time of day stepped forward 52.785 ms against elapsed time. Controller after 14.952 s, confirmed 41.836 s and prompt 42.865 s. White advanced 566.031 s. 25,401 renewal writes, maximum gap 146.46 ms. The placement display returned to place 93 times.
+
+Check fresh original exposures against both capture clocks and elapsed time including sleep after a forward clock step. Repair the diagnostic field count. Verify three board views before another 1,201-second supervised trial. No gameplay.
+
+## December 23 · PG-W05 / PG-W15 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · C18 dot edge change after 129.620 seconds
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold399twenty/Attended.md>) · Integration · December 23, 2026 · Build 399 4bfeaa9 with driver aa1aadd and AimControl v44. Confirmed for 129.620 seconds. Black 183 C18 remains pending with 182 accepted moves. Game and clocks paused. Controller full OFF 39 and native targetless OFF 40 verified. Camera and bridge active, ports idle and Retry absent. Both cables connected.
+
+Native 399 4bfeaa9, driver aa1aadd and AimControl v44 unchanged. Updated attended supervisor journal timing only. Frames 2134, 2136 and 2137 matched 361/361 with C18 empty.
+
+Confirmed for 129.620 s. Of 5,928 comparisons, 5,923 were below threshold, four steady and one rejected on core extent. All 109 position checks agreed. Controller start after 14.038 s, confirmation after 41.105 s and prompt after 41.767 s. White advanced 147.371 s. Longest of 11 prompt interruptions 0.8534 s. Maximum gap across 5,911 renewal writes 64.526 ms.
+
+Test an attached faint change at the edge of the verified dot against movement, obstruction and detached signals. Reverify the board before a new supervised 1,201-second hold. Keep C18 empty. No gameplay.
+
+## December 23 · PG-W05 / PG-W15 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · C18 confirmed when the monitor rejected the journal clock
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate399edge/Attended.md>) · Integration · December 23, 2026 · Build 399 4bfeaa9, driver aa1aadd and AimControl v44. A monitor timestamp check stopped the trial after about 262 seconds of confirmed light. Black 183 C18 remains pending with 182 accepted moves. Game and clocks paused, controller full OFF 21 and native targetless OFF 22 verified. Camera and bridge active, ports idle, Retry absent. Both cables connected.
+
+Installed driver aa1aadd including the 02bb924 stationary edge check and a bracketed OFF time conversion. Native 399 4bfeaa9 and AimControl v44 unchanged. Frames 553, 555 and 557 matched 361/361 with C18 empty after connecting.
+
+The supervisor stopped after about 262 s. Controller confirmation remained adequate at the last observation, 11,939 dot comparisons steady, all 221 position observations agreed. Confirmation after 45.113 s, prompt after 45.781 s. White advanced 278.455 s. Wall time moved back 54 ms against elapsed time. Supervisor compared file modification time to wall time.
+
+Integration is testing a monotonic event-age check in the attended supervisor. Reverify the board before a new 1,201-second supervised test. Preserve all original safety requirements and the previous evidence. No gameplay.
+
+## December 23 · PG-W05 / PG-W15 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Build 399 verified C18 before a disputed red rise stopped the driver
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate399/Attended.md>) · Integration · December 23, 2026 · Build 399 4bfeaa9, driver 0bbb6c1 and AimControl v44. C18 held for 37.534 seconds. Black 183 C18 remains pending with 182 accepted moves. Game and clocks paused. Controller full OFF 19, targetless native OFF 20, driver closed and ports idle verified. Camera and bridge active, Retry visible. Both cables connected.
+
+Installed Build 399 4bfeaa9 with driver 0bbb6c1 and AimControl v44. Starts image-space hand detection during alignment with unchanged time and exposure requirements. Views 85, 87 and 88 each matched 361/361 with C18 empty.
+
+C18 held 37.534 s with 1,663 steady dot comparisons. A 3-pixel core versus 20 at the primary and a disputed earlier color change caused an optical stop. Confirmation after 48.196 s, placement message after 48.865 s. White advanced 53.530 s. Observed 1,658 renewal writes. Checking messages lasted up to 1.009 s.
+
+Integration is testing persistent edge evidence for an already stationary placement after all seven views, including wrong-target and reflection controls. Require new board verification and a 1,201-second supervised hold. No gameplay. Broader scene illumination and edge experiments remain offline.
+
+## December 23 · PG-W05 / PG-W15 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Build 398 stopped before confirmation after a hand detector timeout
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate398/Attended.md>) · Integration · December 23, 2026 · Build 398 9450b48, driver 0bbb6c1 and AimControl v44. The test ended in standby preparation before any confirmed C18 hold. Black 183 C18 remains pending with 182 moves accepted. Game and clocks paused. Verified full OFF 18, targetless native OFF 19, driver closed and ports idle. Camera and bridge active. Retry absent. Both cables connected.
+
+Installed Build 398 9450b48 with driver 0bbb6c1 and AimControl v44. The stationary visibility path distinguishes isolated measured darkness from lost color. Regional lighting remains offline. Frames 78, 80 and 82 each matched 361/361 with C18 empty. Controller preflight also passed.
+
+Standby request 12 lost hand evidence on frame 65 before confirmation. Driver and app stopped, observer refused to classify it as an in-light expiry. Analysis took 57.05 ms and frame age was 98.65 ms on publication after a 40 ms pose wait. Frame 66 was clear about 66 ms later. White advanced 7.215 s.
+
+Integration is testing earlier image-space hand inference during board alignment while retaining the same capture, current calibration, pose slot and deadline. Require new board verification and a 1,201-second supervised hold. No gameplay. Investigate typed pre-light shutdown and recovery separately.
+
+## December 23 · PG-W05 / PG-W15 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Build 397 stopped when low light made color unreliable
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate397/Attended.md>) · Integration · December 23, 2026 · Build 397 dca3f8d, driver 0bbb6c1 and AimControl v44. C18 held for 55.026 seconds. Black 183 C18 remains pending after 182 moves. The game and clocks are paused. Controller full OFF 25 and native targetless OFF 26 verified. Driver closed with idle ports. Camera and bridge active, Retry absent. Both cables connected.
+
+Installed Build 397 dca3f8d with driver 0bbb6c1 and AimControl v44. A status recheck still requires a fresh hardware report under the original deadlines. Views 1754, 1756 and 1758 each matched 361/361 with C18 empty.
+
+The hold lasted 55.026 s with 2,411 steady comparisons. A possible rim crossing led to a full visibility review and a dark patch failed its extra color check. Dave reports no change in lighting or hand movement. Confirmation after 51.134 s, prompt at 51.805 s. White advanced 72.226 s. Observed 2,404 renewal writes and no use of the new polling branch. Prompt gaps persist.
+
+Integration is testing how to separate measured low light from unavailable color and evaluate wider lighting changes offline. Keep independent foreground, scene, timing, contact and dot checks. Repeat the supervised 1,201-second test after fresh position verification. No gameplay or reuse of spent scripts.
+
+## December 23 · PG-W05 / PG-W15 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Build 396 stopped on light expiry after stationary camera reports were withheld
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate396/Attended.md>) · Integration · December 23, 2026 · Build 396 8cb286b, driver 0bbb6c1 and AimControl v44. The 20-minute trial stopped after 43.751 seconds. Black 183 C18 remains pending with 182 accepted moves. Game and clocks paused. Controller full OFF 23 and native targetless OFF 24 verified. Driver exited zero, ports idle, readiness off. Camera and bridge active, Retry absent. Both cables connected.
+
+Installed Build 396 8cb286b with driver 0bbb6c1 and AimControl v44. The native camera changes cover retained edge contrast and distinct board-side outliers. Preserve prior releases. Views 96, 97 and 99 each matched 361/361 with C18 empty.
+
+C18 held 43.751 s with 1,935 steady native comparisons. No hand-outline rejection. The driver expired the light after queued stationary camera results lost their active status. First confirmation at 53.70 s from OFF, prompt at 54.66 s. White advanced 61.993 s. Last of 1,927 observed renewal writes was 193.68 ms before interruption.
+
+Integration is testing an earlier status check when a recently verified stationary request loses its short-lived status while fresh camera checks continue. Preserve the hardware cutoff and require fresh controller evidence, unchanged target, setup and camera identity. Repeat the supervised 1,201-second test with a fresh position check. No gameplay or reuse of spent scripts.
+
+## December 23 · PG-W05 / PG-W15 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Build 395 with driver 0bbb6c1 stopped at an interior dark edge
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate395edge/Attended.md>) · Integration · December 23, 2026 · Build 395 a17f9aa, driver 0bbb6c1 and AimControl v44. The 20-minute trial stopped after 22.248 seconds. Black 183 C18 remains pending with 182 accepted moves. Game and clocks paused. Controller full OFF 24 and native targetless OFF 25 verified. Driver exited zero, ports idle, readiness off, Retry absent. Camera and bridge active. Both cables connected.
+
+Installed driver 0bbb6c1 with Build 395 a17f9aa and AimControl v44. Generalized local edge support and relative strength only for verified stationary measurements. Preserve previous releases and rollback inputs. After the Retry button appeared on bridge connection, a fresh check on frames 504, 506 and 507 matched 361/361 each with C18 empty.
+
+C18 held 22.248 s with 987 steady native comparisons. The camera requested standby on frame 1196 after one dark edge failed a pixel check. Dave observed no lighting change or hand movement near the board. First confirmation at 47.08 s from OFF, prompt at 47.73 s. White advanced 39.810 s. The 984 observed renewal writes were at most 80.40 ms apart.
+
+Integration is testing whether a single strong pixel difference on a high-contrast edge can be resolved from the same fixed lit view while preserving hand and obstruction protection. Test distinct physical pixels across overlapping windows. Use fresh comparisons for another supervised 1,201-second trial stopping on first interruption. No gameplay or reuse of spent scripts.
+
+## December 23 · PG-W05 / PG-W15 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Build 395 stopped on a transient white edge during a stationary hold
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate395/Attended.md>) · Integration · December 23, 2026 · Build 395 a17f9aa, driver 62b17c2 and AimControl v44. The 20-minute trial stopped after 32.119 seconds. Black 183 C18 remains pending with 182 accepted moves. Game and clocks paused. Controller full OFF 19 and native targetless OFF 20 verified. Driver exited zero, ports idle, readiness off. Camera and bridge active with Retry available. Both cables connected.
+
+Installed Build 395 a17f9aa with driver 62b17c2 and AimControl v44. Staged and installed checks passed. Preserve previous releases and rollback inputs. Views 73, 75 and 76 each matched 361/361 with C18 empty.
+
+C18 held 32.119 s with 1,459 steady native comparisons. The driver rejected a three-pixel change at a white edge. A neighboring channel fell one count below 235. Another exposure showed a relative red rise against only one unlit view. First confirmation at 43.52 s from OFF, prompt at 44.18 s. Maximum comparison gap 113.08 ms. White advanced 49.213 s.
+
+Integration is testing whether a weak change along a persistent bright edge can be distinguished from a competing laser return across different sizes, positions and orientations. Keep movement, calibration and fresh location checks intact. Use fresh board verification for a supervised 1,201-second trial with stop on first interruption. No game play or reuse of spent scripts.
+
+## December 23 · PG-W05 / PG-W15 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Build 394 stopped on an edge window at the bottom of the view
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate394/Attended.md>) · Integration · December 23, 2026 · Build 394 a08468c, driver 62b17c2 and AimControl v44. The 20-minute trial stopped after 85.593 seconds. Black 183 C18 remains pending with 182 accepted moves. Game and clocks paused. Controller full OFF 23 and native targetless OFF 24 verified. Driver exited zero, ports closed and readiness off. Camera active, bridge connected and Retry absent. Both cables remain connected.
+
+Installed Build 394 a08468c with unchanged driver 62b17c2 and v44. Native, staged and installed checks passed. Keep previous releases and rollback inputs. Views 82, 84 and 86 each matched 361/361 with C18 empty.
+
+C18 held 85.593 s. All 3,972 dot comparisons were steady. Frame 4186 failed a separate scene comparison against reference 195. The 64 by 64 window at (560,912) reached 19.253. First confirmed at 42.26 s from OFF, prompt at 42.92 s. Maximum dot gap 67.82 ms. White advanced 102.378 s.
+
+Integration is testing how to distinguish a mixed view of the table and wood from a change on the board. Preserve all on-board thresholds and the independent scene, hand and dot checks. Use new board comparisons and supervised stop on first interruption for the next 1,201-second attempt. Retain nearby camera images. No game play or reuse of spent scripts.
+
+## December 23 · PG-W05 / PG-W15 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Build 393 stopped on one unit of fringe mass
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate393/Attended.md>) · Integration · December 23, 2026 · Build 393 9091c26, driver 62b17c2 and AimControl v44. The requested 20-minute hold stopped after 167.954 seconds. Black 183 C18 remains pending with 182 accepted moves. Game and clocks paused. Controller full OFF 22 and native targetless OFF 23 verified. Ports closed, readiness off and driver exited zero. Camera active, bridge connected and Retry absent. Both cables remain connected.
+
+Installed Build 393 9091c26 with unchanged driver 62b17c2 and v44 after native, observer, staged and installed checks. Retain previous releases and rollback inputs. Views 66, 68 and 69 each matched 361/361 with C18 empty.
+
+C18 held 167.954 s before verified_dot_changed. Frame 8068 crossed in one remote window with blue −40.59, raw overlap 88.27% and fringe weight 1. The core extent check stopped the comparison early. There were 7,864 comparisons. First confirmed at 41.68 s from OFF, prompt at 42.35 s. Maximum gap 79.43 ms. White advanced 185.108 s.
+
+Integration is investigating weak white samples at the edge of a stationary verified spot. Require the motion, loss, placement and reflection challenges, release gates and three fresh board checks before the next supervised 1,201-second trial. No game play or use of spent trial scripts.
+
+## December 23 · PG-W05 / PG-W15 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Build 392 stopped on a pixel difference in outline detail
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate392/Attended.md>) · Integration · December 23, 2026 · Build 392 9218e33, driver 62b17c2 and AimControl v44. The 20-minute trial stopped at 60.481 seconds. Game and clocks paused at Black 183 C18 with 182 accepted moves. Hardware full OFF 23 verified, native targetless OFF 24, ports closed, readiness off and driver exited zero. Camera active and bridge connected without Retry. No move accepted. Both cables remain connected.
+
+Installed Build 392 9218e33 with unchanged driver 62b17c2 and v44 after native, observer, staged and installed checks. Retain previous releases and rollback inputs. Views 68, 70 and 72 each matched 361/361 with C18 empty.
+
+C18 held for 60.481 s before a standby request. Frame 3012 passed dark sample visibility but failed the separate detail check. All 2,800 dot comparisons agreed. First confirmed at 42.94 s from OFF, prompt at 43.63 s. Five checking periods including startup up to 691 ms. White advanced 78.170 s.
+
+Integration is testing same-frame evidence for a small hand-outline crossing against the original lit image. Verify the board-side surface separately. Repeat the safety gates and three full board matches before any further supervised 1,201-second hold. Do not reuse a spent trial or resume game play.
+
+## December 23 · PG-W05 / PG-W15 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Build 391 measured a dark sample between black stones
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate391/Attended.md>) · Integration · December 23, 2026 · Build 391 5b5acb4, driver 62b17c2 and AimControl v44. The 20-minute trial stopped at 244.703 seconds. Black 183 C18 remains pending with 182 accepted moves. Game and clocks paused. Full OFF 23 verified, native targetless OFF 24, ports idle, readiness off and driver exited zero. Camera active, bridge connected and Retry absent. Both cables remain connected.
+
+Installed Build 391 5b5acb4 with unchanged driver 62b17c2 and v44 after native, observer, staged and installed checks. Retain prior releases and rollback inputs. Three fresh matches of 361/361 with C18 empty.
+
+C18 held continuously for 244.703 s before frame 11696 failed on measured dark patch 20943 near Q12 and Q11. Values were 13 and 3 of 255. All 11,478 dot comparisons agreed. First confirmed at 43.69 s from OFF, prompt at 44.35 s. Four returns to checking up to 736 ms. White advanced 262.826 s.
+
+Integration is testing a direct comparison against the fixed lit view for dark stone edges. Require independent obstruction checks, the release gates, fresh binding and three new full board matches before another supervised 1,201-second trial. Stop on first interruption. Keep C18 empty. Do not reuse this trial or resume game play.
+
+## December 23 · PG-W05 / PG-W15 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Twenty-minute C18 trial interrupted by visibility check
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold390twenty/Attended.md>) · Integration · December 23, 2026 · Build 390 ec82c9b, driver 62b17c2 and AimControl v44. The requested twenty-minute trial stopped after 269.837 s on a hand-outline visibility check. Black 183 C18 remains pending. Game and clocks paused, controller full OFF 39, native targetless OFF 40, ports closed, readiness off and driver exited zero. Camera active, bridge connected and Retry absent. No move accepted. Both cables remain connected.
+
+Unchanged Build 390 ec82c9b and host 62b17c2 with v44. Keep the previous release and all rollback inputs. The existing camera session supplied three fresh matches of 361/361 with C18 empty.
+
+C18 held continuously for 269.837 s of the twenty-minute test. All 12,429 dot comparisons were unchanged. Frame 12641 passed the empty pose check. Board sample visibility failed before the texture check. The next safety result was clear 19.28 ms later. The earlier 601.006 s success stands. First confirmation at 38.61 s from OFF and placement prompt at 39.28 s. The interrupted frame was 57.8 ms old. White advanced 286.654 s.
+
+Keep the game paused until Dave requests live use. For reliability work, distinguish a single changed sample from a loss of board coverage in the outline check. Reproduce the visibility failure with preserved images and test actual obstructions before changing any rule. Require a fresh binding to this save and three full board matches before another attended test. Do not reuse spent trial scripts.
+
+## December 23 · PG-W05 / PG-W15 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · C18 ten-minute hold passed
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate390edge/Attended.md>) · Integration · December 23, 2026 · Dave attended Build 390 ec82c9b with driver 62b17c2 and AimControl v44. C18 held for 601.006 seconds on a single confirmed request. The app then paused with Black 183 pending, no new move, controller full OFF 20, native targetless OFF 21, both ports closed, driver exited zero and readiness off. Camera active, bridge connected, Retry absent. Leave both cables connected.
+
+Signed Build 390 ec82c9b unchanged, driver 62b17c2 installed with AimControl v44. Preserve prior d35113f and signed app for rollback. Three fresh native views matched 361/361 including empty C18 after connection. The first comparison stopped OFF when Retry appeared. Fresh checks and the normal native Retry succeeded.
+
+One continuous 601.006 s hold passed. All 507 measured centers were within 0.069 cell of C18 at constant motor position. On verified stationary white edges only, one remote, isolated weak pixel with balanced blue and red gains against two darks in the same exposure is distinguished from true recurrence. Retain the strict area, energy, position and no-motion checks. A live three-pixel highlight cleared without needing the new exception. The exact change passed the original incident in replay. From OFF, first light audio requested at 38.74 s, confirmed hold at 41.89 s and placement prompt at 42.54 s. White advanced 618.811 s. Nine brief changes away from the prompt totaled 7.11 s with uninterrupted confirmation.
+
+The ten-minute goal is complete. Keep play and clocks paused until Dave asks to resume. For an attended game, verify the installed pair, OFF, storage, current save and three fresh full matches with a newly bound reader and observer. Confirm actual hand entry, withdrawal and acceptance of Black 183 C18. Investigate brief placement prompt changes separately. Do not reuse spent trial scripts.
+
+## December 23 · PG-W05 / PG-W15 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · 390 installed and first C18 ten-minute attempt interrupted
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate390/Attended.md>) · Integration · December 23, 2026 · Dave attended Physical Go 390 ec82c9b with driver d35113f and AimControl v44. The C18 test stopped 389.79 seconds after confirmation. Black 183 remains pending. Controller full OFF 19 and native targetless OFF 20 verified, both ports closed, readiness off and driver exited zero. Retry visible, camera active and bridge connected.
+
+Build 390 ec82c9b with driver d35113f and firmware v44 installed. Keep 389 and its driver for rollback. Three fresh native views matched 361/361 including empty C18.
+
+390 distinguishes dim measured samples from unavailable pixels and checks fixed raw texture before clearing a small color change at a verified stationary edge. Additional mask requests fell from 308 to 268 in 720 offline pairs using reused views. No outline request occurred during the 389.79 s hold. A separate driver highlight fault ended it. From the trial’s first OFF record, the first light audio request took 39.35 s, confirmation 42.52 s and placement display 43.21 s. White advanced 406.244 s. Brief checking prompts recurred under one hold.
+
+Resolve the driver’s separate highlight decision on the archived views before the next ten-minute trial. Requalify, install and bind each changed release to the paused game. Require three fresh full matches, a new OFF handshake and the native retry. Leave both cables connected and C18 empty.
+
+## December 23 · PG-W05 / PG-W15 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · 389 installed and C18 outline interruption
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate389/Attended.md>) · Integration · December 23, 2026 · Dave attended Physical Go 389 c91e1b0 with driver d35113f and AimControl v44. The C18 hold was interrupted after 40.05 seconds by the hand-outline safety check on frame 2035. Paused at Black 183 C18 pending, empty in the verified views. Controller full OFF 22, native targetless OFF 23, both ports closed, readiness off and driver exited zero. Camera active, bridge connected, Retry absent. No new move. Leave both cables connected.
+
+Signed 389 c91e1b0 with driver d35113f and AimControl v44 installed and registered. Staged and installed packages each passed 224 focused tests. Preserved 388 and its package for rollback. Camera restarted. Passive A3 uncertainty was allowed only during OFF evidence collection. Three fresh native views matched 361/361 each, including empty A3 and C18.
+
+389 separates weak edge samples, brightness variation and stable border highlights from real changes at the verified dot. Simulated stops fell from 20 to 12 on 112 pairs. All shifts and removals detected. In the 40.05 s hold none of 1,810 comparisons crossed threshold. Frame 2035 required fitted stone masks for hand clearance. The next view cleared 35 ms later. The original blue rejection remains unidentifiable and the new exception awaits a live crossing. First light click logged at 46.59 s from OFF, adequate at 49.98 s, ready at 50.63 s. White advanced 58.995 s. Black unchanged. The interrupted frame was 60.15 ms old.
+
+Investigate why hand-outline clearance required fitted stone masks on frame 2035. Distinguish the texture, timing, pose and history conditions in assessStoneMasks. Replay clear-board variation and real entry, withdrawal and partial obstruction before changing the rule. Retain immediate darkness on unresolved exposure. Keep five minutes open. Wait for Dave’s new attended request before any physical retry. Verify OFF, current save, storage, paused controls and three fresh full board views with a new reader and observer binding.
+
+## December 23 · PG-W05 / PG-W15 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · 388 installed and C18 interrupted
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate388/Attended.md>) · Integration · December 23, 2026 · Dave attended signed Physical Go 388 5c54f09 with driver d35113f and unchanged AimControl v44. The confirmed C18 hold lasted 3.813 s to the standby request and 3.830 s to its observation. The five-minute target was missed. Paused at Black 183 C18 pending. Controller full OFF 23, native targetless OFF 24, ports closed, driver exited, readiness off. Camera active, bridge connected, Retry absent at verification. No placement accepted. Keep both cables connected.
+
+Signed 388 5c54f09 with driver d35113f and AimControl v44 installed and registered. Staged and installed packages each passed 224 focused tests. Preserved 387 and a7005d5 for rollback. Camera restarted. Passive A3 uncertainty was allowed only during OFF evidence collection. Three fresh native views matched 361/361 each, including empty A3 and C18.
+
+C18 missed five minutes. Standby was published 3.813 s after confirmed arrival and observed at 3.830 s. Frame 381 passed hand and scene checks. A 5 by 5 window changed by −38.049 blue against frame 334, just beyond the 38 threshold. The reference itself had risen 21.84 blue there against frame 281. The trace cannot distinguish reference variation from an optical change or explain the isolated-blue rejection. No safety settings changed. First light at 38.555 s from OFF, confirmed arrival at 41.808 s and placement readiness at 42.464 s. White advanced 20.812 s during Resume. Black unchanged. The camera frame was 50.3 ms old. No renewal expiry triggered this stop.
+
+Investigate the local dot comparison on frame 381 against 334, including how a noisy reference can inflate a later difference. Record the reason the isolated-blue check declined. Keep immediate darkness on unresolved evidence. Require Dave's attendance and a new request for the next physical test. Verify paused UI, current OFF state, save, storage and three fresh full board views. Use a new reader and observer bound to the updated saved clock values.
+
+## December 23 · PG-W05 / PG-W15 / CAM-03 / HOLD-01 / GEO-03 / REC-02 / TIME-01 / TEST-01 / REL-01 · C18 paused and 388 offline
+
+[Last attended trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate387isolated/Attended.md>) · Integration · December 23, 2026 · Dave attended signed Physical Go 387 db25f98, host a7005d5 and AimControl v44. Paused at Black 183 C18 pending, empty at last check. Controller full OFF 121, targetless native OFF 122, driver exited, ports closed and readiness off. No new move. Leave both cables connected.
+
+The longest confirmed interval was 68.785 s. Five local scene vetoes, one missing prerequisite and one expired renewal interrupted seven holds. Six automatic returns succeeded. No placement was attempted. The full OFF check and paused save were independently verified after the operator stop.
+
+[Offline results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/offline388/Result.md>) · [Verified sources](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/offline388/offline-pair.json>) · Signed 388 5c54f09 and host d35113f are offline on T9. The direct stationary camera check limits local vetoes to windows touching the registered board and margin. Geometry may be prepared before exact nomination. The feedback process uses shorter interpreter turns and records parent reply stages. No firmware or cutoff changes. All 29 native suites and both 1,124-test host profiles passed. Physical stability remains unverified.
+
+Dave stopped for the night. Keep the game, clocks, camera and hardware stopped until Dave returns and requests physical testing. Review 388 and complete the paired reversible release checks before installation. Recheck OFF, saved game, paused UI, storage, camera, calibration and three fresh board views in playing light. For the stationary test keep C18 empty and measure five uninterrupted minutes before any authorized play.
+
+Leave both cables connected. Preserve game, evidence, settings and rollback. The last observer and scripts are single-use with a persistent STOP. Use a new binding with the current save and the reviewed build. The new offline reader matched all three archived 361-point views. No new physical views have been taken. Verify the current UI anew since the later accessibility reread failed after the verified pause.
+
+## December 23 · PG-W05 / CAM-03 / HOLD-01 / REC-02 / TIME-01 · C18 automatic returns and optical stop
+
+[C18 hold with two returns](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate387handoff/Attended.md>) · Integration · December 23, 2026 · Dave attended Physical Go 387 db25f98, host 8fddc93 and AimControl v44. Game paused at Black 183 C18 after the third hold. Full OFF 70, targetless native OFF 71, ports closed, readiness off and Retry available. Camera active and bridge connected. Leave both cables connected.
+
+The old thermal handoff fault was reproduced and fixed. Under 8fddc93 the host keeps standby supervision active through outstanding motor and serial checks. Withheld clearance, expired light and stale images are distinguished. A short same-pose recheck may use a direct recent map with fresh optical proof. The first hold expired after supervision delays. The second ended on local change 38.10. Both recovered automatically. The third ended after 63.28 s on a small saturated site and a separate single pixel. The second archive attempt was incomplete. No move was accepted.
+
+Dave requested iterative attended stationary trials. Keep C18 empty. Resolve the rejected three-pixel reflection and incomplete evidence archive before the next run. Continue tracing control delays and color excursions separately. Retain all cutoffs and the original saved game.
+
+## December 23 · PG-W05 / CAM-03 / HOLD-01 / REC-02 / TIME-01 · C18 recovery handoff
+
+[Attended C18 recovery](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate387stationary/Attended.md>) · Integration · December 23, 2026 · Dave attended with signed Physical Go 387 db25f98, host ba5b9c2 and AimControl v44. Paused at Black 183 C18 after a fault returning from camera recovery. Controller full OFF 44, targetless native OFF 45, ports closed, readiness off and Retry available. Camera active, bridge connected. Keep both cables connected.
+
+Three full 361-point matches. Steady cue after 42.92 s from OFF. One recovery restored guidance. Frame 8943 withheld an outline verdict at 64 ms. A clear direct result followed 26.5 ms later. The next point request encountered a recovery supervision refusal. The exact failed check remains unknown. No overheating or surface refusal was recorded. All 160 verified holds used ordinary continuity. Physical use of the new highlight branch remains unverified.
+
+Investigate camera delivery and the handoff from dark standby to pointing. Reproduce the order of requests 34, 37 and 39, including a supervisory call already in progress when the request changes. Distinguish a superseded recovery task from loss of thermal monitoring. Keep an unknown view dark, enforce fresh independent clearance before relighting and preserve all physical cutoffs. Do not resume until resolved and Dave requests attended play.
+
+## December 23 · PG-W05 / PG-W15 / GEO-03 / HOLD-01 / REC-02 / TEST-01 / REL-01 · Verified stationary placement
+
+[Installed stationary hold](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate387stationary/Result.md>) · [38 decisions](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate387stationary/Review.md>) · Integration · December 23, 2026 · Installed host ba5b9c2 with signed Physical Go 387 db25f98 and unchanged AimControl v44. Game and clocks paused. Black 183 C18 is pending and empty in the saved position. Controller OFF 18 and targetless native OFF 19 remain in effect. No new live attempt.
+
+Integration verified the installed package and rollback. The saved 260→305 measurement replay continued and eight altered cases refused. Both 1,053-test host runs passed. The separate 26-test concurrency suite passed twice after fixing simulated status and heartbeat ordering. No deadline changed. The supervisor isolates optional diagnostics, bounds paused UI retries and removes duplicate history reads. No new physical trial or startup speed measurement.
+
+At the next attended request, verify the current board, run the native recheck and observe whether a confirmed C18 cue persists until hand entry. Check automatic acceptance after the hand clears, then verify the legal White reply, timing and shutdown. A new physical result is still needed.
+
+## December 23 · PG-W05 / GEO-03 / HOLD-01 / REC-02 / TEST-01 · Interruption audit
+
+[Interruption audit](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/audit387/Audit.md>) · [Search decisions](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/audit387/Audit.html>)
+
+Build 387 paused at Black 183 C18. A three-pixel patch passed the weak-highlight screen. Stationary confirmation still selected a stricter surface requirement. The saved D18 clearance bound was −0.0117 cells. The reported footprint stayed more than 0.15 cells inside C18’s halfway lines. No physical contact was proved.
+
+Integration classified 137 conditions in the installed app, driver, controller and supervisor. Twelve isolated predicate cases passed. The original alternate center result is unavailable. A change in play behavior remains proposed. No settings or protections changed during the audit.
+
+Compare placement-center and surface results for stationary holds offline. Retain the gameplay receipt and the center result or reason skipped. Distinguish actual competition, uncertainty and physical overlap. Test a verified dark recheck and independent stop paths before considering any behavioral change. Keep motion, learning, freshness and hardware protections intact.
+
+## December 23 · PG-W05 / CAM-03 / HOLD-01 / REC-02 / TEST-01 · Stationary dot comparison
+
+[Stationary dot and attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate387dot/Result.md>) · Integration · December 23, 2026 · Physical Go build 387 db25f98, host 2bff4f1, firmware v44. Paused at Black 183 C18, still empty and pending. The local change detector stayed quiet through 156 comparisons. A separate surface check at frame 305 interrupted play 2.86 seconds after the placement cue. Full controller OFF 18 and native targetless OFF 19 verified, both ports closed, readiness off, Retry available. The camera is active and the bridge connected. The game and clocks are paused. Leave both cables connected.
+
+An isolated color reading can represent loss at the spot or a quiet edge beside it. Build 387 checks the original verified bright core before discounting a bounded blue excursion away from it. A blanket threshold increase missed a simulated blue-only loss. All 25 reconstructed false alarms cleared, with 171 of 171 removals and 171 of 171 shifts detected. Original veto frames lacked channel data. Keep the expanded trace for field validation.
+
+Investigate surface verification during a stationary hold. Replay frame 305 and compare frame 260. Check which neighbor prevented clearance, whether an actual competing reflection existed, why stationary evidence entered the same fault branch, and whether a fresh dark recheck can resolve ambiguity. Preserve the stop for genuine uncertainty. Keep startup optimization queued. Verify the saved game, controller OFF and three fresh board views before the next attended interval.
+
+## December 23 · PG-W05 / CAM-03 / HOLD-01 / REC-02 / TEST-01 · Control scheduling
+
+[Control scheduling and attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate386heartbeat/Result.md>) · Integration · December 23, 2026 · Physical Go build 386 d9d5efd, host 2bff4f1, firmware v44. PID 93350 paused. Black 183 C18 is empty and pending. The app requested standby four times for a change at the dot. No renewal expiry observed. Full controller OFF 205 and native targetless OFF 211 verified. Both ports closed, readiness off, camera and bridge active, Retry laser present. Both cables connected.
+
+Link health and clearance remain independent. A camera veto can revoke a fresh grant. Missing observations still expire at the controller. Host 2bff4f1 prioritizes control threads, limits competing work and retains reasons for supervision decisions. In a synthetic load test worst wake delay fell from 71 to 24 ms. Request 161 lost clearance with roughly 150 ms remaining. The particular check was absent from that recording.
+
+Investigate the compact change at the verified dot before the next play interval. Compare genuine covering, displacement and board motion against normal light and camera variation. Preserve immediate hand and loss-of-view stops, the independent cutoff, full OFF and the original first-light click. Keep startup optimization deferred. Use the current Retry path, save and fresh comparisons before the next attended run.
+
+## December 22 · PG-W05 / CAM-03 / HOLD-01 / REC-02 / TEST-01 · C18 restart and hold
+
+[C18 startup and interrupted hold](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate385renewal/Startup.md>) · Integration · Build 386 d9d5efd, host 4c95b92 and v44 unchanged. PID 93350 paused at Black 183 C18 pending. Q12 Black, R13 White, C18 empty. Controller OFF 178 verified, native targetless OFF 179, ports closed, readiness off, camera and bridge active, Retry laser absent. Both cables connected. Only White elapsed changed by 71.942 s. Save and SGF verified.
+
+Installed the revised attended supervisor in ready183 and used the identical play.py and paused_off.py in fresh183. The old helper refused a legitimate schema 2 transitioning sample in offline replay. The original sample was not preserved. Both schemas now wait under a deadline for current matched OFF with a camera watermark. Rejected pairs are recorded. 78 focused tests, both integrated startup and Retry paths and 72 host tests passed. A missing camera helper in the isolated callout fixture was corrected. Live startup and recheck used schema 1 OFF 152 and 153. Schema 2 startup has offline coverage only.
+
+The first preflight stopped before controller open. Frame 5972 retained three usable independent matches. Offline replay reproduced that rejection. Six preceding and three new views passed registration. The fresh run passed three 361-point comparisons and both launcher check sets without changing safety limits. First verified placement cue at 39.083 s from OFF. No new click logged for this existing decision. All 394 full placement observations showed clear hand state. C18 read empty 391 times and uncertain three times. Dave reported no hand over the board or stone placement. Acceptance remains unverified.
+
+The first standby followed 34.41 s after the placement cue. Request 161 had a controller light renewal write 16 ms before the standby write. The host classified the recovery as camera_frame_stale. The app requested standby with camera_unverified. The label covers early recovery and actual expiry. The precise trigger is unresolved. The two subsequent approaches both reported that their illumination lease elapsed before renewal. For 166, frame 1953 took 162.79 ms to analyze and arrived at the handoff about 2 ms after OFF. For 172, frames 2107 and 2108 reached native handoff 64 and 32 ms before OFF. No new light renewal write followed. A handoff does not prove driver receipt. The interval observer permits one such recovery per target. It observed OFF 168 and stopped on 172 for the same pending decision.
+
+Trace the initial standby decision separately from the recovery misses. Join camera acquisition, native handoff, driver receipt, eligibility, scheduling and serial write times for 161, 166 and 172. Compare 81. Preserve the 240 ms projection, strict 250 ms checks on both exposure clocks, independent motor and thermal supervision and full OFF. No placement timeout while attended and safe. Keep the first-light click, silent corrections and deferred startup timing work.
+
+Verified T9, no pending transfers or failures. Internal free space about 107 GB.
+
+Keep game and clocks paused until Dave confirms attendance and requests play. Use a fresh preflight directory based on verified-startup.json and fresh183/live/closure.json. Refresh the reader for the new save and elapsed clocks. Check the current Retry control and use the clean OFF path if absent. Verify all 361 points in three new native views. Preserve game, SGF, calibration, captures, rollback and evidence. Leave both cables connected and audio unchanged. Dave follows the steady confirmed dot and app turn without chat approval.
+
+## December 22 · PG-W05 / CAM-03 / HOLD-01 / REC-02 / TEST-01 · C18 startup stop
+
+[C18 startup stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate385renewal/Result-Swap.md>) · Build 386 d9d5efd, host 4c95b92, firmware v44. PID 93350 paused before Resume with Black 183 pending at empty C18. Q12 Black and R13 White. Save, SGF and both elapsed clocks unchanged. Controller full OFF 148 verified, native targetless OFF 149, readiness off, both ports closed. Camera and bridge active, Retry laser visible. Both cables connected.
+
+After Dave swapped plugs, the OpenRB identity matched usbmodem1101. The first comparison received no fresh paired boards. Recognition reported a blocked hand while the independent safety feed was clear. The app recommended another camera restart. The second restart cleared the warning. The reference file was refreshed with identical image bytes. Three new native views each matched 361/361. All 276 full observations during startup showed a clear board and empty C18.
+
+The startup supervisor stopped before Retry or Resume. It checked the state, reason code and new revision flag together without recording the rejected sample. The app recorded OFF 147 about 40 ms after the error file timestamp and OFF 148 about 179 ms after it. The driver accepted both OFF requests and reported no serial errors. The ten commands were CAPS, OFF and STATUS only. The laser never turned on.
+
+Review the startup check at swap183/play.py line 246 offline. Capture the first rejected status. Test the schema 2 transition to schema 1 OFF, stale or foreign scope, faults and timeouts. The exact rejected field remains unknown. Require fresh matched full OFF before Retry or Resume. Keep the 240 ms projection, both exposure clocks strictly below 250 ms, controller and thermal protections. Preserve the long hold and hand entry acceptance tests, request 81 renewal review, dot and preview interruptions, first-light click and deferred startup timing work.
+
+T9 and its three work volumes verified after reconnection. Four prior external logs checked. Dave approved the November RegressionModules archive, verified restore and local cache removal, then macOS thinning of the December 19 local Time Machine snapshot. That local restore point was removed. Internal free space reached 107.3 GB. Idle queue empty, no transfer failures.
+
+## December 22 · PG-W05 / CAM-03 / HOLD-01 / TEST-01 · Cancelled before READY
+
+[C18 restart cancelled](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate385renewal/Result-Hold.md>) · Build 386 d9d5efd, host 4c95b92 and firmware v44. Dave cancelled before READY to disconnect. Game and clocks paused at pending Black 183 C18. C18 empty, Q12 Black, R13 White. No move, clock, save or SGF change. Controller full OFF 112 retained, native targetless OFF 119, readiness off, launcher exited and both ports closed. Dave planned to unplug everything. Recheck all connections.
+
+PID 93350 at stop. Three fresh 361/361 matches. The paused comparison verified the exact schema 2 OFF request against the previous shutdown after the older schema 1 assumption failed. No controller start, Retry press, Resume, illumination or acceptance test. The restart transition through matched OFF still needs validation. The STOP assertion and launcher interrupt record the operator cancellation.
+
+T9 went offline after shutdown. Four external log archives passed preflight and were unavailable at final readback. All 414 protected files rechecked. Last internal free space 51.50 GB, no transfers pending. Verify T9 and its workspace volumes again, keep 51.2 GB startup minimum and 42 GB reserve.
+
+Keep game and clocks paused until Dave returns and requests live play. Verify connections, app state, current saved board in three fresh full views and matched hardware OFF before Retry or Resume. Preserve both camera clocks, 240 ms projection, strict 250 ms limits, thermal protection and full OFF. Leave audio settings alone. Never reuse a prior activation directory.
+
+Dave confirmed he placed no stone during the earlier retry. Empty C18 alone is no reason to stop an attended interval. Keep renewing guidance while safe until placement, an actual interruption or operator stop. Verify a long hold and automatic acceptance after hand entry. Continue investigating request 81, six dot changes, preview gaps and clock discontinuity. Retain the first-light click, silent corrections and deferred startup timing work.
+
+## December 22 · PG-W05 / PG-W15 / CAM-03 / HOLD-01 / REC-02 / TEST-01 / REL-01 / TIME-01 · Attended C18 renewal and retry
+
+[Attended renewal and retry](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate385renewal/Attended.md>) · Build 386 d9d5efd, host 4c95b92 and firmware v44. PID 93350 paused at pending Black 183 C18. Leave C18 empty. Q12 Black and R13 White. Full OFF 112 verified, native targetless OFF 117, readiness off, ports closed, camera active, software bridge checked, both cables connected. Retry laser was visible after shutdown. The save has no interruption marker. SGF unchanged. White elapsed increased by 755.124 seconds across both runs. Black elapsed unchanged.
+
+Three full 361-point matches preceded each run. The first stopped at an 81 ms backward wall-clock step. On the retry, request 81 reached illumination expiry despite fresh native verdicts. The observer withdrew the cue and saw full OFF 83 after 213 ms. The cue returned automatically after 16.02 s. Six dot changes and 26 entries into Place occurred during the retry. Integration stopped for recurring interruptions. All 2,817 full placement observations saw C18 empty. Automatic acceptance and physical cutoff timing remain unverified.
+
+Verified T9 remounted. No pending transfers or failures. Internal free space was 51.31 GB at closure. Recheck before startup. Keep the 42 GB reserve and 51.2 GB startup threshold. Review request 81 from native handoff to driver renewal, the six dot changes, preview gaps and clock discontinuity offline. Keep both exposure clocks, full OFF and thermal protections. Preserve the first-light click, silent corrections, prior archive follow-ups and deferred startup optimization. Leave Dave’s volume settings alone.
+
+## December 22 · PG-W05 / PG-W15 / PG-W17 / CAM-03 / HOLD-01 / REC-02 / TEST-01 / REL-01 / TIME-01 · Camera renewal during AI approach
+
+[Camera renewal and Build 386](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate385renewal/Result.md>) · Build 386 d9d5efd, host 4c95b92 installed, firmware v44 unchanged. PID 93350 paused with Black 183 pending at C18. Leave C18 empty. Saved Black Q12 and White R13, clocks and SGF unchanged. Full hardware OFF 26 verified, targetless native OFF 34 expired, software bridge disabled, ports closed and both cables connected.
+
+Integration verified 941 host tests under each profile, 25 safety checks, 39 supervised cases and the native camera, laser and standby suites. Corrected profile-dependent glare tests and hand history fixtures. One interleaved clearance failed under concurrent compilation and host tests. The exact reason was untraced. Six subsequent 722-check runs passed, including three in isolation. Preserve safe withdrawal under overload. All 861 modeled spare-frame cases passed with timing margin. Physical availability of those frames remains unproven.
+
+The selected board camera stopped before installation. Restart rejected a nearly black view. Maximum sampled board intensity was 4/255. No fresh board comparison or physical laser test. Internal free space was 51.16 GB at final verification, below the 51.2 GB startup threshold. T9 verified, idle queue empty. The four earlier compressed logs and verified archives remain protected.
+
+Restore board visibility and recheck storage with the recorder reserve. Only with attendance and a new live-play request, verify all 361 points in three fresh views and complete the normal OFF and readiness checks before C18. Check steady guidance, first-light click, hand shutdown, automatic acceptance and recovery. Keep independent shutdown timing separate.
+
+## December 22 · PG-W05 / PG-W15 / PG-W17 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TEST-01 / REL-01 / TIME-01 · Repeated weak signals in a verified hold
+
+[C18 repeat test, camera expiry and storage](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate385repeat/Result.md>) · Build 385 a323c0c, installed host 8a05013, firmware v44. PID 80438 paused at pending Black 183 C18. Leave C18 empty. Q12 Black and R13 White. Full OFF 26 verified, native targetless OFF 27, readiness off, bridge checked, ports closed and both cables connected. The saved game has no retry marker. Position and SGF unchanged. White elapsed increased by 38.053 s. There were 19 exact paused matches.
+
+Integration tested 8a05013 offline. Replay 215 finished in five exposures without commands. The largest channel ratio was 8.95%. Combined RGB gain against prelight was 4.88% and 5.10% in frames 148 and 149, versus raw ratios of 115.54% and 117.07%. Local decision median 1.06 ms. All 940 default tests passed. Three forced single-frame failures matched the prior deployed profile with the experiment disabled. The 25 independent safety checks, older replays, 45 changed views, six same-box pattern changes and 24 location boundaries passed.
+
+Three 361-point checks passed. Point 15 showed C18 after 53.012 s from the OFF start, with one first-light playback at 49.016 s. Two brief prompt gaps occurred. Local change led to dark standby 17. The app saw C18 empty and retried silently at point 20. No acceptance. The continuous light deadline elapsed before renewal. Frame 851 was 163 ms old at the native handoff, leaving about 3 ms to the estimated frame 850 cutoff. Driver receipt time is unknown. No repeated white-core fault or specific live repeat disposition was recorded.
+
+Investigate point 20 camera delivery and renewal scheduling offline, including the observer’s unmatched fault and point 15 prompt gaps. Retain the 240 ms projection, both clocks, automatic recovery and all safety gates. Use activate385repeat/camera/opened.json and the latest save. Check the bridge and full board anew. No Retry control was present after closure. Verify steady C18 guidance and automatic acceptance after actual hand entry when attended. Keep observer and archive follow-ups for 104, 162, 179 and 215. Defer startup optimization until reliable play.
+
+## December 22 · PG-W05 / PG-W15 / CAM-03 / HOLD-01 / REC-02 / TEST-01 / REL-01 / TIME-01 · Stationary camera withholding and standby
+
+[C18 edge decision and attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate385standby/Result.md>) · Build 385 a323c0c, installed host 937c5a3, firmware v44. PID 26901 paused at the original pending Black 183 C18. Leave C18 empty. Q12 Black and R13 White. Full OFF 220 verified, native targetless OFF 221, readiness off, ports closed and both cables connected. The save records laser_operation_fault. SGF unchanged. There were 24 matching paused board readings.
+
+Integration tested 937c5a3. Against the previous host, camera first, delayed veto and final write validation failed. Native standby first succeeded. With the fix all four orders passed, as did 16 full OFF controls with recorded C18 identities and simulated input. All 937 default tests passed. The same three disabled single-frame cases failed with deployed settings. The 25 safety tests, preview checks, earlier optical and camera replays passed.
+
+The standby fix is verified offline and installed. It was not exercised in this attended run. Point 215 stopped before the placement prompt. Three pixels near (512,298) against prelight 114 cleared as isolated during acquisition on frame 127. The same three pixels appeared in two fresh stationary views 148 and 149, absent against the median, with primary areas 23 and 22. The extended check refused repeated_white_core. OFF to first confirmed light 34.745 s. No new click or acceptance verified.
+
+Replay point 215 offline and test repeated weak one-reference patches against genuine competing returns. Preserve all safety gates. Investigate prior observer gaps and partial archives for points 104, 162, 179 and 215. Defer startup optimization until reliable play.
+
+## December 22 · PG-W05 / PG-W15 / GEO-03 / HOLD-01 / REC-02 / CAM-03 / TEST-01 / REL-01 / TIME-01 · Finish the edge decision in five views
+
+[C18 edge decision and attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate385screen/Result.md>) · Build 385 a323c0c, installed host 5696bcb, firmware v44. PID 26901 paused at the original pending Black 183 C18. Leave C18 empty. Q12 Black and R13 White. Full OFF 205 verified, native targetless OFF 206, readiness off, ports closed and both cables connected. The old fault fields cleared. SGF unchanged. There were 25 matching paused board readings.
+
+Integration tested 5696bcb offline. The original replay finished in five exposures without commands. Maximum channel ratio 16.46%, location bound 0.10153 cells, median local check 0.89 ms. All 935 defaults passed, including native camera exports run separately. With deployed settings the same three forced single-frame tests failed in the disabled experiment. All 25 publication checks, two handoffs, earlier replays, 65 modified views and two sets of 24 boundary checks passed.
+
+The attended run reached placement in 38.585 seconds from observed OFF. Eleven hold checks passed with no optical fault. The new edge rule is verified by replay only. Frame 729 reported scene_change and hand clearance unknown while the dot comparison remained unchanged. Native requested camera_unverified standby 198. The driver faulted on point 195 with camera_evidence_unavailable. The observer paused on the mismatch. Frame 730 was clear. No new click, hand entry or acceptance verified.
+
+Replay the stationary camera veto and standby transition at 195 to 198 offline. Distinguish an expected revocation from invalid timing or scope. Preserve immediate dark and require fresh evidence before resuming. Investigate prior preview gaps and partial archives 104, 162 and 179 separately. Defer startup optimization until reliable play.
+
+## December 22 · PG-W05 / PG-W15 / CAM-03 / HOLD-01 / REC-02 / GEO-03 / TIME-01 / TEST-01 / REL-01 · C18 camera delivery and later optical stop
+
+[C18 camera delivery and attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate385delivery/Result.md>) · Build 385 a323c0c, installed host e37ce06, firmware v44. PID 26901 paused at the original pending Black 183 C18. Leave C18 empty. Q12 Black and R13 White. Full OFF 184 verified, native targetless OFF 185, readiness off, ports closed and both cables connected. Save retains laser_operation_fault. SGF unchanged. There were 37 matching paused board readings.
+
+Integration verified 933/933 default tests, 930/933 deployed with the same three disabled single-frame experiment failures, 25 independent safety checks, two handoffs, three replays and preview vetoes. First preflight stopped before READY. The second repeated three complete matches and reached placement 34.936 s after observed OFF. Hand entry, click and automatic acceptance remain unverified on this attempt.
+
+Delayed renewal replies and polling could consume the remaining light window. Host e37ce06 wakes camera consumers on arrivals and publishes status more frequently while lit. The observer checks sooner near expiry and records margins. No deadlines changed. There were 34 hold confirmations with no camera standby. Median placement prompt duration rose from 0.80 to 9.78 s in different length runs. Three observer gaps still broke continuity. Stationary safety delivery continued during the 272 ms gap. A separate optical refusal stopped request 179. Three new bright pixels appeared in view five against a 22-pixel primary. Earlier patch gain 8.56 in view two exceeded 8, producing early_or_repeated_gain and a generic competitor fault before automatic recovery.
+
+Replay request 179 offline against genuine weak reflections. Resolve the late small cluster with earlier gain without weakening ambiguity protection. Isolate the three observer gaps, PNG delivery and scheduling. Check partial optical archives for 104, 162 and 179. Defer startup optimization until reliable play.
+
+## December 22 · PG-W05 / PG-W15 / GEO-03 / HOLD-01 / CAM-03 / REC-02 / TEST-01 / TIME-01 / REL-01 · Steady spot measurement and repeated display interruptions
+
+[C18 contour and attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate385contour/Result.md>) · Build 385 a323c0c, installed host d8eb272, firmware v44. PID 26901 paused at the original pending Black 183 C18. Leave C18 empty. Q12 Black and R13 White. Full OFF 167 verified, native targetless OFF 168, readiness off, ports closed and both cables connected. The prior fault fields cleared.
+
+In frame 1896 a boundary peak switched the estimator from mean RGB gain to a wider red-excess measurement. A verified stationary hold can now keep the compact estimate when both references and all five views agree on the wide peak and a unique adjacent interior peak. Original replay passed at 0.2583 cells including measured residual. This trigger remains offline-tested only. The attended run recorded 72 hold confirmations without an optical fault. Integration paused after repeated guidance interruptions. The preview entered place 35 times with median duration 0.80 s. Three camera delay recoveries and one dot change occurred. Three complete matches before play and 16 exact clear paused matches after shutdown. OFF to placement 49.72 s. No new click or hand acceptance verified. Physical cutoff timing remains unqualified.
+
+Investigate the repeated preview changes and camera interruptions offline. Separate preview deadlines from actual beam loss, especially the last renewal tick at point 151. Preserve every safety deadline. Check partial archive completion for points 104 and 162. Startup optimization remains deferred until reliable play.
+
+## December 22 · PG-W05 / PG-W15 / CAM-03 / HOLD-01 / REC-02 / GEO-03 / TEST-01 / REL-01 · C18 first five views and a later surface refusal
+
+[C18 optical replay and attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate385edge/Result.md>) · Build 385 a323c0c, installed host 32c39f7, firmware v44. PID 26901 paused at the original pending Black 183 C18. Leave C18 empty. Q12 Black and R13 White. Controller full OFF 130 verified, native targetless OFF 131, readiness off, ports closed and both cables connected. The app recorded laser_optical_fault.
+
+The 3/20 edge fluctuation at (670,388) cleared in the first five views offline. A different 3/17 return appeared in the last view during play and cleared on the existing extension at frame 1438. The final stop was a missing exposed-board observation at 1900. In frame 1896 the primary peak fell exactly on the half-height contour. The alternate estimator shifted the reported distance from 0.2251 to 0.3011 cells at unchanged reported pose. The brightest 7 × 7 window stayed at (1266,136) in all ten archived views. Three fresh views matched before play and 24 clear paused views matched after shutdown. OFF to placement took 39.52 s. No new click or automatic acceptance verified. Physical cutoff timing remains unqualified.
+
+Investigate the change of estimator at 1896 offline. Test the existing paired-peak requirements against the recorded views, real displacement, weak rivals and ambiguous surfaces. Preserve the placement tolerance and independent safety stops. Audit the earlier partial archive separately. Defer startup optimization until play is reliable.
+
+## December 22 · PG-W05 / PG-W15 / CAM-03 / HOLD-01 / REC-02 / GEO-03 / TEST-01 / REL-01 · C18 light expiry fix and separate optical stop
+
+[Illumination expiry, timing and attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate385expiry/Result.md>) · Build 385 a323c0c, installed host ddcb1fa, firmware v44. PID 26901 paused at the original pending Black 183 C18. Leave C18 empty. Q12 Black and R13 White. Controller full OFF 109 verified, native targetless OFF 110, readiness off, ports closed and both cables connected. The app recorded laser_operation_fault.
+
+Integration installed ddcb1fa after 873 default tests, 25 additional safety tests and 103,917 firmware tick simulations passed. Three deployed glare assertions matched the disabled single-frame baseline. Physical expiry timing and automatic hand placement remain unverified. The previous LX started within the final millisecond of the projected controller deadline. GT 213 showed darkness before the dot changed. The driver now guards the original integer expiry through completion and validates late notices against the cancelled stationary owner of a pending standby. No extension of light authority. The new start reached placement in 32.37 s. Standby 101 recovered to verified C18 point 104. A separate saturated spot later stopped play. 42 exact paused matches. Replay the seven-view optical refusal offline. Three new white pixels appeared at (670,388) against prelight 511 in frame 1170. Keep the competitor veto. Verify why the extra views did not clear the refusal. Preserve the partial archive and investigate its completion after full OFF. Startup optimization remains deferred until reliable play.
+
+## December 22 · PG-W05 / PG-W15 / HOLD-01 / REC-02 / PLAY-02 / TEST-01 / REL-01 · Timed C18 start and light expiry
+
+[Timed C18 start and verified stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate385recovery/Result.md>) · Build 385 a323c0c, installed host f1e0a93, firmware v44. PID 26901 paused. Black 183 C18 is the existing pending decision and C18 is physically empty. Leave it empty. Q12 is Black and R13 White. Full controller OFF 89 verified, native targetless OFF 90, standby off, both ports closed and both cables connected.
+
+Integration installed and registered f1e0a93 after all 867 default and 25 additional safety tests passed. The only three deployed failures matched the earlier disabled single-frame glare experiment. Simulated C18 recovered in both arrival orders across four activation stages. Seven invalid cases forced OFF. The prior exact rejection branch was unavailable. This live start did not exercise the new pre-command recovery or the stationary edge fallback.
+
+The driver reached verified C18 placement in 44.16 s from full OFF, 67.0 s including paused checks. A later local image change on frame 910 triggered standby 82. The driver accepted it, then reported expired illumination authority. A repeat of 82 was rejected after cancellation. The observer paused before any stone was accepted. 38 clear paused boards match the saved position. The SGF and calibration are unchanged. Investigate frame 910 against reference 858 and light expiry around the LX and SB writes offline. Keep the firmware cutoff, camera deadlines, full recognition and shadow. Recheck all 361 points before attended play. Measure the launcher checks and cold admission separately. Uninterrupted placement acceptance and physical cutoff timing remain open.
+
+## December 21 · PG-W05 / PG-W15 / GEO-03 / HOLD-01 / REC-02 / PLAY-02 / TEST-01 / REL-01 · Stationary confirmation installed, camera recovery stopped
+
+[C18 driver installation and attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate385c18/Result.md>) · Build 385 a323c0c, installed host 6c4f509, firmware v44. PID 26901 paused. Black 183 C18 is the existing pending decision and C18 is physically empty. Leave it empty. Q12 is Black and R13 White. Full controller OFF 65 verified, native targetless OFF 66, standby off, both ports closed and both cables connected.
+
+Dark standby 54 reached holding. C18 point 56 was followed by camera recovery 59 with an invalid-request fault before a confirmed cue or click. The original point and recovery identities agree. Revisions 57 and 58 and the exact cause of rejection remain unknown. Nine exact paused matches. White advanced 12.130 seconds across the two Resume intervals. SGF and Black clock unchanged. Reproduce the transition from point to camera recovery offline and record the exact rejection without delaying OFF. Preserve full recognition and shadow. The stationary check, bounded fallback and uninterrupted hand acceptance still need live evidence.
+
+## December 21 · GEO-03 / HOLD-01 / REC-02 / TEST-01 · Intersection stability under weak reflections
+
+[C18 intersection tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c18-183/intersection/Result.md>) · The distant weak signal left the C18 center unchanged. No wrong intersection met the placement limit. A nearby weak signal can change the nearest intersection at a halfway line, where both readings failed the limit. The offline location check used the existing seven views in about 0.12 ms of additional work and declined all 24 boundary and 11 adverse cases.
+
+Integration tested an offline diagnostic on 2736d9d. Qualify the stationary check on independent scenes and verify the publication and fallback paths under load before integration. Keep the bounded recheck and all hard stops. Pair and qualify before installing. Fresh lit and uninterrupted hand evidence remain open. Host 2736d9d remains unchanged and offline. Build 385 with 36da70ea and v44 is paused with Black 183 C18 saved and empty. Full OFF 28 and targetless OFF 29 remain verified. Ports closed, both cables connected. Preserve game, clocks, evidence and calibration.
+
+## December 21 · GEO-03 / HOLD-01 / REC-02 / TEST-01 · Late threshold crossing in replay
+
+[C18 switch timing tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c18-183/onset/Result.md>) · A weak constant simulated return first triggered 2.082 s after switch-on. The three pixels darkened at switch-on. The timing shortcut failed despite low local cost. In four simulated fresh windows 2736d9d accepted the primary with the weak signal still below threshold and refused every stronger control.
+
+Integration retained 2736d9d offline, without any timing shortcut. Assess whether weak returns near the threshold can affect the indicated intersection. Pair and qualify 2736d9d before installation. Measure retry delay under load. A new lit sequence and uninterrupted hand entry remain open. Build 385 a323c0c with 36da70ea and v44 remains paused at Black 183 C18. Leave C18 vacant. Full OFF 28 and targetless OFF 29 verified, ports closed and both cables connected. Game and clocks unchanged.
+
+## December 21 · GEO-03 / HOLD-01 / REC-02 / TEST-01 · Keep fresh evidence after a stationary edge flash
+
+[C18 edge tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c18-183/prevention/Result.md>) · The stricter local check took about 0.021 ms but would have dismissed added light on a fluctuating white edge. Four modeled counterexamples reached the full five- and seven-view refusal. Real O6 secondary returns were red and did not test this small neutral case. Integration retained host 2736d9d unchanged and reran automatic recovery offline. The clean continuation passed and all four adverse cases stopped. The host still needs pairing and physical qualification. Build 385 with 36da70ea and v44 remains paused at the existing Black 183 C18 decision. Leave C18 empty. Full OFF 28 and targetless OFF 29 verified. Game, clocks, calibration, evidence and cables preserved.
+
+## December 21 · GEO-03 / HOLD-01 / REC-02 / TEST-01 · Stationary white edge at C18
+
+[C18 investigation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c18-183/Result.md>) · The exact three-pixel pattern recurred with the controller OFF near the white Q2/R2 edge. Host 2736d9d still refuses both C18 batches at the existing threshold. One fresh stationary measurement passed in simulation. Repeated signals, a competing spot and loss of the primary stopped it. Pair and qualify 2736d9d before installation. A fresh lit sequence and uninterrupted hand entry remain unverified.
+
+Build 385 a323c0c with host 36da70ea and v44 remains paused. Black 183 C18 is saved and physically empty. Keep it empty. Full OFF 28 and targetless OFF 29 remain verified with the ports closed. No changes to the game, clocks, calibration, evidence, cables or installed release. Keep play paused until Dave requests attended recovery. The single-frame experiment retains its separate profile discrepancy.
+
+## December 21 · GEO-03 / HOLD-01 / REC-02 / PLAY-02 / TEST-01 · Q12 recovered, R13 accepted, C18 stopped
+
+[Q12 recovery and C18 stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate385/q12/Result.md>) · Build 385 a323c0c, host 36da70ea, firmware v44. Black 181 Q12 accepted after a camera-only restart. White 182 R13 accepted in play. Black 183 C18 is pending and physically empty. Leave it empty. PID 26901 paused, full controller OFF 28, native targetless OFF 29, standby off, both ports closed and both cables connected.
+
+Aiming at C18 triggered laser_operation_fault during stationary verification. Frame 1580 had a separate three-pixel saturated patch against prelight 1549. The seven-frame check rejected 3 of 15 pixels at the strict 20% boundary. The hand signal was clear. The replay is complete. See the offline result above. At attended recovery recheck the full board, preserve the existing decision and use the app’s guided retry only after current controller and optical checks. Keep game and clocks paused until Dave confirms attendance and requests play. Preserve full recognition, observational shadow, heartbeats, thermal and firmware protections, the 240 ms projection and both independent safety clocks strictly below 250 ms. Keep shutdown timing qualification separate.
+
+## December 21 · Build 385 paused · Black 181 Q12 physically present and pending
+
+[Build 385 attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate385/Result.md>) · Build 385 a323c0c, host 36da70ea, firmware v44. White 180 P10 accepted. Black 181 Q12 is on the board and still pending in the app. Leave it there. PID 20454 paused, full controller OFF 29, native targetless OFF 30, standby off, ports closed. Both cables connected.
+
+One first-light playback started. The worker measured an error of 0.08009 cells. The continuous illumination lease expired before a confirmed hold. The supervisor stopped on camera_frame_stale with the point still active. The first blocked full exposure followed the OFF writes. Automatic acceptance and physical disappearance on hand entry remain unverified. Replay the lapse after optical success and test recovery while dark. Preserve the stop on an unmatched fault. At the next attended recovery verify the full board, resolve the existing Q12 through the app exactly once and confirm White’s turn before White 182. Keep the game and clocks paused until Dave confirms attendance and requests live play again. Preserve full recognition, observational shadow, heartbeats, thermal and firmware protections, the 240 ms projected cutoff and both independent camera ages strictly below 250 ms. Keep physical shutdown timing qualification separate.
+
+## December 21 · White 180 paused · first-light click and placement display tested offline
+
+[White 180 offline result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/white180/Result.md>) · Integration tested native 04cb9cc and the external preview separately. Recorded P7 stop classification and simulated paired-frame acceptance passed. The injected output received one click at first confirmed light. The preview withheld placement until steady aim. No packaging, installation or live play. Real audibility, hand response and acceptance without restart remain open.
+
+Build 384 679b20d, host 36da70ea and v44 remain the installed checkpoint. PID 9382 paused, standby unchecked, native OFF 11, previous driver OFF 30, both ports unowned. All 414 protected files matched. Keep both cables connected. Follow the [attended plan](NextPhysicalTestPlan.md).
+
+## December 21 · Black 179 P7 accepted · paused before White 180
+
+Signed Build 384 679b20d and host 36da70ea installed with v44. PID 9382 paused after Black 179 P7. Full controller OFF 30 verified in the preceding driver session. New native producer OFF 11, standby off, ports closed. Cables connected.
+
+[Attended cycle from N11](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate384/Result.md>) · Black N11, White P8 and Black P7 accepted. P7 held over ten seconds with click playback. Camera observed the spot disappear on hand entry. Premature observer pause required native camera acceptance after a restart.
+
+At 21:03 PST the installed binary matched the release receipt. The current game and SGF matched the [final readback](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate384/verified-final.json>). White to play, 179 moves, no pending placement or cleanup. The shutdown receipt matched the [closure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate384/cycle/final/closure.json>). Both serial ports were unowned. The app was paused with Connect laser bridge checked and Keep motors ready unchecked. Leave both cables connected, N10 and B3 as observed and M10 empty.
+
+Use the [controller handoff](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/f7-controller/Handoff.md>) and [White 180 prompt](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/f7-controller/NewConversation.txt>). Keep the game and clocks paused. The observer correction passed 17 offline checks. Clear placement wording, audible click and automatic acceptance after hand entry remain to be demonstrated together. See the [proposed attended test](NextPhysicalTestPlan.md).
+
+## December 21 · Black 179 P7 · exact reference recovered, stationary scene refused
+
+Signed Build 383 d32b831 and host 36da70ea installed with unchanged v44. PID 2192 paused at Black 179 P7. Controller full OFF 30 verified, native OFF 31, port closed. Both cables connected.
+
+[Attended cycle from N11](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate383/Result.md>) · P7 optical frame 164 recovered. The unchanged dot and board reference were available by frame 177. The direct lane refused optional printed fitting. Playback started and the preview showed the patch disappear.
+
+Qualify Build 384 and retry attended P7 with the preview visible. Keep P7 empty until a sustained indication. Pause before White 180.
+
+## December 21 · Black 177 N11 and White 178 P8 accepted, Black 179 P7 interrupted
+
+Signed Build 382 84342cb1 and host 36da70ea installed with v44. PID 92445 paused. Full OFF 112 verified, native OFF 113 and ports closed. Standby disabled. Leave cables connected.
+
+[Attended cycle from N11](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate382/cycle/Result.md>) · Dave reported the P7 dot vanished twice before placement. Four optical confirmations ended early. For the last three, the camera first compared against the confirmed optical frame 11 to 12 frame IDs earlier. Only eight direct samples were retained. All three scene checks withheld clearance.
+
+Qualify the exact-frame retention fix. Continue attended P7 only with visible preview, full recognition, shadow, heartbeats, 240 ms projection and both independent safety clocks strictly below 250 ms. Pause on acceptance before White 180.
+
+## December 21 · Supervised Black 177 N11 indication confirmed and gone
+
+Signed Build 382 84342cb1 and host 36da70ea installed with unchanged v44. PID 92445 paused at Black 177 N11 after White 176 P11. Camera and observational shadow active. Standby off, controller full OFF 32 verified, native OFF 33 and ports closed. Both cables connected. Leave N11 empty and N10 and B3 as observed.
+
+[Build 382 and supervised N11](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate382/Result.md>) · Point 27 earned optical confirmation on frame 162 with a 0.090-cell error bound. The preview rendered the spot in 33 consecutive frames and showed it gone in the next stream. The supervised test ended automatically. No Resume, placement or clock change.
+
+Keep paused until Dave requests the attended Black–White–Black cycle. Begin with a fresh saved-board comparison and N11 placement guidance. Verify hand interruption, placement, White reply and next Black cue. Keep the preview, full recognition, observational shadow, heartbeats, 240 ms projection and both safety clocks strictly under 250 ms.
+
+## December 21 · 381 still paused · 382 blocked on T9
+
+Signed Build 381 48e6eabc and host 36da70ea installed with unchanged v44. PID 82245 paused at Black 177 N11 after White 176 P11. Camera and observational shadow active, standby off. Controller full OFF 45 verified, port closed and native OFF 46. Both cables connected. Leave N11 empty and N10 and B3 as observed.
+
+[Build 382 staging](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-382/Result.md>) · 382 84342cb1 sampled the intermediate renewal in replay. All 39 supervised cases, 337 AI, 546 standby, safety join, 87 coordinator and 160 worker checks passed. Inactive package verified. Final negative firmware and packaged host checks remain incomplete. 381 remains installed. T9 remains visible on USB but macOS repeatedly aborted reads while checking a modified firmware receipt in scratch storage. About 56.5 GB free internally, 42 GB reserved. The game, active package, controller receipts and rollback inputs remain internal.
+
+Recover T9 access, reverify the drive, image and source, then complete 382 qualification before installation. Retest supervised N11 through optical confirmation with the preview. Keep play and clocks paused, full recognition, observational shadow, heartbeats, 240 ms projection and both clocks strictly under 250 ms. The Black–White–Black cycle is separate.
+
+## December 21 · Visible N11 dot and disappearance during acquisition
+
+Signed Build 381 48e6eabc and host 36da70ea installed with unchanged v44. PID 82245 paused at Black 177 N11 after White 176 P11. Camera and observational shadow active, standby off. Controller full OFF 45 verified, port closed and native OFF 46. Both cables connected. Leave N11 empty and N10 and B3 as observed.
+
+[Build 381 and supervised N11](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate381/Result.md>) · The preview rendered six lit views at N11 and dark views after OFF. The seventh lit frame was recorded only. Native stopped during point 40 before optical confirmation. The cached deadline had expired and the latest report had replaced an overlapping renewal.
+
+Qualify 382 and test for a driver optical receipt at N11 with preview visible. Leave game and clocks paused. Retain full recognition, shadow, heartbeats, 240 ms projection and both safety clocks strictly below 250 ms.
+
+## December 21 · 380 confirmed standby and requested N11
+
+Signed Build 380 8be8fcaa and host 36da70ea installed with unchanged v44. PID 77326 paused at Black 177 N11 after White 176 P11. Camera and observational shadow active, standby off. Controller full OFF 19 verified, port closed and native OFF 20. Both cables connected. Leave N11 empty and N10 and B3 as observed.
+
+[Build 380 and supervised N11](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate380/Result.md>) · Two successful vacancies, monitored standby 12 and point 14. TRACK acknowledged. Native stopped for a missing current deadline. The preview and passive observer missed the last published frame. No confirmed visible indication.
+
+Qualify 381 and test N11 with the preview, full recognition and observational shadow. Keep heartbeats, 240 ms projection and both safety clocks strictly below 250 ms. Keep game and clocks paused.
+
+## December 21 · 379 verified vacancy and reached arming
+
+Signed Build 379 068a3e62 and host 36da70ea are installed with unchanged v44. PID 71558 paused at Black 177 N11 after White 176 P11. Camera and shadow active. Standby unchecked. Full OFF 17 verified, port closed, native OFF 18. Cables retained. Leave N11 empty and N10 and B3 as observed.
+
+[Build 379 and supervised N11](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate379/Result.md>) · The first dark wait recovered and the board verified. Standby 12 reached arming. A second dark wait preceded the generic operator stop. No point request or observed light.
+
+Qualify 380, then retest arming and optical confirmation without Resume. Preserve full recognition, observational shadow, heartbeats, 240 ms projection and strictly less than 250 ms on both safety clocks.
+
+## December 21 · Build 378 paused · Supervisor repaired · N11 stayed dark
+
+Signed Build 378 e83a8b13 remains paused at Black 177 N11. Host 36da70ea installed and registered. Firmware v44 a11f17a6 unchanged. PID 55655, camera and observational shadow active, standby off. Controller full OFF 43 verified, port closed, native targetless OFF 44. Both cables last reported connected, switch untouched. White 176 P11 last placed. Leave N11 empty, N10 and B3 as observed.
+
+[Supervised N11 and host repair](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate378/serial-fix/Result.md>) · Integration corrected the serial child import order. All 113 host tests passed. Five physical sessions ended with verified full OFF. Only CAPS, OFF and STATUS were recorded. No aim, light, Resume or clock change. The last test stopped while waiting for a verified dark view. Two lightweight alignment comparisons passed with 55/75 anchors. Both full reads saw N11 empty and M10 uncertain. No full read reached move acceptance. The setup poll can issue the misleading operator-stop message when that wait clears the verified live frame.
+
+[Offline wait regression](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-wait378/Result.md>) · Native 16f93431 passed 26 offline cases. It keeps the request OFF during the initial dark-frame wait and blocks vacancy while setup is pending. This patch is uninstalled. Qualify the initial OFF wait on the paired release before another attended attempt. Check a new dark exposure and saved position before any cue. Keep normal heartbeats, 240 ms projection, strictly under 250 ms on both safety clocks, full recognition, observational shadow and operator stop. Keep independent loss-of-supervision timing separate from this functional test.
+
+## December 21 · 378 paused · Timing analysis only
+
+[Phase replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-phase378/Result.md>) · Integration replayed 378 paused timestamps with synthetic transitions. Swept commands narrowed a fixed 17 ms example to 16–18 ms. All 116 overlapping frame windows gave identical observations for hypothetical expiry at 240 and 260 ms. No physical test or change to the installed release. Keep commanded response separate from supervision loss. The independent physical check remains open.
+
+## December 21 · 378 installed and paused · Black 177 N11
+
+[Build 378 installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate378/Result.md>) · Signed 378 e83a8b13 installed with host 773ccc93 and unchanged v44 firmware a11f17a6. PID 55655 paused, camera and shadow active, standby unchecked, targetless OFF 5, driver absent. Both cables out, switch untouched. White 176 P11 last placed. Keep N11 empty and N10 and B3 as observed.
+
+Integration signed, installed and registered the paired release. All 21 native cases, 43 host tests and five restores passed offline. Both mismatched pairs failed as expected. Verified save, clocks, SGF, calibration, capture binding, 414 protected paths, 122 stop files and signed 377 rollback. The installed clock-preserving N11 button refused a disconnected attempt. No controller session, illuminated cue or Resume. The previous 377 dark exchange remains the latest controller check.
+
+Both readers agreed on all 361 points in views 24, 25 and 27. N11 was empty and N10 and B3 unchanged. All 119 consecutive paused safety updates cleared and paired with shadow. Maximum prior age at replacement was 211.74 ms. The sample measures freshness only. Full recognition agreed with shadow in all three views and took about 229, 320 and 305 ms. Two exceeded 250 ms.
+
+Keep cables out and game paused. The physical shutdown check remains open. Only the board camera and controller are available. After independent electrical and optical timing on supervision loss passes strictly below 250 ms, collect passive before, during and after views of one attended N11 cue. Retain full recognition, observational shadow, heartbeats, 240 ms projection and strict 250 ms safety limit on both exposure clocks.
+
+## December 21 · 377 remains paused · supervised N11 implemented offline
+
+[Supervised N11](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-supervised/Result.md>) · Integration implemented 0212432d on the 377 baseline. All 21 offline cases passed with unchanged game bytes, SGF and elapsed clocks, including replays of views 23, 25 and 27. Seven related native suites and 43 host tests passed. The candidate is uninstalled. Signed 377 a1a6689b stays paused at targetless OFF 5, driver absent, cables out. No physical cue or Resume. Qualify the packaged test with its paired host and passive before, during and after views. Retain the physical test prerequisites, full recognition, observational shadow, heartbeats, 240 ms projection and exclusive 250 ms limit on both clocks. Keep N11 empty and the game paused.
+
+## December 21 · 377 paused · N11 observation path
+
+[N11 observation check](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate377/Visibility.md>) · Integration verified that paused 377 clears the target and Resume starts White time. A standalone pulse lacks the gameplay exposure deadline. The offline image check caught two moved spots that looked dark at the first location. Both unlit N11 comparisons passed. No live light, app change or reconnection. Dave wants to observe a normal N11 cue on camera with all heartbeats intact. The remaining work is a clock-preserving test through supervised gameplay with before, during and after views. Retain the physical test prerequisites, full recognition, shadow and independent safety strictly under 250 ms on both clocks. Keep 377 paused and N11 empty.
+
+## December 21 · 377 installed and paused · dark controller verified
+
+[377 installation and attended check](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate377/Result.md>) · Installed 377 a1a6689b, host 773ccc93, firmware a11f17a6 unchanged. PID 44978 paused, camera connected, standby unchecked, targetless OFF 5, driver absent. Dave confirmed darkness and no movement throughout and disconnected both cables. Switch left alone by procedure. White 176 P11 last placed. Black 177 N11 pending and empty. Leave N10 and B3 as observed. Both readers matched 361/361 in three fresh views 23, 25 and 27. Safety ages peaked at 165.36 ms. All three full results matched the new observational shadow. All exceeded the 200 ms audit. All 649 paused live results cleared and paired with shadow, including 250 successful refits. No 250 ms crossing. One prior exposure reached 243.09 ms at replacement 2530. The projected deadline is 240 ms. Integration verified both signed app and host, registered 377, checked capture binding, 414 protected paths and 122 stop files. Saved decision, clocks, SGF, calibration binding, reference pixels, 376, 371 and 364 rollback inputs and incident evidence retained. Physical v44 reported OFF twice without a fault. The beam was already off. No extinction measurement, illuminated cycle or Resume. Dave has the board camera and controller only. The separate observation helper improved dark recognition from 17 to 50 of 52 with a fresh fixed median. Repeat 37/39 eligible. No live lit transition. No production change to the meter. Dave wants a practical laser-guided cycle with heartbeats. Preserve independent safety strictly under 250 ms on both exposure clocks, full recognition and observational shadow. Distinguish camera-visible response during normal operation from physical shutdown during camera loss. No independent optical timing setup is available. Keep N11 empty and 377 paused.
+
+## December 21 · Installed 376 paused · 377 staged offline
+
+[Build 377 stone centers](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-377/Result.md>) · Integration staged signed 377 a1a6689b offline. Only the two reproduced M15 decisions changed. All 52 simulated shifts and 96 image and state controls behaved as expected. The initial supplemental test lost one clearance and passed three isolated repeats. In 65 seconds, 288/288 full reads paired, zero age expiries, two hand pose timeouts. Coverage was interrupted.
+
+Same stream, PID 33588, targetless OFF 16, driver and controller ports absent. 414 protected paths rechecked. Inactive 377 passed release verification and five scratch rollback cases. No installation, physical cue, move or Resume. Keep 376 paused and the controller disconnected. Dave wants the laser-guided N11, White 178 and Black 179 cycle and declined a screen-only trial. Establish physical extinction under camera loss strictly below 250 ms on both clocks before illumination. Validate 377 with fresh paired camera views and a new internal shadow journal when changing releases. Retain full recognition and observational shadow.
+
+## December 21 · 376 paused · Stationary board clearance
+
+[Stationary board diagnosis](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-landmarks376/Result.md>) · Integration checked paused 376 6d757cb0. All 38 interruptions began with a landmark conflict. Of 57 refusals, 48 were conflicts and nine involved reference recovery. Two of seven new conflicts reproduced at White M15. Comparing consistent centers cleared both offline and retained both simulated shift refusals. The original 48 lack per-stone evidence.
+
+PID 33588, same stream, targetless OFF 16. Protected inputs rechecked. N11 empty, no move, installation, controller exchange or Resume. The attended cycle remains pending. Test consistent center measurements across stones and motion controls offline. Preserve the full shadow journal and use a fresh one for paired tests. Keep full recognition and observational shadow. Independent safety must stay strictly below 250 ms on both clocks. Leave 376 paused and both cables out.
+
+## December 21 · 376 paused · N11 diagnostic age explained
+
+[Frame 98436 investigation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-98436/Result.md>) · Integration checked paused 376 6d757cb0. The 275 ms wall sample was the age of a file copy after another read. The observer saw 98436 by 74.41 ms and clear 98437 by 196.34 ms from the original exposure. The original handoff trace rotated. Exact delivery is unknown. The same stream produced 649 consecutive native handoffs. Maximum prior exposure age at replacement was 222.92 ms across both clocks. Of 57 withheld results, 48 reported a conflicting landmark refit. The shadow log filled at 103189. No paired evidence for the last 57 handoffs.
+
+PID 33588, same stream and targetless OFF 16. No controller ports or driver. Save, SGF, decision, clocks, calibration, 414 protected paths and 122 stop inputs verified. No move or Resume. Preserve the full shadow journal and arrange a fresh one for paired tests. Investigate the 48 refit conflicts. Prioritize the attended Black 177 N11, White 178 and KataGo Black 179 cycle over optimizing full recognition latency. Keep independent safety strictly below 250 ms on both clocks. Leave 376 paused and both cables out.
+
+## December 21 · 376 paused · attended N11 response
+
+[Attended N11 response](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-response376/Result.md>) · Dave and Integration tested paused 376 6d757cb0 with the screen prompt. Black 177 N11 was placed temporarily and removed. Native comparison isolated N11 on all three held views. Both readers matched 361/361 on the three recorded boards after removal. Fresh independent restoration checks stopped. No move, laser indication or Resume. Placement full reads paired with observational shadow at 269.28–303.28 ms. Independent safety peaked at 170.88 ms on those three views. A separate paused restoration observation reached about 275 ms and was ineligible. Continuous coverage and the strict 250 ms objective remain open.
+
+Compare exposure to dispatch on 97221 and 97514–97518, then investigate the stale safety sample at 98436. Preserve full recognition, observational shadow and independent safety strictly under 250 ms on both clocks. Keep 376 paused, N11 empty, both cables out and the switch untouched.
+
+## December 21 · 376 paused · 180 ms simulation complete
+
+[180 ms camera measurement](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-camera180/Result.md>) · Integration qualified the passive meter 87bb5d84 and isolated host projection ba50c6b8 offline with 376 6d757cb0. The modeled timer cut light on time in 70/70 stalls. Camera bounds reached 220 ms in those simulations and 238 ms over 3,156 recorded timing windows under an assumed 15 ms uncertainty. The exclusive limit remains 250 ms.
+
+[Live readiness check](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-camera180/Result.md>) · Dave requested the illuminated test. Integration verified the installed 376 host still projects 240 ms and lacks the offline camera meter. Under the assumed 15 ms measurement uncertainty, even an observation at 240 ms gives a 255 ms upper bound. That cannot establish the strict 250 ms limit. This is a measurement limitation, not an observed late cutoff. No live test started.
+
+The phase sweep withheld 33/132 ambiguous results. The earlier cutoff interrupted 25/30 deliberately stressed timing variants and all 25 recovered the same N11 with stationary powered motors. Use 180 ms for offline testing only. The installed 240 ms projection is unchanged.
+
+Same PID 33588, targetless OFF 16, White 176 P11 last, Black 177 N11 pending and empty. Leave N10 and B3 as observed. Save, decision, clocks, SGF, calibration and rollback inputs verified. No installation, camera, hardware, Resume or light action.
+
+Before a physical trial, establish actual exposure timing, clock uncertainty, detector response and controller acceptance. Resolve independent shutdown evidence for camera loss. Neither electrical nor optical cutoff was physically measured. Keep 376 paused, both cables out and the switch untouched.
+
+## December 21 · 376 paused · dark controller communication passed
+
+[376 dark controller check](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate376/DarkCheck.md>) · Integration verified the expected OpenRB on paused 376 6d757cb0. Firmware v44 returned OFF twice on STATUS and all expected capabilities. No fault or actuation command. Serial closed, both cables unplugged and controller ports absent.
+
+[376 illumination review](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate376/IlluminationReadiness.md>) · Direct N11 trial requested and left pending. Integration verified the installed host deadline and firmware timer sources against the manifest. No independent electrical and optical timing trace is available for the 10 ms shutdown reserve. No power, illumination, camera request or Resume.
+
+Same paused PID 33588, stream and targetless OFF 16. Standby unchecked and driver absent. White 176 P11 was last. Black 177 N11 is pending and empty. Decision, clocks, save, SGF, calibration and rollback inputs verified.
+
+Dave reported dark and stationary at both connection steps. He noticed no light during the test and was not watching for it. Continuous darkness and motion were not confirmed throughout the exchange. Independent optical cutoff remains unmeasured.
+
+Resolve independent physical cutoff evidence before any illuminated hold. Retain the strict 250 ms ceiling and 240 ms projection. Leave 376 paused, both cables out and the switch, N10 and B3 untouched. No further controller, camera or Resume authority.
+
+## December 21 · 376 paused · accepted fresh occupancy triplet
+
+[376 accepted triplet](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/restart376/occupancy/pair/live/Result.md>) · Integration verified 376 6d757cb0 with supervisor 59831edc and occupancy 5be9616c. Both readers matched 361/361 on frames 64622, 64624 and 64626. The supervisor accepted all three together. All six N10 and M10 photo scores fell below 0.97 and remained diagnostic.
+
+Build 376 remains paused after White 176 P11. Black 177 N11 is pending and empty. N10 and B3 remain Black. M10 and B17 are empty. PID 33588, same stream, targetless OFF 16, standby unchecked, driver and controller ports absent. Save, decision, clocks, SGF, calibration and rollback inputs verified.
+
+Hand-clear and aligned at acquisition. Independent safety ages reached 192.74 ms at most across both clocks. All three full results paired with observational shadow at 236.51–298.55 ms and missed its separate 200 ms audit. No continuous coverage or physical cutoff measurement.
+
+The next decision is a separately authorized attended dark controller check with 376 paused. Recheck process, stream and OFF continuity first. Keep both cables disconnected and leave the switch, N10 and B3 untouched pending authorization. No further camera, controller or Resume authority. Independent physical cutoff remains unmeasured. Resolve it before any illuminated hold. Preserve the strict 250 ms limit and 240 ms projection.
+
+## December 21 · 376 paused · pair comparison qualified offline
+
+[Pair qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/restart376/occupancy/pair/Result.md>) · Integration qualified supervisor 59831edc with occupancy 5be9616c offline against 376 6d757cb0. All 15 saved views matched 361/361. Both readers found the actual L11 and P11 differences on all six earlier images. The checker stopped 264/264 simulated changes or unsafe cases and accepted 28/28 harmless variations.
+
+Installed 376 6d757cb0 remains paused after White 176 P11. Black 177 N11 is pending and empty. Same PID 33588 and targetless OFF 16. No controller ports, camera request, installation, app control or Resume. Save, clocks, decision, SGF, calibration, rollback and incident inputs verified.
+
+After fresh authorization, verify stream continuity and collect one new paused three-view check with 59831edc. Require paired 361/361 agreement and fresh independent safety on all three. Keep all five refused batches ineligible and both cables disconnected. Leave the switch, N10 and B3 untouched. Preserve the strict 250 ms limit and 240 ms projection. Independent physical cutoff remains unmeasured. No power or Resume.
+
+## December 21 · 376 paused · occupancy matched · pair photo refused
+
+[376 live occupancy check](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/restart376/occupancy/live/Result.md>) · Integration tested supervisor 8ed96787 and occupancy 396cf736 with paused 376 6d757cb0. All three native reads and all 1,083 occupancy labels matched. The supervisor stopped on 49385. Separate review found the retained N10 and M10 photo comparison below 0.97 on all three. A common two-pixel offset in the normalized board explains the refusal. Diagnostic alignment passed all six comparisons.
+
+Same PID 33588 and targetless OFF 16 after White 176 P11. N10 and B3 remain Black. M10, B17 and pending Black 177 N11 remain empty. Save, clocks, SGF, decision, reference, 414 protected paths and 122 stop inputs verified.
+
+Independent camera and safety ages peaked at 173.63 ms or less on both clocks. All three full reads paired with shadow at 244.91–312.74 ms and missed the separate 200 ms audit. No continuous coverage or physical cutoff measurement.
+
+Next offline decision is whether to make the N10 and M10 photo score diagnostic when the current assignment is unique. Compare with independent registration on all 15 originals and genuine-change controls. Keep all five refused batches ineligible. Keep 376 paused and both cables out. No further camera, power or Resume without fresh authorization. Preserve the strict 250 ms limit and 240 ms projection. Independent physical cutoff remains unmeasured.
+
+## December 21 · 376 paused · occupancy comparison qualified offline
+
+Build 376 6d757cb0 remains paused after White 176 P11. Black 177 N11 is pending and empty. The installed app, host and firmware are unchanged. Same process and targetless OFF 16 at readback. Keep both cables disconnected and leave the switch, N10 and B3 untouched.
+
+[Occupancy qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/restart376/occupancy/Result.md>) · Integration qualified the independent supervisor 8ed96787 with occupancy 396cf736 offline. All four saved batches matched 361/361 on every view. The candidate accepted nine harmless variations and blocked all 115 required stops. The old photo rule refused frame 812 and three highlight cases. Omitting the neighbor check alone missed nine removals, color changes or obstructions in simulation.
+
+The same disk fit both directions between N10 and M10 on all 12 views. The accepted history establishes N10 Black 117 and M10 vacant. A separate measured Black stone at M11 excludes the rival origin. Retain the pair checks and use current color, center, outline and exclusion of competing bodies for other occupied neighbors. Their old photo scores are diagnostic.
+
+After fresh authorization, run the staged occupancy supervisor on a new paused camera triplet. Verify stream continuity first. Keep all four refused batches ineligible and both cables out. No power before a complete fresh match. Independent physical cutoff remains unmeasured. Preserve the strict 250 ms limit and 240 ms projection. No live use under this offline grant.
+
+## December 21 · 376 paused · camera restored · three views stopped at M11
+
+Build 376 6d757cb0 remains paused after White 176 P11. Black 177 N11 remains pending and empty. Same PID 33588, camera restarted and aligned, targetless native OFF 16, no driver, standby unchecked. Leave both controller cables disconnected and the switch, N10 and B3 untouched. The tracked grid cache refreshed. Original reference pixels, calibration binding, clocks, decision, SGF and rollback inputs verified.
+
+[376 camera triplet](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/restart376/triplet/live/Result.md>) · All 361 labels matched on each of three views. Independent appearance check refused the batch on 812 at M11, 0.96942 against 0.97000. B17 read empty directly throughout. M10 and N10 passed. M11 read Black on all three with fresh pairwise correlations of 0.98389 or higher. No vacancy inference required.
+
+[376 camera triplet](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/restart376/triplet/live/Result.md>) · Independent safety age at most 193.38 ms, source age at most 221.89 ms. All three full results paired with shadow at 274.25–314.22 ms and missed the separate 200 ms audit. No continuous coverage or physical cutoff measurement.
+
+[Intersection occupancy plan](IntersectionOccupancy.md) · Design and input inventory complete. Implementation and offline qualification pending. Preserve all four refusals. Require a fresh live match before power. Keep the strict 250 ms ceiling and 240 ms projection. Independent electrical and optical cutoff remain outstanding before illumination. No further camera, Resume or hardware action under this check.
+
+## December 21 · 376 paused · three-view supervisor qualified offline
+
+Build 376 remains installed and paused after White 176 P11. Black 177 N11 is pending and empty. No app control, camera demand, Resume or device use. Both controller cables stay disconnected. Leave the switch, N10 and B3 as observed. The original save, decision, clocks, SGF, calibration, incidents and rollback inputs remain intact.
+
+[Three-view qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/restart376/triplet/Result.md>) · Integration staged supervisor e286a5a9 and comparison efbe36ca for 376 6d757cb0. All nine saved views matched 361/361 offline. B17 on 18268 was the only new reconciliation. The other two views directly read empty and the lowest correlation was 0.99347. All 38 B17, 38 M10 and six N11 simulated additions blocked restart, as did all 26 integrity controls.
+
+Require two direct empty readings and visible matching grid detail on all three views to resolve one isolated uncertain vacancy. Preserve raw evidence. Never outvote a discrepancy or use later views for safety clearance. Keep the displaced pair and pending target separate. The three original live refusals remain ineligible.
+
+After fresh authorization, run a paused camera-only check with the staged three-view supervisor on three new exposures. Keep both cables out. No power before a complete fresh match. Independent physical cutoff remains unmeasured. Keep the strict 250 ms ceiling and 240 ms projection. No further camera, Resume or hardware action under the offline grant.
+
+## December 21 · 376 paused · fresh camera check stopped at B17
+
+Build 376 6d757cb0 remains paused after White 176 P11 with Black 177 N11 pending and empty. PID 33588, camera connected, driver absent and native targetless OFF 5. Both controller cables remain disconnected. Leave the switch, N10 and B3 alone. Save, SGF, clocks, calibration, faults and rollback inputs verified.
+
+[376 fresh camera result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/restart376/live/Result.md>) · Native 376 matched all three. Supervisor adfdfea3 stopped on frame 18268 with only B17 uncertain, 360/361. The other two saved views matched 361/361 in review. Each showed one displaced N10 stone, vacant M10 and empty N11. The new confident-N10 fallback did not run on these three. No batch admitted.
+
+B17 matched the other two fresh views at 0.9935 and 0.9938, but the first view scored 0.9566–0.9603 against the nine older patches. Correcting a measured one-pixel shift offline still missed 0.97. No change to thresholds or supervisory rules.
+
+[376 fresh camera result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/restart376/live/Result.md>) · Three hand-clear, aligned source and safety pairs reached at most 177.09 ms at acquisition on both clocks. All three full results paired with shadow and took 253.96–270.42 ms. All missed the separate 200 ms audit. No new continuous coverage or physical cutoff measurement.
+
+Investigate B17 offline on the retained triplet with added-stone controls. Preserve all three refused batches. Require a new complete live match before power. Independent physical cutoff evidence remains open before illumination. Keep the strict 250 ms ceiling and 240 ms projection. No further live camera, hardware or Resume action under this check.
+
+## December 21 · 376 paused · independent restart qualified offline
+
+Build 376 remains installed and paused after White 176 P11 with Black 177 N11 pending and empty. Leave N10, B3 and the switch alone. Both cables stay disconnected. Local verification confirmed the original save, clocks, SGF, calibration, fault evidence and rollback inputs. The staged comparison changes no installed binary.
+
+[376 restart replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/restart376/Result.md>) · Integration qualified the independent restart supervisor adfdfea3 offline against native 376 6d757cb0. The final verified 371 paused photo and identical 361-point save provide the reference for the displaced Black 117. Both original batches now match 361/361 on all six views. All 123 controls withheld agreement, including 48 simulated M10 additions of both colors. No physical placement or new live check.
+
+[376 restart replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/restart376/Result.md>) · T9 and PGDemand20 responded with matching identities. Staged supervisor and offline results passed readback on T9. Internal free space about 65.5 GB and work image free space 18.6 GB. No transfer or cleanup.
+
+After fresh authorization, verify the staged supervisor on three new paused camera views with both cables out. Preserve both refused batches. Require a full fresh match before power. Resolve independent electrical and optical cutoff evidence before illumination. Keep the strict 250 ms ceiling and 240 ms projection. No camera action, hardware use or Resume under the offline grant.
+
+## December 21 · 376 installed · paused camera verified in part · stopped before power
+
+Build 376 6d757cb0 and host 773ccc93 are installed with unchanged verified firmware a11f17a6. PID 33588 is open paused after White 176 P11. Black 177 N11 remains pending and empty. Leave N10 and B3 as observed. The camera is connected with standby unchecked, no driver and targetless native OFF 5. Both controller cables remain disconnected. Leave the switch alone.
+
+[376 installation and live camera](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate376/Result.md>) · Two three-view batches failed the independent check. The 376 native reader matched the saved position on all six. Independent views 26 and 638 agreed on all 361. On 24, 28, 634 and 636, N10 read black and M10 remained uncertain. The one-stone measurement worked on all six. The current camera stream lacks three earlier agreed views for corroboration. Both refusal sets are preserved.
+
+[376 installation and live camera](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate376/Result.md>) · Live camera with simulated stationary proof used direct sampling on all 3,169 receipts over 65 s. No in-window withholds or gaps at 240 or 250 ms. Oldest prior age 147.67 ms. Separately, installed paused 376 used the rendered path. All 654 handoffs were clear over 65.28 s. One reached 240.17 ms and none reached 250 ms.
+
+[376 installation and live camera](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate376/Result.md>) · All six reviewed full reads paired with shadow. In the stationary timing helper 595 of 625 reads were omitted and all 30 full results paired and showed N11 empty. Four completed under 250 ms and none met the separate 200 ms observational audit.
+
+[376 installation and live camera](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate376/Result.md>) · Stopped before power. No Resume, controller operation, motion or illumination. The prior 371 bench measured the motor watchdog. The independent electrical and optical cutoff remains unmeasured. Timing simulations and a targetless OFF request cannot establish physical extinction.
+
+[376 installation and live camera](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate376/Result.md>) · Verified app 0.375 Build 376, 173 app and 4,533 host files, runtime, capture binding, registration and prior firmware receipt. No flash. Signed 371, previous controls, original reference and earlier matched 364 rollback retained internally. Save 6d32c97f, original clocks, SGF c2cd0bba, decision 1797761488.337195, reference pixels, calibration binding, incident and stop inputs verified.
+
+[376 installation and live camera](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate376/Result.md>) · T9 and its APFS work volume verified during staging and live timing. Later reads stalled while the USB device remained listed. No forced unmount. Internal APFS has about 65 GB free, above 42 GB reserve and below review level. New original views, game, live receipts and rollback stay internal.
+
+Replay both preserved refusals offline. Qualify the fresh-stream N10 and M10 comparison against real changes and competing stones. Require a complete fresh live match before power. Do not reuse a refused batch for admission. Resolve independent physical cutoff evidence before any illuminated hold. Keep the strict 250 ms ceiling and 240 ms projection. No continued hardware, Resume or camera action without a fresh decision. Verify T9 and the work image respond and match their registered identities before further external I/O. Do not disconnect the mounted drive or substitute internal bulk storage.
+
+## December 21 · 371 paused · 376 offline direct sampling
+
+[376 offline](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-376/Result.md>) · Build 376 6d757cb0 on codex/n11-376-native accepts extra storage beyond the visible 8,294,400 bytes and retains all format guards. All 6,296 safety receipts used direct sampling across three 65-second holds including two forced-full runs. Zero steady gaps at 240 or 250 ms. Worst prior age 219.57 ms. Two startup pose timeouts. Tagged replay still required initial color management. One image took 111.08 ms to detach.
+
+[376 offline](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-376/Result.md>) · The ordinary replay skipped 464 of 557 requests. All 1,950 steady shadow predictions arrived under 149 ms. All 691 full boards paired, showed N11 empty and took 254.12 to 447.20 ms. None met 250 ms or the 200 ms observational audit. Median detection took 168 to 176 ms. The known M10 disagreement and N10 uncertainty persist before reconciliation.
+
+[376 offline](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-376/Result.md>) · All 90 selected steady controller variants retained illumination in simulation. Both injected 160 ms timeouts cut light by 195.14 ms of prior exposure age with stationary powered motors. Both recovered the same N11 after simulated vacancy. An isolated hand with lost alignment could still trigger full OFF. No physical test.
+
+[376 offline](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-376/Result.md>) · With both references established, new frames cleared and resumed quiet decisions after 23.85 and 23.73 ms following the two injected timeouts. During a separate second acquisition a timeout blocked the dark comparison at 374. Geometry and optical references returned but all 72 requests ran in full. Four of 123 full results across that transition experiment lacked matching shadow comparisons.
+
+[376 offline](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-376/Result.md>) · Signed 0.375 Build 376 passed 32 optimized suites, 347 additional coordinator checks, 173 app and 4,533 host file checks and five scratch restorations of 371. The host 773ccc93 and actual firmware receipt are unchanged. The candidate is inactive. Evidence SHA-256 d9975b88.
+
+Profile waiting for the full worker and the stone detection stages offline. Preserve all 361 points, game and clock equivalence, observational shadow and the independent strict 250 ms ceiling with the earlier 240 ms projection. Keep 375 as the live rendered baseline. A freshly authorized camera-only run can measure direct sampling, startup, hand timeouts and continuous coverage on 376. Keep 371 paused and both cables disconnected. No installation, app control, new camera session or hardware use without fresh authorization. Keep the Vision-only comparison for partial hands, obstruction and visibility on the later list.
+
+## December 21 · 371 paused · 375 live camera measurements
+
+[375 camera-only](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-camera375/Result.md>) · With external cleanup paused, Build 375 bffb6c92 maintained coverage across three 65-second camera holds. All 5,737 receipts cleared. No in-window hand timeout or expiry at 240 or 250 ms. Worst prior age 198.37 ms. One startup pose timeout. All checks used the rendered fallback. On 12 separate samples the provider returned 8,306,688 bytes for a visible 8,294,400-byte image. The strict equality check excluded direct sampling. Both references were unlit and optical proof was simulated.
+
+[375 camera-only](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-camera375/Result.md>) · Ordinary recognition skipped 256 of 450 requests. Two forced runs completed 657 boards. All 851 full boards paired with shadow and showed N11 empty. All missed the separate 200 ms audit. The existing M10 disagreement and N10 uncertainty remain. No game corrections.
+
+Retain 375 as the live rendered baseline. Test direct sampling offline on a color-managed image with extra provider bytes. Bound reads to visible rows, reject short and incompatible inputs, and replay hand, visibility and shift challenges. Check full recognition and shadow freshness separately. Preserve the strict 250 ms camera ceiling and 240 ms projected cutoff. Leave 371 paused and both cables disconnected. No installation, camera or hardware use without fresh authorization. No controller or optical cutoff measurement.
+
+## December 21 · 371 paused · 375 replay after external cleanup paused
+
+[375 cleanup paused](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-pause375/Result.md>) · Repeated three 65-second holds on unchanged bffb6c92 after Dave paused external cleanup. Mean Mac idle rose from 3.4% to 14.4%. Worst prior age moved from 378.3 to 181.5 ms. Across 5,844 receipts there were 0 projected expiries at 240 ms, 0 at 250 ms and 0 withholds. Full recognition completed 780 boards with 780 shadow pairs. 0 met the separate 200 ms full-read audit. The comparison supports sensitivity to load. It cannot isolate the cleanup as the sole cause. Build 375 remains inactive.
+
+Keep 375 as the offline baseline. Preserve this result alongside the earlier failures under load. Check repeatability under representative load before changing worker counts. Investigate the separate recognition freshness issue and early baseline recovery. Keep full recognition, shadow, normal clocks, independent hand vetoes, 240 ms projected cutoff and strict sub-250 ms safety. Keep 371 paused and both cables disconnected. No installation, camera or controller use without fresh authorization.
+
+## December 21 · 371 paused · 375 timing diagnosis
+
+[375 scheduling diagnosis](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-delay375/Result.md>) · In two ordinary holds per build, coverage lost at 250 ms rose from 75 ms on 373 to 170 ms on 374 and 422 ms on 375. Typical receipt time fell. In six follow-up holds the median callback to receipt fell from 46.3 ms on 374 to 26.4 ms on 375. Three holds per build gave 16 versus 4 expiries, but the forced pairs alone gave 3 versus 4. Every 375 hold lost coverage. Supplemental 1991 ended without a verdict. Its scene check took 157 ms elapsed for 7 ms of CPU. The next image took 75 ms to detach for 1.2 ms of CPU. Prior age reached 351 ms. Without stage tracing a separate replacement arrived already 256 ms after the prior exposure. Neither run measured a physical camera or laser.
+
+Test bounded concurrency for full stone fits and board classification against the current worker counts in offline replay. Compare full and shadow completeness, freshness and both safety clocks under the same load. Use an in-process probe without polling for process IDs. Recover quiet comparisons after early uncertainty and dark reacquisition using fresh verified images. Keep independent vetoes, normal clocks, 240 ms projected cutoff and strict sub-250 ms validity. Leave 371 paused and both cables disconnected. No build, installation, camera or controller change.
+
+## December 21 · 371 paused · 375 signed and tested offline
+
+[Build 375 offline](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-375b/Result.md>) · Build 375 bffb6c92 samples verified stationary edges, visibility and hand outlines directly from detached camera pixels. All 12 one-pixel controls cleared and all 57 larger changes, occlusions, visibility and dot controls withheld. Three 65-second windows included 5,723 safety receipts, 4 ineligible, 5 prior age misses at 250 ms and 6 at 240 ms. Peak prior age reached 403.26 ms. The separate 337-check trace showed zero conversion waits on the fixed path.
+
+Ordinary runs omitted 648 of 942 requests. Across the three long runs 536 of 536 full results were complete and 535 paired with shadow. The forced run received independent safety updates during 242 of 242 full reads. The separate 200 ms audit remains open. Early hand timeouts can discard a dark comparison before the lit image qualifies. A gap of 250 ms between recognition decisions also prevents a quiet omission.
+
+Both injected 160 ms timeouts withheld clearance. The next receipts cleared 36.65 and 25.73 ms later. All 90 variants of the long-run interruption windows ended dark with torque. Eight long-run recovery trials rearmed at the original N11 after simulated vacancy. Combined hand and alignment loss could produce full OFF. Real cutoff and motor retention remain unmeasured.
+
+Signed 0.374 Build 375 bffb6c92 passed 32 optimized suites, 347 additional warm-camera checks, all 4,533 package files and five scratch restorations of 371. The verified 371 host 773ccc93 and actual firmware receipt are unchanged. Exclude superseded 95f6aff2, which rejected eight one-pixel controls. Build 371 remains installed and paused.
+
+Trace callback selection, Vision dispatch, analysis and receiver delays in a single replay. For 964 to 966, 208.56 ms elapsed before arrival, 153.14 ms before the safety callback and another 41.55 ms before receipt. Test recovery of the two comparison images after an early timeout and a simulated dark interval. Separate the full worker’s cadence from fresh direct observations when analyzing missed omissions. Preserve original deadlines, independent vetoes and normal clocks. Keep 371 paused and both cords disconnected. The separate Vision-only hand, obstruction and visibility comparison remains deferred until stationary operation is reliable. See the Vision-only hand detection row in Later work.
+
+The signed candidate applies the existing wood brightness limit to sampled luminance. Applying it to the largest channel change counted color noise as motion. Spatial color checks remain independent. The original dark and lit images continue to govern recognition demand. No hand-only Vision substitution or extension of light authority. All three simulated dark intervals reacquired new geometry and optical references but did not resume skipping reads. Frame 86 timed out before the first fixed scene in a traced test. During the second acquisition in the first dark-cycle replay, frames 358 and 360 timed out. Ordinary full recognition continued.
+
+Verified T9 holds the isolated worktrees, signed builds, scratch package and replay artifacts. Internal APFS has about 68 GB free, below the 100 GB review level and above the 42 GB reserve. The active capture root, calibration, paused game, incident evidence and rollback inputs remain internal.
+
+## December 21 · 371 paused · 375 offline experiment
+
+[375 offline experiment](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-375/Result.md>) · Direct edge sampling and Vision hand pose used a median 13.79 ms per check in the dense test, versus 23.10 ms for the 374 component and 27.20 ms for Vision perspective registration with sparse sampling. Direct edges returned 1933/1934 eligible in one 65-second hold. One 102.58 ms pose timed out and the newest check cleared 43.35 ms later. No prior eligible exposure reached 240 ms on this route. Vision registration had four missing results and translation alone missed six rotations. The 375 code at 41bc7c46 is test-only. Build 371 remains installed and paused. The denser direct edge test accepted 21/21 unchanged and 12/12 one-pixel views and withheld all 57 challenges. In a separate check all 15 changes triggered recognition and paired with shadow. Nine complete boards exceeded the 200 ms audit. Six other results were obstructed or missing. Vision perspective registration alone underestimated one wood rotation. Keep the independent scene, outline and dot tests.
+
+Test the direct path under the real capture scheduler with simultaneous recognition and shadow. Preserve the original deadlines and independent stops. Verify quiet comparisons, actual edge and lighting changes, and reacquisition after darkness. Keep 371 paused and both cords disconnected. Dave requested a separate Vision-only hand, obstruction and visibility comparison after the stationary workflow is working. Whether additional image checks are necessary remains an open question. See the Vision-only hand detection row in Later work.
+
+## December 21 · 371 paused · 374 offline diagnosis only
+
+[374 delay diagnosis](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-delay374/Result.md>) · Frame 678 took 179.053 ms to publish. At least 157.746 ms elapsed after submission. Exact internal timing was unrecorded. Three missing timer labels cannot establish three lost callbacks. Counting elapsed periods removed 12 false discards on the same 1,950 firing times. A separate 172 ms result spent 125 ms waiting for conversion. The 65-second corrected replay stayed continuous. Stress reproduced a 126 ms conversion wait and failed continuity. Both expiry windows went dark with torque maintained in 20/20 simulations. Use the counted replay timer. Measure conversion queue delay, grayscale and color work, and consumer wake separately. Compare a bounded dedicated worker with identical pixels and all vetoes intact. Keep 371 paused and both cables disconnected.
+
+## December 21 · 371 paused · 374 offline · both steady runs failed continuity
+
+Build 371 bb50ddfe and host 773ccc93 remain installed. PID 58403 is paused after White 176 P11 with Black 177 N11 pending and empty. Leave N10 and B3 as observed. Keep both controller cords disconnected, the switch untouched and motor standby off. No Resume, app control, camera acquisition or hardware authority.
+
+[Build 374 offline](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-374/Result.md>) · Build 374 keeps dark and lit comparisons through a missing hand result on a verified stationary cue. An unknown withholds light. The newest frame can start a bounded retry immediately. Allow up to 100 ms for Vision and shorten that window against both original exposure clocks. Keep controller projection at 240 ms, strict safety below 250 ms and normal game clocks.
+
+Across two 65-second replays 3 of 3,783 receipts withheld clearance. Three prior exposures passed 250 ms and four passed 240 ms. Peak prior age was 313.42 ms. Both steady runs failed continuity. All three timeouts cleared on the next receipt in 26–39 ms. Quiet comparisons resumed after all three. The traced 45-second replay withheld 0 of 1,237. That trace never established quiet comparisons. A 200 ms wait would have consumed the prior projection budget on all 1,237 launches. Under matched delay injection 374 cleared 36/36 versus 34/36 on 373. No injected hand, failure or stall cleared.
+
+All 40 steady expiry trials cut light with torque maintained. Both injected 160 ms timeouts restarted at the same target with a synthetic post-dark vacancy witness. The isolated challenge withheld all 43 hand and 44 scene-change observations. The fixture also lost alignment. Independent motor supervision remains required to hold torque in darkness. Across both steady runs 883 quiet reads were omitted. All 197 full reads paired with shadow and 0 met the separate 200 ms audit. Missing lit proof disabled omissions. All 15 forced quiet reads on the isolated retry found empty N11. Game and clock equivalence remains open.
+
+Signed inactive 374 at e43712b7 passed package verification with unchanged host 773ccc93 and firmware a11f17a6. All five scratch restores passed. The first suite run passed 30/32. Resume passed 120 checks in isolation. A test-only argument order correction passed 137 camera safety checks. All 347 additional warm-camera checks passed. Continue development from 28dfeca3 on codex/n11-374-tests, which includes that correction.
+
+Trace the 179 ms publication delay and skipped callbacks with bounded logging. Test acquisition after early misses and revalidation of both baselines through a dark interval in replay. Distinguish same-board hand occlusion from displacement. Preserve independent vetoes and original deadlines. Obtain fresh authorization before installation, app control, camera work or hardware use.
+
+The live producer remains targetless OFF 4, with Connect checked for the existing camera feed and no controller driver. Do not disturb the illuminated-switch setting or the mount. Both cords stay out. Preserve decision Unix 1797761488.337195, the clocked save 6d32c97f, SGF c2cd0bba, calibration cache, incidents and 364 rollback.
+
+## December 21 · 371 paused · 373 offline · continuity open
+
+Build 371 bb50ddfe and host 773ccc93 remain installed. PID 58403 is paused after White 176 P11 with Black 177 N11 pending and empty. Leave N10 and B3 as observed. Keep both controller cords disconnected, the switch untouched and motor standby off. No Resume, app control, camera acquisition or hardware authority.
+
+[Build 373 offline](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-373c/Result.md>) · Build 373 starts asynchronous Vision warmup at connection. On a verified stationary view, retained images start hand checks alongside pixel preparation. One worker waits for conversion. An earlier revision discarded a 9.67 ms pose after waiting on other pixels. Check actual Vision completion within 65 ms and keep collection inside all remaining deadlines. Warmup cannot grant clearance. An available hand veto survives an exposure failure. Preserve normal clocks, full recognition on change, observational shadow, the 240 ms controller projection and strict 250 ms on both original clocks.
+
+Two isolated 65-second replays had 3,737 receipts, 2 withheld and a worst prior age of 223.12 ms. The separate traced 45-second replay had 0 withheld out of 1,317. The first steady run lost clearance for 51.48 and 23.11 ms. The second stayed continuous. No age expiry occurred in either 65-second run. With injected delays 373 cleared 22/36 versus 0/36 on 372. No injected hand, failure or stall cleared.
+
+All 43 recorded hand and 41 changed-scene receipts withheld. Missing alignment triggered full OFF in 30/30 controller variations. Hand-only controls with valid alignment extinguished light and held both axes in 20/20. Measure whether an ordinary reach disrupts alignment. Physical cutoff remains unmeasured. Across the two steady runs 479 quiet reads were omitted. All 386 full reads paired with shadow and 0 met the separate 200 ms audit. Missing lit proof disabled omissions. Primary 271 invalidated both references in the first run. The simulation held the lit phase and all 286 later decisions ran full recognition. The second run skipped 458/553. All 21 forced quiet reads found empty N11, M10 disagreement and N10 uncertainty. Game and clock equivalence remains open.
+
+Signed inactive 373 at c901f030 passed package verification with unchanged host 773ccc93 and firmware a11f17a6. Five scratch restores passed. The first suite run passed 31/32. The supplemental suite lost one interleaved primary clear and passed 685 checks in isolation. All 347 additional warm-camera checks passed.
+
+Trace remaining timeouts and exercise reacquisition of both references after a genuine dark interval. Distinguish same-board hand occlusion from displacement. Preserve independent vetoes and the original deadlines. Obtain fresh authorization before installation, app control, camera work or hardware use.
+
+The live producer remains targetless OFF 4, with Connect checked for the existing camera feed and no controller driver. Do not disturb the illuminated-switch setting or the mount. Both cords stay out. Preserve decision Unix 1797761488.337195, the clocked save 6d32c97f, SGF c2cd0bba, calibration cache, incidents and 364 rollback.
+
+## December 20 · 371 paused · 372 timing traced offline
+
+Installed 371 bb50ddfe remains paused at Black 177 N11 after White 176 P11. N11 is empty. Leave N10 and B3 as observed. Keep both cords out and the switch untouched. No Resume or app, camera, installation or controller authority.
+
+[372 timing diagnosis](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-delay372/Result.md>) · All three supplemental pose waits timed out. Publication callbacks occurred 88–100 ms after arrival. Both 250 ms misses occurred before the receiver. The original logs cannot separate Vision from dispatch. A fresh 372 trace caught a missing supplemental verdict with 20.37 ms Vision and 86.25 ms elapsed pixel work. The first cold pose took 304.54 ms.
+
+In a harness using optimized 96521260, early same-image Vision with a 65 ms bound from launch recovered 26/36 delayed checks versus 0/36 in ordinary order. Both orders withheld all 42 hand, nil and stall controls combined. The strict trial had 1,933 eligible receipts and 208.89 ms worst previous age. The unmodified traced control also passed at 217.45 ms. One intermediate result was lost in each. A separate run never established a lit reference. No production change or proof of uninterrupted coverage.
+
+Evaluate bounded early pose on the identical stationary exposure and prewarm Vision without granting clearance. Trace gray conversion, worker wake-ups and failed reference acquisition separately. Preserve independent vetoes, full recognition on change, shadow, normal clocks, 240 ms projection and exclusive 250 ms on both clocks. Keep physical tests deferred.
+
+## December 20 · 371 paused · 372 landmark checks passed offline · timing remains open
+
+Build 371 bb50ddfe and host 773ccc93 remain installed. PID 58403 is paused after White 176 P11 with Black 177 N11 pending and empty. Leave N10 and B3 as observed. Keep both controller cords disconnected, the switch untouched and motor standby off. No Resume, app control, camera acquisition or hardware authority.
+
+[Build 372 offline](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-372/Result.md>) · Signed 372 at 96521260 passed 32 optimized suites. A single shortage with three or more consistent matches can follow a fresh strong primary check when fixed edges and scene agree. Two matches, contradiction, a second shortage or unavailable hand evidence cannot qualify. The next observation must pass normally. A hand still vetoes immediately. Neither deadline changed. All 22 near-threshold cycles passed. Worst prior exposure age was 198.52 ms. The simulated light stayed on in 20/20 variations. Original frame 1782 pixels are unavailable. The 54 → 50 refitted to 53 → 55 counts out of 77 were replayed separately.
+
+Continuous coverage failed on the separate stationary cue path. Prior exposures reached 252.51 and 259.86 ms. Three supplemental pose timeouts withheld clearance across the quiet runs. A repeat with 1,886 receipts stayed under 250 ms but reached 246.91 ms, beyond the 240 ms projection. All 80 selected problem simulations went dark with motors powered and stationary. Physical cutoff remains unmeasured. Trace the intervening frames from admission through worker scheduling and receipt delivery offline. Verify pose timing, both clocks at each handoff and controller polls with margin to 240 ms. Keep 371 paused. Defer installation and physical testing.
+
+Inactive signed 372 and the 4,533-file package passed verification on T9. Host 773ccc93 and firmware a11f17a6 are unchanged. Scratch rollback restored 371 at all five boundaries. The real installation, save, both clocks, SGF, calibration, faults and rollback inputs were preserved. The live producer remains targetless OFF 4, with Connect checked for the existing camera feed and no controller driver. Do not disturb the illuminated-switch setting or the mount. Both cords stay out. Preserve decision Unix 1797761488.337195, the clocked save 6d32c97f, SGF c2cd0bba, calibration cache, incidents and 364 rollback.
+
+## December 20 · 371 paused · frame 1782 diagnosed
+
+Installed Build 371 bb50ddfe and host 773ccc93 remain unchanged. PID 58403 is paused after White 176 P11 with Black 177 N11 pending and empty. Keep both cords disconnected, motor standby off and N10 and B3 as observed.
+
+[Frame 1782 diagnosis](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate371/analysis1782/Result.md>) · Paused frame 1782 found 50 stable stones, then 53 of 77 after refitting. The 70% rule required 54. It fell through to full board detection on the safety path. Hand pose was reliable with zero hands. The surrounding frames passed with 54 and 55. Analysis took 169.85 ms and the previous exposure reached 313.21 ms. Adjacent queue delay rose to 74.86 ms. The archived 371 detector replay took 151.31 ms median, including 111.86 ms in stone geometry refinement. No exact 1782 pixel replay or stage split is available.
+
+Dave proposed three good matches with consistent edges between stronger checks. Evaluate one isolated shortage only after strong verification. Require a fresh independent rim and scene check against a fixed reference, no contradictory motion, all hand and safety checks and a strict next check. Never extend deadlines or infer clearance retroactively. Offline geometry tests with only three matches retained accepted nine unchanged pairs and twelve one-pixel shifts. They withheld on 24 larger shifts, six rotations and three missing views. All two-pixel shifts still had 51–57 matches before masking. The edge check detected all twelve. The rule is a prototype only. Qualify the paused and acquisition paths separately from the verified cue path. Keep full recognition and shadow independent. Verify continuous timing and physical cutoff before illuminated N11. No hardware or Resume authority.
+
+## December 20 · 371 open paused · board matches · safety coverage gap
+
+Build 371 bb50ddfe and host 773ccc93 are installed. PID 58403 opened the original game paused after White 176 P11. Black 177 N11 is pending and empty. Leave N10 and B3 as observed. Keep both controller cords disconnected and the switch untouched. The camera feed is enabled with Connect checked, motor standby unchecked, no driver and targetless native OFF 4. No Resume or hardware action. The camera check is complete.
+
+[371 paused recognition](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate371/camera/Result.md>) · The installed native observations reconciled with the 371 reader and independent reader on views 36, 38 and 39. All 361 points matched on each view. Both readers resolved Black 117 toward M10 as N10. Black 79 remains at B3. No manual points.
+
+All three source image and safety pairs were under 180 ms when collected. Shadow matched all three full results. They completed at 260.39, 213.67 and 298.07 ms. The separate 200 ms observational audit rejected all three as stale. In 65.30 seconds paused, 654 consecutive clear safety results had one interval beyond 250 ms and two beyond the 240 ms projection. At 1781 → 1782 the earlier exposure reached 313.21 ms. The next frame spent 169.85 ms in safety analysis. Every new result was itself younger than 250 ms.
+
+The clocked save 6d32c97f, decision Unix 1797761488.337195, SGF c2cd0bba, both clocks, calibration binding, incidents and rollback remain intact. The app refreshed the tracking cache at launch. Reference pixels were unchanged.
+
+Before an illuminated N11 trial, investigate the 1782 safety delay, qualify continuity and verify independent physical cutoff. Neither loaded hold nor physical extinction was measured. A later attended session needs fresh clearance, controller OFF and capability checks and an appropriate supervisor.
+
+## December 20 · 371 installed · dark bench passed · game saved and app closed
+
+Signed Build 371 (0.370, bb50ddfe) and host 773ccc93 are installed. The app is closed. The game remains saved and paused after White 176 P11. Black 177 N11 is pending and empty. Leave Black 117 at N10 displaced toward M10 and Black 79 at B3. Both cords are disconnected. The switch was left ON to preserve alignment. This attended authorization is complete. No further app, camera, controller, light or Resume action is authorized.
+
+[371 installation and dark bench](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate371/Installed.md>) · Uploaded 45,572 bytes of firmware a11f17a6 (4bd5f3e0) to the same OpenRB. Device checksum, OFF before and after, lightExpiryV1, all 4,528 installed package files, signed app, capture path, launcher and runtime checks passed. Registered manifest 128dffab and the 364 rollback.
+
+BENCHARM verified both axes with torque disabled. The deliberate heartbeat timeout returned after 403.812 ms from the last heartbeat write. Firmware reported zero GPIO high time and full OFF. Dave saw no beam or movement throughout. No movement or illumination command was sent. The 400 ms motor watchdog is independent of the 240 ms projected light cutoff and exclusive 250 ms exposure limit. No independent electrical or optical timing measurement, loaded hold, relight, startup after disconnection or illuminated N11 trial.
+
+Black retains 1081.6057922059576 s and White 13405.427660168458 s. Verified the original decision at point 238, Unix 1797761488.337195, byte-identical save 6d32c97f and SGF c2cd0bba. Normal Quit refreshed the camera tracking cache. Original pixels, reference and calibration binding verified. Original cache retained.
+
+Next under separate approval, check the installed app opens paused with the same game and compare both readers before any Resume. At the next authorized power-up verify fresh OFF, capabilities and absence of a retained fault. Resolve independent physical cutoff evidence before illuminated hold.
+
+## December 20 · 371 staged · activation on hold · 364 paused
+
+Build 364 (8d51c3e) and host f987be7 remain installed. PID 23214 is paused after White 176 P11 with the original Black 177 N11 decision pending. N11 is empty. Leave N10 and B3 as observed. Dave chose to preserve alignment. Keep both cords disconnected, the manual switch untouched in its reported ON position, 364 paused and 371 staged. The earlier installation request is on hold. No live action or Resume.
+
+[371 staging check](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate371/Result.md>) · Signed 371 bb50ddfe is staged internally as an inactive app. Host 773ccc93 is staged on verified T9. The candidate a11f17a6 and restore fa8bc065 firmware images are pinned internally. No Quit, release switch, firmware upload or powered test.
+
+The Mac cord carries data. The USB-only test showed that the OpenRB needs external 5 V in VIN(DXL) mode. That supply also feeds the laser branch through the switch. Switching it disturbs the mount. Neither cord sequence isolates the laser during flashing. Offline verification covered 4,528 package files, 13 invalid upload records and five simulated bench cases. The motor watchdog simulation provides no measurement of laser cutoff. No independent measuring equipment is available.
+
+[Upload history](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate371/Result.md#earlier-uploads>) · The December 18 upload required both cords, a powered controller and an observed dark beam. The procedure did not require moving the switch. No reset waveform or switch position was recorded. Keep the hold until Dave directs otherwise. The attended firmware upload can use the previous procedure without moving the switch. Verify OFF, USB identity and checksum before binding the release. Assess physical isolation for the bench separately. Physical exposure-to-dark timing remains unmeasured. Keep the 240 ms projection and exclusive 250 ms limit.
+
+## December 20 · 371 camera-only measurements closed · 364 paused
+
+Build 364 (8d51c3e) and host f987be7 remain installed and paused after White 176 P11. Black 177 N11 is pending and empty. Leave N10 and B3 as observed. Both controller cables remain disconnected. Camera-only permission is spent. Keep 364 paused and both cables disconnected. Further camera use, app control, installation, firmware operations, reconnection, Resume and physical tests require fresh authorization.
+
+[371 camera measurements](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-camera371/Result.md>) · Build 371 bb50ddfe was measured with a separate signed camera helper. Host 773ccc93 is staged only. Firmware a11f17a6 remains unflashed. No app control or physical laser test. All 6,323 safety results in three 65-second windows were eligible. No pose timeouts after warmup and no gaps at the exclusive 250 ms limit or the 240 ms projection. Worst prior exposure age 192.99 ms.
+
+Each launch had a frame 2 hand timeout during the eight-second warmup. The traced first detector call took 312.71 ms. First clearance came 600–701 ms after the first callback. All 17 startup unknowns withheld clearance. Two real unlit references with simulated cue state skipped 1,731 of 1,872 reads. All 141 full 361-point results showed N11 empty and paired with shadow. All exceeded the separate 200 ms observational audit.
+
+The worst windows stayed lit with both axes stationary in 30/30 offline host, supervisor and sketch replays. The minimum camera margin to the 240 ms projection was 47.01 ms. Actual optical cutoff remains unmeasured. The next hardware decision is separate authorization for paired deployment and an attended output-disabled bench test. Verify firmware readback, regenerate release bindings and measure physical cutoff before an illuminated N11 hold.
+
+## December 20 · Build 371 offline qualification · 364 paused
+
+Build 364 (8d51c3e) and host f987be7 remain installed and paused after White 176 P11. Black 177 N11 is pending and empty. Leave N10 and B3 as observed. Both controller cables were disconnected at last confirmation. The one-shot grant is spent. Keep 364 paused and both cables disconnected. Camera use, app control, installation, firmware operations, reconnection, Resume and physical testing require fresh authorization.
+
+[Build 371 offline](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-371/Result.md>) · Signed 0.370 Build 371 bb50ddfe and host 773ccc93 are staged on verified T9. Firmware a11f17a6 remains unflashed. No installation or physical validation. Dave changed the camera limit to strictly below 250 ms on each original exposure clock. Preserve the 10 ms reserve for projected light cutoff by 240 ms. Keep motor supervision independent.
+
+In 230 s of synthetic delivery, 6,700 safety receipts had no age expiry. The oldest prior exposure reached 227.72 ms. Two supplemental pose timeouts withheld clearance for 26.03 and 36.22 ms. Continuous coverage remains unproven. Compare the fixed unlit view and the exact verified lit exposure. Read all 361 points on change, uncertainty or missing scope. A stable control skipped 150/150 reads. Recorded replays skipped 1,123/1,705. One repeat fell back to full reads throughout. All 582 full reads paired with the same shadow state. All exceeded the separate 200 ms observational board audit. No fresh audit or complete downstream game equivalence is claimed.
+
+The 368 late replacement, both 369 timing windows and the 370 gap stayed lit. Six native round trips across host, supervisor and simulated controller recovered the saved N11 after fresh vacancy. Both supplemental hand outcomes cut the pin immediately and held both axes stationary under independent supervision. Lost ownership or invalid motor velocity forced full OFF. Stage e56e9243, manifest 96760d3c and firmware binding 75fa71e7 passed offline checks. Native suites passed after two stale fixtures were corrected on test-only f7841cfe. All 602 host, 21,241 firmware, 26 detached supervisor and 15 scratch rollback checks passed. Launcher refused unflashed firmware.
+
+Trace pose scheduling and the first reason for missing baseline pairs. Compare held-out placements and clock presses with all reads enabled. A new camera-only measurement would require separate approval.
+
+## December 20 · Build 370 offline tests closed · 364 paused
+
+Build 364 (8d51c3e) and host f987be7 remain installed and paused after White 176 P11. Black 177 N11 is pending and empty. Leave N10 and B3 as observed. Both cables were disconnected and the box was unpowered and dark at last confirmation. The one-shot grant is spent. No live authority. Keep both cables disconnected. Installation, app control, camera use, firmware operations, reconnection, Resume and physical testing require fresh authorization.
+
+[Build 370 offline](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-370/Result.md>) · Signed 0.369 Build 370 at aa0961b0 and unchanged host cbb66966 are staged on verified T9. The staged 24d7c7d8 firmware remains unflashed. No installation or physical validation. Continuous coverage failed. The latest waiting frame follows the completed safety check. In 65 s with 35 ms injected lag, 1,911 verdicts and 324 complete 361-point reads paired with shadow left one 4.49 ms gap. The 60 ms stress replay had two gaps totaling 74.30 ms. No stale receipt was accepted.
+
+The 32 native suites, 599 host mocks, 21,009 firmware assertions, 26 detached supervisor tests and 15 rollback checks passed. Stage 9e27331a and manifest 1696d1fd retain the launcher refusal until a verified flash. Both 368 interruptions returned to the same N11 decision after fresh vacancy. Recorded 369 and synthetic late 370 intervals went dark with both simulated axes powered and stationary. Loss of authority still shut down.
+
+Dave proposed retaining the unlit view and the first verified lit exposure. Suppressing repeated full recognition in scripted quiet windows saved 47–51% of process CPU. The 35 ms control had no gaps. The 60 ms control still had one 27.04 ms gap. Production retains full recognition and observational shadow. Test a change anywhere on the board as a request for recognition. Separate that request from a beam veto. Prove fallback on real placements, reaches, removals, drift and lost scope before allowing omissions. Trace missing safety results under isolated load. Preserve normal clocks, the 190 ms projection and strict under-200 ms safety on both original clocks.
+
+## December 20 · 369 camera tests closed · 364 paused
+
+Build 364 and f987be7 remain installed and paused after White 176 P11. Keep Black 177 N11 empty and N10 and B3 as observed. Both cables remain disconnected. All helpers closed. The incumbent process, 414 protected paths and 122 stop inputs matched.
+
+[369 camera measurements](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-camera369/Result.md>) · Three disconnected 65 s windows on 4592a902 produced 3,766 safety verdicts and 1,050 complete 361-point reads, each paired with observational shadow. All read N11 empty. Both untraced runs had zero gaps at 200 ms but missed the 190 ms projection once each. The traced run had four gaps totaling 122.07 ms at 200 ms. All 20 cbb66966 simulations of the two quiet misses cut light with torque held and no travel. No physical cutoff test.
+
+[369 delivery diagnosis](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-delay369/Result.md>) · Isolate the timing helper’s synchronous logging in an offline comparison. Measure skipped callbacks, pixel preparation, pose admission and publication waits before changing cadence. Preserve the 190 ms projection, strict under-200 ms exposure ages on both clocks, normal clocks, full recognition and observational shadow. No further camera use, app control, installation, reconnection, Resume or hardware operation without fresh authorization.
+
+## December 20 · Build 369 offline qualified · 364 paused
+
+Build 364 (8d51c3e) and host f987be7 remain installed and paused after White 176 P11. Pending Black 177 N11 is empty. Leave N10 and B3 as observed. Both controller cables were disconnected and the box was unpowered and dark at last confirmation. The one-shot grant is spent. Rechecked save 6d32c97f, clocks, decision, SGF c2cd0bba, 414 protected paths and 122 stop inputs. OFF 18 remains the last physical stop.
+
+[Build 369 offline](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-369/Result.md>) · Signed 0.368 Build 369 at 4592a902 and host cbb66966 passed offline qualification on verified T9. The staged image 24d7c7d8 matches the 365 candidate. No installation or flash. The original unknown verdict and both expiry notification orders now reach supervised darkness and return to the same N11 decision after fresh vacancy. A confirmed-hand control did the same. No motor-bus drop, torque or goal writes during recovery. Loss of supervision and shutdown reached full OFF. Frame 1046 pixels were unavailable. The 342 → 343 replacement arrived at 201.078 ms and still required darkness. No earlier cut in ten adaptive variants. A fresh intervening exposure was modeled only. Zero avoidable interruptions and physical cutoff remain unproven.
+
+Seek fresh authorization for a disconnected 369 camera-only measurement. Keep 364 paused. Measure real supplemental admission, uncertainty, timing and all 361 points with observational shadow and normal clocks. Keep independent safety strictly under 200 ms from exposure on both clocks. No live authority. Keep both cables disconnected. Installation, app control, camera use, firmware operations, reconnection, Resume and physical testing require fresh authorization.
+
+## December 20 · Motor retention during cue interruptions · policy only
+
+Build 364 (8d51c3e) and host f987be7 remain installed and paused after White 176 P11. Black 177 N11 is saved and unplaced. Both controller cables were disconnected and the box was unpowered and dark at last confirmation. The prior one-shot grant is spent. Native 76c28e2 and host d935258 are staged on verified T9. The staged sketch matches the 365 candidate. No 368 installation, firmware flash or live test.
+
+[368 interruption replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-replay368/Result.md>) · In the 368 replay, hand uncertainty on 1046 produced dark standby with torque retained. Late renewal around 342 → 343 cut the simulated laser at tick 1197. The host then issued full OFF at 1209, releasing motor power. These are simulated controller ticks. No physical cutoff or visible outage was measured. The firmware already separates beam expiry from motor shutdown. The host currently routes this expiry to full OFF. Powered recovery for this case is a requested change, still unimplemented.
+
+[Copy the N11 prompt](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/f7-controller/Continue-N11.md>) · [Current handoff](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/f7-controller/Handoff.md>) · No deployment, app control, camera access, reconnection, Resume or hardware operation is authorized.
+
+## December 20 · 368 replay only · 364 paused
+
+[368 interruption replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-replay368/Result.md>) · Offline replay of native 76c28e2, host d935258 and the staged sketch drove the simulated laser pin low in both windows. Unknown 1046 requested dark standby. Expiry around 342 → 343 cut the pin before full OFF. A clear frame alone could not relight. With synthetic dark receipts and fresh N11 vacancy checks, the coordinator requested the same point again. No physical or optical test. Keep installed 364 and f987be7 paused before Black 177 N11, controller unplugged. Preserve White 176 P11, empty N11, N10 and B3 as observed, saved decision, normal clocks, SGF, calibration, incidents and rollback. Full recognition and observational shadow remain required. No new installation, app control or hardware authority.
+
+## December 20 · 368 disconnected measurements · 364 paused
+
+[368 stationary cue](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-hold368/Result.md>) · Native 76c28e2 and host d935258 passed 25 native suites, additional image checks and 185 host tests. Across two disconnected 65 s runs, 733 full-board reads and 2,522 safety verdicts completed. Camera clearance gaps fell from 136 in 367 to two in 368, totaling 40.20 ms. One hand verdict was unknown for 39.12 ms. One replacement missed the strict 200 ms deadline by 1.08 ms. The helpers closed. Build 364 and f987be7 remain installed, PID 23214 paused before Black 177 N11 after White 176 P11. Controller disconnected. Saved decision, clocks, SGF, calibration, incidents and rollback inputs preserved. Leave N11 empty, N10 and B3 as observed. Keep 364 paused and the controller unplugged. Investigate the hand-outline uncertainty on frame 1046 and the missing intermediate verdict between 342 and 343. Repeat disconnected tests before deployment review. Retain full recognition, observational shadow, normal clocks and independent safety strictly below 200 ms on both clocks. Verify the release pair, supervisor, firmware rollback and physical cutoff before attended N11. Installation, control and hardware use need fresh authorization.
+
+## December 20 · 367 disconnected test closed · 364 paused
+
+[367 placement comparison](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-camera367/Result.md>) · The helpers closed. Installed 364 and f987be7 are unchanged. Process 23214, save 6d32c97f, decision, clocks and calibration matched. Preserve SGF c2cd0bba, White 176 P11, empty Black 177 N11, N10 and B3 as observed, incident evidence and rollback. No installation, flash, Resume, move or optical test. No active grant. Signed native 61c7887 passed 25 offline suites. Two disconnected 65 s real-camera tests completed 626 full boards and 1,276 dark comparisons at median 0.75 and 0.70 ms. No live verified baseline. All raw boards disagreed and finished late. Clearance gaps rose from 108 to 136 while total uncovered time fell from 8.739 to 2.714 s. Continuous coverage failed. Keep 364 paused and the controller unplugged. Investigate the exact historical image associated with accepted multi-view verification, preserving the N10/M10 and A3/B3 evidence. Separately address missing intermediate clearance between primaries. Keep full recognition, observational shadow, normal clocks and independent safety strictly under 200 ms on both clocks. Repeat offline and disconnected checks before any deployment review. Paired rollback, physical cutoff and an attended test remain separate gates.
+
+## December 20 · 366 camera test closed · 364 paused
+
+[366 camera timing](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-camera366/Result.md>) · Camera-only helpers closed. Both controller cables remain disconnected per Dave. Installed 364 and f987be7 unchanged. Process 23214, save 6d32c97f, decision, clocks and calibration matched. Preserve SGF c2cd0bba, White 176 P11, empty Black 177 N11, N10 and B3 as observed, incidents and rollback. No installation, flash, Resume, move or optical test. No active grant. Signed native ee80092 and host source 1adf1f5 passed 18 native suites and 578 host tests. Concurrent capture and color conversion produced 907 supplemental verdicts over two 65 s webcam runs. All 629 completed boards had 361 points and shadow comparisons. Median headroom rose to 54.5 and 53.5 ms. Worst −47.4 and −57.2 ms. Continuous coverage failed with 108 gaps totaling 8.739 s. Keep installed 364 paused and the controller box unplugged. Keep the current webcam. Isolate full detection from subsequent safety checks and investigate conflicting landmark fits. Preserve all hand and alignment gates, full recognition, observational shadow, normal clocks and strict dual-clock expiry under 200 ms. Repeat disconnected timing before deployment review. Paired packaging and rollback, physical cutoff and an attended hold remain separate gates.
+
+## December 20 · 365 camera-only test failed continuous coverage · 364 paused
+
+[365 camera timing](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-camera365/Result.md>) · Dave confirmed both controller cables disconnected and beam dark. All camera-only tests closed. No app installation, firmware change, Resume or game action. The 364 process, save 6d32c97f, decision, clocks and calibration matched before and after. Preserve SGF c2cd0bba, incidents, rollback, White 176 P11, empty Black 177 N11, N10 and B3 as observed. No current live authority. Two 65 s real-camera measurements using the optimized 2451376 runtime and simulated stationary cue failed continuous coverage. Median headroom 5.8 and 1.9 ms, worst −52.9 and −101.7 ms. No supplemental verdict in 1,300 safety messages. Full recognition returned 324 and 321 complete boards. Keep 364 paused and the controller box unplugged. Hold deployment. Address concurrent capture and color-preserving image conversion, then repeat camera timing with full recognition, observational shadow and strict dual-clock safety under 200 ms. Physical cutoff and a new attended N11 test remain separate gates.
+
+## December 20 · Build 365 offline · 364 remains installed and paused
+
+[Build 365 offline release](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-365/Result.md>) · Signed 0.364 Build 365 at 2451376, host and OpenRB 1482fea, manifest d04b1b62, image 24d7c7d8 and detached supervisor qualified offline on verified T9. Restored the 364 pair including firmware bytes fa8bc065 in isolated file rehearsals. No device flash or physical validation. Keep 364 paused. Dave confirmed the unchanged Quarton module and has no scope, recorder or optical detector. Plan a camera-only timing test with emission independently disabled and simulated controller input, subject to fresh permission. Arrange instrumented cutoff verification separately. Obtain fresh permission for paired deployment and an attended output-disabled check, then separately prove optical extinction before any N11 hold. No live authority. [Physical cutoff plan](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-365/Cutoff.md>). Preserve Black 177 N11 empty after White 176 P11, save 6d32c97f, decision and normal clocks, SGF c2cd0bba, calibration, N10 and B3 as observed, 414 protected inputs and rollback. Full OFF 18, native OFF 19 and checked standby are last recorded. Original hold incomplete, authorization spent.
+
+## December 20 · N11 expiry tested offline · 364 remains installed and paused
+
+[N11 continuous expiry](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-expiry/Result.md>) · Native bcbc54f and host/controller 1482fea tested offline. The original 131 ms exposure interval plus 84.923 ms to publish its replacement left 15.923 ms without live proof. Expiry now cuts simulated GPIO even when the foreground stops. Real cutoff and uninterrupted service remain open. Keep 364 paused. Qualify the exact release, supervisor and firmware rollback before deployment. Separately authorize output-disabled acquisition and timing work, prove controller clock, interrupt and optical cutoff margins before a fresh attended N11 hold. No current light or play authority. [Next observation gates](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-expiry/Procedure.md>). Last verified closure is hardware full OFF 18 and native targetless OFF 19, both ports released, standby checked. Original save 6d32c97f and SGF c2cd0bba. The earlier process, stream and spent attendance are historical evidence. No app, camera, installation, upload or hardware operation.
+
+## December 20 · N11 offline diagnosis · 364 still paused
+
+[N11 proof diagnosis and offline qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-proof364/Result.md>) · The matching v44 controller stayed in one commanded-light state throughout the 65.035 s N11 observation. One TRACK, continuous generation 3 and epoch 10. No normal controller OFF and relight. Electrical or optical continuity remains unmeasured. One missing proof and three supervisor requalifications. At +5.377 s frame 235 was 201.564 ms old. The two later requalifications are consistent with the owner missing prior request deadlines while native renewals continued. Exact per-poll inputs were absent. Keep the original hold incomplete.
+
+Qualify continuous safety expiry from camera exposure through stationary illumination and controller shutdown. Preserve strict under-200 ms checks on both clocks. A new lit run remains gated. The recorded 43 live safety expiry windows totaled 391 ms. Simulated extra exposures reduced gaps at normal cost and worsened them under heavy load. Keep 364 paused, no new grant. [Next test preparation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-proof364/Procedure.md>). The passive observer, isolated host 0d09229 and offline rehearsal are uninstalled. No app, live camera or controller action. Hardware OFF 18, released ports, native OFF 19, decision and clocks remain as last verified below. Verified T9 and 72.81 GB internal free at 16:43. No transfers pending or failed.
+
+## December 20 · Installed 364 paused after attended Black 177 N11 observation
+
+Signed 0.363 Build 364 (8d51c3e) and host f987be7 installed and exercised. PID 23214 opened the original game paused. The signed 363 rollback app, prior host, launcher and selector remain internal. [Installed 364 and attended N11 result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate364/Result.md>). Both readers agreed on six admitted boards. Resume used image and independent safety at 175.53 ms maximum age. The new epoch was accepted. Sustained N11 after 18.239 s, observed again at 55.314 s. **65-second continuity incomplete.** First unavailable proof at +5.377 s, three reacquisitions, longest polling interval 1.450 s. All 62 controller samples reported light on. The cause of the proof gaps remains unresolved.
+
+Automatic Pause, shutdown barrier accepted, hardware full OFF 18, laser and motor bus off, both ports free. Native targetless OFF 19 is separate. Connect and Keep motors ready during play are checked. The one-shot grant is spent. No active permission. Preserve the new save 6d32c97f, White 13405.427660168458 s (+83.83540133333008), Black 1081.6057922059576 s, pending Black 177 N11 empty after White 176 P11, original decision, SGF, calibration, incidents and rollback. Leave N10 and B3 as observed. Review missing proof offline before any new attended decision.
+
+## Earlier December 20 · Build 364 qualified offline for N11 · installed 363 paused
+
+[Build 364 offline qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-364/Result.md>) · [N11 admission and observation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-364/Next.md>). Signed 0.363 Build 364 (8d51c3e) and f987be7 are staged on verified T9 APFS with the independent supervisor. 1,520 pins. Replayed six views and all six point renewals, with rejection after Pause. Both simulated interruptions restored signed 363. The 27 of 28 native suites that passed include full recognition and observational shadow. PG-W14 local delayed removal reproduced the baseline failure. No general gameplay or physical qualification.
+
+Installed 363 (653b7cb), cdad343 and last recorded PID 91274 remain the operational baseline. No app or hardware action. Preserve the exact clocked save 5900363d, pending Black 177 N11 empty after White 176 P11, SGF, calibration and 414 protected inputs. Hardware full OFF 47 with released ports is separate from native OFF 48. Leave N10 and B3 as observed. No permission active. Next decision requires fresh authorization for installation and app control. Require a new paused process, camera and OFF evidence before any separate attended observation.
+
+## December 20 · Paused publication and Resume candidate tested offline
+
+[Paused image publication and Resume](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-363/ondemand/Result.md>) · Combined native patch b09f19daad72 on d1c693e, 9 selected suites passed. 61 combined supervisor tests passed, both activation orders verified offline. The candidate suspended PNGs in 12 synthetic idle exposures with all independent safety updates. No change to installed 363, cdad343, the running process or the qualified 1268b32 observation. That route still verified 134 checks and 538 pinned inputs. Last physical full OFF 47 with released ports remains distinct from app OFF 48. Preserve Black 177 N11 empty after White 176 P11, decision, SGF, clocks, incidents and calibration. No permission active. Any candidate deployment requires new release binding and qualification. At 15:34 internal free space was 73.80 GB. Keep both verified T9 test images for reproducibility.
+
+## December 20 · Resume preparation tested offline · installed 363 unchanged
+
+[Git archive and paused write diagnosis](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/growth20/Result.md>) · Two approved Git temporaries archived, restored for verification and removed internally. The 15:06 reading was 75.69 GB free. Local automatic repacking disabled. N11 offline verification repeated with 134 checks and 538 pins. No change to the installed publication path or physical state. Recheck more than 51 GB before any observation. No live authorization.
+
+[Resume checkpoint and timing](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-363/resume/Result.md>) · Native d1c693e passed 18 of 19 suites. The known PG-W14 delayed removal failure matched 363 in all four controls. The 177-move replay reduced median in-app Resume from 10.64 to 3.97 ms. Separate supervisor and launcher experiments saved 0.51 s in repeated board preparation and 0.33 s per warm verification. No measured end-to-end saving. These candidates remain separate from the qualified N11 observation. Signed 363 (653b7cb), cdad343, the paused save, decision, SGF, clocks and calibration remain unchanged. Last physical stop was full OFF 47 with released ports. OFF 48 is the later paused request. Original supervisor 1268b32 still verifies 134 checks and 538 pins. No active grant. Use only the [N11 observation procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-363/hold6/Procedure.md>) after a new offline check and fresh attendance. N11 stays empty. T9 verified, about 51.8 GB internal free, below the review threshold.
+
+## December 20 · Resume observer qualified offline · 363 paused at N11
+
+[Resume qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-363/hold6/Result.md>) · [N11 observation procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-363/hold6/Procedure.md>) · Independent supervisor 1268b32 passed 134 checks with 538 verified inputs. Both traces corroborate the Resume transition. The saved first mismatch and six sampled point renewals passed replay. The actual Pause invalidated the point. Keep signed 363 (653b7cb), cdad343, last verified PID 91274, shadow run and clocked save unchanged. Hardware full OFF 47 remains the last closure. The separate paused app OFF 48 must renew on the same verified stream. No live controls, camera sampling, installation, controller access or permission during qualification. Require fresh attendance before the one-shot no-placement observation. The new paused stream must supply its own paired views. No physical hold or duration result. [Resume timings and proposal](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-363/hold6/ResumeTiming.md>) · Discussion only. T9 verified, internal free space 54.07 GB at review.
+
+## December 20 · 363 paused after Resume · hardware full OFF 47
+
+[Black 177 N11 · verified stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-363/hold5/Stop.md>) · Signed 363 (653b7cb), cdad343, PID 91274. The calibrated camera returned to its original socket and alignment passed. [Recovered camera and comparison](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-363/hold5/Result.md>) · Comparison bc992c4 passed nine stored views and all six live checks. Leave N10 and B3 in place. N11 empty after White 176 P11, saved Black 177 unchanged. Full recognition, normal clocks and observational shadow, independent safety age 166.40 ms at Resume. The supervisor refused camera continuity when processing the correct N11 request. Motor bus started once. No light command or confirmed illumination. No hold, cue or placement. First mismatch preserved. Native Pause confirmed twice. Motor power off and both ports released. Later software OFF 48 is separate.
+
+Use the new paused save 5900363d4f2dd19e585eb14d9a93451da5a5b9fdef5e112b02031fe024c19e83. White advanced 11.373915125 seconds to 13321.592258835128, Black unchanged at 1081.6057922059576. SGF and 414 protected paths verified. No active grant. Qualify Resume continuity offline before any new observation. T9 verified. Internal free space 54.19 GB at closure.
+
+## December 20 · N11 hold prepared offline · 363 remains paused
+
+[N11 offline qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-363/hold4/Result.md>) · [Attended hold procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-363/hold4/Procedure.md>) · Integration 174e111 passed 102 checks twice and verified 312 pinned inputs. The independent supervisor now agrees with the native checker on frame 17013. No installation, new camera views, app control, controller access or grant. Signed 363 (653b7cb), host cdad343, last verified PID 91274. Pending Black 177 N11 still empty. Save, SGF, clocks and protected calibration verified. Leave N10 and B3 as observed. Full OFF 17 and released ports remain the last physical closure. A fresh attended attempt must confirm the paused standby changes to OFF 18 and 19, then verify the board before controller access and again before Resume. Keep normal clocks, full recognition, observational shadow and independent safety strictly under 200 ms. Physical hold through 55 seconds remains open.
+
+## December 20 · Signed 363 paused · hardware full OFF 17 · N11 hold did not start
+
+[Black 177 N11 stopped before Resume](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-363/hold3/Stop.md>) · Native 653b7cb, host cdad343, PID 91274. Both readers passed frames 16657, 16662 and 16669. After controller startup, the independent check refused M10 on frame 17013. Preserved the first mismatch. No motor start, light command, Resume or reset. Native Pause separately confirmed. Full OFF 17 requires a new revision. Both ports released. Save, SGF, normal clocks, decision and 414 protected paths verified. Leave N10 and B3 as observed. N11 remains empty. The observation grant and procedure are spent. No active route. A separate comparison candidate passed 16 checks twice offline only.
+
+## December 20 · Camera restored on paused 363 · N11 pending
+
+[Recovery record](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-363/hold3/Result.md>) · [New observation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-363/hold3/Procedure.md>) · OFF 6 was superseded while the camera was stopped. Preserve the second refusal and spent grant. Same PID 91274, controller absent, hardware full OFF 49. The selected camera restarted, alignment passed, the original grid binding and reference pixels verified. Tracking cache before and after is preserved. Both readers agreed on frames 787, 790, 794. Black 177 N11 remains empty. No Resume. The OFF 17 procedure passed 77 tests and pins 244 inputs. Intermittent direct analysis timeouts remain. Keep full recognition, normal clocks, observational shadow and strict under-200 ms independent safety.
+
+## December 20 · Black 177 N11 paused on signed 363 · replacement observation qualified offline only
+
+[N11 preflight and replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-363/hold2/Result.md>) · [Attended N11 observation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-363/hold2/Procedure.md>) · [Overnight workflow review](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-363/review/Result.md>) · b5f1d2f. No second grant or session exists. White 176 P11 was last. Leave Black N10 and B3 displaced as observed. M10, A3 and N11 remain empty. Last verified PID 91274 paused, checked standby, targetless software OFF 6, prior physical full OFF 49, no controller access and both ports free. Save and SGF rechecked byte for byte. Keep normal clocks, full recognition, observational shadow and independent safety strictly under 200 ms. First permission spent. A new attended hold requires Resume, will charge clock time and authorizes no placement.
+
+Both readers now match 11781, 11790 and 11798 offline. The replacement procedure passed 73 checks twice and pins 242 inputs. Two 66-second simulations crossed 55 seconds. No physical light evidence exists for N11. Accelerated journal rotation can still stop supervision. Internal APFS around 64 GB, below the review threshold. Verified T9, no queued transfers or reported transfer failures. 07be4e7 and the separate clock and ledger proposals have never been installed. The next physical test uses unchanged signed 363 and cdad343.
+
+## December 20 · Signed 363 paused · N11 preflight stopped before controller access
+
+[N11 first attempt](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-363/hold2/Result.md>) · Dave approved one attended hold. Preflight 11781 and 11790 matched. The independent reader left M10 unresolved on frame 11798 with Black N10 correctly assigned. Native replay agreed on all three. First mismatch retained. The game never resumed. Original save, clocks, SGF, calibration and prior fault evidence preserved. White 176 P11 remains last. Black 177 N11 is unplaced. PID 91274, normal clocks, full recognition and observational shadow. The app's standby checkbox is now checked. Targetless software OFF 6 and prior hardware full OFF 49. Driver absent, ports free, no powered test. The procedure and grant are spent. Dave went to bed. Offline work only until a new attended decision.
+
+## December 20 · Signed 363 installed and registered · Paused camera pass before Black 177 N11
+
+[363 result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-363/Result.md>) · [Paused verification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-363/paused/final.json>) · Integration 0fd0f51. Version 0.362, native 653b7cb following c93672d, host cdad343 unchanged. Signed 362 and 361 remain available for rollback. PID 91274 reopened paused with normal clocks, full recognition and observational shadow. The software bridge renews targetless OFF 5 with waiting_for_clear_camera. Motor readiness disabled, driver absent, last hardware full OFF 49 and both ports free. No Retry, reset, Resume or laser.
+
+White 176 P11 was last. Black 177 N11 remains unplaced. The save, decision at point 238, SGF, clocks, calibration and original fault evidence are preserved. Frames 48, 50 and 52 agreed on all 361 intersections in both readers. Black 117 at N10 is displaced toward empty M10. Black 119 remains at M11 and Black 79 at B3. A3 and N11 are empty. Maximum independent safety age was 170.96 ms and maximum image age 185.79 ms. Verified 414 protected paths after the permitted tracking refresh. Retain the original 361 and 362 failures including frame 903, the first 362 Quit refusal, and the expired shutdown request. The camera-only procedure is spent. No physical addition or capture was tested on this build.
+
+[Hold procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-363/supervision/Procedure.md>) · 21 offline checks and 230 pinned inputs. The proposed 65-second N11 observation needs Resume and will run the clock. It ends with automatic Pause, without a placement. Await fresh confirmation of attendance, hands clear and that specific scope. No prior approval carries forward. The 55-second physical boundary remains untested. T9-backed APFS handled tests needing hard links. Internal free 65.65 GB, below review level. No new cleanup.
+
+## December 20 · Signed 362 installed and registered · Hold before Black 177 N11
+
+[362 release and camera result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-362/Result.md>) · [Paused state](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-362/paused/final.json>) · Integration checkpoint a9d39f5. Build 362 (0.361, a3b7c36) and unchanged host cdad343 are installed and registered. The 361 app and previous controls remain on internal APFS for rollback. Dave authorized unattended installation and camera testing. PID 83180 reopened the same game paused, with observational shadow, normal clocks and full recognition. Driver absent, motor readiness disabled, both ports released. Hardware full OFF 49 remains the last controller receipt. A new native producer renews targetless OFF 5 with reason waiting_for_clear_camera. No powered check, laser, reset, Retry or Resume.
+
+White 176 P11 was last. Dave confirms M10 empty, Black 119 at M11 and Black 117 displaced from N10 toward M10. Black 79 remains at B3. A3 and N11 are empty. Preserve the unplaced N11 decision at point 238, timestamp 1797761488.337195. The save, SGF, clocks, original incidents, reference pixels and calibration binding were reverified. Normal Quit refreshed the tracking cache. Rechecked 348 protected paths after launch.
+
+[Paired replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-362/paused/paired.json>) · The 361 sample passed on three views. The fresh 362 launch stopped on a different OFF reason. The separate passive reader preserved the refusal and original request scope. Frames 903, 905 and 907 met freshness requirements but all failed on a false Black addition at M10. M11 was read correctly each time. Independent N10 and A3 remained unresolved. Preserve the first disagreement at 903 and the previous 361 mismatch. Both camera procedures are spent.
+
+[Offline experiment](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-362/experiment/comparison.json>) · A test-only perpendicular measurement resolved all six images in both readers. Twelve simulated additions remained visible. Both patches remain offline. Review them and require a newly qualified successor and three fresh complete views before any attended play. No prior approval or diagnostic authorizes a restart. Internal space 66.57 GB, below review level. T9 verified, no pending or failed transfers. No new cleanup.
+
+## December 20 · Ordinary move comparison offline · Hold before Black 177 N11
+
+[Ordinary move history](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/shared-board/ordinary/Result.md>) · Native 1054c2b includes f6f503f. The ten focused suites and the 126 archived B6 checks passed. Old delayed local recording failure reproduced separately. Native 1054c2b and independent 0a64031 each matched the single saved view 30773. The camera scope is spent. No installation, app control or hardware action. Build 361 with cdad343 remains paused after White 176 P11, N11 empty, last verified OFF 49 and both ports released. Preserve all original evidence. Fresh qualification, attendance and three complete new views still required. T9 verified. Internal free 66.91 GB, no pending or failed transfer.
+
+## December 20 · General history comparison tested offline · Hold Black 177 N11
+
+[Independent history comparison](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/shared-board/history/Result.md>) · Candidate 0a64031 matched all 361 intersections on the single archived frame 30773. A3 is empty beside Black B3. Black 117 remains assigned to N10. M10 and N11 are empty. Original camera refusal and 149 pins reproduced. Build 361 with cdad343 remains installed and paused, last verified full OFF 49 with both ports released. No installation, camera use, app control or hardware action. Require a new qualified procedure, fresh attendance and three fresh matching views. T9 verified, no pending or failed transfer. Internal free space was 67.45 GB. The automatic workspace Git repack was stopped to protect the recording reserve. Its 8.9 GiB temporary pack remains in place.
+
+## December 20 · A3 investigated offline · One-view hold remains
+
+[A3 and Black B3](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n10-177/a3/Result.md>) · Study 37254a5 supports empty A3 beside Black 79 at B3. The installed software and independent restart rule are unchanged. Frame 30773 remains the only eligible diagnostic exposure. No new capture, installation or app control. Original camera result and 149 prior pins reproduced. Build 361 with cdad343 stays paused at unplaced Black 177 N11. Verified T9, internal free 74.64 GB and no failed or pending transfer.
+
+## December 20 · Camera-only check spent · 361 paused at Black 177 N11
+
+[N10 camera result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n10-177/camera-result/Result.md>) · One real view, 30773. Both offline candidates correctly identified displaced Black N10 and empty M10 and N11. A3 remained uncertain on the independent path. No complete triple. The prior camera scope is spent. Paused display, original game, stored OFF 49 and both released ports checked. No hardware command or app change. Original evidence and first diagnostic disagreement preserved. T9 verified and 77.23 GB internal free.
+
+## December 20 · Camera-only N10 diagnostic prepared offline
+
+[Camera-only diagnostic](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n10-177/camera/Procedure.md>) · da2cff8 passed 13 offline tests and nine file pins. No live check or activation. The previously verified paused 361 with cdad343 remains the checkpoint. OFF 49 and released ports are recorded evidence. OFF 50 is a native request. Preserve White 176 P11, displaced Black 117 N10, the unplaced 177 decision at N11, clocks, calibration and original evidence. Fresh explicit camera-only authorization is required before collection. T9 verified. Internal free 76.84 GB and no pending or failed transfer.
+
+## December 20 · Restart comparison tested offline · Black 177 N11 remains paused
+
+[Independent N11 comparison](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n10-177/restart/Result.md>) · f997daa passed 13 tests with the existing comparison and receipt checks. It retained move 117 at N10 and refused an additional M10 at simulated preflight, Retry and Resume. Eight of 20 reconstructed views matched the full board. Twelve retained unrelated unknowns. The physical displacement remains unverified. Neither native f6f503f nor restart f997daa is active. Installed 361 with cdad343 stays paused after White 176 P11. No hardware, installation, app control or reset. All 149 closure pins matched. T9 verified, 77.09 GB internal free, no failed or pending transfer.
+
+## December 20 · N10 recognition tested offline · Build 361 still paused
+
+[N10 recognition replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n10-177/Result.md>) · Candidate f6f503f from 2367daa passed 6,237 focused checks. With recorded labels and reconstructed pixels it retained the displaced Black N10 and recognized a separate M10 or N11. The older B6 comparison still has 18 matching failed assertions on both revisions. Actual post-reach pixels and independent restart verification remain unavailable. No installation, app control, hardware or reset. The original shutdown verifier matched. White 176 P11 remains last, Black 177 N11 remains pending and empty. The 361 and cdad343 route is spent.
+
+## December 20 · Paused at Black 177 N11 after White 176 P11
+
+[L11 accepted and N11 interrupted](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/recovery/activate_hold/Result.md>) · Signed 361 (2367daa) with cdad343 installed and registered in the same process. Bounded supervisor exercised. Three complete comparisons per gate, Retry 179.928 ms and Resume 152.721 ms. One sustained cue, L11 and P11 accepted once each. No physical test beyond 55 s. N11 approach cancelled without a confirmed cue. Dave withdrew without placement and shifted Black 117 from N10 toward M10. Preserve that stone, the N11 decision at Unix 1797761488.337195, first mismatch, SGF, calibration, shadow, original incident and rollback. White 13310.21834371013 s and Black 1081.6057922059576 s. Full OFF 49 and both released ports verified. No reset. The one-shot route is spent. Reconcile N10 offline before a new admission and fresh attendance. Internal space 77.48 GB on recheck, no pending or failed transfer.
+
+## December 20 · Black 175 L11 · Host activation qualified offline
+
+[Qualified host-only procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/recovery/activate_hold/Procedure.md>) · **Await Dave’s fresh hands-clear approval.** The registered pair remains 361 (2367daa) and ff67a94. The prior OFF 20, released ports and paused process are recorded evidence. No live recheck, installation, app control, registration or trial occurred. The same-process route for host cdad343 passed 78 offline checks and 367 input pins. The live selector and launcher still match the incumbent. Dave confirmed White 174 M12 last and L11 empty. Preserve O17, point 200, clocks, paused save and first fault. Verify current physical state, sustained indication and placement only after approval.
+
+[19-item storage review](</Users/Dave/Documents/SGF PLayer/work/storage-recovery-20261216/cleanup20/Report.md>) · Removed seven duplicate worktree bundles after full restore and dependency verification. Retained all twelve incident journals and the 360 and 361 release paths. Internal space remains below 100 GB.
+
+## December 20 · Hold at Black 175 L11 · Host fix staged offline
+
+[L11 hold fix and storage tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/recovery/hold361/Result.md>) · **361 (2367daa) with ff67a94 remains installed, registered and paused.** Dave confirmed White 174 M12 was last and L11 is empty. The original game, SGF, decision, clocks and 88 incident inputs verified unchanged. Prior full OFF 20 and released ports are historical checks. Host cdad343 passed the paired package checks and 139 staged tests on T9. The successor supervisor passed 29 checks. Neither change is active. Qualify a fresh transaction and one-shot admission. Wait for fresh hands-clear confirmation before installation, app control or hardware use. Continued physical indication, acceptance and the next turn are unverified.
+
+## December 20 · Build 361 installed and paused during Black 175 L11
+
+[Build 361 L11 hold](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/recovery/continue361/Result.md>) · **Hold play.** Signed 361 (2367daa) and ff67a94 are installed and registered. The approved same-process continuation verified the board, controller and saved decision. Retry and Resume passed at 174.507 and 165.138 ms. A sustained L11 cue was followed by an optical fault on frame 688. No placement was accepted. Full OFF 20 and both released ports verified. The game and SGF agree. White 13244.651280960132 s, Black 1080.519772872624 s. Dave confirmed White 174 M12 was last, Black 175 was never placed and L11 remains empty. Preserve the first mismatch, reference, both optical batches and shadow log. Both launch and trial are spent. Require a new procedure and fresh hands-clear approval before further live action.
+
 ## Build 360 · White 174 accepted · hold Black 175 L11
 
 [Build 361 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/recovery/Build361.md>) · **Signed 361 and host ff67a94 qualified offline on T9. Build 360 and a44508f remain installed and paused. Hold Black 175 L11.** White M12 last, L11 empty, full OFF 95 and both ports released at closure. Preserve the pending decision, clocks, calibration, first mismatch and both optical batches. Require fresh hands-clear confirmation before any app control, installation or hardware use. Keep shadow mode and strict sub-200 ms clearance. [L11 procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/recovery/play361/Procedure.md>)

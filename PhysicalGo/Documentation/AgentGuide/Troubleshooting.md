@@ -8,6 +8,90 @@ The linked trial reports preserve recent evidence.
 Do not turn a plausible explanation into a diagnosed cause without reproducing
 or measuring it.
 
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / PLAY-01 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Build 408 installed, C18 held 123.129 seconds before driver timing refusal
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate408/Attended.md>) · Integration · December 24, 2026 · Signed Build 408 fe66a6fbc426f12f1f6a165988c1c063f6e59c6c installed. Driver 26c5ff6ebb53752d43ee82683649b4ddb6eaf9e7 and AimControl v44 unchanged. Game and clocks paused after 182 accepted moves. Black 183 C18 remains pending. Full controller OFF 25 and native OFF 26 verified. Motors unpowered, ports closed, camera active and bridge enabled. Both cables remain connected.
+
+Installed signed Build 408 fe66a6f with driver 26c5ff6 and AimControl v44 unchanged. All 236 staged and 236 installed controller tests passed. Frames 113, 115 and 117 matched all 361 points with C18 empty and passed independent registration.
+
+The no-stone C18 hold stopped after 123.129 seconds on camera_evidence_unavailable with the driver reporting unverified elapsed time during a stationary clock change. All 5,615 recorded dot comparisons remained below the change trigger. The 20-minute goal remains open. Confirmed light 49.542 seconds from OFF, placement prompt 50.226 seconds. The observer switched to checking 52 times. White advanced 143.497 seconds. Black unchanged.
+
+Investigate both driver timing refusals offline. Distinguish request publication, driver receipt, serial authority and camera-bound deadlines. Test whether a delay between paired clock reads can mimic a clock adjustment. Restore optional driver timing capture for the next authorized trial. Keep camera and controller safety limits intact. See [offline comparison](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate408/Findings.md>). The 20-minute no-stone goal remains open. Require fresh attendance, explicit authorization and board verification before illuminating.
+
+Build 408 compares lost edges on changed regions connected to the wooden rim during a stationary outline recheck. Apple Vision remains enabled. The edge method alone flagged 78 of 81 approach frames and together they flagged 81. No outline recheck was recorded during the hold. The separate visibility check still referred four of 182 retained C18 pairs.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / PLAY-01 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Build 407 installed, measured boundary replay passed, C18 interrupted on hand-outline texture at 20.878 seconds
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate407/Attended.md>) · Integration · December 24, 2026 · Installed signed Build 407 de4ced6 with driver 26c5ff6 and AimControl v44 unchanged. Game and clocks paused after 182 accepted moves. Black 183 C18 pending. Controller full OFF 23, native OFF 24, motors off and ports closed. Camera active and bridge enabled. Leave both cables connected.
+
+Installed signed Build 407 de4ced6 with driver 26c5ff6 and AimControl v44 unchanged. All 236 staged and 236 installed controller checks passed. Frames 140, 142 and 144 each matched all 361 points with C18 empty and passed independent registration.
+
+The no-stone C18 hold stopped after 20.878 seconds on outline texture uncertainty. All 942 dot comparisons were below trigger. The driver recorded 939 deadline writes and a clearance veto. No renewal timeout. From OFF to confirmed light 54.412 seconds. First placement display 55.201 seconds. White advanced 37.816 seconds. Black unchanged. The observer reported ten checking and ten place intervals.
+
+Investigate how the hand-outline check distinguishes actual boundary crossings from unrelated patches inside the board. Capture component positions, counts, texture measurements and exact evidence for a refusal. Replay real hands and independent interior changes before modifying clearance. [Surface design and safety results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate407/Findings.md>) cover the previous fault. The uninterrupted 20-minute goal remains open. Require attendance and a fresh board check for another no-stone hold.
+
+Frame 1161 reached outline detail with reliable empty Vision and a stable scene. Texture failed. The precise patch is unavailable. Nearby replay found twelve texture refusals on interior components. No hand protection changed.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / PLAY-01 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Driver 26c5ff6 installed, C18 held 55.106 seconds before an exterior scene veto
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate406/Attended.md>) · Integration · December 24, 2026 · Installed driver 26c5ff6 with signed Build 405 4b3c196 and AimControl v44. Game and clocks paused after 182 accepted moves. Black 183 C18 pending. Controller full OFF 22, native OFF 23, motors off and ports closed. Camera active, bridge enabled. Leave both cables connected.
+
+Installed driver 26c5ff6 with signed app 405 4b3c196 and AimControl v44 unchanged. Staged and installed checks passed 236 each. Frames 138, 140 and 142 matched 361 intersections with C18 empty. All three also passed independent driver registration. Camera active.
+
+The C18 hold ended at 55.106 seconds on frame 2671 withholding scene clearance. Two 64 by 64 windows beginning at row 928 crossed the 18-level threshold. All 2,441 dot comparisons were below trigger. No renewal timeout in this run. From OFF to confirmation 55.826 seconds, first placement display 56.586 seconds. White advanced 73.256 seconds, Black unchanged. The supervisor saw 18 checking and 17 place intervals. Separate observer transitions from native display.
+
+Review how stationary scene clearance distinguishes the playing surface from the side face and table. [Driver analysis and tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate406/Findings.md>) cover the earlier timing failure. Test the physical boundary against real hand entries, shifted boards and changed stones before changing the scene rule. Keep all darkness, thermal, location and movement safeguards. Require attendance and fresh board verification for another no-stone trial. The uninterrupted 20-minute goal remains open.
+
+No move or physical hand withdrawal tested. Keep existing hand and laser-off clock protections.
+
+## December 24 · PG-W05 / PG-W15 / PLAY-01 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Build 405 passed stationary replay and was installed, C18 interrupted by light renewal expiry at 15.988 seconds
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold405registered/Attended.md>) · Integration · December 24, 2026 · Signed Build 405 4b3c196 installed with driver c62ece2 and AimControl v44. Game and clocks paused after 182 accepted moves. Black 183 C18 pending. Controller full OFF 45, native OFF 46, motors off, serial ports closed. Camera active and bridge enabled. Leave both cables connected.
+
+Signed Build 405 4b3c196 installed. Driver c62ece2 and AimControl v44 unchanged. All 230 staged and 230 installed controller checks passed. Frames 4222, 4223 and 4225 each matched all 361 intersections with C18 empty and passed offline driver registration. Preserved a preflight refusal on 2429 and a prior UI stall.
+
+The no-stone C18 trial stopped on light renewal expiry at 15.988 seconds. All 696 dot comparisons were below the initial trigger. The camera continued delivering clear views. The app awaited updated driver status on 1017 and 1019. Last controller renewal used 1014. Confirmation 56.288 seconds from OFF. First placement observation 57.854 seconds. White advanced 63.224 seconds across attempts. Black unchanged.
+
+Investigate the timing between fresh camera evidence and driver light confirmation. [Review the last renewal](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold405registered/Findings.md>) and reproduce it offline before a further release or physical test. Keep the existing cutoff and all safety protections. Require fresh attendance and board verification for another no-stone test. The 20-minute goal remains open.
+
+Nine labeled departures and 130 focused checks passed offline. No physical withdrawal or clock handoff tested.
+
+## December 23 · PG-W05 / PG-W15 / PLAY-01 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Build 404 removed overlap scores, C18 stopped on an edge comparison at 37.352 seconds
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate404/Attended.md>) · Integration · December 23, 2026 · Installed Build 404 ff23a4f, driver c62ece2 and AimControl v44. Game and clocks paused after 182 accepted moves. Black 183 C18 pending. Full OFF 22 verified, native OFF 23, motors unpowered and serial ports closed. Camera active, bridge enabled, both cables connected.
+
+Installed signed Build 404 ff23a4f. Driver c62ece2 and AimControl v44 unchanged. Both sets of 230 controller checks passed. Frames 116, 118 and 119 matched all 361 points with C18 empty.
+
+The no-stone C18 test stopped after 37.352 s. All 33 position checks identified C18. A remote blue change triggered an edge test on the old and new centers. Neither change alone stopped the cue. The disputed sample shifted the center by 0.000919 grid interval. Confirmation 47.272 s from OFF. Observer prompt 47.946 s. White advanced 54.030 s.
+
+Stop hardware iteration at the architectural issue. [Review the controlled replays](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate404/architecture/Result.md>). Separate the verified cue’s location and visibility from evidence of obstruction. A tiny change that cannot affect either should have no independent veto. Test these decisions with and without unrelated variation, including actual placement, before another release. Require fresh attendance and board verification for the next no-stone trial.
+
+All nine labeled withdrawals and 130 focused checks passed offline. No physical placement or clock handoff tested.
+
+## December 23 · PG-W05 / PG-W15 / PLAY-01 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Build 403 separated color and brightness, C18 stopped on overlap at 113.126 seconds
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate403/Attended.md>) · Integration · December 23, 2026 · Build 403 8f75377, driver c62ece2 and AimControl v44. Game and clocks paused after 182 accepted moves. Black 183 C18 still pending. Full OFF 22 verified, native OFF 23. Ports closed. Camera active, bridge enabled, both cables connected.
+
+Installed signed Build 403 8f75377. Driver c62ece2 and AimControl v44 unchanged. Both sets of 230 controller checks passed. Frames 111, 112 and 114 matched all 361 points with C18 empty.
+
+The timed C18 trial stopped after 113.126 s. The weighted center shifted just 0.297 of 40 samples per cell. The white signal grew from 1584 to 1826. Dividing shared signal by the brighter total gave 85.2% overlap. That caused standby. Confirmation 44.989 s from OFF. Observer prompt 45.665 s. White advanced 130.654 s.
+
+Dave requested removing the overlap requirement. Verify the measured center and independent loss, coverage and obstruction safeguards against these exact crops and adverse cases. If qualified, install and repeat the 20-minute C18 test without placing a stone.
+
+All nine labeled withdrawals and 130 focused checks passed in replay. No physical clock press tested.
+
+## December 23 · PG-W05 / PG-W15 / PLAY-01 / CAM-03 / GEO-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Build 402 installed, C18 interrupted at 170.802 seconds
+
+[Attended C18](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate402/Attended.md>) · Integration · December 23, 2026 · Build 402 f879176 with driver c62ece2 and AimControl v44. Game and clocks paused after 182 accepted moves. Black 183 C18 still pending. Full OFF 22 verified, native OFF 23, motors unpowered and ports closed. Camera active with the bridge enabled. Both cables connected.
+
+Installed signed Build 402 f879176 on unchanged driver c62ece2 and AimControl v44. Both sets of 230 controller checks passed. The previous release and game remain available for rollback. Frames 98, 99 and 101 each matched all 361 points with C18 empty.
+
+The 20-minute trial stopped after 170.802 s. Two overlapping windows changed on frame 8123 versus 8075. Blue reached 39.75 levels. Red at 23.39 tripped the 22-level veto before comparing the white dot. The hand check was clear. Confirmation 43.478 s from OFF, observer prompt 44.133 s. White advanced 188.193 s. No placement during the test. Hand timing now requires darkness through the full supported interval at ordinary and interrupted acceptance.
+
+Pause physical retries for a stationary dot review. Save both original comparison crops on a stop. Evaluate the dot and nearby surface separately on the same exposure, including actual hand entry, stone coverage, drift, light loss and broad color changes. Keep standby on unresolved evidence.
+
+Adaptive departure and laser-off timing are installed. The fixed clear perimeter reference prevented early clearance on the lingering fingertip. All nine labeled withdrawals confirmed, eight before the fifth candidate frame. Median 33.3 ms and maximum 266.6 ms. All 130 focused checks passed. No physical clock press tested.
+
 ## December 17 — Separate motion, light and capture waits
 
 On installed 346ec5f, preserve the B6 detail failure below. In offline 6ddf360 a good stationary rim must omit the local and thumbnail checks. Look for insufficient sides, borderline motion, a changed grid, lost light or a hand independently. A stationary rim cannot certify spot visibility or allow another move.

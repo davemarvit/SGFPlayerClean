@@ -1,5 +1,93 @@
 # Camera, hand clearance and stone recognition
 
+## December 24 · PG-W05 / PG-W15 / CAM-03 / HOLD-01 / ARCH-02 / GEO-03 / TEST-01 / REL-01 · Review weak outlines across both axes
+
+[Build 413](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot413/Findings.md>) · [Stage](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot413/Stage.md>) · [Installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot413/installed-receipt.json>)
+
+Integration installed signed 413 ac18735 with unchanged driver d77e3e9 and AimControl v44. Preserved Build 412 rollback. 259 installed controller checks passed. Reopened paused for verification. No endurance claim at installation.
+
+A weak stripe can have opposing gradients on one axis. For an edge-only alert on an otherwise quiet directly verified pair, look for opposite faces spanning a window on both axes, or a strong extended boundary. Preserve the separate optical, whole-board, hand and timing checks.
+
+The 239 to 288 pair cleared, including its reverse and rotations. All 616 adverse controls stopped. Keep uneven lighting high in the queue after a stable hold.
+
+## December 24 · PG-W05 / PG-W15 / CAM-03 / HOLD-01 / ARCH-02 / GEO-03 / TEST-01 / REL-01 · Independent contour evidence on a verified pair
+
+[Build 412](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot412/Findings.md>) · [Stage](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot412/Stage.md>) · [Installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot412/installed-receipt.json>)
+
+Integration installed signed 412 7d271d6 with unchanged driver d77e3e9 and AimControl v44. Preserved Build 411 rollback. 259 installed controller checks passed. Reopened paused for verification. No endurance claim at installation.
+
+A single weak step produces many overlapping Sobel responses. On a directly verified quiet pair, require disjoint strong samples or opposite faces in each surviving contour. The same rule covers every position on the 41 by 41 surface and both directions. Preserve whole-board monitoring, direct dot evidence, Vision and independent shutdowns.
+
+The 685 to 745 pair cleared, including its reverse and rotations. All 588 adverse controls stopped. Review the recorded and synthetic lighting evidence separately from physical performance.
+
+## December 24 · PG-W05 / PG-W15 / CAM-03 / HOLD-01 / ARCH-02 / GEO-03 / TEST-01 / REL-01 · Directed continuity at any verified target
+
+[Build 411](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot411/Findings.md>) · [Stage](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot411/Stage.md>) · [Installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot411/installed-receipt.json>)
+
+Integration installed signed 411 60a4b4f with unchanged driver d77e3e9 and AimControl v44. Preserved Build 410 rollback. 259 installed controller checks passed. Reopened paused for verification. No endurance claim at installation.
+
+A strong feature may lose contrast and still be present. After a local edge-only alarm, require a steady direct core and quiet independent checks before reviewing both directions at the existing weak support floor. A genuinely missing contour still blocks on that exposure. No waiting, steering or changes to Vision or the whole-board review.
+
+The 621 to 667 pair cleared, including its reverse and rotations. 560 adverse controls still stopped. Two of six stress runs missed supplemental clearance under concurrent work. The three runs after other suites ended were complete. Preserve all budgets and retain the failed runs.
+
+## December 24 · PG-W05 / PG-W15 / CAM-03 / HOLD-01 / ARCH-02 / GEO-03 / TEST-01 / REL-01 · Local contours for any verified dot
+
+[Build 410](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot410/Findings.md>) · [Stage](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot410/Stage.md>) · [Installation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/dot410/installed-receipt.json>)
+
+Integration installed signed 410 29c406b with unchanged driver d77e3e9 and AimControl v44. Preserved Build 409 rollback. 259 installed controller checks passed. Reopened paused for verification. No endurance claim at installation.
+
+A stable whole-board edge map cannot prove the laser spot. Two directions of structural comparison now cover the entire local 41 by 41 surface, even below the color trigger. A connected contour can signal a change independently. Absolute surface luminance stays diagnostic. A steady core and independent optical, hand, Vision and timing checks remain required where applicable. The dot monitor cannot accept placement or aim. Correct a measured error with valid feedback and authority. Reacquire from dark on uncertainty.
+
+One of 19 forward recordings changed, clearing the 11045 refusal. 532 simulated disturbances still stopped. An initial window count introduced two quiet refusals, both resolved by counting connected contours. All 206 additional dot and 489 scene decisions matched 409. Tests and timing limits are in the findings.
+
+## December 24 · PG-W05 / PG-W15 / CAM-03 / HOLD-01 / TEST-01 / TIME-01 / REL-01 · C18 stopped at 255.628 seconds
+
+[Attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/watch409/Attended.md>) · [Evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/watch409/attended-verified.json>) · [Dot replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/watch409/incident.log>) · [Edge controls](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/watch409/local-edge.log>)
+
+Driver d77e3e9 is now installed. Trial supervisor handshake and normal shutdown verified. No loss of monitor or relight. Abrupt loss and ordinary operation without an AI supervisor remain offline-tested only. All 1,045 board edge reviews reported visible structure. Neighboring frames 11044 and 11046 were reviewed. No full map for 11045. The independent dot veto retained 557/559 strong samples in crop replay. A simulated loss of the white core retained 558/559. Preserve direct optical proof, Vision and all independent protections. A failed scene review can save a ScenePair. An independent verified dot change can save a DotPair even when the scene remains clear. See the incident replay for exact evidence.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Trial monitor loss and standalone operation tested offline
+
+[Driver stage](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/watch409/Stage.md>) · [Supervision and gap tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/watch409/Findings.md>) · [Latest physical result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold409timing/Attended.md>)
+
+Dave requires deployed Physical Go to operate without Codex or an AI supervisor. Local safety protections remain independent. Only an explicitly monitored trial depends on its trial monitor. Loss of that monitor ends the trial and invokes full OFF. The [trial pipe](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/watch409/play183/trial_owner.py>) passes only a read end to the reviewed launcher and child. The [driver](/Volumes/PGN11Dec23/n11-supervised/watch409/host/Firmware/laser_bridge.py) watches EOF, launcher identity and original progress timestamps. A failed handoff cannot silently select deployment. No change to normal READY. A lost monitor cannot pause the app itself. Check paused state separately and require independent full OFF proof.
+
+After frame 6214 the prior driver missed renewal following a 214.411 ms interval from serial stage to next poll. Nine offline delay injections isolated interval selection, wait and gate admission. All three long stalls went dark with no late renewal. The original stall source is unknown. New timing fields survive in worker history. Compare serial_return, step_return, interval_begin, wait_begin, wait_end and gate_return in the [worker history](/Volumes/PGN11Dec23/n11-supervised/watch409/host/Firmware/bridge_runtime.py). Host event supervision_poll_delayed records requested versus observed wait and thread CPU time. Candidate d77e3e9 is offline only. The installed 049ba9c lacks this trial protection.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · 409 with 049ba9c installed · monitor loss and C18 expiry
+
+[Attended 409 timing trial](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold409timing/Attended.md>) · 4,966 files and 248 installed tests passed. Signed 409 unchanged. Retain previous 409 driver 4f47c13 and signed 408.
+
+Frames 144, 146 and 148 matched 361/361 with empty C18 and passed registration. The monitor last sampled at 100.004 seconds. Its watchdog and trace collectors stopped with the interrupted session. Physical Go and the driver survived. Automatic relighting occurred after the first stop. Integration stopped the launcher and recovered verified full OFF separately. The 20-minute hold failed. Driver 049ba9c logged LightAuthorityExpired at 133.436 seconds after a 214.411 ms gap between the serial stage and next poll. Shadow observations continued. CPU 90.20% and GPU 7% averages end before the gap. Its underlying cause and any link to the quit remain unknown.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Driver 049ba9c staged for Build 409
+
+[409 driver stage](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold409timing/Stage.md>) · [Timing evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold409timing/Findings.md>) · [Last attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/board409/Attended.md>)
+
+The [driver](/Volumes/PGN11Dec23/n11-supervised/timing409/host/Firmware/bridge_gameplay.py) reads the stationary safety message before sampling both clocks in _light_expiry_evidence. The final check obtains its own snapshot. This prevents an intervening publication from appearing future-dated. The driver checks scope and original exposure ages, refuses changed ownership and respects intervening vetoes. Preserve Apple Vision, whole-board edges, hand, alignment, dot, thermal, motor and independent shutdown checks. Original 240 ms projection, 250 ms exclusion and all request and controller deadlines remain in force.
+
+The diagnostic event `stationary_safety_rejected` distinguishes the former combined scope and timing refusals. Inspect predicate, frameID, primaryFrameID, readStartedUptime, checkedUptime, checkedUnix, publication, arrival, capture and identity flags in the host renewal trace. Compare timestamps within each clock domain. Collection is asynchronous and carries no authority. [Regression tests](</Volumes/PGN11Dec23/n11-supervised/timing409/host/Firmware/Host tests/test_gameplay_light_expiry.py>) · The 409 replay completed 1,253.958 virtual seconds with 56,532 renewals. A separate 200 ms stall at frame 4277 caused expiry without a late write. The 408 replay completed 1,230.669 virtual seconds. Physical continuity, timing under load and real shadow tolerance remain open. 049ba9c remains inactive. Installed 4f47c13 still samples before reading.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · 409 installed, C18 interrupted at 89.565 seconds
+
+[Attended 409](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/board409/Attended.md>) · Fresh frames 141, 143 and 145 matched 361/361 with empty C18 and passed independent registration. Guidance 15 ended after 89.565 seconds when the driver rejected stationary camera safety scope or timing. The app published OFF 17. All 4,038 dot comparisons were unchanged and 4,038 camera verdicts valid. No edge veto. Keep Apple Vision and all independent protections enabled. The full edge map was not called during the hold. Both logged reviews after withdrawal found visible structure. Real shadow tolerance remains open. CPU averaged 88.82%, GPU 10.24%. Frame 4277 cleared in the app 1.281 ms before refusal with 153.59 ms left on the previous camera limit. The installed driver reproduced the exception offline when publication followed the clock sample by one microsecond but preceded the read. Exact live predicate unknown. No causal attribution to load.
+
+## December 24 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / TEST-01 / REL-01 · Whole-board Build 409 staged offline
+
+[Edge comparison](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/board409/Findings.md>) · Build 409 checks for local contrast loss or gain across the board even with quiet color averages. Moderate local lighting differences require retained grid and stone structure on the fixed reference. Both directed edge maps cover the whole top. An early candidate missed a low-contrast corner cover. The independent contrast scan caught it. Keep Apple Vision and all independent protections enabled. All 453 archived scene decisions matched 408, including 206 quiet pairs and 81 approach stops. Eight simulated lighting stops cleared. All 54 cover cases stopped. The exact 297 and 11624 images are missing. The last interruption at 256.603 seconds was a local color veto at 18.796875 against 18. Dave saw no board or lighting change. The underlying cause remains uncertain.
+
+Direct scene p95 increased from 3.00 to 18.93 ms. The overloaded optional camera burst failed twice in eight 409 runs and twice in three 408 controls. That fixture has no fixed scene inspection. No deadline changes. Avoid simultaneous heavy builds and record demand during the next authorized trial. [Build 409 stage](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/board409/Stage.md>) · Integration · Signed Build 408 fe66a6f, driver 4f47c13 and AimControl v44 remain installed. Black 183 C18 pending after 182 accepted moves. Game and clocks paused. Controller full OFF 23, native OFF 24, motors unpowered and ports closed at last verified closure. Both cables connected. Build 409 68add56 staged offline only. No live checks or activation.
+
+## December 23 · PG-W05 / PG-W15 / CAM-03 / HOLD-01 / GEO-03 / REC-02 / TIME-01 / TEST-01 / REL-01 · C18 paused and 388 offline
+
+[Offline results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/offline388/Result.md>) · Signed 388 5c54f09 and host d35113f are offline on T9. The direct stationary camera check limits local vetoes to windows touching the registered board and margin. Geometry may be prepared before exact nomination. The feedback process uses shorter interpreter turns and records parent reply stages. No firmware or cutoff changes. All 29 native suites and both 1,124-test host profiles passed. Physical stability remains unverified.
+
+For direct BGRA on a verified placement only, StationaryScene retains a mask of every 32 and 64 pixel window overlapping tiles inside the original 1.25-cell margin. StationaryPixels retains the global color and board luminance vetoes. The separate hand, dot and rim checks remain. CameraRecognitionShadow prepares a candidate on the comparison queue and publishes only the nominated identity. CameraAnalysisPipeline traces the first local veto and excluded window reached, the anchor and the board mean. The trace reader in offline388/play183/delivery.py retains the original 26 positions and appends scene diagnostics only to scene events. PhysicalGuidanceCoordinator retains peak coordinates and channels on a dot change. No protocol, exposure lifetime or steering permission changes.
+
+## December 22 · PG-W05 / PG-W15 / PG-W17 / CAM-03 / HOLD-01 / REC-02 / TEST-01 / REL-01 / TIME-01 · Camera renewal during AI approach
+
+[Camera renewal and Build 386](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate385renewal/Result.md>) · PhysicalGuidanceCoordinator.approachSequence schedules a spare frame only for ordinary AI aiming. CameraCapture validates presentation time, distinctness, feed health and the spare slot. CameraSafetyLane checks the point, sequence, revision, epoch and context before delivering normal direct safety. PhysicalLaserFrameBroker skips the extra PNG. Inspect camera_slow_primary and camera_direct_safety_ready before attributing a renewal miss to the detector. Use isolated pacing runs after compilation.
+
 ## December 17 — Along-edge placement · offline
 
 PhysicalBoardTransitionEvidence.reconcile evaluates a weak neighbor along the same perimeter using the current printed line, exterior wood, a separately located Black outline and the established inward Black stone. The AI controller still requires three stable observations. Compare reference pixels with the archive’s own referenceCalibration. The broker’s binding grid identifies the setup. [A2 trial and offline fixes](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/a2-continuous/Trial.md>)

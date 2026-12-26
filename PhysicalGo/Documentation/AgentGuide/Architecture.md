@@ -1,5 +1,15 @@
 # Architecture and state ownership
 
+## December 20 · Separate light expiry from motor authority
+
+During a routine interruption of a verified stationary cue, keep the motors powered and holding the same position. Extinguish the beam immediately for an obstructing hand, another safety veto or expired light permission. An interruption alone must not release torque, start a new motor engagement or cause travel. Retain torque only while the independent motor permission, controller heartbeat, stationary pose, thermal evidence and bounded recovery window remain valid. Preserve full OFF for explicit shutdown, loss of safe motor supervision, hard faults and exhausted recovery. A dark hold cannot authorize movement or relighting.
+
+[368 interruption replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-replay368/Result.md>) · In staged d935258, both the local deadline check in bridge_gameplay.py and the controller report in bridge_thermal.py can raise LightAuthorityExpired. The current bridge_runtime.py recovery check accepts only GameplayCameraExpired and GameplayCameraUnknown. The unhandled expiry reaches gate.cancel and OFF. Trace both arrival orders, the native camera-stale response and serial authority retirement. Preserve the controller expiry latch and independently validate the motor hold. A blanket exception change would miss the required owner, telemetry, pose and dark-receipt checks. [Installation and physical state](</Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/IntegrationChecklist.md>)
+
+[Resume checkpoint and timing](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-363/resume/Result.md>) · **Isolated d1c693e only.** PhysicalAI owns the save, game, clocks and pending move. The disposable local record must agree with a legal replay. Camera analysis has priority over optional reference sums. Resume does not wait for idle work. Current camera, target and safety evidence remain independent. The launcher and supervisor experiments are separate.
+
+[Parallel architecture work](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hold171/architecture/parallel/Result.md>) · Isolated prototypes only. PhysicalGuidanceCoordinator explains frame-sequence retirement in PhysicalLatencyTrace. PhysicalBoardTransitionComparison compares admitted labels while PhysicalAI owns placement, clocks and the authoritative ordinary save. The experimental host attaches competing-light provenance in acquire_spot. The offline comparator and release verifier have no control path. Keep the installed and candidate states in the shared checklist.
+
 **Recorded Q17 and attended hand review.** Start with the common attended owner, the sampled typed point and original camera-safety evidence, and the selected stationary or hand policy. The recorder independently checks saved-frame progress. One cue worker owns its original-frame check, claim and speech child. The common stop owner verifies causal controller closure before recorder drain. For the current installed pair and physical gates, use the checklist. [Independent process flowchart](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/pgw03-hand-adapter-qualification-20261207/hand-process-flowchart.md>) · [Hand trial usage](</Users/Dave/Documents/SGF PLayer/work/warm-camera-recovery-20261203/indication-binding-20261207/review/pgw03-hand-adapter-20261207/Usage.md>) · [Integration checklist](../IntegrationChecklist.md)
 
 <!-- native-scheduling-isolation-20261204 -->
@@ -214,6 +224,10 @@ Native `LatestCameraDelivery` retains one replaceable pending payload and one sc
 Click-at-confirmed-target and practice/keep-stones text fixes are installed UI changes. Blink modeleaa14b6 remains dormant: firmwarev44 cannot express the requested budget-preserving phase. Retained-dark-hold analysis is proposal only. Neither changes runtime indication or safety behavior.
 
 Source reviewd450c8d9 and final gates addendum87557228 cover installed nativeccc18c6/host127d013 (0.274/build275). All25 native suites passed in their appropriate modes; the initial forced-debug worker failure remains recorded, with the unchanged optimized37-worker acceptance and600ms policy retained. Host1359 passed/57 skipped,17 exported worker fixtures,8 renewal replays,fresh mandatory paired acceptance and signed build passed. These are offline checks, not physical reliability validation.
+
+## Offline candidate for ordinary moves
+
+[Ordinary move history](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/shared-board/ordinary/Result.md>) · In native 1054c2b, PhysicalAI supplies the verified map, its registered appearance and the current detector image. PhysicalBoardTransitionEvidence calls OrdinaryMoveHistory for a direct noncapturing change and records retainedMoveHistory separately from fresh points. The controller still owns repeated observations, legality, game state and clocks. GameRecorder and the independent restart comparison are separate consumers.
 
 ## Installed accepted-board recognition
 

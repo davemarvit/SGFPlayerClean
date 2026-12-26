@@ -1,6 +1,54 @@
 # Physical Go · Restart and play
 
-[Build 361 qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/recovery/Build361.md>) · [L11 procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/recovery/play361/Procedure.md>) · Build 361 offline. Verify the release in both processes before taking the three matching board views. Independently check fresh full OFF, Retry and Resume. A missing pose alone permits only a bounded pre-controller wait. Wait for a sustained L11 indication before the single start cue.
+## December 21 · Installed 384 · White 180 paused
+
+Use the [controller handoff](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/f7-controller/Handoff.md>), [current checkpoint](IntegrationChecklist.md) and [proposed attended test](NextPhysicalTestPlan.md). Black 179 P7 is already on the board and accepted. White 180 is Dave’s choice. Leave N10 and B3 as observed, M10 empty and both cables connected. Preserve the paused game and clocks until Dave requests attended play.
+
+Compare the live save with the [final readback](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate384/verified-final.json>). The SGF alone cannot distinguish pending P7 from accepted P7. Check both pending flags, the player to move and all 361 intersections on fresh views before Resume. Verify the temporary preview is visible and current. The restart during the [attended cycle](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate384/Result.md>) recovered an interrupted placement. No restart is scheduled for the next turn.
+
+## Historical · December 21 · Installed 377
+
+[Build 377 stone centers](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-377/Result.md>) · Integration installed 377 a1a6689b. [377 installation and attended check](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate377/Result.md>). Ordinary checks use the recognition outline. For a weak fit remeasured with neighbor masks, the candidate uses a separate placement center after three consistent dark scans of one uniquely associated disk at one point. Missing or ambiguous placement evidence leaves the original outline in force. First-pass contradictions, identity and duplicate checks, 0.09 movement threshold, quorum, track expiry and both strict 250 ms clocks remain unchanged. No game or controller policy changes.
+
+## Restart recognition
+
+## Installed 376 restart comparison
+
+[376 accepted triplet](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/restart376/occupancy/pair/live/Result.md>) · Integration verified 376 6d757cb0 with supervisor 59831edc and occupancy 5be9616c. Both readers matched 361/361 on frames 64622, 64624 and 64626. The supervisor accepted all three together. All six N10 and M10 photo scores fell below 0.97 and remained diagnostic.
+
+[Pair qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/restart376/occupancy/pair/Result.md>) · Integration qualified supervisor 59831edc with occupancy 5be9616c offline against 376 6d757cb0. All 15 saved views matched 361/361. Both readers found the actual L11 and P11 differences on all six earlier images. The checker stopped 264/264 simulated changes or unsafe cases and accepted 28/28 harmless variations.
+
+Once the current evidence uniquely accounts for the displaced Black stone and exposed wood, the N10 and M10 photo scores are diagnostic. The previous pair veto failed all three views in batch 5. Independent alignment rescued those views but still refused four harmless lighting cases. Both alternatives stopped the same 264 trials. Keep history, current visibility, native agreement, calibration and safety checks.
+
+**Earlier live refusal.** [376 live occupancy check](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/restart376/occupancy/live/Result.md>) · Integration tested supervisor 8ed96787 and occupancy 396cf736 with paused 376 6d757cb0. All three native reads and all 1,083 occupancy labels matched. The supervisor stopped on 49385. Separate review found the retained N10 and M10 photo comparison below 0.97 on all three. A common two-pixel offset in the normalized board explains the refusal. Diagnostic alignment passed all six comparisons.
+
+See the [integration checklist](IntegrationChecklist.md) for the installed state. The [Intersection occupancy plan](IntersectionOccupancy.md) describes the independent comparison. [Occupancy qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/restart376/occupancy/Result.md>) records the offline result. The five earlier refusals stand. The sixth batch passed the paused camera check.
+
+## December 20 · Historical stop before Black 177 N11
+
+Build 364 (8d51c3e) and host f987be7 remain installed and paused after White 176 P11. Black 177 N11 is saved and unplaced. Both controller cables were disconnected and the box was unpowered and dark at last confirmation. The prior one-shot grant is spent. Keep N11 empty. Leave N10 and B3 as observed. [Installation and physical state](</Users/Dave/SGFPlayerClean/PhysicalGo/Documentation/IntegrationChecklist.md>) · [Copy the N11 prompt](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/f7-controller/Continue-N11.md>)
+
+[368 interruption replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-replay368/Result.md>) · The firmware already separates beam expiry from motor shutdown. The host currently routes this expiry to full OFF. Powered recovery for this case is a requested change, still unimplemented. Retain torque only while the independent motor permission, controller heartbeat, stationary pose, thermal evidence and bounded recovery window remain valid. Preserve full OFF for explicit shutdown, loss of safe motor supervision, hard faults and exhausted recovery. A dark hold cannot authorize movement or relighting. Prior instructions to activate, restart, reconnect or Resume are historical. Wait for fresh authorization.
+
+## Historical 363 state and earlier procedure
+
+**Paused before Black 177 N11 on 363.** [Resume qualification](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-363/hold6/Result.md>) · [N11 observation procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-363/hold6/Procedure.md>) · The independent observer is qualified offline only. Hardware OFF 47, later paused software request OFF 48. Preserve White’s clock charge, game and evidence. Leave N11 empty. No current permission. Follow the [checklist](IntegrationChecklist.md) and fresh attendance rules. [Resume timings and proposal](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-363/hold6/ResumeTiming.md>)
+
+[Resume checkpoint and timing](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n11-363/resume/Result.md>) · Offline experiments only. Leave all three candidates out of the current N11 procedure. The installed game has no new checkpoint requirement.
+
+## Historical 361 state and earlier results
+
+**Hold at Black 177 N11.** The OFF 20 procedure below was used once and is spent. Build 361 with cdad343 remains paused after White 176 P11. The [N10 recognition replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n10-177/Result.md>) covers a native candidate with reconstructed images. The [Independent N11 comparison](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n10-177/restart/Result.md>) passed offline as f997daa. Both changes still need physical verification and a new qualified route. Preserve N10 and leave N11 empty. No live action before a new route and fresh attendance.
+
+[N10 camera result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/n10-177/camera-result/Result.md>) · The camera-only procedure has been used. No further live route. Both candidates recognized N10 on one real view. Independent A3 was unresolved. Keep the app paused.
+
+### Earlier procedures and results
+
+[Qualified host-only procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/recovery/activate_hold/Procedure.md>) · **Await fresh hands-clear confirmation.** Use only the new same-process route for the latest 361 optical interruption. It binds the saved decision and paused OFF 20, installs and registers the host after approval, then checks the board and controller for Retry and Resume. The earlier launch and trial are spent.
+
+[L11 hold fix and storage tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/recovery/hold361/Result.md>) · **Hold play at White 174 M12.** The saved Black 175 decision is L11. Host cdad343 and the rolling supervisor have offline results only. The old procedure is spent. A fresh qualified transaction and attendance are required before activating these changes. Keep the installed game paused.
+
+[Build 361 L11 hold](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/l11/recovery/continue361/Result.md>) · **361 is installed and paused.** Its installation, launch and first L11 trial are consumed. The paused reconnection required a separately qualified continuation. Preserve the current fault and verify the physical position before planning a new trial. Follow the [current integration checkpoint](IntegrationChecklist.md).
 
 [Build 360 shadow comparison](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/white172/shadow360/Result.md>) · [O17 restart procedure](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/white172/play360/Procedure.md>) · Use the integration checklist for the installed version and current authority. Build 360 pairs the existing camera callbacks without changing the play or safety paths. Observe a start row belonging to the new process and check subsequent paired coverage. No observer event authorizes movement, Resume or a stone. A drop ends comparison coverage for that interval. The prior one-count standby refusal remains possible.
 

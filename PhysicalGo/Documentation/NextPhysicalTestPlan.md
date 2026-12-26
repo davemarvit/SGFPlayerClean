@@ -2,7 +2,14 @@
 
 Follow AGENTS.md. Read the [design principles](DesignPrinciples.md), [current integration checkpoint](IntegrationChecklist.md) and [master workstreams](ImplementationRoadmap.md#workstreams). For the game and controller, read the [controller handoff](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/f7-controller/Handoff.md>) up to “Historical checkpoints”.
 
-Use the procedure linked from the current checkpoint. Confirm fresh attendance before installation, app control or hardware use. Earlier approvals have expired.
+## Recover pending Black 183 C18
+
+[Q12 recovery and C18 stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate385/q12/Result.md>) · Build 385 a323c0c, host 36da70ea, firmware v44. Black 181 Q12 accepted after a camera-only restart. White 182 R13 accepted in play. Black 183 C18 is pending and physically empty. Leave it empty. PID 26901 paused, full controller OFF 28, native targetless OFF 29, standby off, both ports closed and both cables connected.
+
+1. Aiming at C18 triggered laser_operation_fault during stationary verification. Frame 1580 had a separate three-pixel saturated patch against prelight 1549. The seven-frame check rejected 3 of 15 pixels at the strict 20% boundary. The hand signal was clear. [C18 investigation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c18-183/Result.md>) · Pair and qualify 2736d9d before installation. A fresh lit sequence and uninterrupted hand entry remain unverified. If the retry occurs, verify the two rejected samples, unchanged pose and original light, five later clean exposures and ordinary verification before a placement prompt. At attended recovery recheck the full board, preserve the existing decision and use the app’s guided retry only after current controller and optical checks.
+2. Keep game and clocks paused until Dave confirms attendance and requests play. Preserve full recognition, observational shadow, heartbeats, thermal and firmware protections, the 240 ms projection and both independent safety clocks strictly below 250 ms. Keep shutdown timing qualification separate.
+3. Verify the accepted Q12 and R13, vacant C18 and the rest of the position against fresh camera views with preview visible. Stop on a mismatch. Do not replay earlier activation scripts. Avoid a duplicate decision.
+4. During approved play use the steady dot, follow captures and wait for the app’s White turn before White 184. No chat approval between moves. Verify click at first light, silent corrections, prompt withdrawal and acceptance after hand entry. On any problem or stop request pause, verify the saved state, clocks, controller OFF and port closure.
 
 The dated records below preserve earlier evidence. Use the master for current priorities.
 

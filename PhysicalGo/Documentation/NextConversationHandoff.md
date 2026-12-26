@@ -1,18 +1,22 @@
 # Continuing Physical Go in another conversation
 
-Follow AGENTS.md. Read the [design principles](DesignPrinciples.md), [current integration checkpoint](IntegrationChecklist.md) and [master workstreams](ImplementationRoadmap.md#workstreams). For the game and controller, read the [controller handoff](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/f7-controller/Handoff.md>) up to “Historical checkpoints”.
+## December 21, 2026 · Build 384 paused before White 180
 
-Record the workstream, last confirmed result, outstanding failure or missing test, and next decision in the master before handoff.
+Copy the [White 180 prompt](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/f7-controller/NewConversation.txt>). Follow AGENTS.md and read the [design principles](DesignPrinciples.md), [current integration checkpoint](IntegrationChecklist.md) and [master workstreams](ImplementationRoadmap.md#workstreams). Read the [controller handoff](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/f7-controller/Handoff.md>) up to “Historical checkpoints” and the [attended cycle](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate384/Result.md>).
 
-## Suggested opening message
+Black 177 N11, White 178 P8 and Black 179 P7 were accepted. White 180 is unplayed. Both cables remain connected. The last driver session verified full OFF 30. The restarted app issued targetless OFF 11. Keep the game and clocks paused.
 
-For the pending game, [copy the Black 175 L11 prompt](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/f7-controller/Continue-L11.md>). Check the [current handoff](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/f7-controller/Handoff.md>) before using it. The prompt carries no live permission.
+Start offline with placement wording, the first confirmed click and the hand-entry observer. P7 required a restart before acceptance. The revised observer passed 17 offline checks. The [proposed attended test](NextPhysicalTestPlan.md) requires Dave’s attendance and request to play. Update the master with the owner, results, outstanding tests and next decision.
 
 For a separate development task, use the following message.
 
 > Continue Physical Go on **[workstream or task]**. Read the current checkpoint and the Workstreams section of ImplementationRoadmap.md. Check the most recent result, open assignments and untested assumptions. Work offline unless I authorize live action. Update the master with what succeeded, what failed and what should happen next.
 
 The dated records below preserve earlier evidence. Use the master for current priorities.
+
+## Historical · December 21 · Build 377
+
+[377 installation and attended check](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/activate377/Result.md>) · Installed 377 a1a6689b, host 773ccc93, firmware a11f17a6 unchanged. PID 44978 paused, camera connected, standby unchecked, targetless OFF 5, driver absent. Dave confirmed darkness and no movement throughout and disconnected both cables. Switch left alone by procedure. White 176 P11 last placed. Black 177 N11 pending and empty. Leave N10 and B3 as observed. Both readers matched 361/361 in three fresh views 23, 25 and 27. Safety ages peaked at 165.36 ms. All three full results matched the new observational shadow. All exceeded the 200 ms audit. All 649 paused live results cleared and paired with shadow, including 250 successful refits. No 250 ms crossing. One prior exposure reached 243.09 ms at replacement 2530. The projected deadline is 240 ms. Physical v44 reported OFF twice without a fault. The beam was already off. No extinction measurement, illuminated cycle or Resume. Dave has the board camera and controller only. The separate observation helper improved dark recognition from 17 to 50 of 52 with a fresh fixed median. Repeat 37/39 eligible. No live lit transition. No production change to the meter. Dave wants a practical laser-guided cycle with heartbeats. Preserve independent safety strictly under 250 ms on both exposure clocks, full recognition and observational shadow. Distinguish camera-visible response during normal operation from physical shutdown during camera loss. No independent optical timing setup is available. Keep N11 empty and 377 paused.
 
 ## December 16 — D8, E6 and interrupted clocks tested offline
 
