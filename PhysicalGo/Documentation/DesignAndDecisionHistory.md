@@ -1,3 +1,11 @@
+## December 26 · PG-W05 / PG-W15 / CAM-03 / TIME-01 / HOLD-01 / THERM-01 / TEST-01 · Joint simulation only
+
+[Joint timing simulation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/jointTimeout/Findings.md>) · Integration compared longer stationary light and renewal dispatch timers over 3edb868 with a hypothetical controller model. Both 350/125 ms and 350/150 ms completed a virtual hour with 359 stalls. The latter had 21.64 ms minimum modeled slack and handled all five recorded late timing patterns. Heartbeat stayed at 400 ms. The independent thermal dispatch refusal remains. Stock v44 rejects some proposed grants.
+
+Keep the simulated extension specific to a verified clear stationary renewal. A longer command wait exposed a stop race. A final simulated check blocked all 220 invalidations. Only a verified zero-byte supersession may reselect once within the original deadline. Continue using the existing operating limits. No driver or firmware change.
+
+Next test 350/150 ms offline across separate processes, including revocation during dispatch, pending thermal input, lost replies and zero-byte proof. The shared simulation cannot establish delivery across that boundary.
+
 ## December 26 · PG-W05 / TIME-01 / HOLD-01 / THERM-01 · Independent timers offline
 
 [Independent timer replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/stationary300/Findings.md#december-26-follow-up--independent-timers>) · In 50 archived simulations the largest explicit heartbeat gap was 322.144 ms against 400 ms. A longer watchdog covers no additional observed gap and can delay fault detection when combined with longer light authority. Keep all operating limits unchanged. Separate the 100 ms dispatch refusals from heartbeat and light expiry. No activation or equipment access. The paused C18 and OFF checkpoint below remains current.
