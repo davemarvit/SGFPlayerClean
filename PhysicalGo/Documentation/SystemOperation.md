@@ -1,5 +1,17 @@
 # Physical Go system operation
 
+## December 26 · PG-W05 / PG-W15 / GEO-03 / GEO-07 / CAM-03 / HOLD-01 / TIME-01 / REL-01 / TEST-01 · Laser replacement reported, Build 417 offline only
+
+[Native review](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/live417/Native.md>) · [Run evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/live417/Hardware.md>)
+
+Build 416 faac4ab with driver 3edb868 and v44 remains installed. Last verified game and clocks paused at pending Black 183 C18, controller full OFF 48, native targetless OFF 49, torque released and ports closed. No stone placed. Dave reported changing to a Class 1 laser. Exact configuration and swap time unresolved. No activation or live retry after this report.
+
+No 20-minute pass. The 199.098 s stop includes a light renewal rejected 245.114 ms past cutoff plus an independent serial expiry. Cause of low thread CPU in the long lock span remains open. The camera and controller limits are unchanged.
+
+Build 417 ignores off-board color in the direct stationary comparison. All 182 quiet and 24 trial comparisons clear, 1,444 injected board changes detected. Saved pair 192 and 2684 no longer invokes structural review. No replacement-laser validation.
+
+Establish what changed and which hardware the rating covers. Validate the setup, calibration and spot visibility before a supervised hold. Keep 250 ms exclusive on both clocks and 240 ms projection. Require fresh OFF, load, light, attendance, board, registration and preview checks. No placement. Stop at first interruption.
+
 ## December 26 · PG-W05 / PG-W15 / GEO-03 / CAM-03 / HOLD-01 / REL-01 / TEST-01 · Build 416 interrupted at 199.098 seconds
 
 [Native review](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/live416/Native.md>) · [Run evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/live416/Attended.md>)
