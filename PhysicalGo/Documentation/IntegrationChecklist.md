@@ -1,3 +1,31 @@
+## December 26 · PG-W05 / PG-W15 / ARCH-02 / HOLD-01 / TIME-01 / REL-01 / TEST-01 · C18 optical interruption at 41.294 seconds
+
+[Mapping change](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/map414/Mapping.md>) · [Run evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/map414/Attended.md>)
+
+Integration installed driver 3edb868 on codex/map414 with signed Build 414 efad548 and unchanged v44. Black 183 C18 pending after 182 accepted moves. Game and clocks paused, full OFF 22, native targetless OFF 23, torque released, driver stopped and ports closed. Camera active, bridge enabled, standby disabled, no Retry. Both cables connected. Preserve 519e858 and earlier rollback.
+
+After the mapping lock replay passed, the single 20-minute supervised hold stopped at 41.294 s. No stone or retry. No recorded standby worker lock spans. The app requested standby for verified_dot_changed with about 160 ms left on the last projected light grant.
+
+Three fresh views matched all 361 intersections. Frame 2061 versus 2009 had a steady core with 0.037 px shift, 11 connected added edge samples and one red residual of 22.129 against 22. The color alarm preempted edge-only review. Physical cause unknown. White time +56.681 s. Board, SGF and Black time unchanged.
+
+Replay the combined edge and color trigger offline against actual placement, obstruction and displacement controls. Preserve all safety checks. Endurance remains open. Keep paused and OFF. Require new attendance, authorization and a fresh trial folder before any live work.
+
+Mac 91.70 GB free, below the 100 GB review threshold. T9 verified. Idle queue clear, no transfer failures.
+
+## December 26 · PG-W05 / PG-W15 / ARCH-02 / HOLD-01 / TIME-01 / REL-01 / TEST-01 · Mapping lock isolation qualified offline
+
+[Mapping change](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/map414/Mapping.md>) · [Run evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/map414/Suite.md>)
+
+Integration owns Build 414 efad548, driver 519e858 and v44. Last verified Black 183 C18 pending after 182 accepted moves, game and clocks paused, full OFF 23 and targetless OFF 24, torque released, driver stopped and ports closed. Both cables connected. Preserve 4ed7f46 and older rollback.
+
+3edb868 prevents both standby schedulers from taking the command lock while pointing. The 150.083 ms replay blocked both prior paths and neither revised path. Source and stage each passed 271 integration cases. All 1,523 package cases and 26 publication tests passed.
+
+All 361 intersections matched on each of three archived exposures. The simulated cadence covered 1,230.669 s. The hold monitor refused loss on the last poll. No live clearance comes from these tests.
+
+Dave authorized installation and one supervised 20-minute C18 trial and confirmed attendance. Check fresh load, OFF, saved position, camera, board and registration. Keep all independent checks. No stone. Stop on first interruption.
+
+Mac 90.86 GB free, below 100 GB review threshold. T9 staging about 70 GB free. Idle queue clear, no transfer failures.
+
 ## December 26 · PG-W05 / PG-W15 / ARCH-02 / HOLD-01 / TIME-01 / REL-01 / TEST-01 · C18 interrupted at 184.429 s
 
 [Attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/qualify414/Attended.md>) · [Timing reconstruction](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/qualify414/interruption.log>)
