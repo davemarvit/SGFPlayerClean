@@ -1,5 +1,19 @@
 # Physical Go system operation
 
+## December 26 · PG-W05 / PG-W15 / GEO-03 / HOLD-01 / CAM-03 / TEST-01 · Hand and local change on the same view
+
+[Attended stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/map414/Attended.md>) · [Decision table and offline replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/surface415/Findings.md>)
+
+Last verified at closure. Integration installed driver 3edb868 on codex/map414 with signed Build 414 efad548 and unchanged v44. Black 183 C18 pending after 182 accepted moves. Game and clocks paused, full OFF 22, native targetless OFF 23, torque released, driver stopped and ports closed. Camera active, bridge enabled, standby disabled, no Retry. Both cables connected. Preserve 519e858 and earlier rollback.
+
+Integration tested native 6118443 on codex/surface415 offline. Of 38 recorded pairs only C18 frame 2061 changed. Its weak edge and color cue share evidence. A clear hand verdict avoids this stop. A hand on that frame still stops. All 15 selected native suites passed. Installed 414 remains unchanged.
+
+All 5,396 simulated dot challenges stopped. A separate sweep matched 414 on 2,988 peripheral and central disks, including four half-opacity misses in the existing local monitor. All 206 archived dot and 489 board comparisons matched. No physical endurance claim.
+
+Evaluate weak peripheral coverage on labeled real entries and quiet holds before release. Preserve every independent veto. Keep paused and OFF. Any installation or supervised hold requires new authorization, attendance, a fresh trial folder and board check.
+
+[VerifiedDotMonitor](</Volumes/PGN11Dec23/n11-supervised/surface415/native/PhysicalGo/Sources/VerifiedDotMonitor.swift>) records requiresClearHand for a single unresolved area beside the steady target. In the offline revision the same capture cannot clear a hand. With a valid absent-hand verdict this concern alone does not stop the point. Invalid observations, independent surface evidence, core loss, loss of alignment, timing and controller faults retain their own vetoes.
+
 ## December 26 · PG-W05 / PG-W15 / ARCH-02 / HOLD-01 / TIME-01 / REL-01 / TEST-01 · C18 optical interruption at 41.294 seconds
 
 [Mapping change](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/map414/Mapping.md>) · [Run evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/map414/Attended.md>)
