@@ -2,6 +2,8 @@
 
 [Native review](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/live416/Native.md>) · [Run evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/live416/Standby.md>)
 
+[Continuation checks](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/live416/Next.md>) · The three new views matched 361/361, C18 empty. Dual registration passed with 32, 31 and 31 inliers. All 63 installed cold registration tests passed. No further Resume or point yet. Await current attendance after the extended repair interval. Keep paused and OFF. A break in supervision requires a fresh comparison.
+
 At verified closure Integration installed signed 416 faac4ab with unchanged 3edb868 and v44. Game and clocks paused at pending Black 183 C18 after 182 moves. Controller full OFF 21, native targetless OFF 22. Torque released, ports closed, standby disabled, camera active, bridge enabled, both cables connected.
 
 Build 416 cleared the recorded 415 failure offline. First startup ended before READY. On the next start the driver refused standby 14 on frame 13 after Resume. No light command, no timed hold, no stone. White elapsed time advanced 2.927 s.
