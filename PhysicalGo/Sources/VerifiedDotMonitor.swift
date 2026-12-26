@@ -519,26 +519,24 @@ final class VerifiedDotMonitor: @unchecked Sendable {
         // Each center must lie inside every other 5x5 window. At the
         // two-sample stride this permits at most a 2x2 cluster. Require
         // one channel, one polarity, quiet mean luma and no target contact.
-        private func sharedChannel(_ next:Patch,sites:[SIMD2<Int>],light:RGB)->Int? {
-            guard !sites.isEmpty,sites.count<=4 else {return nil}
-            var alarm:Int?
-            var sign=false
+        private static func sharedChannel(_ sites:[SIMD2<Int>],
+                                          excursions:[(SIMD2<Int>,RGB)])->Int? {
+            guard let first=sites.first,sites.count<=4,
+                  let delta=excursions.first(where:{$0.0==first})?.1 else {return nil}
+            let channel=abs(delta.x)>=22 ? 0:1
+            guard abs(delta[channel])>=22 else {return nil}
             for site in sites {
                 guard site.x*site.x+site.y*site.y>=100,
                       sites.allSatisfy({abs(site.x-$0.x)<=2 && abs(site.y-$0.y)<=2}) else {return nil}
-                var sum=RGB.zero
-                for y in site.y-2...site.y+2 {for x in site.x-2...site.x+2 {
-                    sum += next.rgb(x,y)-rgb(x,y)
-                }}
-                let delta=sum/25-light
-                guard (abs(delta.x)>=22) != (abs(delta.y)>=22),
-                      abs(0.299*delta.x+0.587*delta.y+0.114*delta.z)<9 else {return nil}
-                let channel=abs(delta.x)>=22 ? 0:1
-                if let alarm,alarm != channel || sign != (delta[channel]>0) {return nil}
-                alarm=channel
-                sign=delta[channel]>0
             }
-            return alarm
+            // Every secondary site necessarily exceeds the RMS floor.
+            // Even subthreshold excursions must overlap the same region.
+            for (site,value) in excursions {
+                guard abs(value[1-channel])<22,abs(value[channel])==magnitude(value),
+                      delta[channel]*value[channel]>0,
+                      sites.allSatisfy({abs(site.x-$0.x)<=4 && abs(site.y-$0.y)<=4}) else {return nil}
+            }
+            return channel
         }
         func compare(_ next:Patch)->Scores? {
             guard width==next.width,height==next.height,rect==next.rect else {return nil}
@@ -559,6 +557,8 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             var crossings=[SIMD2<Int>]()
             var firstColor=RGB.zero,consistentColor=true
             var secondary=[SIMD2<Int>]()
+            var peakLuma:Float=0
+            var excursions=[(SIMD2<Int>,RGB)]()
             var channelAlarm=false
             var changes=[Float]()
             // A compact change (covered or displaced light) and a broader one
@@ -572,6 +572,16 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                     let residual=delta/25-light
                     let change=Self.magnitude(residual)
                     maxRG=max(maxRG,abs(residual.x),abs(residual.y))
+                    peakLuma=max(peakLuma,abs(0.299*residual.x+0.587*residual.y+0.114*residual.z))
+                    // Require quiet surroundings for a joint explanation.
+                    // A second low-contrast patch can stay below every
+                    // single-channel threshold. Check RMS over all channels.
+                    // Only 25 centers on this grid can overlap a 5x5
+                    // window. Keep one more to force rejection beyond that.
+                    if excursions.count<=25,
+                       residual.x*residual.x+residual.y*residual.y+residual.z*residual.z>=3*9*9 {
+                        excursions.append((SIMD2(x,y),residual))
+                    }
                     // Retain independent red/green alarms elsewhere. A
                     // material color change can be explained only locally.
                     if change>=38 || max(abs(residual.x),abs(residual.y))>=22 {
@@ -617,8 +627,8 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                 scores.missingOld=Self.peakMissing(before,after,continuity:true)
                 scores.missingNew=Self.peakMissing(after,before,continuity:true)
                 if !secondary.isEmpty {
-                    guard (scores.lostEdges>8) != (scores.addedEdges>8),
-                          let channel=sharedChannel(next,sites:secondary,light:light) else {return scores}
+                    guard peakLuma<9,(scores.lostEdges>8) != (scores.addedEdges>8),
+                          let channel=Self.sharedChannel(secondary,excursions:excursions) else {return scores}
                     let added=scores.addedEdges>8
                     let source=added ? next:self
                     guard source.sharedWeakEdge(added ? self:next,sites:secondary,channel:channel,

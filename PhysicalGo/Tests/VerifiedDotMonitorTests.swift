@@ -178,6 +178,15 @@ import CoreGraphics
                       s.coreResult=="steady" && s.changed,"Independent overlapping changes must veto")
             }
         }
+        // A separate subtle change can evade both the channel and
+        // luminance limits. The joint explanation still has to reject it.
+        for offset in [Color(11,-17,-15),Color(0,16,0),Color(17,0,0)] {
+            let faint=patch(offset,at:-12,y:6,sensor:shared)
+            for s in [base.compare(faint)!,faint.compare(base)!] {
+                check(s.local<38 && s.maxRG>=22 && s.changed && s.coreResult=="steady",
+                      "Another faint patch must veto a shared explanation")
+            }
+        }
         let separate=patch(Color(23,0,0),at:-12,y:6,sensor:shared)
         let nearby=patch(Color(23,0,0),at:6,y:6,sensor:shared)
         let independent=patch(Color(23,0,0),at:12,y:6,band:21)
