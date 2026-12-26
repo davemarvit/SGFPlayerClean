@@ -1,5 +1,19 @@
 # Physical Go system operation
 
+## December 26 · PG-W05 / PG-W15 / ARCH-02 / HOLD-01 / TIME-01 / TEST-01 · C18 prompt and trace replay
+
+[Offline review](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/observe414/Results.md>) · [Attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/diag414/Attended.md>) · [Preparation](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c18-tools/README.md>)
+
+Integration owns this offline change. Last verified installed state is Build 414 efad548, driver 4ed7f46 and AimControl v44, with 7cb21b0 rollback. The 90.006 s attended C18 diagnostic passed. Black 183 C18 pending after 182 accepted moves, game and clocks paused, full OFF 20, native OFF 21 without a target, torque released, ports closed, both cables connected. No fresh hardware action.
+
+Offline driver 87b9746 on codex/observe414 and the revised trial generator passed a 90.014 s timed replay. No prompt reset after initial qualification. All 19,029 submitted trace events were written. The 18 earlier resets involved 25–142 ms journal checks. A queue lock can reproduce the seven missing offers. Exact historical losses remain unknown.
+
+The monitor keeps the journal open and checks the inode, size, newest complete record, identity, freshness and loss flags every poll. The original prompt expiry and 650 ms qualification remain. A 25 ms delay could still miss three tight historical windows. Trace producers reserve bounded slots without waiting. Invalid offers and enqueue errors have separate counters. Diagnostic loss cannot change authority.
+
+Qualify the candidate package before any installation. The one-hour simulation and 20-minute attended hold remain open. Keep the game and clocks paused, laser off, cables connected and all independent checks intact. Require new authorization, attendance and fresh board checks before live work.
+
+[Journal checks](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/c18-tools/journal_guard.py>) · [Queue](</Volumes/PGN11Dec23/n11-supervised/observe414/host/Firmware/latency_trace.py>) · [Timing replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/observe414/paced.py>)
+
 ## December 25 · PG-W05 / PG-W15 / ARCH-02 / CAM-03 / HOLD-01 / REC-02 / TIME-01 / THERM-01 / TEST-01 · Build 414 driver installation and attended diagnostic
 
 [Endurance results](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/reportHour414/Results.md>) · [Attempt history](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/reportHour414/Progress.md>) · [Cue and hand rules](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/reportHour414/StopConditions.md>) · [Report tests](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/report414/Results.md>) · [Earlier hour](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/thermal414/Hour.md>) · [Attended result](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/diag414/Attended.md>)
