@@ -101,7 +101,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
               let scores=base.patch.compare(patch) else {return nil}
         // The optional recorder receives only the already sampled pair. No
         // compression or file access on the camera or guidance queues.
-        if scores.changed || scores.isolatedChroma {
+        if scores.changed || scores.isolatedChroma || scores.decision=="sharedWeakEdge" {
             Self.saveComparison(base, sample, scope:current, scores:scores)
         }
         PhysicalLatencyTrace.shared?.record("verified_dot_comparison",fields:[
@@ -347,7 +347,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
         // Use the entire 41x41 surface sampled by the dot monitor, including
         // on frames with no color alarm. The rest of the patch supplies the
         // filter margin and existing ambient reference. No board coordinates.
-        private func gradients()->[SIMD2<Int>] {
+        private static func gradients(_ bytes:[UInt8])->[SIMD2<Int>] {
             var l=[Int](repeating:0,count:45*45)
             for j in 0..<45 {for i in 0..<45 {
                 let k=((j+10)*Self.side+i+10)*4
@@ -365,7 +365,8 @@ final class VerifiedDotMonitor: @unchecked Sendable {
         // separately for lost and added contours. Lower contrast pairs
         // use hysteresis on this resampled view. A lone changed sample can
         // affect eight Sobel neighbors, so require more in one connected contour.
-        private static func peakMissing(_ a:[SIMD2<Int>],_ b:[SIMD2<Int>],continuity:Bool=false,supported:Bool=false)->Int {
+        private static func peakMissing(_ a:[SIMD2<Int>],_ b:[SIMD2<Int>],continuity:Bool=false,supported:Bool=false,
+                                        component:(([Int])->Void)?=nil)->Int {
             // Scattered mismatches in the same window need not be part of
             // one contour. Count only connected edge samples. Leave the
             // one-sample border unmarked so every neighbor is in bounds.
@@ -405,6 +406,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                         if mask[n] {mask[n]=false;queue.append(n)}
                     }}
                 }
+                if queue.count>8 {component?(queue)}
                 if !supported || structuralSupport(queue,a) {peak=max(peak,queue.count)}
             }
             return peak
@@ -436,6 +438,107 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             let bright=hi[1]-lo[0]>=4 && hi[3]-lo[2]>=4
             let dark=hi[0]-lo[1]>=4 && hi[2]-lo[3]>=4
             return bright || dark || (strong>8 && max(right-left,bottom-top)>=10)
+        }
+        // A secondary channel excursion isn't a second witness when its
+        // own pixels are needed to form a weak, unsupported edge. Require
+        // both tests below on the original pair. Neither creates a reference
+        // or changes the samples used by any independent detector.
+        private func sharedWeakEdge(_ other:Patch, sites:[SIMD2<Int>],channel:Int,
+                                    edge:[SIMD2<Int>],reference:[SIMD2<Int>])->Bool {
+            var groups=[[Int]]()
+            _=Self.peakMissing(edge,reference,continuity:true) {groups.append($0)}
+            guard groups.count==1 else {return false}
+            let group=groups[0]
+            // Reject any strong sample or contact with either bright core.
+            func remote(_ x:Int,_ y:Int)->Bool {
+                for j in y-1...y+1 {for i in x-1...x+1 {
+                    let a=rgb(i,j),b=other.rgb(i,j)
+                    if min(a.x,a.y,a.z)>185 || min(b.x,b.y,b.z)>185 {return false}
+                }}
+                return true
+            }
+            guard group.allSatisfy({k in
+                abs(edge[k].x)+abs(edge[k].y)<140 && remote(k%43-21,k/43-21)
+            }) else {return false}
+
+            func covers(_ site:SIMD2<Int>,_ k:Int)->Bool {
+                abs(k%43-21-site.x)<=2 && abs(k/43-21-site.y)<=2
+            }
+            // A flat color offset can join the ends of an unrelated
+            // near-threshold contour. Require an aligned gradient in the
+            // channel difference itself, using a complete interior stencil.
+            func contributes(_ k:Int)->Bool {
+                for j in -1...1 {for i in -1...1 {
+                    guard sites.contains(where:{covers($0,k+43*j+i)}) else {return false}
+                }}
+                let x=k%43-21,y=k/43-21
+                let center=((32+y)*Self.side+32+x)*4+channel
+                func delta(_ i:Int,_ j:Int)->Int {
+                    let n=center+4*(i+j*Self.side)
+                    return Int(bytes[n])-Int(other.bytes[n])
+                }
+                let a=delta(-1,-1),b=delta(1,-1),c=delta(-1,1),d=delta(1,1)
+                let u=b-a+d-c+2*(delta(1,0)-delta(-1,0))
+                let v=c-a+d-b+2*(delta(0,1)-delta(0,-1))
+                let w=edge[k],dot=u*w.x+v*w.y
+                return abs(u)+abs(v)>=80 && dot>0 && abs(u*w.y-v*w.x)<=dot
+            }
+            // Every flagged window must see the same component. Restore
+            // just the shared channel on the union of the actual samples.
+            var restored=bytes
+            for site in sites {
+                guard group.contains(where:{k in
+                    covers(site,k) && contributes(k)
+                }) else {return false}
+                for y in site.y-2...site.y+2 {for x in site.x-2...site.x+2 {
+                    guard remote(x,y) else {return false}
+                    let index=((32+y)*Self.side+32+x)*4+channel
+                    restored[index]=other.bytes[index]
+                }}
+            }
+            guard Self.peakMissing(Self.gradients(restored),reference,continuity:true)<=8 else {return false}
+
+            // A patch boundary could itself split an edge. Independently
+            // restore the complete Sobel stencils and discount only samples
+            // centered INSIDE the color window that lose candidate strength.
+            // Keep all other gradients, including unrelated edges, untouched.
+            for site in sites {
+                for y in site.y-3...site.y+3 {for x in site.x-3...site.x+3 {
+                    let index=((32+y)*Self.side+32+x)*4+channel
+                    restored[index]=other.bytes[index]
+                }}
+            }
+            let full=Self.gradients(restored)
+            var remaining=edge
+            for k in group where sites.contains(where:{covers($0,k)}) {
+                if abs(full[k].x)+abs(full[k].y)<80 {remaining[k] = .zero}
+            }
+            return Self.peakMissing(remaining,reference,continuity:true)<=8
+        }
+
+        // Each center must lie inside every other 5x5 window. At the
+        // two-sample stride this permits at most a 2x2 cluster. Require
+        // one channel, one polarity, quiet mean luma and no target contact.
+        private func sharedChannel(_ next:Patch,sites:[SIMD2<Int>],light:RGB)->Int? {
+            guard !sites.isEmpty,sites.count<=4 else {return nil}
+            var alarm:Int?
+            var sign=false
+            for site in sites {
+                guard site.x*site.x+site.y*site.y>=100,
+                      sites.allSatisfy({abs(site.x-$0.x)<=2 && abs(site.y-$0.y)<=2}) else {return nil}
+                var sum=RGB.zero
+                for y in site.y-2...site.y+2 {for x in site.x-2...site.x+2 {
+                    sum += next.rgb(x,y)-rgb(x,y)
+                }}
+                let delta=sum/25-light
+                guard (abs(delta.x)>=22) != (abs(delta.y)>=22),
+                      abs(0.299*delta.x+0.587*delta.y+0.114*delta.z)<9 else {return nil}
+                let channel=abs(delta.x)>=22 ? 0:1
+                if let alarm,alarm != channel || sign != (delta[channel]>0) {return nil}
+                alarm=channel
+                sign=delta[channel]>0
+            }
+            return alarm
         }
         func compare(_ next:Patch)->Scores? {
             guard width==next.width,height==next.height,rect==next.rect else {return nil}
@@ -493,7 +596,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             scores.crossings=crossings.count
             scores.maxRG=maxRG
             scores.ambient=Self.magnitude(light)
-            let before=gradients(),after=next.gradients()
+            let before=Self.gradients(bytes),after=Self.gradients(next.bytes)
             scores.lostEdges=Self.peakMissing(before,after)
             scores.addedEdges=Self.peakMissing(after,before)
             guard scores.changed else {return scores}
@@ -508,18 +611,25 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             else if scores.contourChanged {
                 scores.decision="surfaceEdges"
                 // A contrast drop can fragment an otherwise continuous line.
-                // Review only edge-only alarms on a directly verified steady
-                // pair. A color alarm, poor evidence or a supported missing
-                // connected contour still vetoes on this same exposure.
-                guard local<38,secondary.isEmpty,scores.broad<9,noise<8,scores.ambient<12 else {return scores}
+                // Require a directly verified steady pair. Independent color,
+                // poor evidence and supported structure each retain a veto.
+                guard local<38,scores.broad<9,noise<8,scores.ambient<12 else {return scores}
                 scores.missingOld=Self.peakMissing(before,after,continuity:true)
                 scores.missingNew=Self.peakMissing(after,before,continuity:true)
+                if !secondary.isEmpty {
+                    guard (scores.lostEdges>8) != (scores.addedEdges>8),
+                          let channel=sharedChannel(next,sites:secondary,light:light) else {return scores}
+                    let added=scores.addedEdges>8
+                    let source=added ? next:self
+                    guard source.sharedWeakEdge(added ? self:next,sites:secondary,channel:channel,
+                            edge:added ? after:before,reference:added ? before:after) else {return scores}
+                }
                 if scores.missingOld>8 || scores.missingNew>8 {
                     scores.supportedOld=Self.peakMissing(before,after,continuity:true,supported:true)
                     scores.supportedNew=Self.peakMissing(after,before,continuity:true,supported:true)
                     guard scores.supportedOld<=8 && scores.supportedNew<=8 else {return scores}
                     scores.unsupportedResponse=true
-                    scores.decision="unsupportedEdges"
+                    scores.decision=secondary.isEmpty ? "unsupportedEdges":"sharedWeakEdge"
                 } else {
                     scores.confirmedContinuity=true
                     scores.decision="continuousEdges"

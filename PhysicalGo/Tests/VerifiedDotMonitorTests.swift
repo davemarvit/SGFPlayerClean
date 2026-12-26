@@ -118,7 +118,8 @@ import CoreGraphics
                             black:true,decisionReceivedAtUnix:1090)
         func patch(_ change:Color = .zero, at x:Int=4, y:Int=16, shift:Int=0,
                    spot:Bool=true,shadow:Int=0,cut:Int=5,second:Bool=false,
-                   surface:Int=0,extra:Bool=false,edge:Color?=nil,edgeX:Int=7,edgeY:Int=0,gain:Int=0,ramp:Int=0,vertical:Bool=false,band:Int=0)->M.Patch {
+                   surface:Int=0,extra:Bool=false,edge:Color?=nil,edgeX:Int=7,edgeY:Int=0,gain:Int=0,ramp:Int=0,vertical:Bool=false,band:Int=0,
+                   sensor:((Int,Int)->Color)?=nil)->M.Patch {
             let n=801
             var pixels=[UInt8](repeating:255,count:n*n*4)
             for j in -32...32 {for i in -32...32 {
@@ -133,6 +134,7 @@ import CoreGraphics
                 let t=vertical ? i:j
                 if t>=12 && t<=24 {rgb &+= Color(repeating:ramp)}
                 if t>=12 && t<15 {rgb &+= Color(repeating:band)}
+                if let sensor {rgb &+= sensor(i,j)}
                 if let edge,i==edgeX && j==edgeY {rgb=edge}
                 if extra && (i+11)*(i+11)+(j-4)*(j-4)<=4 {rgb=Color(250,248,245)}
                 if abs(j-y)<=2 && (abs(i-x)<=2 || (second && abs(i+4)<=2)) {rgb &+= change}
@@ -145,6 +147,52 @@ import CoreGraphics
             return M.Patch(im,calibration:grid,target:target)!
         }
         let base=patch(),blue=Color(0,0,42)
+        // Two bands produce a weak edge and one secondary red excursion.
+        // The same samples must explain both, regardless of position or order.
+        func bands(_ x:Int,_ y:Int,vertical:Bool=false,sign:Int=1)->(Int,Int)->Color {
+            { i,j in
+                guard abs(i-x)<=2,abs(j-y)<=2 else {return .zero}
+                return (vertical ? i<=x:j<=y) ? Color(sign*8,-sign*15,0):Color(sign*44,sign*6,0)
+            }
+        }
+        for (x,y) in [(12,6),(-12,6),(6,12),(-6,-12),(0,14),(14,0)] {
+            for vertical in [true,false] {
+                let other=patch(sensor:bands(x,y,vertical:vertical))
+                for s in [base.compare(other)!,other.compare(base)!] {
+                    check(max(s.addedEdges,s.lostEdges)>8 && s.maxRG>=22 && s.local<38,
+                          "Exercise both inputs")
+                    check(!s.changed && s.decision=="sharedWeakEdge" && s.coreResult=="steady",
+                          "Only one weak feature")
+                }
+            }
+        }
+        let shared=bands(12,6)
+        // A flat red offset must not excuse a green edge, even if
+        // the offset itself takes the connected sample count from 8 to 10.
+        for green in [16,18] {
+            let overlap=patch(sensor:{i,j in
+                abs(i-12)<=2 && abs(j-6)<=2 ? Color(23,j<=6 ? -20:green,0):.zero
+            })
+            for s in [base.compare(overlap)!,overlap.compare(base)!] {
+                check(max(s.addedEdges,s.lostEdges)>8 && s.maxRG>=22 && s.local<38 &&
+                      s.coreResult=="steady" && s.changed,"Independent overlapping changes must veto")
+            }
+        }
+        let separate=patch(Color(23,0,0),at:-12,y:6,sensor:shared)
+        let nearby=patch(Color(23,0,0),at:6,y:6,sensor:shared)
+        let independent=patch(Color(23,0,0),at:12,y:6,band:21)
+        for danger in [separate,nearby,independent,
+                       patch(sensor:bands(8,0)),patch(spot:false,sensor:shared),
+                       patch(shift:3,cut:9,sensor:shared),patch(cut:1,sensor:shared),
+                       patch(extra:true,sensor:shared),patch(surface:14,sensor:shared),
+                       patch(surface:232,sensor:shared),patch(ramp:35,sensor:shared),
+                       patch(Color(repeating:21),at:-12,y:6,sensor:shared)] {
+            for s in [base.compare(danger)!,danger.compare(base)!] {
+                check(s.changed,"Separate surface, near spot or unsteady core must veto")
+            }
+        }
+        check(!base.compare(patch(Color(23,0,0),at:12,y:6))!.changed,
+              "Secondary red evidence alone is not a veto")
         // A new low-contrast contour below the historical RGB trigger.
         // Mirrors, both polarities and different places across the patch.
         for x in [-14,0,14] {for y in [-14,0,14] where x != 0 || y != 0 {
