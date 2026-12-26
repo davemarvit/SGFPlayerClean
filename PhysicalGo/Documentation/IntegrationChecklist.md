@@ -1,3 +1,17 @@
+## December 26 · PG-W05 / PG-W15 / GEO-03 / HOLD-01 / CAM-03 / TEST-01 · Small changes stay below the hand stop
+
+[Attended stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/map414/Attended.md>) · [Decision table and offline replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/surface415/Hand.md>)
+
+Last verified at closure. Integration installed driver 3edb868 on codex/map414 with signed Build 414 efad548 and unchanged v44. Black 183 C18 pending after 182 accepted moves. Game and clocks paused, full OFF 22, native targetless OFF 23, torque released, driver stopped and ports closed. Camera active, bridge enabled, standby disabled, no Retry. Both cables connected. Preserve 519e858 and earlier rollback.
+
+Integration tested native 8b67b2e on codex/surface415 offline. With a hand verdict and the saved C18 variation, the coordinator kept the same request instead of entering standby as 6118443 did. Only the small change beside a directly verified steady core qualified. No deployment.
+
+All 15 selected native suites passed, including 747 dot checks. All 5,396 dot disturbances stopped. Four pre-existing faint disk misses remain out of 2,988. No physical endurance claim.
+
+Evaluate weak peripheral coverage on labeled real entries and quiet holds before release. Preserve every independent veto. Keep paused and OFF. Any installation or supervised hold requires new authorization, attendance, a fresh trial folder and board check.
+
+Verified T9 used for offline work. Internal APFS about 92 GB free, below the 100 GB review threshold. Idle queue clear, no transfer failures.
+
 ## December 26 · PG-W05 / PG-W15 / GEO-03 / HOLD-01 / CAM-03 / TEST-01 · Hand and local change on the same view
 
 [Attended stop](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/map414/Attended.md>) · [Decision table and offline replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/surface415/Findings.md>)
