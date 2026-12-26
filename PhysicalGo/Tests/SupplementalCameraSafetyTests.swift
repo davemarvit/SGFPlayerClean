@@ -121,7 +121,9 @@ import ImageIO
             check(changed(table),"Original footprint remains conservative without measured perimeter")
             let quiet=measured(table)
             check(!quiet.changed && quiet.mean==0 && quiet.peak==0 && quiet.reviewed==nil,"Quiet wood at mixed edge")
-            check(measured(patch(x:512,y:880,width:64,height:64,r:19)).changed,"Partial wood tile changed")
+            let strip=measured(patch(x:512,y:880,width:64,height:64,r:19))
+            check(!strip.changed && strip.peak==19 && strip.mean>0,"Thin interior strip counted without amplification")
+            check(measured(patch(x:512,y:864,width:64,height:64,r:19)).changed,"Material change reaches wood")
             check(!measured(patch(x:512,y:896,width:64,height:48,r:34)).changed,"Strong exterior change")
             // Four sides up to the first pixel outside the projected wood.
             // Include mixed tiles, corners and a wide change in every channel.

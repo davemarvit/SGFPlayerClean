@@ -512,7 +512,11 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
                         area+=sums[k]+sums[k-1]+sums[k-2]+sums[k-3]
                         n+=samples[k]+samples[k-1]+samples[k-2]+samples[k-3]
                     }
-                    if n>=32 && area>18*n {
+                    // A moderate change needs the signal of at least one
+                    // 32 px square. A narrow strip of speckle cannot represent
+                    // an entire 64 px window. The compact and detail checks
+                    // above and below still see all wood samples.
+                    if area>18*max(n,256) {
                         if footprint?.touches(i,side:4) != false {
                             let window=Window(i,4,area*1024/n)
                             guard perimeter != nil,footprint != nil,!changed,area<=24*n else {
