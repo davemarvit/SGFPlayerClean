@@ -1,3 +1,17 @@
+## December 26 · PG-W05 / PG-W15 / GEO-03 / CAM-03 / HOLD-01 / REL-01 / TEST-01 · Build 416 cold camera refusal
+
+[Native review](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/live416/Native.md>) · [Run evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/live416/Standby.md>)
+
+At verified closure Integration installed signed 416 faac4ab with unchanged 3edb868 and v44. Game and clocks paused at pending Black 183 C18 after 182 moves. Controller full OFF 21, native targetless OFF 22. Torque released, ports closed, standby disabled, camera active, bridge enabled, both cables connected.
+
+Build 416 cleared the recorded 415 failure offline. First startup ended before READY. On the next start the driver refused standby 14 on frame 13 after Resume. No light command, no timed hold, no stone. White elapsed time advanced 2.927 s.
+
+Three fresh views matched all cells and registered. The first new stream rejected image retained only three independent matches. Offline replay reproduced it. Preserve the alignment veto. Startup now records invalid OFF requests. The initial combined assertion remains unexplained.
+
+Repeat only from verified shutdown with independent fresh board and cold registration checks, load, preview, usable lighting and attendance. Preserve every veto. Stop at first interruption or after 1,200 uninterrupted confirmed seconds. No placement.
+
+Internal APFS about 92 GB free, below the 100 GB review threshold. T9 verified for offline work. Preserve the recorder reserve and internal evidence.
+
 ## December 26 · PG-W05 / PG-W15 / GEO-03 / CAM-03 / HOLD-01 / REL-01 / TEST-01 · Build 415 stopped at 53.733 seconds
 
 [Native review](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/live415/Native.md>) · [Run evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/live415/Attended.md>)
