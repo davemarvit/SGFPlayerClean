@@ -18,7 +18,7 @@ extension StationaryPixels {
 
     // Pixel support of the projected wooden quadrilateral with a small guard
     // band on all four sides. Don't require any particular board orientation.
-    private func spans(_ p:Perimeter)->[Range<Int>]? {
+    func spans(_ p:Perimeter,margin:Double=0)->[Range<Int>]? {
         guard p.grid.size==p.boundary.size,p.boundary.vertices.count==4 else {return nil}
         let corners=p.boundary.vertices.map { v -> (Double,Double) in
             let q=p.grid.point(col:v.x,row:v.y)
@@ -32,7 +32,7 @@ extension StationaryPixels {
             let dx=b.0-x,dy=b.1-y,length=hypot(dx,dy)
             guard length>=100,dx*(c.1-y)-dy*(c.0-x)>10*length else {return nil}
             for row in 0..<height {
-                let limit=dx*(Double(row)-y)+3*length
+                let limit=dx*(Double(row)-y)+margin*length
                 if dy>0 {right[row]=min(right[row],x+limit/dy)}
                 else if dy<0 {left[row]=max(left[row],x+limit/dy)}
                 else if limit<0 {right[row] = -1}
@@ -53,16 +53,25 @@ extension StationaryPixels {
     /// global match rate. Extra contours cannot replace a hidden grid line.
     func boardEdges(from base:StationaryPixels,perimeter:Perimeter,review:Set<Int>)->BoardEdges {
         var result=BoardEdges()
-        guard width==base.width,height==base.height,let rows=spans(perimeter) else {return result}
+        guard width==base.width,height==base.height,let rows=spans(perimeter,margin:3),
+              let wood=spans(perimeter) else {return result}
         let w=width,columns=w/16
         var tiles=[Tile](repeating:Tile(),count:columns*((height+15)/16))
-        var old=[Int16](repeating:0,count:count),now=old
+        var old=[Int16](repeating:0,count:count)
         // The Sobel kernel and one-pixel search each need one neighbor.
-        // Fill the whole width, including both sides of the wooden rim.
+        // Keep the registered rim and the original gradient support. Outside
+        // the wood, both kernels see the same fixed reference, including at
+        // sloped edges. Independent motion and entry checks use unmasked views.
         guard let first=rows.firstIndex(where:{!$0.isEmpty}),
               let last=rows.lastIndex(where:{!$0.isEmpty}) else {return result}
-        for i in (first-2)*w..<(last+3)*w {
-            old[i]=Int16(base[i]);now[i]=Int16(self[i])
+        for y in (first-2)...(last+2) {
+            let offset=y*w
+            for x in 0..<w {old[offset+x]=Int16(base[offset+x])}
+        }
+        var now=old
+        for y in first...last {
+            let offset=y*w
+            for x in wood[y] {now[offset+x]=Int16(self[offset+x])}
         }
         @inline(__always) func gradient(_ v:[Int16],_ i:Int)->(Int,Int) {
             let a=Int(v[i-w-1]),b=Int(v[i-w+1]),c=Int(v[i+w-1]),d=Int(v[i+w+1])

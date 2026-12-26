@@ -120,9 +120,19 @@ import ImageIO
             let table=patch(x:512,y:896,width:64,height:48,b:26)
             check(changed(table),"Original footprint remains conservative without measured perimeter")
             let quiet=measured(table)
-            check(!quiet.changed && quiet.perimeter != nil && quiet.boardPeak==0,"Quiet wood at mixed edge")
+            check(!quiet.changed && quiet.mean==0 && quiet.peak==0 && quiet.reviewed==nil,"Quiet wood at mixed edge")
             check(measured(patch(x:512,y:880,width:64,height:64,r:19)).changed,"Partial wood tile changed")
-            check(measured(patch(x:512,y:896,width:64,height:48,r:34)).changed,"Strong exterior change")
+            check(!measured(patch(x:512,y:896,width:64,height:48,r:34)).changed,"Strong exterior change")
+            // Four sides up to the first pixel outside the projected wood.
+            // Include mixed tiles, corners and a wide change in every channel.
+            for (x,y,w,h) in [(0,0,454,1080),(1466,0,454,1080),(0,0,1920,143),(0,883,1920,197)] {
+                let d=measured(patch(x:x,y:y,width:w,height:h,b:128,g:-127,r:128))
+                check(!d.changed && d.peak==0 && d.mean==0 && d.boardMean==0 &&
+                      d.edges==nil && d.reviewed==nil,"Exterior pixels influenced fixed view")
+            }
+            for (x,y) in [(455,200),(1465,200),(800,143),(800,881)] {
+                check(measured(patch(x:x,y:y,width:2,height:2,b:100)).peak>0,"Interior sample dropped")
+            }
             check(measured(patch(x:512,y:880,width:32,height:32,g:37)).changed,"Compact edge change")
             check(measured(patch(width:1920,height:1080,b:9)).changed,"Whole image independent")
             // A visible boundary at 891 lies within the uncertainty

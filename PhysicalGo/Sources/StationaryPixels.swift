@@ -313,7 +313,7 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
     }
     // The 64-pixel window can straddle the rim. A change on the table
     // should not be attributed to quiet wood. Only the verified stationary
-    // path supplies this geometry. Never clip a tile that touches the wood.
+    // path supplies this geometry. Clip individual samples even in tiles that straddle the wood.
     struct Perimeter {
         let grid:BoardCalibration
         let boundary:HandBoardBoundary
@@ -420,7 +420,7 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
     // Compare contrast counts in each 8x8 subsample, in both directions.
     // A 2px shift inside a tile can preserve support. A flat cover cannot.
     // This only requests the full resolution test and never clears a veto.
-    private func detailTrigger(_ base:StationaryPixels,_ centers:[Int],_ perimeter:Perimeter)->Int? {
+    private func detailTrigger(_ base:StationaryPixels,_ centers:[Int],_ rows:[Range<Int>])->Int? {
         for k in centers {
             let origin=k/120*16*width+k%120*16+width+1
             var loss=0,gain=0
@@ -428,18 +428,20 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
                 loss += (a>=36 ? 1:0) - (b>=14 ? 1:0)
                 gain += (b>=36 ? 1:0) - (a>=14 ? 1:0)
             }
+            let left=k%120*16+1,top=k/120*16+1
             for y in 0..<8 {
-                let start=origin+2*y*width
-                var previous=base[start],current=self[start]
+                let start=origin+2*y*width,row=top+2*y
+                let line=rows[row]
+                if line.isEmpty {continue}
                 for x in 0..<8 {
-                    let i=start+2*x
-                    let a=base[i],b=self[i]
-                    if x>0 {compare(abs(a-previous),abs(b-current))}
-                    if y>0 {compare(abs(a-base[i-2*width]),abs(b-self[i-2*width]))}
-                    previous=a;current=b
+                    let column=left+2*x
+                    guard line.contains(column) else {continue}
+                    let i=start+2*x,a=base[i],b=self[i]
+                    if x>0 && column-2>=line.lowerBound {compare(abs(a-base[i-2]),abs(b-self[i-2]))}
+                    if y>0 && rows[row-2].contains(column) {compare(abs(a-base[i-2*width]),abs(b-self[i-2*width]))}
                 }
             }
-            if max(loss,gain)>=6 && !perimeter.exterior(k) {return k}
+            if max(loss,gain)>=6 {return k}
         }
         return nil
     }
@@ -447,15 +449,29 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
     // Read samples directly in each 16x16 tile across the whole view.
     // Check all color channels to retain changes of hue at the same brightness.
     func difference(_ base:StationaryPixels,centers:[Int],footprint:Footprint?=nil,perimeter:Perimeter?=nil)->Difference {
-        var sums=[Int](),luminance=[Int]()
-        sums.reserveCapacity(8160);luminance.reserveCapacity(8160)
+        // Only a verified stationary view supplies a wooden perimeter.
+        // Reject malformed projections. Without one, retain full-frame checks.
+        let rows:[Range<Int>]
+        if let perimeter {
+            guard let wood=spans(perimeter) else {
+                return Difference(peak:0,mean:0,changed:true,boardMean:0,veto:nil,outside:nil,
+                                  edges:BoardEdges(reason:"geometry"))
+            }
+            rows=wood
+        } else {rows=Array(repeating:0..<width,count:height)}
         let columns=width/16
-        var peak=0,total=0
+        var sums=[Int](),luminance=[Int](),samples=[Int]()
+        sums.reserveCapacity(8040);luminance.reserveCapacity(8040);samples.reserveCapacity(8040)
+        var peak=0,total=0,counted=0
         for y in stride(from:0,through:height-16,by:16) {
             for x in stride(from:0,through:width-16,by:16) {
-                var sum=0,gray=0
+                var sum=0,gray=0,n=0
                 for j in stride(from:y+1,to:y+16,by:2) {
-                    for i in stride(from:x+1,to:x+16,by:2) {
+                    let line=rows[j]
+                    let start=max(x+1,line.lowerBound | 1),end=min(x+16,line.upperBound)
+                    if start>=end {continue}
+                    n+=(end-start+1)/2
+                    for i in stride(from:start,to:end,by:2) {
                         let offset=j*width+i
                         gray+=abs(self[offset]-base[offset])
                         let k=offset*4
@@ -464,18 +480,15 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
                                  abs(Int(bytes[k+2])-Int(base.bytes[k+2])))
                     }
                 }
-                luminance.append(gray)
-                sums.append(sum);peak=max(peak,sum);total+=sum
+                luminance.append(gray);samples.append(n);sums.append(sum)
+                total+=sum;counted+=n
+                if n>0 {peak=max(peak,(sum*64+n-1)/n)}
             }
         }
-        // Same spatial support as StationaryScene. Every sampled color
-        // channel contributes. Single edges can fluctuate independently.
-        // The board-local 8-level threshold was calibrated for brightness.
-        // A per-pixel channel maximum counts chroma noise as extra motion.
-        // Retain all channels for whole-view and spatial change detection.
         let wood=centers.reduce(0) {$0+luminance[$1]}
-        var changed=wood>8*64*centers.count || total>8*64*sums.count
-        var veto:Window?,outside:Window?,separated:Window?
+        let local=centers.reduce(0) {$0+samples[$1]}
+        var changed=local==0 || counted==0 || wood>8*local || total>8*counted
+        var veto:Window?,outside:Window?
         var boardPeak:Double?
         // Collect every moderate candidate before deciding. Resolving a
         // shadow in one window must never bypass a later independent veto.
@@ -483,45 +496,41 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
         if peak>18*64 {
             for i in sums.indices where i%columns>0 && i>=columns {
                 let small=sums[i]+sums[i-1]+sums[i-columns]+sums[i-columns-1]
-                if small>36*64*4 {
+                let support=samples[i]+samples[i-1]+samples[i-columns]+samples[i-columns-1]
+                // Require at least one sampled line across the window.
+                // A sliver at a corner must not amplify a single noisy pixel.
+                if support>=16 && small>36*support {
                     if footprint?.touches(i,side:2) != false {
-                        veto=Window(i,2,small);changed=true;break
+                        veto=Window(i,2,small*256/support);changed=true;break
                     }
-                    if outside==nil {outside=Window(i,2,small)}
+                    if outside==nil {outside=Window(i,2,small*256/support)}
                 }
                 if i%columns>=3 && i>=columns*3 {
-                    var area=0
+                    var area=0,n=0
                     for j in 0..<4 {
                         let k=i-j*columns
                         area+=sums[k]+sums[k-1]+sums[k-2]+sums[k-3]
+                        n+=samples[k]+samples[k-1]+samples[k-2]+samples[k-3]
                     }
-                    if area>18*64*16 {
+                    if n>=32 && area>18*n {
                         if footprint?.touches(i,side:4) != false {
-                            let window=Window(i,4,area)
-                            guard let perimeter,footprint != nil,!changed,area<=24*64*16 else {
+                            let window=Window(i,4,area*1024/n)
+                            guard perimeter != nil,footprint != nil,!changed,area<=24*n else {
                                 veto=window;changed=true;break
                             }
-                            var boardMax=0,allMax=0
+                            var boardMax=0
                             for row in 0..<4 {for col in 0..<4 {
                                 let k=i-row*columns-col
-                                allMax=max(allMax,sums[k])
-                                if perimeter.exterior(k) {continue}
-                                if sums[k]>18*64 {
-                                    if sums[k]<=52*64 && perimeter.beyondVisibleEdge(k,from:base,to:self) {continue}
-                                    review.insert(k)
-                                }
-                                boardMax=max(boardMax,sums[k])
+                                let count=samples[k]
+                                guard count>0 else {continue}
+                                if sums[k]>18*count {review.insert(k)}
+                                boardMax=max(boardMax,(sums[k]*64+count-1)/count)
                             }}
-                            if allMax>52*64 {veto=window;changed=true;break}
-                            if boardMax>18*64 {
-                                if candidate==nil {candidate=window;boardPeak=Double(boardMax)/64}
-                            } else if separated==nil {
-                                separated=window
-                                if candidate==nil {boardPeak=Double(boardMax)/64}
-                            }
+                            if boardMax>52*64 {veto=window;changed=true;break}
+                            if candidate==nil {candidate=window;boardPeak=Double(boardMax)/64}
                             continue
                         }
-                        if outside==nil {outside=Window(i,4,area)}
+                        if outside==nil {outside=Window(i,4,area*1024/n)}
                     }
                 }
             }
@@ -531,37 +540,38 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
         // here too. A single bright tile alone cannot identify an object.
         let moderate = candidate != nil
         if !changed,peak>36*64,let perimeter,footprint != nil {
-            for k in centers where sums[k]>36*64 {
+            for k in centers where samples[k]>=16 && sums[k]>36*samples[k] {
                 let center=ImagePoint(x:Double(k%columns*16+8)/1919,y:Double(k/columns*16+8)/1079)
                 guard let point=perimeter.grid.gridPoint(for:center),
                       perimeter.boundary.contains(x:point.x,y:point.y) else {continue}
-                if candidate==nil {candidate=Window(k,1,sums[k])}
+                if candidate==nil {candidate=Window(k,1,sums[k]*64/max(1,samples[k]))}
                 review.insert(k)
             }
         }
-        if !changed,candidate==nil,let perimeter,footprint != nil,
-           let k=detailTrigger(base,centers,perimeter) {
+        if !changed,candidate==nil,perimeter != nil,footprint != nil,
+           let k=detailTrigger(base,centers,rows) {
             // Local support requirements on color exceptions remain separate.
-            candidate=Window(k,1,sums[k])
+            candidate=Window(k,1,sums[k]*64/max(1,samples[k]))
         }
         var edges:BoardEdges?
         if !changed,let candidate,let perimeter {
             // A moderate brightness change may retain structure. A change
             // of hue, saturation, or a strong local contrast still vetoes.
-            if review.count<=256 && (!moderate || review.allSatisfy({shadowColor($0,from:base)})) {
+            if review.count<=256 && (!moderate || review.allSatisfy({shadowColor($0,from:base,rows:rows)})) {
                 edges=boardEdges(from:base,perimeter:perimeter,review:review)
             } else {edges=BoardEdges(reason:"color")}
             if edges?.clear != true {veto=candidate;changed=true}
         }
-        return Difference(peak:Double(peak)/64,mean:Double(total)/Double(sums.count*64),
-            changed:changed,boardMean:Double(wood)/Double(centers.count*64),veto:veto,outside:outside,perimeter:separated,boardPeak:boardPeak,
+        return Difference(peak:Double(peak)/64,mean:Double(total)/Double(max(1,counted)),
+            changed:changed,boardMean:Double(wood)/Double(max(1,local)),veto:veto,outside:outside,boardPeak:boardPeak,
             edges:edges,reviewed:candidate)
     }
 
-    private func shadowColor(_ tile:Int,from base:StationaryPixels)->Bool {
+    private func shadowColor(_ tile:Int,from base:StationaryPixels,rows:[Range<Int>])->Bool {
         let x=tile%120*16,y=tile/120*16
-        var spread=0,brightness=0,clipped=0
-        for j in y..<y+16 {for i in x..<x+16 {
+        var spread=0,brightness=0,clipped=0,n=0
+        for j in y..<y+16 {for i in x..<x+16 where rows[j].contains(i) {
+            n+=1
             let k=(j*width+i)*4
             let b=Int(bytes[k])-Int(base.bytes[k]),g=Int(bytes[k+1])-Int(base.bytes[k+1])
             let r=Int(bytes[k+2])-Int(base.bytes[k+2])
@@ -575,7 +585,7 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
         }}
         // Reject shifts dominated by color rather than a common light
         // change. Allow isolated channel clipping in an otherwise clear tile.
-        return clipped<=2 && spread<=16*256 && spread*256<=abs(brightness)
+        return n>0 && clipped<=2 && spread<=16*n && spread*256<=abs(brightness)
     }
 }
 
