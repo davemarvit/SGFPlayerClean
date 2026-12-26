@@ -1,5 +1,17 @@
 # Physical Go system operation
 
+## December 26 · PG-W05 / PG-W15 / GEO-03 / CAM-03 / HOLD-01 / REL-01 / TEST-01 · Build 416 interrupted at 199.098 seconds
+
+[Native review](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/live416/Native.md>) · [Run evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/live416/Attended.md>)
+
+At verified closure Integration has signed 416 faac4ab with 3edb868 and v44. Game and clocks paused at pending Black 183 C18 after 182 moves. Controller full OFF 48, native targetless OFF 49. Torque released, ports closed, standby disabled, camera active, bridge enabled, both cables connected.
+
+A fresh attended run stopped after 199.098 seconds. The driver missed light renewal 9063. The supervisor held the command lock 434 ms including recovery and used 1.55 ms thread CPU. The root of the stall remains open. No placement. White advanced 221.837 s.
+
+Cold and regular registration passed on three fresh views. All 111 structural reviews passed before the timing failure. Dave requires ignoring exterior color. Integration is testing a sample mask at the wooden perimeter independently of motion, obstruction and Vision checks.
+
+Verify the exterior mask, preserve evidence and investigate the renewal gap without extending deadlines. Require fresh load, attendance, usable lighting, board checks and preview before a new 1,200-second hold. Stop at first interruption. No placement.
+
 ## December 26 · PG-W05 / PG-W15 / GEO-03 / CAM-03 / HOLD-01 / REL-01 / TEST-01 · Build 416 cold camera refusal
 
 [Native review](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/live416/Native.md>) · [Run evidence](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/live416/Standby.md>)
