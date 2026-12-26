@@ -462,7 +462,7 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
         let columns=width/16
         var sums=[Int](),luminance=[Int](),samples=[Int]()
         sums.reserveCapacity(8040);luminance.reserveCapacity(8040);samples.reserveCapacity(8040)
-        var peak=0,total=0,counted=0
+        var peak=0,total=0,counted=0,blue=0,green=0,red=0
         for y in stride(from:0,through:height-16,by:16) {
             for x in stride(from:0,through:width-16,by:16) {
                 var sum=0,gray=0,n=0
@@ -475,9 +475,11 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
                         let offset=j*width+i
                         gray+=abs(self[offset]-base[offset])
                         let k=offset*4
-                        sum+=max(abs(Int(bytes[k])-Int(base.bytes[k])),
-                                 abs(Int(bytes[k+1])-Int(base.bytes[k+1])),
-                                 abs(Int(bytes[k+2])-Int(base.bytes[k+2])))
+                        let b=abs(Int(bytes[k])-Int(base.bytes[k]))
+                        let g=abs(Int(bytes[k+1])-Int(base.bytes[k+1]))
+                        let r=abs(Int(bytes[k+2])-Int(base.bytes[k+2]))
+                        blue+=b;green+=g;red+=r
+                        sum+=max(b,g,r)
                     }
                 }
                 luminance.append(gray);samples.append(n);sums.append(sum)
@@ -487,7 +489,12 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
         }
         let wood=centers.reduce(0) {$0+luminance[$1]}
         let local=centers.reduce(0) {$0+samples[$1]}
-        var changed=local==0 || counted==0 || wood>8*local || total>8*counted
+        // Preserve the original whole-frame change budget with exterior
+        // contributions zeroed. Also test every channel over just the wood.
+        // Taking a different worst channel at every pixel inflates sensor
+        // noise when changing the denominator from camera to board area.
+        let broad=max(blue,green,red)
+        var changed=local==0 || counted==0 || wood>8*local || total>8*64*sums.count || broad>8*counted
         var veto:Window?,outside:Window?
         var boardPeak:Double?
         // Collect every moderate candidate before deciding. Resolving a

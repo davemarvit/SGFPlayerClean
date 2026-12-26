@@ -60,7 +60,7 @@ import ImageIO
                     precondition(mask.touches(y*w+x,side:n)==hit)
                 }}
             }
-            func patch(x:Int=0,y:Int=0,width:Int=0,height:Int=0,b:Int=0,g:Int=0,r:Int=0,rim:Int?=nil,band:Int=14)->StationaryPixels {
+            func patch(x:Int=0,y:Int=0,width:Int=0,height:Int=0,b:Int=0,g:Int=0,r:Int=0,rim:Int?=nil,band:Int=14,alternate:Bool=false)->StationaryPixels {
                 var data=Data(repeating:127,count:1920*1080*4)
                 data.withUnsafeMutableBytes { buffer in
                     let a=buffer.bindMemory(to:UInt8.self)
@@ -73,7 +73,8 @@ import ImageIO
                     }
                     for j in y..<y+height {for i in x..<x+width {
                         let k=(j*1920+i)*4
-                        a[k]=UInt8(127+b);a[k+1]=UInt8(127+g);a[k+2]=UInt8(127+r)
+                        if alternate {a[k+((i/2+j/2)%3)]=139}
+                        else {a[k]=UInt8(127+b);a[k+1]=UInt8(127+g);a[k+2]=UInt8(127+r)}
                     }}
                 }
                 let provider=CGDataProvider(data:data as CFData)!
@@ -136,7 +137,17 @@ import ImageIO
                 check(measured(patch(x:x,y:y,width:2,height:2,b:100)).peak>0,"Interior sample dropped")
             }
             check(measured(patch(x:512,y:880,width:32,height:32,g:37)).changed,"Compact edge change")
-            check(measured(patch(width:1920,height:1080,b:9)).changed,"Whole image independent")
+            for (blue,green,red) in [(9,0,0),(0,9,0),(0,0,9)] {
+                check(measured(patch(width:1920,height:1080,b:blue,g:green,r:red)).changed,
+                      "Broad single-channel change on wood")
+            }
+            let alternating=patch(width:1920,height:1080,alternate:true)
+            check(changed(alternating) && !measured(alternating).changed,
+                  "Isolated channel noise amplified across the wood")
+            let invalid=StationaryPixels.Perimeter(grid:grid,boundary:HandBoardBoundary(size:9,
+                vertices:[.init(x:-0.5,y:-0.5),.init(x:8.5,y:-0.5),.init(x:8.5,y:8.5),.init(x:-0.5,y:8.5)])!)
+            let failed=unchanged.difference(unchanged,centers:region,footprint:footprint,perimeter:invalid)
+            check(failed.changed && failed.edges?.reason=="geometry","Invalid geometry cannot clear")
             // A visible boundary at 891 lies within the uncertainty
             // margin of the changed tile at 896. Only continuous stationarity
             // on the inner strip distinguishes this from an intrusion.
