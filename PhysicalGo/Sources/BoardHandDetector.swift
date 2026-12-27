@@ -1,5 +1,6 @@
 import Foundation
 import Vision
+import CoreML
 import CoreGraphics
 
 /// A hand pose is an obstruction cue, not evidence that a legal move occurred.
@@ -32,9 +33,20 @@ enum BoardHandDetector {
         }
     }
 
-    private static func request()->VNDetectHumanHandPoseRequest {
+    // Use the same explicit main stage for stream warmup and every
+    // exposure. Multiple concurrent default-stage jobs have stalled
+    // together despite immediate dispatch. Keep Vision's normal device
+    // selection on hardware without a supported GPU. Never retry a
+    // failed inference as a clear result or extend the caller's deadline.
+    static func request()->VNDetectHumanHandPoseRequest {
         let value=VNDetectHumanHandPoseRequest()
         value.maximumHandCount=4
+        if let gpu=(try? value.supportedComputeStageDevices[.main])?.first(where:{
+            if case .gpu = $0 {return true}
+            return false
+        }) {
+            value.setComputeDevice(gpu,for:.main)
+        }
         return value
     }
 

@@ -1,5 +1,7 @@
 import Foundation
 import ImageIO
+import Vision
+import CoreML
 
 @main struct HandStonePipelineTests {
     struct Meta:Decodable {let calibration:BoardCalibration;let referenceCalibration:BoardCalibration;let threshold:Double}
@@ -7,6 +9,17 @@ import ImageIO
         setbuf(stdout,nil)
         var checks=0
         func check(_ ok:Bool,_ text:String) {checks+=1;if !ok {print("FAIL: \(text)")};precondition(ok,text)}
+        let vision=BoardHandDetector.request()
+        check(vision.maximumHandCount==4,"Preserve Vision hand capacity")
+        if try vision.supportedComputeStageDevices[.main]?.contains(where:{
+            if case .gpu = $0 {return true}
+            return false
+        })==true {
+            guard case .gpu? = vision.computeDevice(for:.main) else {
+                preconditionFailure("Supported GPU missing on the Vision main stage")
+            }
+            check(vision !== BoardHandDetector.request(),"Every exposure needs a fresh Vision request")
+        }
         let root=URL(fileURLWithPath:"PhysicalGo/Tests/Fixtures/A18HandOutline")
         let meta=try JSONDecoder().decode(Meta.self,from:Data(contentsOf:root.appendingPathComponent("sample.json")))
         func photo(_ name:String)->CGImage {CGImageSourceCreateImageAtIndex(CGImageSourceCreateWithURL(root.appendingPathComponent(name) as CFURL,nil)!,0,nil)!}
