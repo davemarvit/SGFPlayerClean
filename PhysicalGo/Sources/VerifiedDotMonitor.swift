@@ -106,7 +106,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
         }
         PhysicalLatencyTrace.shared?.record("verified_dot_comparison",fields:[
             "centroidShift":String(scores.centroidShift),"surfaceLuma":String(scores.surfaceLuma),
-            "requiresClearHand":String(scores.requiresClearHand),"sharedEdgeSpan":String(scores.sharedEdgeSpan ?? -1),"coreResult":scores.coreResult,"isolatedChroma":String(scores.isolatedChroma),
+            "requiresClearHand":String(scores.requiresClearHand),"peripheralSpan":String(scores.peripheralSpan ?? -1),"sharedEdgeSpan":String(scores.sharedEdgeSpan ?? -1),"coreResult":scores.coreResult,"isolatedChroma":String(scores.isolatedChroma),
             "sequence":String(current.sequence),"streamEpoch":current.epoch.uuidString,
             "referenceFrame":String(verified.id),"frameID":String(frame.frameID),
             "blueDecision":scores.decision,"changed":String(scores.changed),"isolatedBlue":String(scores.isolatedBlue),
@@ -256,8 +256,9 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             // core reaches this classification. A short one is steady even
             // with a hand elsewhere. A longer one cannot clear a hand.
             var sharedEdgeSpan:Int?
-            var peripheralReview=false
-            var requiresClearHand:Bool { peripheralReview || (sharedEdgeSpan ?? 0)>=Patch.boundarySpan }
+            var peripheralSpan:Int?
+            var peripheralReview:Bool {peripheralSpan != nil}
+            var requiresClearHand:Bool { max(peripheralSpan ?? 0, sharedEdgeSpan ?? 0)>=Patch.boundarySpan }
             var confirmsSteady:Bool {!changed && !requiresClearHand}
             var unsupportedResponse=false
             var contourChanged:Bool {(lostEdges>8 || addedEdges>8) && !confirmedContinuity && !unsupportedResponse}
@@ -553,21 +554,20 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             return channel
         }
         // The square edge map extends beyond the circular target area.
-        // An unsupported corner fragment must not promote a separate,
-        // sub-alarm peripheral tint to an obstruction. This result cannot
-        // supply a steady receipt for a hand. Inspect both actual patches.
-        private func quietCorner(_ other:Patch, light:RGB, sites:[SIMD2<Int>],
+        // Measure separate peripheral tint and unsupported edge only
+        // after the core, proximity, structure and contrast checks pass.
+        private func quietCornerSpan(_ other:Patch, light:RGB, sites:[SIMD2<Int>],
                                  excursions:[(SIMD2<Int>,RGB)], edge:[SIMD2<Int>],
-                                 reference:[SIMD2<Int>])->Bool {
+                                 reference:[SIMD2<Int>])->Int? {
             let alarms=excursions.filter { sites.contains($0.0) }
             guard Self.sharedChannel(sites,excursions:alarms) != nil,
-                  excursions.count<=25,let start=sites.first else {return false}
+                  excursions.count<=25,let start=sites.first else {return nil}
             // All detectable tint must be contiguous, outside the core
             // neighborhood and under half a pitch across.
             var region=[start]
             for (site,_) in excursions {
                 guard site.x*site.x+site.y*site.y>=100,
-                      excursions.allSatisfy({abs(site.x-$0.0.x)<20 && abs(site.y-$0.0.y)<20}) else {return false}
+                      excursions.allSatisfy({abs(site.x-$0.0.x)<20 && abs(site.y-$0.0.y)<20}) else {return nil}
             }
             var i=0
             while i<region.count {
@@ -577,31 +577,42 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                 }
                 i+=1
             }
-            guard region.count==excursions.count else {return false}
+            guard region.count==excursions.count else {return nil}
             var groups=[[Int]]()
             _=Self.peakMissing(edge,reference,continuity:true) {groups.append($0)}
             guard groups.count==1,let group=groups.first,
-                  group.count<2*Self.boundarySpan,!Self.structuralSupport(group,edge) else {return false}
+                  group.count<2*Self.boundarySpan,!Self.structuralSupport(group,edge) else {return nil}
             var strong=0
             for k in group {
                 let x=k%43-21,y=k/43-21
                 guard x*x+y*y>400,
                       group.allSatisfy({abs(k%43-$0%43)<Self.boundarySpan && abs(k/43-$0/43)<Self.boundarySpan}),
-                      region.allSatisfy({abs(x-$0.x)>4 || abs(y-$0.y)>4}) else {return false}
+                      region.allSatisfy({abs(x-$0.x)>4 || abs(y-$0.y)>4}) else {return nil}
                 if abs(edge[k].x)+abs(edge[k].y)>=140 {strong+=1}
                 // A single strong sample is not a boundary. Check for
                 // additional color or luminance changes at the edge itself.
                 var total=RGB.zero
                 for j in y-2...y+2 {for i in x-2...x+2 {
                     let a=rgb(i,j),b=other.rgb(i,j)
-                    guard min(a.x,a.y,a.z)<=185,min(b.x,b.y,b.z)<=185 else {return false}
+                    guard min(a.x,a.y,a.z)<=185,min(b.x,b.y,b.z)<=185 else {return nil}
                     total+=b-a
                 }}
                 let v=total/25-light
                 guard strong<=1,Self.magnitude(v)<22,
-                      abs(0.299*v.x+0.587*v.y+0.114*v.z)<9 else {return false}
+                      abs(0.299*v.x+0.587*v.y+0.114*v.z)<9 else {return nil}
             }
-            return true
+            // The features have been independently bounded. Measure each
+            // in the same normalized units as a shared weak edge. The gap
+            // between disconnected changes contributes no physical extent.
+            func span(_ points:[SIMD2<Int>])->Int {
+                var lo=points[0],hi=lo
+                for p in points.dropFirst() {
+                    lo=SIMD2(min(lo.x,p.x),min(lo.y,p.y))
+                    hi=SIMD2(max(hi.x,p.x),max(hi.y,p.y))
+                }
+                return max(hi.x-lo.x,hi.y-lo.y)
+            }
+            return max(span(region),span(group.map {SIMD2($0%43-21,$0/43-21)}))
         }
         func compare(_ next:Patch)->Scores? {
             guard width==next.width,height==next.height,rect==next.rect else {return nil}
@@ -702,9 +713,9 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                                 edge:edge,reference:reference)
                     }
                     if sharedSpan == nil {
-                        guard source.quietCorner(other,light:added ? -light:light,sites:secondary,
+                        guard let extent=source.quietCornerSpan(other,light:added ? -light:light,sites:secondary,
                                 excursions:excursions,edge:edge,reference:reference) else {return scores}
-                        scores.peripheralReview=true
+                        scores.peripheralSpan=extent
                     }
                 }
                 if scores.missingOld>8 || scores.missingNew>8 {

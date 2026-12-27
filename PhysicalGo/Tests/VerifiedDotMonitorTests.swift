@@ -148,7 +148,7 @@ import CoreGraphics
         }
         let base=patch(),blue=Color(0,0,42)
         // Separate sub-alarm color and a short fragment fully outside
-        // half a pitch require clear Vision, never a steady hand receipt.
+        // half a pitch are measured separately on the same exposure.
         for dx in [-1,1] {for dy in [-1,1] {
             func corner(_ offset:Int=34,_ gain:Int=21)->(Int,Int)->Color {
                 { x,y in
@@ -158,8 +158,14 @@ import CoreGraphics
             let tint=Color(24,0,0)
             let mild=patch(tint,at:4*dx,y:16*dy,sensor:corner())
             for score in [mild.compare(base)!,base.compare(mild)!] {
-                check(!score.changed && score.requiresClearHand && !score.confirmsSteady &&
-                      score.decision=="quietCorner","Corner variation cannot clear a hand")
+                check(!score.changed && !score.requiresClearHand && score.confirmsSteady &&
+                      score.decision=="quietCorner","Two small peripheral changes permit a distant hand")
+            }
+            for span in [8,9,10,11] {
+                var score=base.compare(mild)!
+                score.peripheralSpan=span
+                check(score.requiresClearHand==(span>=10) && score.confirmsSteady==(span<10)
+                      && !score.changed,"Only a substantial peripheral change needs a clear hand")
             }
             for danger in [patch(tint,at:4*dx,y:16*dy,spot:false,sensor:corner()),
                            patch(tint,at:4*dx,y:16*dy,shift:3,cut:9,sensor:corner()),
