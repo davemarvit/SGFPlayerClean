@@ -717,6 +717,21 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                 guard local<38,scores.broad<9,noise<8,scores.ambient<12 else {return scores}
                 scores.missingOld=Self.peakMissing(before,after,continuity:true)
                 scores.missingNew=Self.peakMissing(after,before,continuity:true)
+                // Finalize the edge verdict before combining signals. A
+                // directed match at lower contrast resolves the raw alarm.
+                // A single compact peripheral sub-alarm tint then carries
+                // exactly the same weight as on a frame without that alarm.
+                if scores.missingOld<=8 && scores.missingNew<=8 {
+                    if !secondary.isEmpty {
+                        let alarms=excursions.filter {secondary.contains($0.0)}
+                        guard excursions.count<=25,
+                              excursions.allSatisfy({$0.0.x*$0.0.x+$0.0.y*$0.0.y>=100}),
+                              Self.sharedChannel(secondary,excursions:alarms) != nil else {return scores}
+                    }
+                    scores.confirmedContinuity=true
+                    scores.decision="continuousEdges"
+                    return scores
+                }
                 var sharedSpan:Int?
                 if !secondary.isEmpty {
                     guard peakLuma<9,(scores.lostEdges>8) != (scores.addedEdges>8) else {return scores}
@@ -733,17 +748,12 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                         scores.peripheralSpan=extent
                     }
                 }
-                if scores.missingOld>8 || scores.missingNew>8 {
-                    scores.supportedOld=Self.peakMissing(before,after,continuity:true,supported:true)
-                    scores.supportedNew=Self.peakMissing(after,before,continuity:true,supported:true)
-                    guard scores.supportedOld<=8 && scores.supportedNew<=8 else {return scores}
-                    scores.unsupportedResponse=true
-                    scores.sharedEdgeSpan=sharedSpan
-                    scores.decision=scores.peripheralReview ? "quietCorner":(sharedSpan == nil ? "unsupportedEdges":"sharedWeakEdge")
-                } else {
-                    scores.confirmedContinuity=true
-                    scores.decision="continuousEdges"
-                }
+                scores.supportedOld=Self.peakMissing(before,after,continuity:true,supported:true)
+                scores.supportedNew=Self.peakMissing(after,before,continuity:true,supported:true)
+                guard scores.supportedOld<=8 && scores.supportedNew<=8 else {return scores}
+                scores.unsupportedResponse=true
+                scores.sharedEdgeSpan=sharedSpan
+                scores.decision=scores.peripheralReview ? "quietCorner":(sharedSpan == nil ? "unsupportedEdges":"sharedWeakEdge")
             }
             else if scores.broad>=9 {scores.decision="broad"}
             else if noise>=8 {scores.decision="noise"}

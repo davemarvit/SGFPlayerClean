@@ -279,6 +279,21 @@ import CoreGraphics
         }
         check(!base.compare(patch(Color(23,0,0),at:12,y:6))!.changed,
               "Secondary red evidence alone is not a veto")
+        // Contrast review and a separate sub-alarm tint must commute.
+        // A real contour or a missing spot still stops without a hand.
+        for direction in [-1,1] {
+            let faint=patch(Color(repeating:16),at:-12*direction,y:6)
+            let high=patch(Color(23,0,0),at:12*direction,y:6,sensor:{i,j in
+                abs(i+12*direction)<=2 && abs(j-6)<=2 ? Color(repeating:35):.zero
+            })
+            for s in [high.compare(faint)!,faint.compare(high)!] {
+                check(s.confirmedContinuity && !s.changed && s.confirmsSteady,
+                      "A resolved edge cannot promote a peripheral tint")
+            }
+            check(high.compare(base)!.changed && base.compare(high)!.changed,
+                  "Unresolved contour remains independent")
+            check(high.compare(patch(spot:false))!.changed,"Missing dot remains independent")
+        }
         // A new low-contrast contour below the historical RGB trigger.
         // Mirrors, both polarities and different places across the patch.
         for x in [-14,0,14] {for y in [-14,0,14] where x != 0 || y != 0 {
