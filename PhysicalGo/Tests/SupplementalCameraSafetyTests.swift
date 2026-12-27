@@ -221,7 +221,7 @@ import ImageIO
                 data.withUnsafeMutableBytes { buffer in
                     let a=buffer.bindMemory(to:UInt8.self)
                     for y in row..<row+10 {for x in 320...1500 {
-                        let value=variable && x%6==0 ? 29:level
+                        let value=variable && x%11==0 ? 29:level
                         for channel in 0...2 {a[(y*1920+x)*4+channel]=UInt8(127+value)}
                     }}
                 }

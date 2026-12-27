@@ -123,7 +123,7 @@ extension StationaryPixels {
         var supported=Set<Int>(),loss=false,addition=false
         for k in tiles.indices {
             let t=tiles[k]
-            result.reference+=t.old;result.lost+=t.missing;result.added+=t.added;result.exteriorMatches+=t.exterior;onBoard+=t.onBoard;exterior+=t.exterior
+            result.reference+=t.old;result.lost+=t.missing;result.added+=t.added;result.exteriorMatches+=t.exterior
             guard k>=columns,k%columns>0 else {continue}
             var box=t
             box.merge(tiles[k-1]);box.merge(tiles[k-columns]);box.merge(tiles[k-columns-1])
