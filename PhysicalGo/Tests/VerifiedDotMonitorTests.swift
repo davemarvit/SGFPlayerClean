@@ -242,6 +242,19 @@ import CoreGraphics
                 }
             }
         }
+        // More than 26 dim blue responses arrive before a material band
+        // in scan order. The compact-pattern shortlist cannot bound it.
+        for sign in [-1,1] {
+            let band=patch(sensor:{ x,y in
+                if (-17 ... -9).contains(y) && abs(x)<=13 {return Color(0,0,sign*20)}
+                if (10...14).contains(y) && abs(x)<=7 {return Color(0,0,sign*42)}
+                return .zero
+            })
+            for score in [base.compare(band)!,band.compare(base)!] {
+                check(score.weakSurfaceSpan==12 && score.requiresClearHand && !score.independentStop,
+                      "Review the full band even after many earlier weak samples")
+            }
+        }
         for value in [38,42,51,52] {
             var score=M.Patch.Scores(local:Float(value),broad:3,noise:4)
             score.coreResult="steady"

@@ -666,6 +666,9 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             var crossings=[SIMD2<Int>]()
             var firstColor=RGB.zero,consistentColor=true
             var secondary=[SIMD2<Int>]()
+            // All sites count for spatial extent. Only the legacy compact
+            // pattern classifier below may use a truncated shortlist.
+            var surfaceSites=[SIMD2<Int>]()
             var peakLuma:Float=0
             var excursions=[(SIMD2<Int>,RGB)]()
             var channelAlarm=false
@@ -693,6 +696,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                     }
                     // Retain independent red/green alarms elsewhere. A
                     // material color change can be explained only locally.
+                    if change>=22 {surfaceSites.append(SIMD2(x,y))}
                     if change>=38 || max(abs(residual.x),abs(residual.y))>=22 {
                         secondary.append(SIMD2(x,y))
                     }
@@ -751,7 +755,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                 // Measure connected windows at the existing secondary
                 // threshold in every channel. Empty space between unrelated
                 // responses never contributes to the span of either one.
-                var remaining=excursions.compactMap { Self.magnitude($0.1)>=22 ? $0.0:nil }
+                var remaining=surfaceSites
                 while let first=remaining.popLast(),extent<Self.boundarySpan {
                     var group=[first],index=0
                     while index<group.count {
