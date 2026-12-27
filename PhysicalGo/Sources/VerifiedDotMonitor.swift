@@ -101,7 +101,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
               let scores=base.patch.compare(patch) else {return nil}
         // The optional recorder receives only the already sampled pair. No
         // compression or file access on the camera or guidance queues.
-        if scores.changed || scores.isolatedChroma || scores.sharedEdgeSpan != nil {
+        if scores.changed || scores.isolatedChroma || scores.peripheralReview || scores.sharedEdgeSpan != nil {
             Self.saveComparison(base, sample, scope:current, scores:scores)
         }
         PhysicalLatencyTrace.shared?.record("verified_dot_comparison",fields:[
@@ -256,7 +256,8 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             // core reaches this classification. A short one is steady even
             // with a hand elsewhere. A longer one cannot clear a hand.
             var sharedEdgeSpan:Int?
-            var requiresClearHand:Bool { (sharedEdgeSpan ?? 0)>=Patch.boundarySpan }
+            var peripheralReview=false
+            var requiresClearHand:Bool { peripheralReview || (sharedEdgeSpan ?? 0)>=Patch.boundarySpan }
             var confirmsSteady:Bool {!changed && !requiresClearHand}
             var unsupportedResponse=false
             var contourChanged:Bool {(lostEdges>8 || addedEdges>8) && !confirmedContinuity && !unsupportedResponse}
@@ -551,6 +552,57 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             }
             return channel
         }
+        // The square edge map extends beyond the circular target area.
+        // An unsupported corner fragment must not promote a separate,
+        // sub-alarm peripheral tint to an obstruction. This result cannot
+        // supply a steady receipt for a hand. Inspect both actual patches.
+        private func quietCorner(_ other:Patch, light:RGB, sites:[SIMD2<Int>],
+                                 excursions:[(SIMD2<Int>,RGB)], edge:[SIMD2<Int>],
+                                 reference:[SIMD2<Int>])->Bool {
+            let alarms=excursions.filter { sites.contains($0.0) }
+            guard Self.sharedChannel(sites,excursions:alarms) != nil,
+                  excursions.count<=25,let start=sites.first else {return false}
+            // All detectable tint must be contiguous, outside the core
+            // neighborhood and under half a pitch across.
+            var region=[start]
+            for (site,_) in excursions {
+                guard site.x*site.x+site.y*site.y>=100,
+                      excursions.allSatisfy({abs(site.x-$0.0.x)<20 && abs(site.y-$0.0.y)<20}) else {return false}
+            }
+            var i=0
+            while i<region.count {
+                let p=region[i]
+                for (q,_) in excursions where abs(q.x-p.x)<=2 && abs(q.y-p.y)<=2 && !region.contains(q) {
+                    region.append(q)
+                }
+                i+=1
+            }
+            guard region.count==excursions.count else {return false}
+            var groups=[[Int]]()
+            _=Self.peakMissing(edge,reference,continuity:true) {groups.append($0)}
+            guard groups.count==1,let group=groups.first,
+                  group.count<2*Self.boundarySpan,!Self.structuralSupport(group,edge) else {return false}
+            var strong=0
+            for k in group {
+                let x=k%43-21,y=k/43-21
+                guard x*x+y*y>400,
+                      group.allSatisfy({abs(k%43-$0%43)<Self.boundarySpan && abs(k/43-$0/43)<Self.boundarySpan}),
+                      region.allSatisfy({abs(x-$0.x)>4 || abs(y-$0.y)>4}) else {return false}
+                if abs(edge[k].x)+abs(edge[k].y)>=140 {strong+=1}
+                // A single strong sample is not a boundary. Check for
+                // additional color or luminance changes at the edge itself.
+                var total=RGB.zero
+                for j in y-2...y+2 {for i in x-2...x+2 {
+                    let a=rgb(i,j),b=other.rgb(i,j)
+                    guard min(a.x,a.y,a.z)<=185,min(b.x,b.y,b.z)<=185 else {return false}
+                    total+=b-a
+                }}
+                let v=total/25-light
+                guard strong<=1,Self.magnitude(v)<22,
+                      abs(0.299*v.x+0.587*v.y+0.114*v.z)<9 else {return false}
+            }
+            return true
+        }
         func compare(_ next:Patch)->Scores? {
             guard width==next.width,height==next.height,rect==next.rect else {return nil}
             // Estimate ambient RGB drift and noise away from the intersection.
@@ -641,13 +693,19 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                 scores.missingNew=Self.peakMissing(after,before,continuity:true)
                 var sharedSpan:Int?
                 if !secondary.isEmpty {
-                    guard peakLuma<9,(scores.lostEdges>8) != (scores.addedEdges>8),
-                          let channel=Self.sharedChannel(secondary,excursions:excursions) else {return scores}
+                    guard peakLuma<9,(scores.lostEdges>8) != (scores.addedEdges>8) else {return scores}
                     let added=scores.addedEdges>8
-                    let source=added ? next:self
-                    sharedSpan=source.sharedWeakEdgeSpan(added ? self:next,sites:secondary,channel:channel,
-                            edge:added ? after:before,reference:added ? before:after)
-                    guard sharedSpan != nil else {return scores}
+                    let source=added ? next:self,other=added ? self:next
+                    let edge=added ? after:before,reference=added ? before:after
+                    if let channel=Self.sharedChannel(secondary,excursions:excursions) {
+                        sharedSpan=source.sharedWeakEdgeSpan(other,sites:secondary,channel:channel,
+                                edge:edge,reference:reference)
+                    }
+                    if sharedSpan == nil {
+                        guard source.quietCorner(other,light:added ? -light:light,sites:secondary,
+                                excursions:excursions,edge:edge,reference:reference) else {return scores}
+                        scores.peripheralReview=true
+                    }
                 }
                 if scores.missingOld>8 || scores.missingNew>8 {
                     scores.supportedOld=Self.peakMissing(before,after,continuity:true,supported:true)
@@ -655,7 +713,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                     guard scores.supportedOld<=8 && scores.supportedNew<=8 else {return scores}
                     scores.unsupportedResponse=true
                     scores.sharedEdgeSpan=sharedSpan
-                    scores.decision=sharedSpan == nil ? "unsupportedEdges":"sharedWeakEdge"
+                    scores.decision=scores.peripheralReview ? "quietCorner":(sharedSpan == nil ? "unsupportedEdges":"sharedWeakEdge")
                 } else {
                     scores.confirmedContinuity=true
                     scores.decision="continuousEdges"

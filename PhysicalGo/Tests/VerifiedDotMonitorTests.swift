@@ -147,6 +147,30 @@ import CoreGraphics
             return M.Patch(im,calibration:grid,target:target)!
         }
         let base=patch(),blue=Color(0,0,42)
+        // Separate sub-alarm color and a short fragment fully outside
+        // half a pitch require clear Vision, never a steady hand receipt.
+        for dx in [-1,1] {for dy in [-1,1] {
+            func corner(_ offset:Int=34,_ gain:Int=21)->(Int,Int)->Color {
+                { x,y in
+                    dx*x+dy*y==offset && abs(x)<25 && abs(y)<25 ? Color(repeating:gain):.zero
+                }
+            }
+            let tint=Color(24,0,0)
+            let mild=patch(tint,at:4*dx,y:16*dy,sensor:corner())
+            for score in [mild.compare(base)!,base.compare(mild)!] {
+                check(!score.changed && score.requiresClearHand && !score.confirmsSteady &&
+                      score.decision=="quietCorner","Corner variation cannot clear a hand")
+            }
+            for danger in [patch(tint,at:4*dx,y:16*dy,spot:false,sensor:corner()),
+                           patch(tint,at:4*dx,y:16*dy,shift:3,cut:9,sensor:corner()),
+                           patch(tint,at:4*dx,y:16*dy,sensor:corner(28)),
+                           patch(tint,at:4*dx,y:16*dy,sensor:corner(34,40)),
+                           patch(tint,at:6*dx,y:0,sensor:corner()),
+                           patch(Color(42,0,0),at:4*dx,y:16*dy,sensor:corner())] {
+                check(danger.compare(base)!.changed && base.compare(danger)!.changed,
+                      "Disturbed core, near or strong change must stop")
+            }
+        }}
         // Two bands produce a weak edge and one secondary red excursion.
         // The same samples must explain both, regardless of position or order.
         func bands(_ x:Int,_ y:Int,vertical:Bool=false,sign:Int=1)->(Int,Int)->Color {
