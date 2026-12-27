@@ -612,7 +612,22 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                 }
                 return max(hi.x-lo.x,hi.y-lo.y)
             }
-            return max(span(region),span(group.map {SIMD2($0%43-21,$0/43-21)}))
+            // The RMS floor also picks up neighboring tint of another
+            // color. Count each channel and polarity separately for extent.
+            // A tie belongs to both. Preserve the combined envelope above,
+            // and keep the entire span of any coherent response, even when
+            // its strongest sites are disconnected in this sample.
+            var extent=span(group.map {SIMD2($0%43-21,$0/43-21)})
+            for channel in 0..<3 {
+                for sign:Float in [-1,1] {
+                    var sites=[SIMD2<Int>]()
+                    for (point,delta) in excursions where sign*delta[channel]==Self.magnitude(delta) {
+                        sites.append(point)
+                    }
+                    if !sites.isEmpty {extent=max(extent,span(sites))}
+                }
+            }
+            return extent
         }
         func compare(_ next:Patch)->Scores? {
             guard width==next.width,height==next.height,rect==next.rect else {return nil}
