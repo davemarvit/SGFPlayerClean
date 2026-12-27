@@ -1149,7 +1149,7 @@ final class CameraAnalysisPipeline {
                         fields:input.traceFields.merging(["reason":e.reason,"anchor":String(fixed.frameID)],
                             uniquingKeysWith:{$1}),
                         metrics:["reference":Double(e.reference),"lost":Double(e.lost),"added":Double(e.added),
-                            "exteriorMatches":Double(e.exteriorMatches),"peakLossPercent":Double(e.maxLoss),"peakAddedPercent":Double(e.maxAddition),
+                            "alignedRimWindows":Double(e.alignedRimWindows),"peakLossPercent":Double(e.maxLoss),"peakAddedPercent":Double(e.maxAddition),
                             "x":Double(region.x),"y":Double(region.y),"mean":region.mean])
                 }
                 if !verdict.stable || verdict.directScore?.outside != nil || verdict.directScore?.perimeter != nil || CameraStageTiming.enabled {
