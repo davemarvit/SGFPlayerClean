@@ -12,6 +12,60 @@ import ImageIO
             checks+=1
             if !condition() {print("FAIL \(checks): \(message)");preconditionFailure(message)}
         }
+        // Park diagnostics and the detector separately. A diagnostic cannot
+        // hold a safety slot. A still-running detector must hold its own.
+        do {
+            let logging=DispatchSemaphore(value:0),resume=DispatchSemaphore(value:0)
+            var lines=[Data]()
+            let trace=PhysicalLatencyTrace(capacity:8) { data in
+                if lines.isEmpty {logging.signal();_ = resume.wait(timeout:.now()+3)}
+                lines.append(data)
+            }
+            var why:CameraAnalysisPipeline.AnalysisUnavailable?
+            let slot=DispatchSemaphore(value:0)
+            let now=ProcessInfo.processInfo.systemUptime
+            let work=CameraAnalysisPipeline.PoseWork<Int>(slot:slot,
+                fields:["frameID":"42","streamEpoch":"fixture"],route:"image",launch:now,trace:trace) { 7 }
+            check(logging.wait(timeout:.now()+2) == .success,"Missing detector completion")
+            check(slot.wait(timeout:.now()) == .success,"Diagnostics kept a detector slot")
+            check(work.collect(until:.now(),validBefore:now+1,unavailable:&why)?.0==7 && why==nil,
+                  "Diagnostics kept the result")
+            resume.signal()
+            check(trace.waitForTesting() && lines.count==2,"Incomplete pose trace")
+            let events=try lines.map {try JSONSerialization.jsonObject(with:$0) as! [String:Any]}
+            let names=events.map {$0["event"] as! String}
+            check(names==["camera_pose_analysis","camera_pose_collection"],"Missing paired timing")
+            let run=events[0]["metrics"] as! [String:Double],wait=events[1]["metrics"] as! [String:Double]
+            check(run["launchUptime"]==wait["launchUptime"] && run["finishUptime"]==wait["finishUptime"],
+                  "Collection matched the wrong detector")
+            check(run["dispatchSeconds"]!>=0 && run["durationSeconds"]!>=0 &&
+                  run["threadCPUSeconds"]!>=0 && wait["waitSeconds"]!>=0,"Invalid stage timing")
+
+            let began=DispatchSemaphore(value:0),release=DispatchSemaphore(value:0)
+            let late=CameraAnalysisPipeline.PoseWork<Int>(slot:slot,fields:["frameID":"43"],
+                route:"early",launch:ProcessInfo.processInfo.systemUptime,trace:trace) {
+                began.signal();_ = release.wait(timeout:.now()+3);return 8
+            }
+            check(began.wait(timeout:.now()+2) == .success,"Detector did not begin")
+            check(late.collect(until:.now(),validBefore:now+1,unavailable:&why)==nil &&
+                  why == .poseTimeout,"Stalled detector supplied a result")
+            check(slot.wait(timeout:.now()) == .timedOut,"Stalled detector lost slot")
+            check(trace.waitForTesting() && lines.count==3,"Missing timeout observation")
+            let miss=try JSONSerialization.jsonObject(with:lines[2]) as! [String:Any]
+            check((miss["metrics"] as! [String:Double])["finishUptime"]==nil,"Timeout read worker state")
+            release.signal()
+            check(slot.wait(timeout:.now()+2) == .success,"Completed late detector leaked slot")
+
+            let queue=DispatchQueue(label:"test.pose.expired")
+            queue.suspend()
+            let expired=CameraAnalysisPipeline.PoseWork<Int>(slot:slot,fields:[:],route:"early",
+                launch:now,deadline:now,trace:nil,queue:queue) {preconditionFailure("Expired job ran")}
+            queue.resume()
+            check(slot.wait(timeout:.now()+2) == .success,"Expired job leaked slot")
+            check(expired.collect(until:.now(),validBefore:now+1,unavailable:&why)?.0==nil,
+                  "Expired job supplied a result")
+        }
+
         // A color-managed camera render may have a larger backing allocation.
         // Every visible row still has exactly 1,920 tightly packed BGRA pixels.
         do {
