@@ -211,7 +211,7 @@ final class PhysicalGuidanceCoordinator {
         case let .dotChanged(change):
             if change.scope==dotScope,change.proof==dotProof,change.frame.streamEpoch==streamEpoch,
                change.frame.frameID>change.proof.id,change.frame.capturedAtUptime>change.proof.capturedAt,
-               (0..<0.2).contains(clockNow-change.frame.capturedAtUptime),change.scores.changed {
+               (0..<0.2).contains(clockNow-change.frame.capturedAtUptime),change.scores.independentStop {
                 if input.tracing {
                     effects.append(.trace("verified_dot_changed",fields:[
                         "sequence":String(sequence),"streamEpoch":streamEpoch.uuidString,

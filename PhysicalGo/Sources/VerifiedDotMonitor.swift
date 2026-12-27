@@ -106,10 +106,10 @@ final class VerifiedDotMonitor: @unchecked Sendable {
         }
         PhysicalLatencyTrace.shared?.record("verified_dot_comparison",fields:[
             "centroidShift":String(scores.centroidShift),"surfaceLuma":String(scores.surfaceLuma),
-            "requiresClearHand":String(scores.requiresClearHand),"peripheralSpan":String(scores.peripheralSpan ?? -1),"sharedEdgeSpan":String(scores.sharedEdgeSpan ?? -1),"coreResult":scores.coreResult,"isolatedChroma":String(scores.isolatedChroma),
+            "requiresClearHand":String(scores.requiresClearHand),"weakSurfaceSpan":String(scores.weakSurfaceSpan ?? -1),"peripheralSpan":String(scores.peripheralSpan ?? -1),"sharedEdgeSpan":String(scores.sharedEdgeSpan ?? -1),"coreResult":scores.coreResult,"isolatedChroma":String(scores.isolatedChroma),
             "sequence":String(current.sequence),"streamEpoch":current.epoch.uuidString,
             "referenceFrame":String(verified.id),"frameID":String(frame.frameID),
-            "blueDecision":scores.decision,"changed":String(scores.changed),"isolatedBlue":String(scores.isolatedBlue),
+            "blueDecision":scores.decision,"changed":String(scores.independentStop),"changeSignal":String(scores.changed),"isolatedBlue":String(scores.isolatedBlue),
             "edgePolicy":"outlineOrBoundary","supportedOld":String(scores.supportedOld),
             "supportedNew":String(scores.supportedNew),"missingOld":String(scores.missingOld),
             "missingNew":String(scores.missingNew),"lostEdges":String(scores.lostEdges),
@@ -134,7 +134,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             }
             lock.unlock()
         }
-        guard scores.changed else {return nil}
+        guard scores.independentStop else {return nil}
         return Change(scope:current,proof:verified,frame:frame,scores:scores)
     }
 
@@ -165,7 +165,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
         guard savePairs,pairSlot.wait(timeout:.now()) == .success else{return}
         pairWriter.async {
             defer {pairSlot.signal()}
-            guard scores.changed ? savedStops<8 : savedSteady<8 else{return}
+            guard scores.independentStop ? savedStops<8 : savedSteady<8 else{return}
             let directory=CaptureFolders.root.appendingPathComponent("Calibration",isDirectory:true)
             let name="DotPair-\(scope.epoch.uuidString)-\(scope.sequence)-\(a.frame.frameID)-\(b.frame.frameID).json"
             do {
@@ -174,13 +174,13 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                     "epoch":scope.epoch.uuidString,"sequence":scope.sequence,"reference":a.frame.frameID,
                     "current":b.frame.frameID,"referenceTime":a.frame.capturedAtUptime,"currentTime":b.frame.capturedAtUptime,
                     "old":Data(a.patch.bytes).base64EncodedString(),"new":Data(b.patch.bytes).base64EncodedString(),
-                    "changed":scores.changed,"reason":scores.decision,"core":scores.coreResult,
+                    "changed":scores.independentStop,"changeSignal":scores.changed,"reason":scores.decision,"core":scores.coreResult,
                     "centroidShift":scores.centroidShift,"surfaceLuma":scores.surfaceLuma,
                     "peakX":scores.peakX,"peakY":scores.peakY,
                     "lostEdges":scores.lostEdges,"addedEdges":scores.addedEdges]
                 let data=try JSONSerialization.data(withJSONObject:entry,options:[.sortedKeys])
                 try data.write(to:directory.appendingPathComponent(name),options:.withoutOverwriting)
-                if scores.changed {savedStops+=1} else {savedSteady+=1}
+                if scores.independentStop {savedStops+=1} else {savedSteady+=1}
             } catch {
                 PhysicalLatencyTrace.shared?.record("dot_pair_write_failed")
             }
@@ -258,8 +258,22 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             var sharedEdgeSpan:Int?
             var peripheralSpan:Int?
             var peripheralReview:Bool {peripheralSpan != nil}
-            var requiresClearHand:Bool { max(peripheralSpan ?? 0, sharedEdgeSpan ?? 0)>=Patch.boundarySpan }
-            var confirmsSteady:Bool {!changed && !requiresClearHand}
+            // A measured difference is distinct from an independent veto.
+            // A nil span means the complete weak-surface review did not
+            // pass. Never infer harmless variation from missing evidence.
+            var weakSurfaceSpan:Int?
+            var independentStop:Bool {
+                guard changed else {return false}
+                return weakSurfaceSpan == nil || coreResult != "steady" ||
+                    max(supportedOld,supportedNew)>8 || local>=38 ||
+                    broad>=9 || noise>=8 || ambient>=12
+            }
+            var requiresClearHand:Bool {
+                guard !independentStop else {return false}
+                let extent=changed ? (weakSurfaceSpan ?? 0):max(peripheralSpan ?? 0,sharedEdgeSpan ?? 0)
+                return extent>=Patch.boundarySpan
+            }
+            var confirmsSteady:Bool {!independentStop && !requiresClearHand}
             var unsupportedResponse=false
             var contourChanged:Bool {(lostEdges>8 || addedEdges>8) && !confirmedContinuity && !unsupportedResponse}
             var isolatedChroma=false
@@ -717,6 +731,39 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                 guard local<38,scores.broad<9,noise<8,scores.ambient<12 else {return scores}
                 scores.missingOld=Self.peakMissing(before,after,continuity:true)
                 scores.missingNew=Self.peakMissing(after,before,continuity:true)
+                // An unsupported edge and sub-alarm color are never
+                // independent evidence of an obstruction. Subsequent
+                // pattern tests can further establish that a hand elsewhere
+                // can be tolerated on this very exposure.
+                var extent=0
+                func measure(_ group:[Int]) {
+                    var left=43,right=0,top=43,bottom=0
+                    for k in group {
+                        left=min(left,k%43);right=max(right,k%43)
+                        top=min(top,k/43);bottom=max(bottom,k/43)
+                    }
+                    extent=max(extent,max(right-left,bottom-top))
+                }
+                scores.supportedOld=Self.peakMissing(before,after,continuity:true,supported:true,component:measure)
+                scores.supportedNew=Self.peakMissing(after,before,continuity:true,supported:true,component:measure)
+                guard scores.supportedOld<=8 && scores.supportedNew<=8 else {return scores}
+                // Only connected, above-review-level color sites can add
+                // extent. Neither a gap nor an unrelated edge adds size.
+                var remaining=secondary
+                while let first=remaining.popLast(),extent<Self.boundarySpan {
+                    var group=[first],index=0
+                    while index<group.count {
+                        let point=group[index]
+                        remaining.removeAll { other in
+                            guard abs(other.x-point.x)<=2 && abs(other.y-point.y)<=2 else {return false}
+                            group.append(other)
+                            return true
+                        }
+                        index+=1
+                    }
+                    measure(group.map {($0.y+21)*43+$0.x+21})
+                }
+                scores.weakSurfaceSpan=extent
                 // Finalize the edge verdict before combining signals. A
                 // directed match at lower contrast resolves the raw alarm.
                 // A single compact peripheral sub-alarm tint then carries
@@ -748,9 +795,6 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                         scores.peripheralSpan=extent
                     }
                 }
-                scores.supportedOld=Self.peakMissing(before,after,continuity:true,supported:true)
-                scores.supportedNew=Self.peakMissing(after,before,continuity:true,supported:true)
-                guard scores.supportedOld<=8 && scores.supportedNew<=8 else {return scores}
                 scores.unsupportedResponse=true
                 scores.sharedEdgeSpan=sharedSpan
                 scores.decision=scores.peripheralReview ? "quietCorner":(sharedSpan == nil ? "unsupportedEdges":"sharedWeakEdge")

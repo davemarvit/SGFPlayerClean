@@ -244,6 +244,22 @@ import CoreGraphics
             check(observe(reference,4)==nil && hasReceipt(4),"A fresh steady frame can qualify again")
             check(observe(cameraImage(patch(spot:false)),5) != nil,"Lost spot stops without a hand")
         }}
+        // A weak surface signal still invalidates hand clearance, but is
+        // never a standalone stop, including an unrecognized combination.
+        for n in [9,12,32,64] {
+            var weak=M.Patch.Scores(local:25,broad:4,noise:5)
+            weak.lostEdges=n
+            weak.coreResult="steady"
+            check(weak.independentStop,"Unreviewed evidence cannot clear the view")
+            weak.weakSurfaceSpan=10
+            check(weak.changed && !weak.independentStop && weak.requiresClearHand && !weak.confirmsSteady,
+                  "Weak secondary evidence requires same-frame hand")
+            weak.supportedNew=9
+            check(weak.independentStop,"A supported contour remains independent")
+            weak.supportedNew=0
+            weak.coreResult="weakCore"
+            check(weak.independentStop,"No direct core proof")
+        }
         // A flat red offset must not excuse a green edge, even if
         // the offset itself takes the connected sample count from 8 to 10.
         for green in [16,18] {
@@ -262,6 +278,8 @@ import CoreGraphics
             for s in [base.compare(faint)!,faint.compare(base)!] {
                 check(s.local<38 && s.maxRG>=22 && s.changed && s.coreResult=="steady",
                       "Another faint patch must veto a shared explanation")
+                check(!s.independentStop && !s.requiresClearHand && s.confirmsSteady,
+                      "Small fluctuations have no effect with or without a hand")
             }
         }
         let separate=patch(Color(23,0,0),at:-12,y:6,sensor:shared)
