@@ -292,6 +292,24 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             var changed:Bool {contourChanged || broad>=max(25,noise*4) || (local>=max(38,noise*5) && !isolatedChroma)}
         }
 
+        // Compare the existing bright return at its fixed location with all
+        // eight one-sample offsets. The two energies are invariant under
+        // translation with zero padding, so maximum dot product is exactly
+        // minimum squared error. Integer samples keep ties symmetric.
+        private static func registeredCore(_ support:[Int:Int32],_ next:[Int:Int32])->Bool {
+            func correlation(_ offset:Int)->Int32 {
+                var sum:Int32=0
+                for (k,w) in support {sum += w*(next[k+offset] ?? 0)}
+                return sum
+            }
+            let fixed=correlation(0)
+            guard fixed>0 else {return false}
+            for dy in -1...1 {for dx in -1...1 where dx != 0 || dy != 0 {
+                if correlation(dy*side+dx)>=fixed {return false}
+            }}
+            return true
+        }
+
         // This is a veto check on an already verified lit pair, never a way
         // to find a target. Only a strong, compact white core in BOTH crops
         // can explain a remote color fluctuation. Dim and colored returns
@@ -319,7 +337,24 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             scores.centroidShift=sqrt(square(old-new))
             if contact {scores.decision="coreContact";return false}
             scores.decision="corePosition"
-            guard square(old)<=144,square(new)<=144,square(old-new)<=0.25 else {return false}
+            let displacement=square(old-new)
+            guard square(old)<=144,square(new)<=144,displacement<1 else {return false}
+            // A weak change elsewhere can trigger this review even if the
+            // dot itself would have passed. A brightness-weighted center
+            // can move between samples without moving the bright footprint.
+            // Resolve only sub-sample ambiguity with positive spatial evidence.
+            if displacement>0.25 {
+                var first=[Int:Int32](),second=[Int:Int32]()
+                for p in points {
+                    // Reject a lost or newly exposed strong return, including
+                    // an isolated peak. Keep the existing center support floor.
+                    guard abs(p.u-p.v)<35 else {return false}
+                    let k=Int(p.pt.y)*Self.side+Int(p.pt.x)
+                    if p.u>0 {first[k]=Int32(p.u)}
+                    if p.v>0 {second[k]=Int32(p.v)}
+                }
+                guard Self.registeredCore(first,second) else {return false}
+            }
             // Keep the two overlap statistics solely for replay. Neither
             // the footprint intersection nor its normalization gates light.
             scores.overlap=shared/max(a.z,b.z)

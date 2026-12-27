@@ -217,6 +217,51 @@ import CoreGraphics
                 space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:.init(rawValue:CGImageAlphaInfo.premultipliedLast.rawValue),
                 provider:CGDataProvider(data:Data(data) as CFData)!,decode:nil,shouldInterpolate:false,intent:.defaultIntent)!
         }
+        // Opposite brightness gradients can move a weighted center without
+        // moving the return. Combine with several unrelated surface signals.
+        for axis in [0,1] {for gain in [18,22,26] {
+            func lit(_ delta:Color, _ side:Int, _ extra:Bool=false)->M.Patch {
+                patch(delta,at:12,y:6,sensor:{ x,y in
+                    if x*x+y*y<=16 && side*(axis==0 ? x:y)>0 {return Color(repeating:-gain)}
+                    if extra && abs(x+12)<=2 && abs(y+6)<=2 {return Color(0,0,-41)}
+                    return .zero
+                })
+            }
+            let a=lit(.zero,1)
+            for tint in [Color(0,0,42),Color(-42,0,0),Color(-42,43,-42)] {
+                let b=lit(tint,-1,true)
+                for reverse in [false,true] {
+                    let u=reverse ? b:a,v=reverse ? a:b
+                    let score=u.compare(v)!
+                    check(score.centroidShift>0.5 && score.centroidShift<1 &&
+                          score.confirmsSteady && score.coreResult=="steady",
+                          "Brightness shifts and small mixed colors must stay steady")
+                    let m=M(enabled:true,localHold:true)
+                    let scope=M.Scope(target:target,sequence:7,epoch:epoch,context:"board")
+                    m.configure(scope,proof:nil)
+                    for id in UInt64(1)...3 {
+                        let change=m.observe(cameraImage(id==3 ? v:u),frame:frame(id),context:"board",calibration:grid)
+                        check(change==nil,"Combined variation issued a stop")
+                        if id==1 {m.configure(scope,proof:.init(id:1,capturedAt:frame(1).capturedAtUptime))}
+                    }
+                    m.configure(scope,proof:.init(id:2,capturedAt:frame(2).capturedAtUptime))
+                    let receipt=m.receipt(frame:frame(3),context:"board",now:frame(3).capturedAtUptime+0.05)
+                    check(receipt?.referenceFrame==2,"Lost same-frame hand proof at reference rollover")
+                }
+            }
+            // A hard green step on this flat fixture really does introduce
+            // a complete high-contrast outline. Preserve that separate veto.
+            let outline=lit(Color(0,43,0),-1,true)
+            for z in [a.compare(outline)!,outline.compare(a)!] {
+                check(z.coreResult=="steady" && max(z.supportedNew,z.supportedOld)>8 &&
+                      z.independentStop,"A registered dot cannot clear a supported obstruction")
+            }
+            for hazard in [patch(blue,shift:1,cut:10),patch(blue,cut:2),patch(blue,spot:false),
+                           patch(blue,extra:true),patch(blue,shift:3,cut:10)] {
+                check(a.compare(hazard)!.independentStop && hazard.compare(a)!.independentStop,
+                      "Real displacement or lost return with a color change")
+            }
+        }}
         // A second tint changes the diagnostic label but cannot veto
         // a directly steady cue. Exercise both directions and the actual
         // receipt used to keep a hand elsewhere from interrupting it.
