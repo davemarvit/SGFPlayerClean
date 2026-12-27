@@ -217,6 +217,44 @@ import CoreGraphics
                 space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:.init(rawValue:CGImageAlphaInfo.premultipliedLast.rawValue),
                 provider:CGDataProvider(data:Data(data) as CFData)!,decode:nil,shouldInterpolate:false,intent:.defaultIntent)!
         }
+        // A second tint changes the diagnostic label but cannot veto
+        // a directly steady cue. Exercise both directions and the actual
+        // receipt used to keep a hand elsewhere from interrupting it.
+        for delta in [Color(0,0,42),Color(42,0,0),Color(0,23,42),Color(0,0,51)] {
+            for second in [Color(-23,0,0),Color(0,0,-43),Color(0,0,43)] {
+                let pair=patch(delta,at:12,y:6,sensor:{ x,y in
+                    abs(x+12)<=2 && abs(y-6)<=2 ? second:.zero
+                })
+                for reverse in [false,true] {
+                    let a=reverse ? pair:base,b=reverse ? base:pair
+                    let score=a.compare(b)!
+                    check(score.changed && score.coreResult=="steady" && score.confirmsSteady,
+                          "Compact off-core signals are not independent evidence of coverage")
+                    let monitor=M(enabled:true,localHold:true)
+                    let scope=M.Scope(target:target,sequence:7,epoch:epoch,context:"board")
+                    monitor.configure(scope,proof:nil)
+                    _=monitor.observe(cameraImage(a),frame:frame(1),context:"board",calibration:grid)
+                    monitor.configure(scope,proof:.init(id:1,capturedAt:frame(1).capturedAtUptime))
+                    check(monitor.observe(cameraImage(b),frame:frame(2),context:"board",calibration:grid)==nil,
+                          "No independent change event")
+                    check(monitor.receipt(frame:frame(2),context:"board",now:frame(2).capturedAtUptime+0.05) != nil,
+                          "Same-frame proof retained even for a hand elsewhere")
+                }
+            }
+        }
+        for value in [38,42,51,52] {
+            var score=M.Patch.Scores(local:Float(value),broad:3,noise:4)
+            score.coreResult="steady"
+            score.weakSurfaceSpan=9
+            check(value==52 ? score.independentStop:score.confirmsSteady,"Local strength boundary")
+            score.weakSurfaceSpan=10
+            check(value==52 ? score.independentStop:score.requiresClearHand,"Extent boundary")
+            score.supportedNew=9
+            check(score.independentStop,"Supported obstruction still stops")
+            score.supportedNew=0
+            score.coreResult="coreContact"
+            check(score.independentStop,"Core contact still stops")
+        }
         for span in [8,9,10,11] {for reverse in [false,true] {
             let altered=extended(span)
             let score=reverse ? altered.compare(base)!:base.compare(altered)!

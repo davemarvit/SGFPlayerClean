@@ -262,18 +262,22 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             // A nil span means the complete weak-surface review did not
             // pass. Never infer harmless variation from missing evidence.
             var weakSurfaceSpan:Int?
-            var independentStop:Bool {
-                guard changed else {return false}
-                return weakSurfaceSpan == nil || coreResult != "steady" ||
-                    max(supportedOld,supportedNew)>8 || local>=38 ||
-                    broad>=9 || noise>=8 || ambient>=12
+            // All consumers (new comparison, proof rollover, hand receipt
+            // and coordinator) must agree. Diagnostic color classifications
+            // can neither create a stop nor erase an unresolved hand check.
+            enum Verdict { case steady, needsClearHand, stop }
+            var verdict:Verdict {
+                if changed {
+                    guard weakSurfaceSpan != nil, coreResult=="steady",
+                          max(supportedOld,supportedNew)<=8, local<52,
+                          broad<9, noise<8, ambient<12 else {return .stop}
+                }
+                let extent=max(weakSurfaceSpan ?? 0,peripheralSpan ?? 0,sharedEdgeSpan ?? 0)
+                return extent>=Patch.boundarySpan ? .needsClearHand : .steady
             }
-            var requiresClearHand:Bool {
-                guard !independentStop else {return false}
-                let extent=changed ? (weakSurfaceSpan ?? 0):max(peripheralSpan ?? 0,sharedEdgeSpan ?? 0)
-                return extent>=Patch.boundarySpan
-            }
-            var confirmsSteady:Bool {!independentStop && !requiresClearHand}
+            var independentStop:Bool {verdict == .stop}
+            var requiresClearHand:Bool {verdict == .needsClearHand}
+            var confirmsSteady:Bool {verdict == .steady}
             var unsupportedResponse=false
             var contourChanged:Bool {(lostEdges>8 || addedEdges>8) && !confirmedContinuity && !unsupportedResponse}
             var isolatedChroma=false
@@ -721,20 +725,12 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             // eclipse or a split can leave its first moment unchanged.
             let stable=sameCore(next,changes:crossings,scores:&scores)
             scores.coreResult=stable ? "steady":scores.decision
-            if local>=52 {scores.decision="strong"}
-            else if !stable {return scores}
-            else if scores.contourChanged {
-                scores.decision="surfaceEdges"
-                // A contrast drop can fragment an otherwise continuous line.
-                // Require a directly verified steady pair. Independent color,
-                // poor evidence and supported structure each retain a veto.
-                guard local<38,scores.broad<9,noise<8,scores.ambient<12 else {return scores}
-                scores.missingOld=Self.peakMissing(before,after,continuity:true)
-                scores.missingNew=Self.peakMissing(after,before,continuity:true)
-                // An unsupported edge and sub-alarm color are never
-                // independent evidence of an obstruction. Subsequent
-                // pattern tests can further establish that a hand elsewhere
-                // can be tolerated on this very exposure.
+            if local>=52 {scores.decision="strong";return scores}
+            guard stable else {return scores}
+            // Review the physical evidence before *any* interpretation of
+            // hue, sign, proximity, disconnected sites or edge continuity.
+            // The same limits apply when both raw detectors fired.
+            if scores.broad<9 && noise<8 && scores.ambient<12 {
                 var extent=0
                 func measure(_ group:[Int]) {
                     var left=43,right=0,top=43,bottom=0
@@ -744,12 +740,18 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                     }
                     extent=max(extent,max(right-left,bottom-top))
                 }
-                scores.supportedOld=Self.peakMissing(before,after,continuity:true,supported:true,component:measure)
-                scores.supportedNew=Self.peakMissing(after,before,continuity:true,supported:true,component:measure)
-                guard scores.supportedOld<=8 && scores.supportedNew<=8 else {return scores}
-                // Only connected, above-review-level color sites can add
-                // extent. Neither a gap nor an unrelated edge adds size.
-                var remaining=secondary
+                if scores.contourChanged {
+                    scores.decision="surfaceEdges"
+                    scores.missingOld=Self.peakMissing(before,after,continuity:true)
+                    scores.missingNew=Self.peakMissing(after,before,continuity:true)
+                    scores.supportedOld=Self.peakMissing(before,after,continuity:true,supported:true,component:measure)
+                    scores.supportedNew=Self.peakMissing(after,before,continuity:true,supported:true,component:measure)
+                    guard scores.supportedOld<=8 && scores.supportedNew<=8 else {return scores}
+                }
+                // Measure connected windows at the existing secondary
+                // threshold in every channel. Empty space between unrelated
+                // responses never contributes to the span of either one.
+                var remaining=excursions.compactMap { Self.magnitude($0.1)>=22 ? $0.0:nil }
                 while let first=remaining.popLast(),extent<Self.boundarySpan {
                     var group=[first],index=0
                     while index<group.count {
@@ -764,6 +766,10 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                     measure(group.map {($0.y+21)*43+$0.x+21})
                 }
                 scores.weakSurfaceSpan=extent
+            }
+            if scores.contourChanged {
+                scores.decision="surfaceEdges"
+                guard local<38,scores.weakSurfaceSpan != nil else {return scores}
                 // Finalize the edge verdict before combining signals. A
                 // directed match at lower contrast resolves the raw alarm.
                 // A single compact peripheral sub-alarm tint then carries
