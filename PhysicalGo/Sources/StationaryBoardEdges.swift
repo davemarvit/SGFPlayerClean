@@ -5,20 +5,21 @@ extension StationaryPixels {
     /// reference or as evidence of a clear hand, a dot or an unchanged move.
     struct BoardEdges {
         var reference=0, lost=0, added=0, maxLoss=0, maxAddition=0
+        var exteriorMatches=0
         var reason="geometry"
         var clear:Bool { reason=="visible" }
     }
 
     private struct Tile {
-        var old=0, missing=0, new=0, added=0
+        var old=0, missing=0, new=0, added=0, onBoard=0, exterior=0
         mutating func merge(_ t:Tile) {
-            old+=t.old;missing+=t.missing;new+=t.new;added+=t.added
+            old+=t.old;missing+=t.missing;new+=t.new;added+=t.added;onBoard+=t.onBoard;exterior+=t.exterior
         }
     }
 
     // Pixel support of the projected wooden quadrilateral with a small guard
     // band on all four sides. Don't require any particular board orientation.
-    private func spans(_ p:Perimeter)->[Range<Int>]? {
+    private func spans(_ p:Perimeter,margin:Double=3)->[Range<Int>]? {
         guard p.grid.size==p.boundary.size,p.boundary.vertices.count==4 else {return nil}
         let corners=p.boundary.vertices.map { v -> (Double,Double) in
             let q=p.grid.point(col:v.x,row:v.y)
@@ -32,7 +33,7 @@ extension StationaryPixels {
             let dx=b.0-x,dy=b.1-y,length=hypot(dx,dy)
             guard length>=100,dx*(c.1-y)-dy*(c.0-x)>10*length else {return nil}
             for row in 0..<height {
-                let limit=dx*(Double(row)-y)+3*length
+                let limit=dx*(Double(row)-y)+margin*length
                 if dy>0 {right[row]=min(right[row],x+limit/dy)}
                 else if dy<0 {left[row]=max(left[row],x+limit/dy)}
                 else if limit<0 {right[row] = -1}
@@ -54,6 +55,7 @@ extension StationaryPixels {
     func boardEdges(from base:StationaryPixels,perimeter:Perimeter,review:Set<Int>)->BoardEdges {
         var result=BoardEdges()
         guard width==base.width,height==base.height,let rows=spans(perimeter) else {return result}
+        let wood=spans(perimeter,margin:0)
         let w=width,columns=w/16
         var tiles=[Tile](repeating:Tile(),count:columns*((height+15)/16))
         var old=[Int16](repeating:0,count:count),now=old
@@ -79,6 +81,27 @@ extension StationaryPixels {
             }}
             return false
         }
+        // An existing edge just outside the wood can gain contrast. Only
+        // extend support ALONG that edge, never farther into the board.
+        // Require the entire Sobel footprint off the wood, quiet channels,
+        // and the same direction at this pixel and on a nearby strong edge.
+        func exteriorMatch(_ x:Int,_ y:Int,_ i:Int,_ a:(Int,Int),_ b:(Int,Int))->Bool {
+            guard let wood,abs(a.0)+abs(a.1)>=50,matches(a,b) else {return false}
+            for j in y-1...y+1 {
+                guard !wood[j].overlaps((x-1)..<(x+2)) else {return false}
+                for k in x-1...x+1 where !quietPixel(j*w+k,from:base) {return false}
+            }
+            let horizontalNormal=abs(b.0)>=abs(b.1)
+            let tangent=horizontalNormal ? w:1,normal=horizontalNormal ? 1:w
+            guard x>=3,x<width-3,y>=3,y<height-3 else {return false}
+            for side in [-2,2] {
+                for offset in -1...1 {
+                    let j=i+side*tangent+offset*normal
+                    if matches(b,gradient(old,j)) && matches(b,gradient(now,j)) {return true}
+                }
+            }
+            return false
+        }
         for y in first...last {
             for x in rows[y] {
                 let i=y*w+x,k=y/16*columns+x/16
@@ -89,14 +112,18 @@ extension StationaryPixels {
                 }
                 if abs(b.0)+abs(b.1)>=140 {
                     tiles[k].new+=1
-                    if !matches(b,a) && !nearby(b,old,i) {tiles[k].added+=1}
+                    if !matches(b,a) && !nearby(b,old,i) {
+                        tiles[k].added+=1
+                        if wood?[y].contains(x) != false {tiles[k].onBoard+=1}
+                        else if exteriorMatch(x,y,i,a,b) {tiles[k].exterior+=1}
+                    }
                 }
             }
         }
         var supported=Set<Int>(),loss=false,addition=false
         for k in tiles.indices {
             let t=tiles[k]
-            result.reference+=t.old;result.lost+=t.missing;result.added+=t.added
+            result.reference+=t.old;result.lost+=t.missing;result.added+=t.added;result.exteriorMatches+=t.exterior;onBoard+=t.onBoard;exterior+=t.exterior
             guard k>=columns,k%columns>0 else {continue}
             var box=t
             box.merge(tiles[k-1]);box.merge(tiles[k-columns]);box.merge(tiles[k-columns-1])
@@ -109,7 +136,10 @@ extension StationaryPixels {
             }
             if box.new>=40 {
                 result.maxAddition=max(result.maxAddition,100*box.added/box.new)
-                if box.added*2>box.new {addition=true}
+                // Keep the original test for mixed windows or any loss.
+                // Record raw counts even for confirmed exterior matches.
+                let matched=box.onBoard==0 && box.missing==0 ? box.exterior:0
+                if (box.added-matched)*2>box.new {addition=true}
             }
         }
         // A reviewed tile entirely outside the guarded map has no board

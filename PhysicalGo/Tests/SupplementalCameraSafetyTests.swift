@@ -214,6 +214,32 @@ import ImageIO
             for y in [894,889,878] {
                 check(!supported(patch(x:523,y:y,width:1,height:1,r:19,rim:862,band:3),candidate),"Guard and surface must stay quiet")
             }
+            // An exterior line can cross the gradient threshold in place.
+            // Independent strong support elsewhere is still mandatory.
+            func line(_ row:Int,_ level:Int,_ variable:Bool=false)->StationaryPixels {
+                var data=patch(rim:600).diagnosticBytes()
+                data.withUnsafeMutableBytes { buffer in
+                    let a=buffer.bindMemory(to:UInt8.self)
+                    for y in row..<row+10 {for x in 320...1500 {
+                        let value=variable && x%6==0 ? 29:level
+                        for channel in 0...2 {a[(y*1920+x)*4+channel]=UInt8(127+value)}
+                    }}
+                }
+                let flags=CGBitmapInfo.byteOrder32Little.union(CGBitmapInfo(rawValue:CGImageAlphaInfo.premultipliedFirst.rawValue))
+                return StationaryPixels(CGImage(width:1920,height:1080,bitsPerComponent:8,bitsPerPixel:32,bytesPerRow:7680,
+                    space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:flags,provider:CGDataProvider(data:data as CFData)!,
+                    decode:nil,shouldInterpolate:false,intent:.defaultIntent)!)!
+            }
+            func compareLine(_ row:Int,_ level:Int,_ variable:Bool=true)->StationaryPixels.BoardEdges {
+                line(row,level).boardEdges(from:line(row,22,variable),perimeter:perimeter,review:[])
+            }
+            let exterior=compareLine(885,38)
+            check(exterior.clear && exterior.exteriorMatches>0 && exterior.maxAddition>50,"Quiet exterior contrast with positive support")
+            check(compareLine(885,38,false).reason=="new_contour","No adjacent support")
+            check(compareLine(885,49).reason=="new_contour","Strong exterior change")
+            check(compareLine(885,-38).reason=="new_contour","Exterior reversal")
+            check(compareLine(883,38).reason=="new_contour","Footprint touches wood")
+            check(compareLine(800,38).reason=="new_contour","On-board change")
             check(!perimeter.exterior(-1) && !perimeter.exterior(w*h),"Bad tile index")
             check(!changed(patch(x:512,y:192,width:64,height:64,b:18)),"Original exact threshold")
         }
