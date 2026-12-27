@@ -150,8 +150,28 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     private let qualificationLoss:QualificationLossCapture?
     private let encodeImage: ((CGImage)->Data?)?
     private let injectedWriteFile:((Data,URL)throws->Void)?
+    // One immutable capture for the optical reader. The rotating evidence
+    // mirror has its own writer and at most one waiting replacement.
+    private struct FullImage {
+        let frame:Frame, generation:UInt64, manifest:Data, pixels:Data
+        let name:String, began:Double, encoded:Double, ready:Double, prepared:Bool
+    }
+    private let imageMirrorQueue=DispatchQueue(label:"PhysicalGo.fullImageMirror",qos:.utility)
+    private var latestImage:FullImage?
+    private var imagePending:FullImage?
+    private var imageWriting=false
+    func fullImageSnapshot()->(Data,Data,()->Bool)? {
+        lock.lock();defer {lock.unlock()}
+        guard let item=latestImage,admitsBulkImage(item.frame),
+              bulkImageGeneration==item.generation else {return nil}
+        let frame=item.frame,generation=item.generation
+        return (item.manifest,item.pixels,{ [weak self] in
+            self?.bulkImageIsCurrent(frame,generation:generation) == true
+        })
+    }
     private var directoryPrepared=false // queue-owned; orphan scan is once per broker
-    private var publishedFrame: Frame?
+    private var publishedFrame: Frame? // mirror queue only
+    private var encodedFrame:Frame? // encoder queue only
     private var preparedPixels:[FrameIdentity:(generation:UInt64,bytes:Data)]=[:] // queue-owned
     private var retained=[URL]() // queue-owned; at most four published PNGs
     init(directory: URL,encodeImage:((CGImage)->Data?)?=nil,
@@ -175,7 +195,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         bulkImagesEnabled=enabled
         bulkImageGeneration &+= 1
         if enabled {bulkCaptureFloor=capturedAfterUptime}
-        pending=nil;pendingPreparation=nil;pendingBoard=nil
+        pending=nil;pendingPreparation=nil;pendingBoard=nil;latestImage=nil;imagePending=nil
     }
 
     private func admitsBulkImage(_ frame:Frame)->Bool {
@@ -203,13 +223,16 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     private func resetStream(onlyIfWorkerAuthority:Bool,newEpoch:UUID=UUID())->Bool {
         lock.lock()
         if onlyIfWorkerAuthority && !workerAuthorityIssued && nextID==0 {lock.unlock();return false}
-        epoch=newEpoch;nextID=0;pending=nil;pendingPreparation=nil;pendingBoard=nil;latestBoardID=0
+        epoch=newEpoch;nextID=0;pending=nil;pendingPreparation=nil;pendingBoard=nil;latestImage=nil;imagePending=nil;latestBoardID=0
         workerAuthorityIssued=false;safetyPending=nil;mirrorPending=nil;lastOffered=nil
         stationaryPending=nil;lastStationary=nil;lock.unlock()
         // Leave any old safety file to fail its epoch/age checks. Removing it
         // could make a reader mistake a failed new producer for a legacy one.
         queue.async { [self] in
             preparedPixels.removeAll()
+            encodedFrame=nil
+        }
+        imageMirrorQueue.async { [self] in
             guard let owned=publishedFrame else {return}
             // Readers must also compare the request's streamEpoch. An old
             // manifest may exist briefly while its queued IO finishes.
@@ -570,7 +593,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
                 autoreleasepool {
                     // An approved frame may already have been encoded by publish().
                     // Never queue redundant compression behind newer safety verdicts.
-                    if let old=publishedFrame,old.streamEpoch==frame.streamEpoch,old.frameID>=frame.frameID {return}
+                    if let old=encodedFrame,old.streamEpoch==frame.streamEpoch,old.frameID>=frame.frameID {return}
                     let began=ProcessInfo.processInfo.systemUptime
                     guard bulkImageIsCurrent(frame,generation:generation),let pixels=encode(image),
                           bulkImageIsCurrent(frame,generation:generation) else {return}
@@ -609,12 +632,48 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         let m=item.manifest
         func current()->Bool {bulkImageIsCurrent(m.frame,generation:item.generation)}
         guard current() else {return}
-        if let old=publishedFrame,old.streamEpoch==m.frame.streamEpoch,old.frameID>=m.frame.frameID {return}
+        if let old=encodedFrame,old.streamEpoch==m.frame.streamEpoch,old.frameID>=m.frame.frameID {return}
         let began=ProcessInfo.processInfo.systemUptime
         let cached=preparedPixels.removeValue(forKey:FrameIdentity(m.frame))
         let prepared=cached?.generation==item.generation ? cached?.bytes:nil
         guard let pixels=prepared ?? encode(item.image),current() else {return}
         let encoded=ProcessInfo.processInfo.systemUptime
+        let published=Manifest(schemaVersion:1,frame:m.frame,publishedAtUnix:Date().timeIntervalSince1970,
+                                   imageFile:m.imageFile,encoding:m.encoding,width:m.width,height:m.height,
+                                   cameraID:m.cameraID,cameraContext:m.cameraContext,referenceCalibration:m.referenceCalibration,
+                                   currentCalibration:m.currentCalibration,handObstructed:m.handObstructed,alignmentValid:m.alignmentValid,
+                                   stationaryDot:m.stationaryDot,cameraUnavailableReason:m.cameraUnavailableReason)
+        guard let raw=try? JSONEncoder().encode(published) else {return}
+        let ready=ProcessInfo.processInfo.systemUptime
+        let value=FullImage(frame:m.frame,generation:item.generation,manifest:raw,pixels:pixels,
+                            name:m.imageFile,began:began,encoded:encoded,ready:ready,prepared:prepared != nil)
+        lock.lock()
+        guard admitsBulkImage(m.frame),bulkImageGeneration==item.generation else {lock.unlock();return}
+        latestImage=value
+        imagePending=value
+        let schedule = !imageWriting
+        imageWriting=true
+        lock.unlock()
+        encodedFrame=m.frame
+        if schedule {imageMirrorQueue.async { [self] in drainImageMirror() }}
+        PhysicalLatencyTrace.shared?.record("laser_frame_available",fields:[
+            "frameID":String(m.frame.frameID),"streamEpoch":m.frame.streamEpoch.uuidString],metrics:[
+            "encodeSeconds":encoded-began,"totalSeconds":ready-began,
+            "captureAgeSeconds":ready-m.frame.capturedAtUptime])
+    }
+    private func drainImageMirror() {
+        while true {
+            lock.lock()
+            guard let item=imagePending else {imageWriting=false;lock.unlock();return}
+            imagePending=nil
+            lock.unlock()
+            autoreleasepool {writeImageMirror(item)}
+        }
+    }
+    private func writeImageMirror(_ m:FullImage) {
+        func current()->Bool {bulkImageIsCurrent(m.frame,generation:m.generation)}
+        guard current() else {return}
+        let began=m.began,encoded=m.encoded,started=ProcessInfo.processInfo.systemUptime
         var stage="prepare_directory",unpublished:URL?
         defer {if let unpublished {try? FileManager.default.removeItem(at:unpublished)}}
         do {
@@ -622,26 +681,21 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
             stage="prune";let pruneBegan=ProcessInfo.processInfo.systemUptime
             try makeRoomForPublication()
             let pruned=ProcessInfo.processInfo.systemUptime
-            let file=directory.appendingPathComponent(m.imageFile)
+            let file=directory.appendingPathComponent(m.name)
             guard current() else {return}
             unpublished=file;stage="pixels"
-            try writeFile(pixels,file)
+            try writeFile(m.pixels,file)
             let pixelsWritten=ProcessInfo.processInfo.systemUptime
             guard current() else {return}
-            let published=Manifest(schemaVersion:1,frame:m.frame,publishedAtUnix:Date().timeIntervalSince1970,
-                                   imageFile:m.imageFile,encoding:m.encoding,width:m.width,height:m.height,
-                                   cameraID:m.cameraID,cameraContext:m.cameraContext,referenceCalibration:m.referenceCalibration,
-                                   currentCalibration:m.currentCalibration,handObstructed:m.handObstructed,alignmentValid:m.alignmentValid,
-                                   stationaryDot:m.stationaryDot,cameraUnavailableReason:m.cameraUnavailableReason)
             stage="manifest"
             let manifestURL=directory.appendingPathComponent("latest.json")
-            guard try writeBulkManifest(JSONEncoder().encode(published),to:manifestURL,isCurrent:current) else {return}
+            guard try writeBulkManifest(m.manifest,to:manifestURL,isCurrent:current) else {return}
             let finished=ProcessInfo.processInfo.systemUptime
             publishedFrame=m.frame;retained.append(file);unpublished=nil
             PhysicalLatencyTrace.shared?.record("laser_frame_published",fields:[
                 "frameID":String(m.frame.frameID),"streamEpoch":m.frame.streamEpoch.uuidString,
-                "preparedPixels":String(prepared != nil)],metrics:[
-                    "encodeSeconds":encoded-began,"directorySeconds":pruneBegan-encoded,
+                "preparedPixels":String(m.prepared)],metrics:[
+                    "encodeSeconds":encoded-began,"mirrorQueueSeconds":started-m.ready,"directorySeconds":pruneBegan-started,
                     "pruneSeconds":pruned-pruneBegan,"pixelWriteSeconds":pixelsWritten-pruned,
                     "manifestWriteSeconds":finished-pixelsWritten,"totalSeconds":finished-began,
                     "captureAgeSeconds":Date().timeIntervalSince1970-m.frame.capturedAtUnix])
@@ -671,5 +725,5 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         return true
     }
     func flushSafetyForTesting() {safetyQueue.sync {};mirrorQueue.sync {};stationaryQueue.sync {}}
-    func flushForTesting() {flushSafetyForTesting();queue.sync {};boardQueue.sync {}}
+    func flushForTesting() {flushSafetyForTesting();queue.sync {};imageMirrorQueue.sync {};boardQueue.sync {}}
 }

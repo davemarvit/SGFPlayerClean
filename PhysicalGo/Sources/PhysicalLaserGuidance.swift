@@ -541,7 +541,9 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
     private var fileExchange:LatestFileExchange<Request> {
         if let existing=fileExchangeStorage {return existing}
         let directory=self.directory
-        let live=LaserLiveExchange(directory:directory)
+        let live=LaserLiveExchange(directory:directory,imageProvider:{ [weak frames] in
+            frames?.fullImageSnapshot()
+        })
         liveExchange=live
         frames.setLiveSafetyPublisher { [weak live] bytes in
             live?.publish(bytes,on:.safety)

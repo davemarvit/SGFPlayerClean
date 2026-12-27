@@ -98,10 +98,26 @@ import CoreGraphics
         let obsolete=ioBroker.frame(capturedAt:1,timestamp:nil,now:1,wall:1001)
         ioBroker.offer(oldImage,frame:obsolete,cameraID:"test",context:"io-reset",reference:nil,current:nil,hand:false,aligned:true)
         check(ioBlocked.wait(timeout:.now()+5) == .success,"pixel IO barrier not reached")
+        let priorImage=ioBroker.fullImageSnapshot()
+        check(priorImage?.1==newBytes && priorImage?.2()==true,"Pixels were queued behind their mirror")
         ioBroker.resetStream()
+        check(priorImage?.2()==false && ioBroker.fullImageSnapshot()==nil,"Old epoch survived reset")
         let replacement=ioBroker.frame(capturedAt:2,timestamp:nil,now:2,wall:1002)
         ioBroker.offer(newImage,frame:replacement,cameraID:"test",context:"io-reset",reference:nil,current:nil,hand:true,aligned:false)
+        let until=ProcessInfo.processInfo.systemUptime+2
+        while ioBroker.fullImageSnapshot()==nil && ProcessInfo.processInfo.systemUptime<until {
+            Thread.sleep(forTimeInterval:0.001)
+        }
+        guard let (snapshotBytes,_,valid)=ioBroker.fullImageSnapshot() else {fatalError("Awaited disk after reset")}
+        let immediate=try JSONDecoder().decode(PhysicalLaserFrameBroker.Manifest.self,from:snapshotBytes)
+        check(immediate.frame==replacement && immediate.handObstructed==true && !immediate.alignmentValid,
+              "Latest full image lost its verdict")
         ioRelease.signal();ioBroker.flushForTesting()
+        let mirrored=try Data(contentsOf:ioRoot.appendingPathComponent("latest.json"))
+        check(snapshotBytes==mirrored,"The mirror retimed an exposure")
+        ioBroker.setBulkImagePublication(false,capturedAfterUptime:0)
+        ioBroker.setBulkImagePublication(true,capturedAfterUptime:3)
+        check(!valid() && ioBroker.fullImageSnapshot()==nil,"Old image survived re-enable")
         let current=try JSONDecoder().decode(PhysicalLaserFrameBroker.Manifest.self,from:Data(contentsOf:ioRoot.appendingPathComponent("latest.json")))
         check(current.frame==replacement && current.handObstructed==true,"reset during pixel IO published obsolete verdict")
         check(!FileManager.default.fileExists(atPath:ioRoot.appendingPathComponent("\(obsolete.streamEpoch)-\(obsolete.frameID).png").path),"cancelled PNG leaked")

@@ -22,15 +22,25 @@ final class LaserLiveExchange: @unchecked Sendable {
     private var status: Status = .waiting
     private var closed = false
 
-    init?(directory: URL) {
+    typealias ImageProvider = () -> (Data,Data,()->Bool)?
+    private let imageQueue = DispatchQueue(label:"PhysicalGo.imageSocket",qos:.userInitiated)
+    private var imageListener:DispatchSourceRead?
+    private var readers=[Int32:DispatchSourceRead]()
+    private var imagesClosed=false
+
+    init?(directory: URL, imageProvider:ImageProvider? = nil) {
         guard directory.isFileURL,
               let local = UnixAddress(directory.appendingPathComponent("native-live.sock").path),
               let peer = UnixAddress(directory.appendingPathComponent("host-live.sock").path) else { return nil }
         self.peer = peer
-        queue.async { [weak self] in self?.open(directory: directory, local: local) }
+        queue.async { [weak self] in self?.open(directory: directory, local: local, images:imageProvider) }
     }
 
-    deinit { close() }
+    deinit {
+        source?.cancel()
+        imageListener?.cancel()
+        for reader in readers.values {reader.cancel()}
+    }
 
     var latestStatus: Status {
         lock.lock()
@@ -63,13 +73,15 @@ final class LaserLiveExchange: @unchecked Sendable {
         self.source = nil
         lock.unlock()
         source?.cancel()
+        // The image socket never waits on the control or safety queue.
+        imageQueue.async { [weak self] in self?.stopImages() }
     }
 
     private static func header(_ channel: Channel) -> Data {
         Data("PG1\n\(channel.rawValue)\n".utf8)
     }
 
-    private func open(directory: URL, local: UnixAddress) {
+    private func open(directory: URL, local: UnixAddress, images:ImageProvider?) {
         guard let endpoint = Self.bind(directory: directory, address: local) else { return }
         let source = DispatchSource.makeReadSource(fileDescriptor: endpoint.descriptor, queue: queue)
         source.setEventHandler { [weak self] in self?.drain(endpoint.descriptor) }
@@ -80,6 +92,9 @@ final class LaserLiveExchange: @unchecked Sendable {
         } else {
             self.source = source
             descriptor = endpoint.descriptor
+            if let images {
+                imageQueue.async { [weak self] in self?.listenForImages(directory,images) }
+            }
         }
         source.activate()
         lock.unlock()
@@ -129,7 +144,7 @@ final class LaserLiveExchange: @unchecked Sendable {
         return info
     }
 
-    private static func bind(directory: URL, address: UnixAddress) -> Endpoint? {
+    private static func bind(directory: URL, address: UnixAddress, stream:Bool = false) -> Endpoint? {
         do { try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
         catch { return nil }
         var directoryInfo = stat()
@@ -137,7 +152,7 @@ final class LaserLiveExchange: @unchecked Sendable {
               directoryInfo.st_mode & S_IFMT == S_IFDIR, directoryInfo.st_uid == geteuid(),
               directoryInfo.st_mode & 0o022 == 0 else { return nil }
 
-        let lockPath = directory.appendingPathComponent("native-live.lock").path
+        let lockPath = directory.appendingPathComponent(stream ? "images.lock":"native-live.lock").path
         let owner = Darwin.open(lockPath, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, privateMode)
         guard owner >= 0 else { return nil }
         var owned = false
@@ -156,7 +171,7 @@ final class LaserLiveExchange: @unchecked Sendable {
         } else if errno != ENOENT {
             return nil
         }
-        let descriptor = Darwin.socket(AF_UNIX, SOCK_DGRAM, 0)
+        let descriptor = Darwin.socket(AF_UNIX, stream ? SOCK_STREAM:SOCK_DGRAM, 0)
         guard descriptor >= 0 else { return nil }
         defer { if !owned { _ = Darwin.close(descriptor) } }
         var sendBytes = Int32(maximumPacketBytes)
@@ -175,6 +190,92 @@ final class LaserLiveExchange: @unchecked Sendable {
         }
         owned = true
         return Endpoint(descriptor: descriptor, owner: owner, path: address.path, device: info.st_dev, inode: info.st_ino)
+    }
+
+    // The control socket carries no image bytes. A private stream client
+    // requests the current manifest (N), then optionally its exact PNG (P).
+    // No history or FIFO. Another N releases the previous selection.
+    private func stopImages() {
+        imagesClosed=true
+        imageListener?.cancel()
+        imageListener=nil
+        for reader in readers.values {reader.cancel()}
+        readers.removeAll()
+    }
+    private func listenForImages(_ directory:URL,_ provider:@escaping ImageProvider) {
+        guard !imagesClosed,
+              let local=UnixAddress(directory.appendingPathComponent("images.sock").path),
+              let endpoint=Self.bind(directory:directory,address:local,stream:true) else {return}
+        guard Darwin.listen(endpoint.descriptor,4)==0 else {endpoint.close();return}
+        let listener=DispatchSource.makeReadSource(fileDescriptor:endpoint.descriptor,queue:imageQueue)
+        listener.setCancelHandler {endpoint.close()}
+        listener.setEventHandler { [weak self] in self?.acceptImageClient(endpoint.descriptor,provider) }
+        imageListener=listener
+        listener.activate()
+    }
+    private func acceptImageClient(_ fd:Int32,_ provider:@escaping ImageProvider) {
+        let client=Darwin.accept(fd,nil,nil)
+        guard client>=0 else {return}
+        var uid:uid_t=0,gid:gid_t=0,yes:Int32=1,buffer:Int32=256*1024
+        let size=socklen_t(MemoryLayout<Int32>.size)
+        guard !imagesClosed,readers.count<4,getpeereid(client,&uid,&gid)==0,uid==geteuid(),
+              fcntl(client,F_SETFD,FD_CLOEXEC) != -1,fcntl(client,F_SETFL,O_NONBLOCK) != -1,
+              setsockopt(client,SOL_SOCKET,SO_NOSIGPIPE,&yes,size)==0,
+              setsockopt(client,SOL_SOCKET,SO_SNDBUF,&buffer,size)==0 else {
+            _=Darwin.close(client);return
+        }
+        let reader=DispatchSource.makeReadSource(fileDescriptor:client,queue:imageQueue)
+        let cursor=ImageCursor()
+        reader.setCancelHandler { _=Darwin.close(client) }
+        reader.setEventHandler { [weak self] in
+            guard let self,!self.imagesClosed else {return}
+            if !cursor.service(client,provider) {self.readers.removeValue(forKey:client)?.cancel()}
+        }
+        readers[client]=reader
+        reader.activate()
+    }
+
+    private final class ImageCursor {
+        private var selection:(Data,Data,()->Bool)?
+        func service(_ fd:Int32,_ provider:ImageProvider)->Bool {
+            var op:UInt8=0
+            let count=Darwin.recv(fd,&op,1,0)
+            if count<0 && (errno==EAGAIN || errno==EINTR) {return true}
+            guard count==1 else {return false}
+            let deadline=ProcessInfo.processInfo.systemUptime+0.6
+            if op==78 { // N
+                selection=provider()
+                guard let (manifest,png,valid)=selection,valid(),manifest.count<=262144,
+                      png.count<=33554432 else {return false}
+                var header=Data("PGI1".utf8)
+                for length in [manifest.count,png.count] {
+                    withUnsafeBytes(of:UInt32(length).bigEndian) {header.append(contentsOf:$0)}
+                }
+                header.append(manifest)
+                return sendAll(header,fd,deadline)
+            }
+            guard op==80,let (_,png,valid)=selection,valid() else {return false}
+            selection=nil
+            // Invalidate a transfer straddling stream reset or bulk suspension.
+            return sendAll(png,fd,deadline) && valid() && sendAll(Data([1]),fd,deadline)
+        }
+        private func sendAll(_ data:Data,_ fd:Int32,_ deadline:Double)->Bool {
+            data.withUnsafeBytes { raw in
+                guard let base=raw.baseAddress else {return false}
+                var offset=0
+                while offset<raw.count {
+                    let left=deadline-ProcessInfo.processInfo.systemUptime
+                    guard left>0 else {return false}
+                    let n=Darwin.send(fd,base.advanced(by:offset),raw.count-offset,0)
+                    if n>0 {offset+=n;continue}
+                    if n<0 && errno==EINTR {continue}
+                    guard n<0 && errno==EAGAIN else {return false}
+                    var p=pollfd(fd:fd,events:Int16(POLLOUT),revents:0)
+                    if Darwin.poll(&p,1,Int32(ceil(left*1000)))<=0 {return false}
+                }
+                return true
+            }
+        }
     }
 
     private struct Endpoint {
