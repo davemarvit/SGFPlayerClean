@@ -1,7 +1,7 @@
 import Foundation
 
 /// Tests delayed file-worker acknowledgements at the pure coordinator boundary.
-/// This complements facade reentry tests; no filesystem or hardware worker runs.
+/// A gated in-memory writer exercises the production publication path without devices.
 @main struct PhysicalGuidanceCoordinatorPublicationTests {
     static func main()throws {
         typealias C=PhysicalGuidanceCoordinator
@@ -15,6 +15,60 @@ import Foundation
             let requests=transition.effects.compactMap {effect -> R? in if case let .publish(request)=effect {return request};return nil}
             precondition(requests.count==1,"Fixture transition must produce exactly one request")
             return requests[0]
+        }
+        // Model the 659 ms file stall from 428e with a blocked writer and
+        // deterministic decision clocks. No sleeping or hardware is needed.
+        do {
+            typealias P=LaserRequestPublication
+            let producer=UUID(),epoch=UUID(),session=UUID()
+            let target=C.Target(source:"ai",session:session,moveNumber:183,size:19,row:2,col:17,
+                black:true,decisionReceivedAtUnix:999)
+            func packet(_ t:Double,off:Bool=false)->P {
+                P(R(schemaVersion:2,producer:producer,sequence:off ? 86:85,sentAtUnix:t,expiresAtUnix:t+0.6,
+                    action:off ? "off":"point",reason:off ? "cancel":"move_received",
+                    target:off ? nil:target,cameraContext:"fixed",streamEpoch:epoch))
+            }
+            let entered=DispatchSemaphore(value:0),release=DispatchSemaphore(value:0)
+            let done=DispatchSemaphore(value:0)
+            var mirrored=[Data](),completed=[String](),live=[Data]()
+            let mirror=LatestFileExchange<P>(read:{nil},write:{ p in
+                let bytes=try p.payload.get()
+                if mirrored.isEmpty {entered.signal();release.wait()}
+                mirrored.append(bytes)
+            },completed:{ p,error in
+                completed.append(error == nil ? p.request.action:"error")
+                done.signal()
+            })
+            defer {release.signal();mirror.close()}
+            func dispatch(_ p:P,accepted:Bool=true) {
+                p.submit(to:mirror) { bytes in live.append(bytes);return accepted }
+            }
+            dispatch(packet(1000))
+            check(entered.wait(timeout:.now()+2) == .success,"First file publication is blocked")
+            for time in [1000.2,1000.4,1000.59] {dispatch(packet(time))}
+            check(live.count==4,"Same-revision renewals reach the live transport during a stalled write")
+            mirror.discardPendingWrite()
+            dispatch(packet(1000.65,off:true))
+            check(live.count==5 && done.wait(timeout:.now()) == .timedOut,
+                "OFF reaches the live transport before any file completion")
+            let wire=try live.map {try JSONDecoder().decode(R.self,from:$0)}
+            check(wire.map(\.sentAtUnix)==[1000,1000.2,1000.4,1000.59,1000.65] &&
+                  wire.allSatisfy{$0.expiresAtUnix==$0.sentAtUnix+0.6 && $0.producer==producer && $0.streamEpoch==epoch},
+                  "Original decisions, identity and expiry on every renewal")
+            check(wire.dropLast().allSatisfy{$0.sequence==85 && $0.action=="point" && $0.target==target} &&
+                  wire.last?.action=="off" && wire.last?.sequence==86 && wire.last?.target==nil,
+                  "No reordering, target carryover or retiming across cancellation")
+            release.signal()
+            for _ in 0..<2 {check(done.wait(timeout:.now()+2) == .success,"Mirror drained")}
+            check(mirrored==[live[0],live[4]] && completed==["point","off"] && live.count==5,
+                  "Only the in-flight request and newest OFF complete, with identical bytes and no live replay")
+            dispatch(packet(1000.8,off:true),accepted:false)
+            check(done.wait(timeout:.now()+2) == .success && live.count==6 &&
+                  mirrored.last==live.last && completed.last=="off",
+                  "A refused datagram still mirrors, with no delayed live retry")
+            dispatch(packet(.nan))
+            check(done.wait(timeout:.now()+2) == .success && completed.last=="error" &&
+                  live.count==6 && mirrored.count==3,"Encoding failure follows normal completion without sending")
         }
         // Race the first worker after invalidation against session activation.
         // A missing second epoch event on its own is never proof of a join.

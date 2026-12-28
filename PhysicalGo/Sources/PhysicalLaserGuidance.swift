@@ -291,6 +291,36 @@ import CoreGraphics
 }
 
 
+/// Encode once on the ordered control queue. The file worker receives the
+/// very same bytes (or encoding error), never a callback that can resend them.
+struct LaserRequestPublication {
+    typealias Request=PhysicalGuidanceContract.Request
+    let request:Request
+    let payload:Result<Data,Error>
+
+    init(_ request:Request) {
+        self.request=request
+        payload=Result {try JSONEncoder().encode(request)}
+    }
+
+    // Called only after the publish effect passes its current-scope check.
+    // The single nonblocking socket attempt is independent of mirror progress.
+    func submit(to mirror:LatestFileExchange<Self>,sendLive:(Data)->Bool) {
+        if case let .success(bytes)=payload {
+            let sent=sendLive(bytes)
+            if let trace=PhysicalLatencyTrace.shared {
+                let wall=Date().timeIntervalSince1970
+                trace.record("request_live_dispatch",fields:[
+                    "producer":request.producer.uuidString,"sequence":String(request.sequence),
+                    "action":request.action,"sent":String(sent)],metrics:[
+                    "decisionAgeSeconds":wall-request.sentAtUnix,
+                    "remainingLeaseSeconds":request.expiresAtUnix-wall])
+            }
+        }
+        mirror.submit(self)
+    }
+}
+
 /// Automatic control owns all mutable reducer and transport state on one
 /// dispatch queue. The manual mode uses the same state machine and mailbox
 /// inline for deterministic fixtures with synchronous injected clocks and IO.
@@ -537,8 +567,8 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
         })
     }()
     private var liveExchange:LaserLiveExchange?
-    private var fileExchangeStorage:LatestFileExchange<Request>?
-    private var fileExchange:LatestFileExchange<Request> {
+    private var fileExchangeStorage:LatestFileExchange<LaserRequestPublication>?
+    private var fileExchange:LatestFileExchange<LaserRequestPublication> {
         if let existing=fileExchangeStorage {return existing}
         let directory=self.directory
         let live=LaserLiveExchange(directory:directory,imageProvider:{ [weak frames] in
@@ -551,28 +581,29 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
         frames.setStationarySafetyPublisher { [weak live] bytes in
             live?.publish(bytes,on:.stationarySafety)
         }
-        let exchange=LatestFileExchange<Request>(pollingInterval:0.1,read:{
+        let exchange=LatestFileExchange<LaserRequestPublication>(pollingInterval:0.1,read:{
             if let live,case .received=live.latestStatus {return nil}
             let began=ProcessInfo.processInfo.systemUptime
             let data=try? Data(contentsOf:directory.appendingPathComponent("status.json"))
             let duration=ProcessInfo.processInfo.systemUptime-began
             if duration>=0.02 {PhysicalLatencyTrace.shared?.record("bridge_status_read",metrics:["readSeconds":duration])}
             return data
-        },write:{request in
-            try Self.writeRequest(request,directory:directory,live:live)
-        },completed:{[weak self] request,error in
+        },write:{publication in
+            try Self.writeRequest(publication,directory:directory)
+        },completed:{[weak self] publication,error in
+            let request=publication.request
             let message=error?.localizedDescription
             self?.queue.async { [weak self] in self?.send([.publicationCompleted(request,error:message)]) }
         })
         fileExchangeStorage=exchange
         return exchange
     }
-    private static func writeRequest(_ request:Request,directory:URL,live:LaserLiveExchange?=nil)throws {
+    private static func writeRequest(_ publication:LaserRequestPublication,directory:URL)throws {
+        let request=publication.request
         let began=ProcessInfo.processInfo.systemUptime
         // Preserve the control decision's sent/expiry times, even if IO is
         // delayed. The driver independently rejects expired requests.
-        let bytes=try JSONEncoder().encode(request)
-        live?.publish(bytes,on:.request)
+        let bytes=try publication.payload.get()
         try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
         try EphemeralAtomicFile.write(bytes,to:directory.appendingPathComponent("request.json"))
         let publishedAt=Date().timeIntervalSince1970
@@ -801,9 +832,12 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
             }
         case let .publish(request):
             guard current(request) else {return}
-            if automatic {fileExchange.submit(request)}
-            else {
-                do {try Self.writeRequest(request,directory:directory);events.append(.publicationCompleted(request,error:nil))}
+            let publication=LaserRequestPublication(request)
+            if automatic {
+                // Accessing fileExchange also initializes the live transport.
+                publication.submit(to:fileExchange) {liveExchange?.publish($0,on:.request) ?? false}
+            } else {
+                do {try Self.writeRequest(publication,directory:directory);events.append(.publicationCompleted(request,error:nil))}
                 catch {events.append(.publicationCompleted(request,error:error.localizedDescription))}
             }
         case .published,.indicated,.hardFault:
