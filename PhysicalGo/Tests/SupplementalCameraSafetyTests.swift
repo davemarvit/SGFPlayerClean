@@ -309,8 +309,22 @@ import ImageIO
         struct Meta:Decodable {let calibration:BoardCalibration}
         let calibration=try JSONDecoder().decode(Meta.self,from:Data(contentsOf:folder.appendingPathComponent("sample.json"))).calibration
         let source=CGImageSourceCreateWithURL(folder.appendingPathComponent("empty-reference.png") as CFURL,nil)!
-        let image=CGImageSourceCreateImageAtIndex(source,0,nil)!
+        // The camera supplies detached pixels. Decode the fixture before
+        // starting any capture clock, keeping both real conversions timed.
+        let fixture=CGImageSourceCreateImageAtIndex(source,0,nil)!
+        let provider=CGDataProvider(data:fixture.dataProvider!.data!)!
+        let image=CGImage(width:fixture.width,height:fixture.height,bitsPerComponent:fixture.bitsPerComponent,
+            bitsPerPixel:fixture.bitsPerPixel,bytesPerRow:fixture.bytesPerRow,space:fixture.colorSpace!,
+            bitmapInfo:fixture.bitmapInfo,provider:provider,decode:fixture.decode,
+            shouldInterpolate:fixture.shouldInterpolate,intent:fixture.renderingIntent)!
         let reference=GrayFrame(image:image)!
+        do {
+            let lazy=GrayFrame(image:fixture)!
+            check(lazy.pixels==reference.pixels && lazy.width==reference.width && lazy.height==reference.height,
+                  "Predecoded fixture changed grayscale pixels")
+            let equal=reference.withCameraColor { a in lazy.withCameraColor { b in a.elementsEqual(b) } == true }
+            check(equal==true,"Predecoded fixture changed camera color")
+        }
         let anchor=AutoGridDetector.trackingAnchor(frame:reference,calibration:calibration)!
         let rim=HandBoardBoundary(size:19,vertices:[.init(x:-0.3,y:-0.3),.init(x:18.3,y:-0.3),
             .init(x:18.3,y:18.3),.init(x:-0.3,y:18.3)])!
@@ -590,6 +604,7 @@ import ImageIO
         unblockPrimary.signal()
         awaitIdle()
         awaitIdle() // The first drain can precede the primary enqueued by current().
+        check(currentChecks>=2,"No completed supplemental assessment within original budget, checks=\(currentChecks)")
         check(completedHazard==true && order==["primary","supplemental","next primary"],
               "Completed supplemental hazard was lost or delivered out of exposure order: \(order)")
 
@@ -700,16 +715,21 @@ import ImageIO
             if primaryVerdict?.handObstructed==false {break}
         }
         check(primaryVerdict?.handObstructed==false,"Hand withdrawal never requalified")
-        func supplemental(_ photo:CGImage)->PhysicalLaserFrameBroker.Frame? {
-            lane.submitSupplemental(photo,timestamp:timestamp(age:0.040),
-                deadline:ProcessInfo.processInfo.systemUptime+0.052)
+        func supplemental(_ photo:CGImage,prepare:Bool=true)->PhysicalLaserFrameBroker.Frame? {
+            let stamp=timestamp(age:0.040)
+            let deadline=ProcessInfo.processInfo.systemUptime+0.052
+            // Match CameraCapture's early conversion for the paced jobs.
+            // Charge preparation to the same deadline and preserve the
+            // unprepared overload exercise below.
+            let pixels=prepare ? lane.prepare(photo,timestamp:stamp,supplemental:true):nil
+            return lane.submitSupplemental(photo,timestamp:stamp,deadline:deadline,prepared:pixels)
         }
         broker.flushForTesting()
         let previousOptical=try optical()
         Thread.sleep(forTimeInterval:0.045)
         var completed=0
         for _ in 0..<20 {
-            guard let frame=supplemental(image) else {continue}
+            guard let frame=supplemental(image,prepare:false) else {continue}
             awaitIdle()
             if received.wait(timeout:.now()) == .success {
                 completed+=1
@@ -735,6 +755,18 @@ import ImageIO
         // timed-out worker may still be using one. Give each subsequent
         // injection its own camera period, and check the intervening primary
         // path instead of assuming the optional lane is free in a tight loop.
+        // A long optional-only burst can outlast the 650 ms primary
+        // history. Re-establish real primary clearance between exercises.
+        // The following twenty interleaved checks still get one attempt each.
+        for _ in 0..<5 {
+            Thread.sleep(forTimeInterval:0.050)
+            let stamp=timestamp(age:0.040)
+            check(lane.submit(image,timestamp:stamp) != nil && pending.wait(timeout:.now()+1) == .success,
+                  "Missing primary after supplemental overload")
+            awaitIdle()
+            if primaryVerdict?.handObstructed==false {break}
+        }
+        check(primaryVerdict?.handObstructed==false,"Primary history did not recover after overload")
         let start=ProcessInfo.processInfo.systemUptime
         func until(_ t:Double) {
             let delay=t-ProcessInfo.processInfo.systemUptime
