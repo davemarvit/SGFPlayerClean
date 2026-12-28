@@ -21,6 +21,7 @@ extension Replay {
     static func compare() throws {
         let file=URL(fileURLWithPath:ProcessInfo.processInfo.environment["REPLAY_INPUT"]!)
         let sets=try JSONDecoder().decode([SetOfPhotos].self,from:Data(contentsOf:file))
+        try edgeEntries(sets)
         for batch in sets {
             let im=try batch.base.load(),g=batch.base.calibration
             let old=GrayFrame(image:im,includeColor:true,retainCameraSource:true)!

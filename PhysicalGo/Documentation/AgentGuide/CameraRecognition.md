@@ -215,6 +215,12 @@ A broad change after a shadow lifts can persist in the frozen comparison. The tr
 
 Preserve the original frames, timestamps, reference and both rotating checkpoints. Compare the safety callback with the complete analysis. Run the hand outline and photographed pipeline tests and the [December 15 replay](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/hand-recovery/Result.md>). For a missing cue after clearance, also check the [guidance sequence](LaserControlCalibration.md#l12--return-after-an-empty-hand-withdrawal).
 
+### New image-only entry at the edge
+
+[HandOutlineTracker](../../Sources/HandOutlineTracker.swift) uses the same footprint test for the unmasked stationary comparison and for starting an outline without a positive hand pose. First require a connected solid crossing of the physical wooden perimeter. From its inside samples follow the original foreground on the wood, before erosion or gap filling. A low-contrast wrist can have a thin solid core yet connect to a much larger hand. Only the connected area, strong changes and depth on the wood count. Do not join two interior patches through the table. A reach across the blank margin can qualify while the outermost printed line is still visible.
+
+Keep this test out of active tracking, pose recognition and exit confirmation. A negative crossing result alone cannot establish clearance or permit illumination. To reproduce the acceptance examples see [the delayed Vision replay](../../Tests/DelayedVision/README.md). Check the full sequence for learning a changing reference, late re-entry after a shadow lifts, and early withdrawal.
+
 ## Evidence to collect for a failure
 
 Use the [diagnostic pause procedure](Troubleshooting.md#first-response-to-a-reported-malfunction)

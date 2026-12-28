@@ -126,8 +126,12 @@ import Foundation
         for edge in 0..<4 {for lateral in [0.0,4.0,8.0] {
             var missed=HandOutlineTracker()
             for t in [0.0,0.1,0.2] {_=missed.observe(frame(),pose:clear,at:t,source:"missed")}
-            check(missed.observe(frame(edge:edge,tip:0.3,lateral:lateral),pose:clear,at:0.3,source:"missed").obstructed==true,
-                  "Boundary-crossing shallow fingertip must seed without a hand pose")
+            // A short brush alone should not start a track. A larger reach
+            // ending in the margin must seed before the first printed line.
+            check(missed.observe(frame(edge:edge,tip:0.3,lateral:lateral),pose:clear,at:0.3,source:"missed").obstructed==false,
+                  "A small brush seeded an image-only track")
+            check(missed.observe(frame(edge:edge,tip:0.75,lateral:lateral),pose:clear,at:0.4,source:"missed").obstructed==true,
+                  "Margin fingertip must seed without a hand pose")
         }}
         // A large exterior change grazes one sampled row just inside the
         // measured rim. Test width, depth and strength independently.
@@ -147,13 +151,14 @@ import Foundation
             for t in [0.0,0.1,0.2] {_=tracker.observe(background,pose:clear,at:t,source:"fringe")}
             let evidence:HandMotionPose?=mode=="unknown" ? nil:(mode=="pose" ? pose(edge:edge,y:0):clear)
             let result=tracker.observe(HandOutlineFrame(width:n,cells:9,pixels:fringePixels,boundary:fractional),pose:evidence,at:0.3,source:"fringe")
-            check(result.obstructed==(mode=="unknown" ? nil:mode != "fringe"),
+            check(result.obstructed==(mode=="unknown" ? nil:mode=="pose"),
                   "Exterior support, edge \(edge), mode \(mode), \(result.reason)")
         }}
 
         // Strong color along the table and one line on the wood can make
         // a solid foreground core. Only a patch on the wood corroborates
-        // that line. Keep broad, deep, high-contrast and pose evidence.
+        // that line. Even high contrast on a few centers is too small.
+        // A positive pose remains independent and an unknown stays unknown.
         for edge in 0..<4 {for mode in ["line","spikes","patch","mixed","bands","narrow","contrast","pose","unknown"] {
             let bg=frame(boundary:fractional)
             var pixels=bg.pixels,tracker=HandOutlineTracker()
@@ -185,15 +190,88 @@ import Foundation
             let changed=HandOutlineFrame(width:n,cells:9,pixels:pixels,boundary:fractional)
             let evidence:HandMotionPose?=mode=="unknown" ? nil:(mode=="pose" ? pose(edge:edge,y:0):clear)
             let result=tracker.observe(changed,pose:evidence,at:0.3,source:"line")
-            check(result.obstructed==(mode=="unknown" ? nil:!["line","spikes","mixed","bands","narrow"].contains(mode)),
+            check(result.obstructed==(mode=="unknown" ? nil:mode=="pose"),
                   "On-wood evidence, edge \(edge), mode \(mode), \(result.reason)")
         }}
+
+        // Seven samples across and six deep, all within the unprinted margin.
+        // Outside-only connections must not combine two narrow entries.
+        for edge in 0..<4 {
+            let bg=frame(boundary:fractional)
+            var base=HandOutlineTracker()
+            for t in [0.0,0.1,0.2] {_=base.observe(bg,pose:clear,at:t,source:"entry")}
+            for mode in ["margin","small","wide-shallow","weak","split","interior","exterior","touch","corner"] {
+                var pixels=bg.pixels
+                for i in pixels.indices {
+                    let (x,y)=bg.grid(i)
+                    let d=[y+0.85,8.85-x,8.85-y,x+0.85][edge]
+                    let u=Int(((edge%2==0 ? x:y)*10).rounded())-40
+                    let dx=mode=="split" ? min(abs(u-8),abs(u+8)):abs(u)
+                    let inside=d>0 && d<0.6 && dx<=(mode=="split" ? 2:3)
+                    let exterior=d<0 && abs(u)<=15
+                    var change=exterior || inside
+                    if mode=="interior" {change=inside && d>0.1}
+                    if mode=="exterior" {change=exterior}
+                    if mode=="touch" {change=d<0.1 && abs(u)<=15}
+                    if mode=="small" {change=change && (d<0 || dx<=2)}
+                    if mode=="wide-shallow" {change=exterior || (d<0.4 && abs(u)<=12)}
+                    if mode=="corner" {change=u < -49 && abs(d)<0.8}
+                    if change {
+                        if mode=="weak" {pixels[i].red+=0.025}
+                        else {pixels[i] = .init(red:0.22,green:-0.06,light:0.33)}
+                    }
+                }
+                let f=HandOutlineFrame(width:n,cells:9,pixels:pixels,boundary:fractional)
+                let want=mode=="margin"
+                var tracker=base
+                check((base.assessStoneMasks(f) != .unnecessary)==want,"Unmasked entry mismatch \(mode) \(edge)")
+                check(tracker.observe(f,pose:clear,at:0.3,source:"entry").obstructed==want,"Track mismatch \(mode) \(edge)")
+            }
+        }
+
+        // A shadow can look hand-sized. At a known physical crossing,
+        // test every strong grid contrast on the changing wood. A pose
+        // miss, blank wood and an erased line cannot borrow this result.
+        for mode in ["darken","brighten","hidden","flat","hand","pending","reversed","mixed","faded"] {
+            var pixels=frame(boundary:fractional).pixels
+            for i in pixels.indices {
+                let mark=mode != "flat" && i%n%5==0
+                pixels[i] = .init(red:0.03,green:0.01,light:mark ? 0.4:(mode=="faded" ? 0.56:0.7))
+            }
+            let bg=HandOutlineFrame(width:n,cells:9,pixels:pixels,boundary:fractional)
+            for i in pixels.indices {
+                let (x,y)=bg.grid(i)
+                if abs(x-4)>1.5 || y>0.7 {continue}
+                pixels[i].light += mode=="brighten" ? 0.13:-0.13
+                // A red ratio shift on the dark stripe still lowers all
+                // channels. On the lighter wood it raises red from 189 to
+                // 209 while green and blue fall, contradicting the shadow.
+                if mode=="mixed" && abs(x-4.1)<0.05 && abs(y)<0.05 {pixels[i].red+=0.18}
+                if mode=="faded" && abs(y)<0.05 {
+                    // Retain the same sign on both sides but lose contrast.
+                    if abs(x-4.1)<0.05 {pixels[i].light=0.37}
+                    if abs(x-4)<0.05 {pixels[i].light=0.345}
+                }
+                if abs(x-4)<0.05 && abs(y)<0.05 {
+                    if mode=="hidden" {pixels[i].light=0.57}
+                    if mode=="reversed" {pixels[i].light=0.64}
+                }
+            }
+            let f=HandOutlineFrame(width:n,cells:9,pixels:pixels,boundary:fractional)
+            var tracker=HandOutlineTracker()
+            for t in [0.0,0.1,0.2] {_=tracker.observe(bg,pose:clear,at:t,source:"contrast")}
+            check(tracker.assessStoneMasks(f) == .required,"Pending Vision waived a large change")
+            let evidence:HandMotionPose?=mode=="pending" ? nil:(mode=="hand" ? pose(edge:0,y:0):clear)
+            let result=tracker.observe(f,pose:evidence,at:0.3,source:"contrast",requireResolvedPose:true)
+            check(result.obstructed==(mode=="pending" ? nil:!["darken","brighten"].contains(mode)),
+                  "Lighting and local contrast, \(mode), \(result.reason)")
+        }
 
         // A tentative exit must not teach the next frame that a rejected
         // hand image is bare wood. Keep the independent review pending.
         for unavailable in [false,true] {
             var state=HandOutlineTracker()
-            let bg=frame(),tip=frame(edge:0,tip:0.3)
+            let bg=frame(),tip=frame(edge:0,tip:0.75)
             typealias Strip=DepartureReview.Strip
             let clean=Strip(rgb:Array(repeating:80,count:Strip.positions*Strip.stride))
             let covered=Strip(rgb:Array(repeating:160,count:clean.rgb.count))

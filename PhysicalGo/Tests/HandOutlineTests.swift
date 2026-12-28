@@ -575,6 +575,13 @@ import Foundation
             for time in [0.0,0.1,0.2] {_=rim.observe(wood,pose:clear,at:time,source:"cameraPresentation")}
             check(rim.observe(faint(-7),pose:clear,at:0.3,source:"cameraPresentation").obstructed==false,
                   "Weak off-board color seeded a crossing")
+            // Low contrast by itself cannot initiate a new outline. Once
+            // a real crossing seeds the track, retain the weak finger.
+            var untracked=rim
+            check(untracked.observe(faint(-2),pose:clear,at:0.4,source:"cameraPresentation").obstructed==false,
+                  "Faint change alone started a new hand track")
+            check(rim.observe(diagonal(false),pose:clear,at:0.35,source:"cameraPresentation").obstructed==true,
+                  "Lost the initiating finger")
             for step in 4...13 {
                 check(rim.observe(faint(-2),pose:clear,at:Double(step)/10,source:"cameraPresentation").obstructed==true,
                       "Weak fingertip blended into the reference")

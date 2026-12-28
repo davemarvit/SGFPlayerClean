@@ -163,7 +163,8 @@ struct HandOutlineTracker {
         let unmasked=foreground(frame,background:background,direction:nil,whiteStones:[])
         let interior=components(unmasked.core,core:unmasked.core,frame:frame).filter(\.coreInside)
         let crossings=interior.filter {component in
-            (0..<4).contains {hasSolidExteriorCore(component,frame:frame,edge:$0)}
+            (0..<4).contains {hasSolidExteriorCore(component,frame:frame,edge:$0)} &&
+                entryFootprint(component,raw:unmasked.raw,frame:frame,background:background) == .substantial
         }
         guard !crossings.isEmpty else {return .unnecessary}
         guard let recheck else {return .required}
@@ -395,6 +396,7 @@ struct HandOutlineTracker {
         if !active {
             guard hand==true else {
                 if hand==false {
+                    var train=true
                     if let boundary=frame.boundary {
                         // A fingertip can cross the physical wood edge before
                         // Vision supplies a complete pose. Seed only from a
@@ -408,12 +410,12 @@ struct HandOutlineTracker {
                                 hasSolidExteriorCore(component,frame:frame,edge:side)
                             }
                             guard !entries.isEmpty else {continue}
-                            // An exterior change can contribute hundreds of samples to
-                            // a one-sample fringe on the wood. Require independent
-                            // interior support before a weak, pose-free fringe can
-                            // start a track. Never release an existing track here.
-                            if pose?.reliable==true,pose?.hands.isEmpty==true,
-                               !hasEntrySupport(component,frame:frame,background:background) {continue}
+                            let footprint=entryFootprint(component,raw:foreground.raw,frame:frame,background:background,
+                                checkLighting:pose?.reliable==true && pose?.hands.isEmpty==true)
+                            // Do not learn a sweeping shadow. Its disappearance
+                            // would look like a second crossing half a second later.
+                            if footprint == .lighting {train=false}
+                            guard footprint == .substantial else {continue}
                             // Same frame, same unmasked components, same tracker.
                             // The direct recheck has already examined every one.
                             if verifiedDetail.contains(component.indices) && frame.whiteStones.isEmpty && pose?.reliable==true &&
@@ -429,8 +431,10 @@ struct HandOutlineTracker {
                     // Pose recognition can lag entry too. Never learn the
                     // immediately preceding (possibly already covered) image
                     // as the background for a newly recognized hand.
-                    references.append(.init(time:time,frame:frame))
-                    if let safe=references.last(where:{time-$0.time>=0.5}) {baseline=safe.frame}
+                    if train {
+                        references.append(.init(time:time,frame:frame))
+                        if let safe=references.last(where:{time-$0.time>=0.5}) {baseline=safe.frame}
+                    } else {references=[]}
                     references.removeAll{time-$0.time>0.8}
                     if references.count>90 {references.removeFirst(references.count-90)}
                 }
@@ -898,44 +902,93 @@ struct HandOutlineTracker {
         return .init(reference:reference.id,edge:side,column:column,time:time,pixels:pixels)
     }
 
-    /// Count only core samples within the physical polygon, even at corners.
-    /// New crossings without a pose need support on the wood itself.
-    /// A deep sample alone can be color noise, even in a large exterior group.
-    /// Keep high contrast independent. For color, require the on-wood part
-    /// of a 3x3 patch to move together. Only an extended crossing can
-    /// use the weak diagonal threshold. Never use this to release a track.
-    private func hasEntrySupport(_ component:Component,frame:HandOutlineFrame,
-                                 background:HandOutlineFrame)->Bool {
-        guard let boundary=frame.boundary else {return true}
-        func inside(_ i:Int)->Bool {
-            let p=frame.grid(i)
-            return boundary.minimumDepth(x:p.0,y:p.1)>0
+    // Require a solid crossing, then follow the connected change on the
+    // wood BEFORE erosion. At 10 samples per interval a fingertip reaching
+    // across the margin occupies roughly half a cell. Allow a sampling
+    // fringe. Neither printed-line loss nor growth over time is required.
+    // Never use this new-entry rule on a pose, withdrawal or visibility.
+    private enum EntryFootprint {case small,lighting,substantial}
+    private func entryFootprint(_ component:Component,raw:[Bool],frame:HandOutlineFrame,
+                                   background:HandOutlineFrame,checkLighting:Bool=false)->EntryFootprint {
+        guard let boundary=frame.boundary else {return .substantial}
+        let scale=HandOutlineFrame.scale
+        // Keep a narrow, deep reach (three samples across by twelve
+        // inside) eligible as well as the rounded fingertip at the margin.
+        let minimumArea=Int((0.36*scale*scale).rounded())
+        let minimumStrong=Int((0.06*scale*scale).rounded())
+        let minimumDepth=0.5-0.5/scale
+        // Recover approximate channel means from normalized chroma and
+        // luma. A change in color ratio on black can represent very few
+        // levels of absolute change. No extra image decode or camera work.
+        func rgb(_ p:HandOutlineFrame.Pixel)->SIMD3<Float> {
+            let r=p.red+1/3,g=p.green+1/3,b=1-r-g
+            let luma=(77*r+150*g+29*b)/256
+            return SIMD3(r,g,b)*(p.light*255/luma)
         }
-        var core=[Int]()
-        for i in component.indices where inside(i) {
-            if abs(frame.pixels[i].light-background.pixels[i].light)>0.10 {return true}
-            core.append(i)
-        }
-        guard core.count>=3 else {return false}
-        let threshold=core.count>=6 && hasInteriorSupport(component,frame:frame) ? 0.020:0.035
-        patch: for i in core {
-            let r=Double(frame.pixels[i].red-background.pixels[i].red)
-            let g=Double(frame.pixels[i].green-background.pixels[i].green)
-            let length=sqrt(r*r+g*g+(r+g)*(r+g))
-            guard length>threshold else {continue}
-            var count=0
-            for row in [i-frame.width,i,i+frame.width] {
-                for j in (row-1)...(row+1) where inside(j) {
-                    let p=frame.pixels[j],b=background.pixels[j]
-                    guard p.valid,b.valid else {continue patch}
-                    let x=Double(p.red-b.red),y=Double(p.green-b.green)
-                    if r*x+g*y+(r+g)*(x+y)<=threshold*length {continue patch}
-                    count+=1
+        // Seed only at this crossing. Split disconnected interior lobes
+        // even if they belong to the same exterior object. No gap closing.
+        let w=frame.width
+        let steps=[-w-1,-w,-w+1,-1,1,w-1,w,w+1]
+        var seen=Set<Int>()
+        var verdict=EntryFootprint.small
+        for start in component.indices {
+            let (x,y)=frame.grid(start)
+            let d=boundary.minimumDepth(x:x,y:y)
+            guard d>0,d<=sqrt(2)/scale+1e-9,seen.insert(start).inserted else {continue}
+            var queue=[start],cursor=0,area=0,strong=0,deep=false
+            // Only a reliable empty pose can corroborate a lighting change.
+            // While Vision is pending the unmasked comparison stays strict.
+            var lighting=checkLighting,sign:Float=0,detail=0
+            while cursor<queue.count {
+                let i=queue[cursor];cursor+=1
+                let (u,v)=frame.grid(i)
+                let depth=boundary.minimumDepth(x:u,y:v)
+                guard depth>0 else {continue}
+                let delta=rgb(frame.pixels[i])-rgb(background.pixels[i])
+                let sum=abs(delta.x)+abs(delta.y)+abs(delta.z)
+                guard sum>=30 else {continue}
+                area+=1
+                if sum>=60 {strong+=1}
+                if depth>=minimumDepth-1e-9 {deep=true}
+                if lighting {
+                    // A moving shadow can be large. Require every changed
+                    // patch to shift all three channels the same way and
+                    // retain strong local edges at their original positions.
+                    let shift=frame.pixels[i].light-background.pixels[i].light
+                    if sign==0 {sign=shift>0 ? 1:-1}
+                    lighting=area<=2048 && abs(shift)<=0.20 && (delta*sign).min()>0
+                    if lighting {
+                        for j in [i-1,i+1,i-w,i+w] {
+                            let (x,y)=frame.grid(j)
+                            guard boundary.minimumDepth(x:x,y:y)>0 else {continue}
+                            let before=background.pixels[j],after=frame.pixels[j]
+                            guard before.valid,after.valid else {lighting=false;break}
+                            let contrast=before.light-background.pixels[i].light
+                            let now=after.light-frame.pixels[i].light
+                            if abs(contrast)>=0.15 {
+                                guard now/contrast>=0.25 else {lighting=false;break}
+                                detail+=1
+                            } else if abs(contrast)>=0.10 && abs(now-contrast)<=0.025 {
+                                // A weaker outline can corroborate the fit
+                                // only if its signed contrast barely changed.
+                                detail+=1
+                            }
+                        }
+                    }
+                }
+                if !lighting && deep && area>=minimumArea && strong>=minimumStrong {return .substantial}
+                for step in steps {
+                    let j=i+step
+                    if raw.indices.contains(j),raw[j],seen.insert(j).inserted {queue.append(j)}
                 }
             }
-            if count>=6 {return true}
+            // Flat wood or sparse detail gives no lighting exemption.
+            if deep && area>=minimumArea && strong>=minimumStrong {
+                if detail<max(8,area/10) {return .substantial}
+                verdict = .lighting
+            }
         }
-        return false
+        return verdict
     }
 
     private func hasInteriorSupport(_ component:Component,frame:HandOutlineFrame)->Bool {
@@ -1103,12 +1156,21 @@ struct HandOutlineTracker {
         guard vx/n>0.0001,vy>0,covariance/sqrt(vx*vy)>0.99 else {return false}
         let slope=covariance/vx,offset=my-slope*mx
         guard (0.6...1.4).contains(slope) else {return false}
-        return indices.indices.allSatisfy {i in
-            let p=indices[i]
-            let current=frame.pixels[p],original=background.pixels[p],r=current.red-original.red,g=current.green-original.green
-            return original.valid && current.valid && abs(y[i]-slope*x[i]-offset)<=0.025 &&
-                r*r+g*g+(r+g)*(r+g)<=0.025*0.025
+        // Fit on the solid core but verify the original footprint.
+        // Erosion can otherwise hide a locally lost edge from the fit.
+        for i in indices {
+            for row in [i-frame.width,i,i+frame.width] {
+                for j in (row-1)...(row+1) {
+                    let (u,v)=frame.grid(j)
+                    guard boundary.contains(x:u,y:v) else {continue}
+                    let a=background.pixels[j],b=frame.pixels[j]
+                    let r=b.red-a.red,g=b.green-a.green
+                    guard a.valid,b.valid,abs(Double(b.light)-slope*Double(a.light)-offset)<=0.025,
+                          r*r+g*g+(r+g)*(r+g)<=0.025*0.025 else {return false}
+                }
+            }
         }
+        return true
     }
     /// A weak color change over visible wood may touch a much larger
     /// exterior change. Prove that the original texture survives locally.
@@ -1183,7 +1245,7 @@ struct HandOutlineTracker {
         let rim=Component(indices:indices,x:component.x,y:component.y,minimum:-0.4,maximum:0.5)
         return preservesBackground(rim,frame:frame,background:background)
     }
-    private func foreground(_ frame:HandOutlineFrame,background:HandOutlineFrame,direction:(Double,Double,Double)?,whiteStones:[HandOutlineFrame.WhiteStone],retainDiagonal:Bool=true)->(closed:[Bool],core:[Bool]) {
+    private func foreground(_ frame:HandOutlineFrame,background:HandOutlineFrame,direction:(Double,Double,Double)?,whiteStones:[HandOutlineFrame.WhiteStone],retainDiagonal:Bool=true)->(closed:[Bool],core:[Bool],raw:[Bool]) {
         let raw=frame.pixels.indices.map {i->Bool in
             let p=frame.pixels[i],b=background.pixels[i]
             guard p.valid,b.valid else {return false}
@@ -1237,7 +1299,7 @@ struct HandOutlineTracker {
             let i=y*n+x
             result[i]=(-1...1).allSatisfy{dy in (-1...1).allSatisfy{dx in expanded[i+dy*n+dx]}}
         }}
-        return (result,core)
+        return (result,core,raw)
     }
     private func components(_ mask:[Bool],core:[Bool],frame:HandOutlineFrame)->[Component] {
         let n=frame.width
