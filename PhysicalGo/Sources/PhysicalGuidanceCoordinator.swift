@@ -163,7 +163,7 @@ final class PhysicalGuidanceCoordinator {
         self.producer=producer;self.streamEpoch=streamEpoch;self.automatic=automatic
         input=Input(now:0,wall:0,driver:nil,streamEpoch:streamEpoch,frameAuthorityActive:false,statusBytes:nil,provenance:nil)
     }
-    func reduce(_ event:Event,input:Input)->Transition {
+    func reduce(_ event:Event,input:Input,wakeStage:String?=nil)->Transition {
         let priorEpoch=streamEpoch
         let sessionWasAbsent=playSession == nil
         self.input=input;effects=[];dirty=false;transitionSerial &+= 1
@@ -189,6 +189,8 @@ final class PhysicalGuidanceCoordinator {
         }
         let previousDriver=driver
         driver=input.driver
+        traceTransitionWake=input.tracing && wakeStage=="transition"
+        if input.tracing,wakeStage=="hold" {traceReturn("wake","hold")}
         var confirmed=false
         switch event {
         case let .beginN11(point,context):
@@ -224,6 +226,17 @@ final class PhysicalGuidanceCoordinator {
                 suppress("verified_dot_changed")
             }
         case let .verify(kind,capturedAt,now):
+            let checking=input.tracing && recoveryTrace?.verified==false && transientRecovery.isRetainedCameraPending
+            defer {
+                if checking,recoveryTrace?.verified==false {
+                    switch kind {
+                    case .empty,.timedVacancy:
+                        let id=pairedClearFrame(capturedAt:capturedAt,now:clockNow)?.frameID
+                        traceReturn("vacancy","rejected",frameID:id,capture:capturedAt)
+                    default:break
+                    }
+                }
+            }
             switch kind {
             case let .timedVacancy(target,frame):
                 guard frame.capturedAtUptime==capturedAt,let d=driver,
@@ -296,6 +309,7 @@ final class PhysicalGuidanceCoordinator {
                 n11?.pointRevision=sequence
             }
         }
+        if input.tracing {traceReturnState()}
         // Resume may finish the save before another worker receives frame
         // authority. In that case setPlaySession cannot revoke it a second
         // time. Give the observer a positive, ordered record of this path.
@@ -603,6 +617,98 @@ final class PhysicalGuidanceCoordinator {
     private var lastHazardFrameID:UInt64?
     private var lastPositiveHandFrameID:UInt64?
     private var cueReturnNeedsVacancy=false
+    // A wake can only advance an ordinary tick. Reject duplicate receipts
+    // and unrelated revisions before the reducer can emit any request.
+    private var lastWakeRevision:Int?
+    var mayWakeRecovery:Bool {
+        guard enabled,wireSchema==2,standbyReady,standbyEnabled,!closingStandby,
+              lastWakeRevision != sequence,!gameFaultNeedsRecheck,!controllerResetRequired,
+              standbyFault==nil,standbyLinkRecovery==nil,blockedMove==nil,
+              cameraHand != true,!currentFrameFencedByLateHazard,
+              let source=interruptedPlacementRevision else {return false}
+        if lastAction=="point" {
+            return source==sequence && !suppressed && !transientRecovery.isPending
+        }
+        guard case .cameraRecovery=phase else {return false}
+        return transientRecovery.isRetainedCameraPending && source==retainedCameraSourceRevision &&
+            cueReturnNeedsVacancy && reason==Recovery.Cause.camera.rawValue
+    }
+    func acceptRecoveryWake(_ value:Input)->String? {
+        guard mayWakeRecovery,!value.liveStatusInvalidated,value.provenance==nil,
+              value.streamEpoch==streamEpoch,let d=value.driver,
+              currentHardFaultScope(d,wall:value.wall) != nil,matchedStandby(d),
+              d.setupId==interruptedPlacement?.setup,d.illuminationConfirmed==false,
+              d.requiresNewRevision==false,d.offSinceUnix==nil,d.evidenceAfter==nil,
+              let prior=driver,prior.producer==d.producer,prior.updatedAtUnix<d.updatedAtUnix,
+              let session=prior.thermal?.controllerSession,d.thermal?.controllerSession==session,
+              canRetainCameraHold(d,wall:value.wall,observeThermalRejection:nil) else {return nil}
+        let stage:String
+        if lastAction=="point" {
+            guard d.reasonCode==Recovery.Cause.camera.rawValue else {return nil}
+            let changing=d.state=="transitioning" && d.laserOn && d.beamOffSinceUnix==nil && d.darkEvidenceAfter==nil
+            let held=d.state=="holding" && !d.laserOn && d.motorsHeld==true &&
+                d.darkEvidenceAfter?.streamEpoch==streamEpoch &&
+                d.beamOffSinceUnix.map{$0.isFinite && $0>0 && $0<=d.updatedAtUnix}==true
+            guard changing || held else {return nil}
+            stage="transition"
+        } else {
+            guard let mark=d.darkEvidenceAfter,mark.timestampSource=="cameraPresentation",
+                  d.beamOffSinceUnix.map({$0>0})==true,
+                  mark.confirmedDarkUptime.map({$0.isFinite && $0>0 && $0<=value.now}) ?? true,
+                  retainedCameraReceipt(d,wall:value.wall) != nil,
+                  retainedCameraReceipt(prior,wall:value.wall)==nil else {return nil}
+            stage="hold"
+        }
+        lastWakeRevision=sequence
+        return stage
+    }
+
+    // The trace follows one interrupted AI point across its new standby
+    // and point revisions. No admission or recovery logic reads these fields.
+    private struct RecoveryTrace {
+        let point:Int,target:Target,scope:Recovery.Scope,setup:String
+        var route:String
+        var dark=false,verified=false
+        var returning:Int?
+        var timedFrame:UInt64?
+    }
+    private var traceTransitionWake=false
+    private var recoveryTrace:RecoveryTrace?
+    private func traceReturn(_ stage:String,_ outcome:String,frameID:UInt64?=nil,capture:Double?=nil) {
+        guard input.tracing,let t=recoveryTrace else {return}
+        let p=t.target
+        var fields=["stage":stage,"outcome":outcome,"route":t.route,"producer":producer.uuidString,
+            "sequence":String(sequence),"pointSequence":String(t.point),"setup":t.setup,
+            "session":p.session.uuidString,"row":String(p.row),"col":String(p.col),
+            "moveNumber":String(p.moveNumber),"size":String(p.size),"black":String(p.black),
+            "decisionReceivedAtUnix":String(p.decisionReceivedAtUnix)]
+        fields["streamEpoch"]=streamEpoch.uuidString
+        fields["frameID"]=frameID.map{String($0)} ?? "none"
+        fields["statusSequence"]=driver.map{String($0.sequence)} ?? "none"
+        var metrics=["uptime":clockNow]
+        if let capture {metrics["captureUptime"]=capture}
+        if let barrier=driver?.darkEvidenceAfter?.confirmedDarkUptime {metrics["confirmedDarkUptime"]=barrier}
+        effects.append(.trace("guidance_recovery_stage",fields:fields,metrics:metrics))
+    }
+    private func traceReturnState() {
+        guard input.tracing,let t=recoveryTrace else {return}
+        guard enabled,t.target==ordinaryAIPlacement,t.scope==recoveryScope,t.setup==standbySetup,
+              !gameFaultNeedsRecheck,!controllerResetRequired,standbyFault==nil,lastAction != "off",
+              t.returning.map({$0==sequence && lastAction=="point"}) ?? true else {
+            let fault=gameFaultNeedsRecheck || controllerResetRequired || standbyFault != nil
+            traceReturn("recovery",fault ? "fault":"refused")
+            recoveryTrace=nil
+            return
+        }
+        if t.verified,lastAction=="point",t.returning==nil {
+            recoveryTrace?.returning=sequence
+            traceReturn("return","point")
+        }
+        if recoveryTrace?.returning==sequence,localCueEligible,let proof=dotProof {
+            traceReturn("return","indicating",frameID:proof.id,capture:proof.capturedAt)
+            recoveryTrace=nil
+        }
+    }
     private var expiredLightRecovery:(point:Int,standby:Int?)?
     var awaitingTimedDark:Bool {expiredLightRecovery != nil && transientRecovery.isRetainedCameraPending}
     // A hand verdict can publish standby before the host's stop reaches us.
@@ -1486,7 +1592,7 @@ final class PhysicalGuidanceCoordinator {
             d.capabilities?.contains("lightExpiryV1")==true && d.sequence==interruptedPlacementRevision &&
             d.setupId==interruptedPlacement?.setup && cameraHand==false && !suppressed &&
             !currentFrameFencedByLateHazard && d.requiresNewRevision != true
-        enterTransientRecovery(cause:cause,setup:d.setupId,now:now,retainWarm:retainWarm)
+        enterTransientRecovery(cause:cause,setup:d.setupId,now:now,retainWarm:retainWarm,timed:timingOnly)
         if timingOnly {expiredLightRecovery=(d.sequence,nil)}
     }
     /// The camera gate can expire before the host's matching timeout reaches
@@ -1581,7 +1687,14 @@ final class PhysicalGuidanceCoordinator {
         }
         effects.append(.trace("camera_recovery_admission",fields:fields,metrics:metrics))
     }
-    private func enterTransientRecovery(cause:Recovery.Cause,setup:String?,now:Double,retainWarm:Bool=false) {
+    private func enterTransientRecovery(cause:Recovery.Cause,setup:String?,now:Double,retainWarm:Bool=false,timed:Bool=false) {
+        if input.tracing,cause == .camera,let prior=interruptedPlacement,interruptedPlacementRevision==sequence {
+            recoveryTrace = .init(point:sequence,target:prior.target,scope:prior.scope,setup:prior.setup,
+                                  route:timed ? "timed":"ordinary")
+            if traceTransitionWake {traceReturn("wake","transition")}
+            traceReturn("admission",retainWarm ? "retained":"refused",frameID:currentFrame?.frameID,capture:currentFrame?.capturedAtUptime)
+            if !retainWarm {recoveryTrace=nil}
+        }
         // Once a verified cue has gone dark, a stone could have been placed
         // during a gap even if no hand was classified. Reuse the same positive
         // vacancy check on local and host-initiated interruptions. A general
@@ -1622,6 +1735,18 @@ final class PhysicalGuidanceCoordinator {
             cause:occupiedHold ? .camera:Recovery.Cause(rawValue:reason),receipt:receipt,clearAt:clearAt,
             frameAdmissible:enabled && clearAt.map {acceptsObservation(capturedAt:$0,now:now,requireDarkEvidence:true)}==true,
             now:now,positiveHandAt:ordinaryAIPlacement != nil ? freshPositiveHandAt(now:now):nil,timedExposure:timed)))
+        if input.tracing,receipt?.retainedHold==true,transientRecovery.isRetainedCameraPending,
+           recoveryTrace != nil {
+            if recoveryTrace?.dark==false {
+                recoveryTrace?.dark=true
+                traceReturn("dark","confirmed",frameID:receipt?.watermark?.frameID)
+            }
+            if timed,let stamp=clearAt,let frame=pairedClearFrame(capturedAt:stamp,now:now),
+               recoveryTrace?.timedFrame != frame.frameID {
+                recoveryTrace?.timedFrame=frame.frameID
+                traceReturn("timed_frame","eligible",frameID:frame.frameID,capture:stamp)
+            }
+        }
         if effect == .scopeChanged {
             suppressed=target != nil;reason="recovery_scope_changed"
             if wireSchema==2 {latchStandby("recovery_scope_changed")}
@@ -1637,6 +1762,12 @@ final class PhysicalGuidanceCoordinator {
     }
     private func finishTransientRecovery(_ effect:Recovery.Effect) {
         guard case let .recovered(stamp,cause)=effect else {return}
+        if input.tracing,recoveryTrace != nil {
+            let id=pairedClearFrame(capturedAt:stamp,now:clockNow)?.frameID
+            recoveryTrace?.verified=true
+            traceReturn("vacancy","accepted",frameID:id,capture:stamp)
+            traceReturn("recovery","verified",frameID:id,capture:stamp)
+        }
         suppressed=false;reason=cause.recoveredReason
         targetEmptyAt=nil;emptyEvidenceAfter=stamp;resetHandRecoveryEvidence()
     }

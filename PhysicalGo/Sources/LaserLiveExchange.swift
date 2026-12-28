@@ -21,6 +21,7 @@ final class LaserLiveExchange: @unchecked Sendable {
     private var descriptor: Int32?
     private var status: Status = .waiting
     private var closed = false
+    private let recoveryHint:(()->Void)?
 
     typealias ImageProvider = () -> (Data,Data,()->Bool)?
     private let imageQueue = DispatchQueue(label:"PhysicalGo.imageSocket",qos:.userInitiated)
@@ -28,7 +29,8 @@ final class LaserLiveExchange: @unchecked Sendable {
     private var readers=[Int32:DispatchSourceRead]()
     private var imagesClosed=false
 
-    init?(directory: URL, imageProvider:ImageProvider? = nil) {
+    init?(directory: URL, imageProvider:ImageProvider? = nil, recoveryHint:(()->Void)? = nil) {
+        self.recoveryHint=recoveryHint
         guard directory.isFileURL,
               let local = UnixAddress(directory.appendingPathComponent("native-live.sock").path),
               let peer = UnixAddress(directory.appendingPathComponent("host-live.sock").path) else { return nil }
@@ -108,6 +110,7 @@ final class LaserLiveExchange: @unchecked Sendable {
         let header = Self.header(.status)
         var packet = [UInt8](repeating: 0, count: Self.maximumPacketBytes + 1)
         var next: Status = .waiting
+        var hint=false
         for _ in 0..<Self.drainLimit {
             var address = sockaddr_un()
             var length = socklen_t(MemoryLayout<sockaddr_un>.size)
@@ -125,15 +128,23 @@ final class LaserLiveExchange: @unchecked Sendable {
                 guard Self.socketInfo(at: peer.path, privateOnly: true) != nil else { continue }
                 peerChecked = true
             }
+            hint=false
             guard count <= Self.maximumPacketBytes else { next = .received(nil); continue }
             let payload = Data(packet[header.count..<count])
-            let object = (try? JSONSerialization.jsonObject(with: payload)) is [String: Any]
-            next = .received(object ? payload : nil)
+            let object = (try? JSONSerialization.jsonObject(with: payload)) as? [String:Any]
+            next = .received(object != nil ? payload : nil)
+            // Only the last authenticated payload in this drain can signal.
+            // No status bytes or authority are forwarded by this hint.
+            if let state=object?["state"] as? String {
+                hint=state=="holding" || (state=="transitioning" && object?["reasonCode"] as? String=="camera_frame_stale")
+            }
         }
         guard case .received = next else { return }
         lock.lock()
+        let notify = !closed && hint
         if !closed { status = next }
         lock.unlock()
+        if notify {recoveryHint?()}
     }
 
     private static func socketInfo(at path: String, privateOnly: Bool) -> stat? {

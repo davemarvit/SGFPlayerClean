@@ -14,7 +14,8 @@ import Foundation
         let hostPath = directory.appendingPathComponent("host-live.sock").path
         let host = try Peer(path: hostPath, mode: 0o644)
         let foreign = try Peer(path: directory.appendingPathComponent("foreign.sock").path, mode: 0o600)
-        let live = try require(LaserLiveExchange(directory: directory), "valid endpoint path")
+        let hints=DispatchSemaphore(value:0)
+        let live = try require(LaserLiveExchange(directory: directory,recoveryHint:{hints.signal()}), "valid endpoint path")
         try awaitCondition("private native socket appeared") { pathInfo(nativePath)?.st_mode == S_IFSOCK | 0o600 }
 
         let status = Data(#"{ "updatedAtUnix" : 1796460222.136810, "sequence" : 15 }"#.utf8)
@@ -40,6 +41,15 @@ import Foundation
         try check(host.send(statusPacket, to: nativePath), "valid status sent while file read is blocked")
         try awaitCondition("live snapshot available during the legacy read") { received(live.latestStatus, bytes: status) }
         try check(received(live.latestStatus, bytes: status), "repeated reads preserve original JSON bytes")
+
+        let recoveryPacket=Data("PG1\nstatus\n".utf8) + Data(#"{"state":"holding"}"#.utf8)
+        try check(foreign.send(recoveryPacket,to:nativePath),"foreign dark hint")
+        try check(hints.wait(timeout:.now()+0.03) == .timedOut,"Foreign and ordinary statuses cannot signal")
+        try check(host.send(recoveryPacket,to:nativePath),"trusted dark hint")
+        try check(hints.wait(timeout:.now()+2) == .success,"Dark status reaches the wake source")
+        try check(received(live.latestStatus,bytes:Data(#"{"state":"holding"}"#.utf8)),"Hint follows latest snapshot")
+        try check(host.send(statusPacket,to:nativePath),"normal status resumes")
+        try awaitCondition("current status restored") { received(live.latestStatus,bytes:status) }
 
         let request = Data(#"{ "sequence": 15, "expiresAtUnix" : 1796460222.8603578 }"#.utf8)
         try check(live.publish(request, on: .request), "request sent")

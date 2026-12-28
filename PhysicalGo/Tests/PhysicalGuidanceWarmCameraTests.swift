@@ -18,6 +18,7 @@ import Foundation
         var frameID:UInt64=10
         var request:R!
         var tracing=false
+        var stages=[[String:String]]()
         var liveFrames=false
         private(set) var effects=[C.Effect]()
 
@@ -41,10 +42,19 @@ import Foundation
             precondition(request.action=="point" && request.schemaVersion==2,"Fixture must first earn schema-2 point")
         }
 
-        @discardableResult func send(_ event:C.Event) -> R? {
+        @discardableResult func send(_ event:C.Event,wake:String?=nil) -> R? {
             let result=coordinator.reduce(event,input:.init(now:now,wall:wall,driver:status,
-                streamEpoch:coordinator.streamEpoch,frameAuthorityActive:liveFrames,statusBytes:nil,provenance:nil,tracing:tracing))
+                streamEpoch:coordinator.streamEpoch,frameAuthorityActive:liveFrames,statusBytes:nil,provenance:nil,tracing:tracing),wakeStage:wake)
             effects=result.effects
+            for effect in effects {
+                if case let .trace(name,fields,metrics)=effect,name=="guidance_recovery_stage" {
+                    stages.append(fields)
+                    if ProcessInfo.processInfo.environment["PHYSICAL_GO_PRINT_RECOVERY"]=="1" {
+                        let entry:[String:Any]=["event":name,"fields":fields,"metrics":metrics]
+                        print("RECOVERY",String(decoding:try! JSONSerialization.data(withJSONObject:entry,options:.sortedKeys),as:UTF8.self))
+                    }
+                }
+            }
             for effect in effects {
                 if case let .publish(value)=effect {request=value;return value}
             }
@@ -125,6 +135,85 @@ import Foundation
         func check(_ ok:Bool,_ message:String) {precondition(ok,message);checks+=1}
         func json(_ r:R) throws -> [String:Any] {
             try JSONSerialization.jsonObject(with:encoder.encode(r)) as! [String:Any]
+        }
+        // A wake schedules one ordinary tick per qualified revision. It
+        // cannot act on light, foreign receipts or superseded standby.
+        for timed in [true,false] {
+            let rig=try Rig(),point=rig.request!,c=rig.coordinator
+            rig.tracing=true
+            func wake(_ d:C.DriverStatus,invalid:Bool=false)->String? {
+                c.acceptRecoveryWake(.init(now:rig.now,wall:rig.wall,driver:d,streamEpoch:c.streamEpoch,
+                    frameAuthorityActive:true,statusBytes:nil,provenance:nil,liveStatusInvalidated:invalid))
+            }
+            rig.exposure(90)
+            try rig.verifiedCue { d in
+                d.capabilities?.append("lightExpiryV1")
+                d.lightWindow = .init(publishedAtUptime:rig.now,expiresAtUptime:rig.now+0.15,expiresAtUnix:rig.wall+0.15)
+            }
+            rig.now+=0.04
+            var stop=try rig.driver("transitioning",reason:"camera_frame_stale")
+            stop.capabilities?.append("lightExpiryV1")
+            stop.expiredLightSequence=point.sequence
+            check(wake(stop,invalid:true)==nil,"Invalidated status")
+            for wrong in [try rig.driver("transitioning"),try rig.driver("adequate"),
+                          try rig.driver("fault",reason:"controller_fault"),
+                          try rig.driver("transitioning",reason:"camera_frame_stale",setup:"other"),
+                          try rig.driver("transitioning",reason:"camera_frame_stale",sequence:point.sequence+1),
+                          try rig.driver("transitioning",reason:"camera_frame_stale",statusAge:1)] {
+                check(wake(wrong)==nil,"Ineligible status cannot schedule a tick")
+            }
+            if timed {
+                let hint=wake(stop)
+                check(hint=="transition" && wake(stop)==nil && rig.request.sequence==point.sequence,
+                      "Transition hint alone grants no revision")
+                rig.status=stop;rig.send(.tick,wake:hint)
+            } else {
+                rig.exposure(91,hand:nil)
+            }
+            let standby=rig.request!,dark=rig.wall,barrier=rig.now
+            check(standby.action=="standby" && standby.sequence>point.sequence &&
+                  c.awaitingTimedDark==timed && !c.localCueEligible,"Unknown hand never inherits timed recovery")
+            rig.now+=0.03
+            var held=try rig.driver("holding",offSince:dark,watermark:91)
+            if timed {held.darkEvidenceAfter?.confirmedDarkUptime=barrier}
+            check(wake(stop)==nil,"Obsolete transition cannot wake a standby")
+            var bad=held
+            bad.darkEvidenceAfter=nil
+            check(wake(bad)==nil,"No dark watermark")
+            let hint=wake(held)
+            check(hint=="hold" && wake(held)==nil,"One wake for retained hold")
+            rig.status=held;rig.send(.tick,wake:hint)
+            check(rig.request.action=="standby" && !c.localCueEligible,"Receipt alone cannot resume")
+            rig.now+=0.01
+            let early=rig.exposure(92)
+            if timed {
+                let f=PhysicalLaserFrameBroker.Frame(streamEpoch:c.streamEpoch,frameID:92,
+                    capturedAtUptime:early,arrivedAtUptime:early,capturedAtUnix:rig.wall,
+                    timestampSource:"cameraPresentation",presentationSeconds:early)
+                rig.send(.verify(.timedVacancy(rig.target,f),capturedAt:early,now:rig.now))
+            } else {
+                rig.send(.verify(.empty,capturedAt:early,now:rig.now))
+                check(rig.request.action=="standby","Ordinary unknown still enforces the dark barrier")
+                for (index,t) in [0.41,0.66,0.91].enumerated() {
+                    rig.now=barrier+t
+                    try rig.deliver("holding",offSince:dark,watermark:91)
+                    let stamp=rig.exposure(UInt64(index+93))
+                    if index<2 {check(rig.request.action=="standby","Missing ordinary witnesses")}
+                    else {rig.send(.verify(.empty,capturedAt:stamp,now:rig.now))}
+                }
+            }
+            check(rig.request.action=="point" && rig.request.sequence>standby.sequence &&
+                  rig.request.target==point.target && !c.localCueEligible,"Return requires independent optical proof")
+            rig.now+=0.01
+            rig.frameID=99
+            try rig.verifiedCue()
+            let result=rig.stages.compactMap{$0["outcome"]}
+            check(result.contains("confirmed") && result.contains("verified") && result.suffix(2)==["point","indicating"],
+                  "Trace distinguishes retained darkness, vacancy and actual return")
+            check(rig.stages.allSatisfy{$0["pointSequence"]==String(point.sequence) &&
+                  $0["setup"]==rig.setup && $0["route"]==(timed ? "timed":"ordinary")} &&
+                  rig.stages.last?["frameID"]=="99","Every stage retains original placement identity")
+            check(!c.mayWakeRecovery || wake(held)==nil,"No late standby replay")
         }
         // Early recovery may request the same point, never qualify a move.
         for mode in ["first","lag","before","equal","wall","mono","future","callback","unknown",

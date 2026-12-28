@@ -397,6 +397,7 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
     deinit {
         timer?.cancel()
         pausedDemandTimer?.cancel()
+        recoveryWake?.cancel()
         fileExchangeStorage?.close()
         liveExchange?.close()
     }
@@ -567,13 +568,25 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
         })
     }()
     private var liveExchange:LaserLiveExchange?
+    // Coalesce arrival bursts to one pending bit. A delayed handler can
+    // inspect only the current live mailbox; never replay a queued report.
+    private var recoveryWake:DispatchSourceUserDataOr?
+    private func checkRecoveryStatus() {
+        guard automatic,!draining,coordinator.mayWakeRecovery,
+              let liveExchange,case .received(.some(_))=liveExchange.latestStatus else {return}
+        send([.tick],recoveryHint:true)
+    }
     private var fileExchangeStorage:LatestFileExchange<LaserRequestPublication>?
     private var fileExchange:LatestFileExchange<LaserRequestPublication> {
         if let existing=fileExchangeStorage {return existing}
         let directory=self.directory
+        let wake=DispatchSource.makeUserDataOrSource(queue:queue)
+        wake.setEventHandler { [weak self] in self?.checkRecoveryStatus() }
+        wake.activate()
+        recoveryWake=wake
         let live=LaserLiveExchange(directory:directory,imageProvider:{ [weak frames] in
             frames?.fullImageSnapshot()
-        })
+        },recoveryHint:{wake.or(data:1)})
         liveExchange=live
         frames.setLiveSafetyPublisher { [weak live] bytes in
             live?.publish(bytes,on:.safety)
@@ -653,7 +666,8 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
     }
 
     @discardableResult func send(_ incoming:[Coordinator.Event],manualView:((ViewState)->Void)?=nil,
-                                 manualEffect:((Notification)->Void)?=nil)->Bool {
+                                 manualEffect:((Notification)->Void)?=nil,recoveryHint:Bool=false)->Bool {
+        var wake=recoveryHint
         if automatic {dispatchPrecondition(condition:.onQueue(queue))}
         events.append(contentsOf:incoming)
         guard !draining else {return false}
@@ -669,7 +683,21 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
                 default:readStatus=coordinator.requiresDriverObservation
                 }
                 let previousSequence=coordinator.sequence,previousEpoch=coordinator.streamEpoch
-                var state=snapshot(readStatus:readStatus)
+                var state:Coordinator.Input
+                var wakeStage:String?
+                if wake {
+                    wake=false
+                    // Read the same authoritative live snapshot as an ordinary tick.
+                    // A superseding status must qualify on its own. Rejected hints
+                    // cannot change the cached input seen by unrelated events.
+                    let saved=(lastDriver,lastStatusBytes,lastStatusProvenance,lastLiveStatusInvalidated)
+                    state=snapshot(readStatus:true)
+                    guard let stage=coordinator.acceptRecoveryWake(state) else {
+                        (lastDriver,lastStatusBytes,lastStatusProvenance,lastLiveStatusInvalidated)=saved
+                        continue
+                    }
+                    wakeStage=stage
+                } else {state=snapshot(readStatus:readStatus)}
                 // While lit, sample the live exchange on queued N11 events
                 // too. A renewal can be overwritten before the next tick.
                 // Use normal status processing while the old report is current.
@@ -722,7 +750,7 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
                 }
                 if case let .cameraFrame(frame,_,_,_,_,_,primary)=event,!primary,
                    !frame.freshPresentation(now:uptime(),wall:wallTime()) {continue}
-                let transition=coordinator.reduce(event,input:state)
+                let transition=coordinator.reduce(event,input:state,wakeStage:wakeStage)
                 if automatic {dotMonitor.configure(coordinator.dotScope,proof:coordinator.dotProof)}
                 confirmed = confirmed || transition.confirmedPhysicalOFF
                 for effect in transition.effects {
