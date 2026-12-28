@@ -12,7 +12,7 @@ enum HandOutlineSampling {
 
     static func sample(_ frame:BoardPatchSource,calibration:BoardCalibration,observation:BoardObservation?=nil,boundary:HandBoardBoundary?=nil)->HandOutlineFrame {
         let n=Int((Double(calibration.size-1)+2*HandOutlineFrame.margin)*HandOutlineFrame.scale)+1
-        var dark=[Int:Float]()
+        var dark=[Int:Float](),outlineDark=[Int:Float]()
         var pixels=[HandOutlineFrame.Pixel]();pixels.reserveCapacity(n*n)
         let polygon=boundary?.vertices.map {vertex -> (Double,Double) in
             let p=calibration.point(col:vertex.x,row:vertex.y)
@@ -71,6 +71,12 @@ enum HandOutlineSampling {
                     if interior,let camera=frame as? StationaryPixels,
                        let value=camera.darkPatch(point,containsPixel:{wholePatch || containsPixel($0,$1)}) {
                         dark[pixels.count]=value
+                    } else if interior,wholePatch,let gray=frame as? GrayFrame,
+                              let light=gray.patchMean(point),light<=0.06 {
+                        // Color is unreliable near black. Retain measured
+                        // brightness for outline comparison only. A clipped
+                        // or missing sample cannot acquire evidence here.
+                        outlineDark[pixels.count]=Float(light)
                     }
                     pixels.append(.invalid)
                 }
@@ -94,7 +100,8 @@ enum HandOutlineSampling {
                 $0.row==shape.row && $0.col==shape.col && $0.occupancy == .white && $0.confidence>=0.95
             }) == true
         }.map {HandOutlineFrame.WhiteStone(x:$0.center.x,y:$0.center.y,radiusX:$0.radiusCol,radiusY:$0.radiusRow)}
-        return .init(width:n,cells:calibration.size,pixels:pixels,whiteStones:stones,boundary:boundary,darkLight:dark.isEmpty ? nil:dark)
+        return .init(width:n,cells:calibration.size,pixels:pixels,whiteStones:stones,boundary:boundary,darkLight:dark.isEmpty ? nil:dark,
+                     outlineDark:outlineDark.isEmpty ? nil:outlineDark)
     }
 }
 

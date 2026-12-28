@@ -10,6 +10,10 @@ extension Replay {
         for (name,references,expected) in [
             ("fulllab42694F8E",[30,164,173],[174:false,175:true,176:true]),
             ("fulllab96FE768D",[139],[148:false,149:true]),
+            // Continuous playback used these earlier clear references.
+            // While Vision is pending keep the unmasked crossing veto.
+            ("fulllab96FE768D",[131],[148:false,149:true]),
+            ("fulllab69B81321",[194],[234:false]),
             // A low-contrast hand has a thin core over the rim but
             // extends several intervals onto the board. The other clip
             // shows a broad shallow strip brightening after withdrawal.
@@ -40,7 +44,16 @@ extension Replay {
                         let crossing=base.assessStoneMasks(sample) != .unnecessary
                         let observed=cold.observe(sample,pose:clear,at:0.4,source:source,requireResolvedPose:true)
                         print("edge",name,ref,id,direct ? "direct":"gray","crossing",crossing,"track",observed.reason)
-                        precondition(crossing==want && observed.obstructed==want && cold.checkpoint.active==want)
+                        let shadow=(name=="fulllab96FE768D" && ref==131 && id==148) ||
+                            (name=="fulllab69B81321" && id==234)
+                        precondition(crossing==(want || shadow))
+                        precondition(observed.obstructed==want && cold.checkpoint.active==want)
+                        if shadow {
+                            var pending=base
+                            let unknown=pending.observe(sample,pose:nil,at:0.4,source:source,requireResolvedPose:true)
+                            precondition(unknown.obstructed==nil && unknown.estimate==nil)
+                            precondition(cold.checkpoint.temporal?.references.isEmpty==true)
+                        }
                         var missing=base
                         let withheld=missing.interruptWithdrawal()
                         precondition(withheld.obstructed==nil && withheld.estimate==nil)

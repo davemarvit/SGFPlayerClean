@@ -20,9 +20,11 @@ struct HandOutlineFrame:Codable {
     var whiteStones:[WhiteStone]=[]
     var boundary:HandBoardBoundary?=nil
     // An available, very dark raw patch can have no reliable chroma.
-    // Keep it invalid for recognition and tracking. Only a stationary
-    // visibility comparison can consult the separately measured light.
+    // Keep it invalid for recognition and tracking. Direct brightness
+    // can be consulted for visibility and for local contrast only.
     var darkLight:[Int:Float]?=nil
+    // Separate from stationary visibility and never a valid color sample.
+    var outlineDark:[Int:Float]?=nil
     static let scale=10.0,margin=2.0
     func grid(_ index:Int)->(Double,Double) {
         (Double(index%width)/Self.scale-Self.margin,Double(index/width)/Self.scale-Self.margin)
@@ -420,7 +422,6 @@ struct HandOutlineTracker {
                             // The direct recheck has already examined every one.
                             if verifiedDetail.contains(component.indices) && frame.whiteStones.isEmpty && pose?.reliable==true &&
                                 pose?.hands.isEmpty==true {continue}
-                            guard !entryPreservesTexture(component,frame:frame,background:background) else {continue}
                             active=true;edge=entries.min{boundary.depth(x:component.x,y:component.y,edge:$0)<boundary.depth(x:component.x,y:component.y,edge:$1)}!
                             center=(component.x,component.y);direction=nil;appearance=nil;clearTimes=[];timing.reset()
                             timing.observe(depth:max(0.01,component.maximum),at:time)
@@ -902,6 +903,75 @@ struct HandOutlineTracker {
         return .init(reference:reference.id,edge:side,column:column,time:time,pixels:pixels)
     }
 
+    // Evidence belongs to one connected on-wood change. A measured
+    // obstruction vetoes a shadow regardless of votes elsewhere. Only
+    // uncertainty with local corroboration can be tolerated.
+    private struct ShadowEvidence {
+        var sign:Float=0
+        var contrasts=0
+        var preserved=Set<Int>()
+        var uncertain=Set<Int>()
+        var steep=Set<Int>()
+
+        mutating func observe(_ i:Int,delta:SIMD3<Float>,frame:HandOutlineFrame,
+                              background:HandOutlineFrame,boundary:HandBoardBoundary)->Bool {
+            let here=frame.pixels[i].light,old=background.pixels[i].light
+            let shift=here-old
+            if sign==0 {sign=shift>0 ? 1:-1}
+            guard (delta*sign).min()>0,shift>=(-0.26),shift<=0.20 else {return false}
+            if shift < -0.20 {steep.insert(i)}
+            for j in [i-1,i+1,i-frame.width,i+frame.width] {
+                let (x,y)=frame.grid(j)
+                guard boundary.minimumDepth(x:x,y:y)>0 else {continue}
+                let before=background.pixels[j],after=frame.pixels[j]
+                guard before.valid else {return false}
+                let contrast=before.light-old
+                let now:Float
+                if after.valid {
+                    now=after.light-here
+                } else {
+                    // Only a measured darkening of an already dark neighbor.
+                    // A camera hole or an obscured bright patch still vetoes.
+                    guard sign<0, before.light<=0.20,
+                          let light=frame.outlineDark?[j] ?? frame.darkLight?[j],
+                          (0...0.06).contains(light),light<before.light else {return false}
+                    uncertain.insert(j)
+                    now=light-here
+                }
+                if abs(contrast)>=0.15 {
+                    guard now/contrast>=0.25 else {return false}
+                } else if abs(contrast)<0.10 || abs(now-contrast)>0.025 {continue}
+                // Retain the original density test on directional
+                // contrasts. Count unique sites for spatial support.
+                // Uncertain color can contradict but never support a vote.
+                if after.valid {
+                    contrasts+=1
+                    preserved.insert(i)
+                }
+            }
+            return true
+        }
+
+        func explains(_ area:Int,width:Int)->Bool {
+            guard contrasts>=max(8,area/10),preserved.count>=max(6,area/20),
+                  uncertain.count*10<=area,steep.count*20<=area else {return false}
+            // Each uncertain site must have multiple intact contrasts
+            // within half a grid interval. Distant edges cannot outvote
+            // a local hole, even across a large shadow.
+            func supported(_ i:Int)->Bool {
+                var count=0
+                for dy in -5...5 {for dx in -5...5 where dx*dx+dy*dy<=25 {
+                    if preserved.contains(i+dy*width+dx) {
+                        count+=1
+                        if count>=2 {return true}
+                    }
+                }}
+                return false
+            }
+            return uncertain.allSatisfy(supported) && steep.allSatisfy(supported)
+        }
+    }
+
     // Require a solid crossing, then follow the connected change on the
     // wood BEFORE erosion. At 10 samples per interval a fingertip reaching
     // across the margin occupies roughly half a cell. Allow a sampling
@@ -938,7 +1008,7 @@ struct HandOutlineTracker {
             var queue=[start],cursor=0,area=0,strong=0,deep=false
             // Only a reliable empty pose can corroborate a lighting change.
             // While Vision is pending the unmasked comparison stays strict.
-            var lighting=checkLighting,sign:Float=0,detail=0
+            var lighting=checkLighting,evidence=ShadowEvidence()
             while cursor<queue.count {
                 let i=queue[cursor];cursor+=1
                 let (u,v)=frame.grid(i)
@@ -951,30 +1021,8 @@ struct HandOutlineTracker {
                 if sum>=60 {strong+=1}
                 if depth>=minimumDepth-1e-9 {deep=true}
                 if lighting {
-                    // A moving shadow can be large. Require every changed
-                    // patch to shift all three channels the same way and
-                    // retain strong local edges at their original positions.
-                    let shift=frame.pixels[i].light-background.pixels[i].light
-                    if sign==0 {sign=shift>0 ? 1:-1}
-                    lighting=area<=2048 && abs(shift)<=0.20 && (delta*sign).min()>0
-                    if lighting {
-                        for j in [i-1,i+1,i-w,i+w] {
-                            let (x,y)=frame.grid(j)
-                            guard boundary.minimumDepth(x:x,y:y)>0 else {continue}
-                            let before=background.pixels[j],after=frame.pixels[j]
-                            guard before.valid,after.valid else {lighting=false;break}
-                            let contrast=before.light-background.pixels[i].light
-                            let now=after.light-frame.pixels[i].light
-                            if abs(contrast)>=0.15 {
-                                guard now/contrast>=0.25 else {lighting=false;break}
-                                detail+=1
-                            } else if abs(contrast)>=0.10 && abs(now-contrast)<=0.025 {
-                                // A weaker outline can corroborate the fit
-                                // only if its signed contrast barely changed.
-                                detail+=1
-                            }
-                        }
-                    }
+                    lighting=evidence.observe(i,delta:delta,frame:frame,
+                        background:background,boundary:boundary)
                 }
                 if !lighting && deep && area>=minimumArea && strong>=minimumStrong {return .substantial}
                 for step in steps {
@@ -984,7 +1032,15 @@ struct HandOutlineTracker {
             }
             // Flat wood or sparse detail gives no lighting exemption.
             if deep && area>=minimumArea && strong>=minimumStrong {
-                if detail<max(8,area/10) {return .substantial}
+                guard lighting else {return .substantial}
+                if area>2048 || !evidence.explains(area,width:w) {
+                    // A smooth gain change can preserve texture even on
+                    // wood without sharp edges. This fit is available only
+                    // after every local check passes without uncertainty.
+                    guard evidence.uncertain.isEmpty,evidence.steep.isEmpty,
+                          entryPreservesTexture(component,frame:frame,background:background)
+                    else {return .substantial}
+                }
                 verdict = .lighting
             }
         }

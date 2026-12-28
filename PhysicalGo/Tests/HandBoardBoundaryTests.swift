@@ -267,6 +267,53 @@ import Foundation
                   "Lighting and local contrast, \(mode), \(result.reason)")
         }
 
+        // The same dim sample can be a color dropout or absent camera
+        // evidence. Only measured brightness with nearby surviving edges
+        // can explain the former. Exercise the ordinary and direct sources.
+        for mode in ["gray","direct","absent","distant","many","erased","bright","steep","widespread","extreme","pending","pose"] {
+            let grid=frame(boundary:fractional)
+            var reference=grid.pixels
+            let center=grid.index(x:4,y:0)!
+            var dim=Set([center])
+            if mode=="many" {
+                for i in reference.indices {
+                    let (x,y)=grid.grid(i)
+                    if abs(x-4)<1.2 && abs(y)<0.6 && i%3==0 {dim.insert(i)}
+                }
+            }
+            for i in reference.indices {
+                let (x,_)=grid.grid(i)
+                let stripe=i%n%5==0 && (mode != "distant" || abs(x-4)>0.6)
+                reference[i] = .init(red:0.03,green:0.01,light:stripe ? 0.4:0.7)
+                if dim.contains(i) {reference[i].light=mode=="bright" ? 0.7:0.15}
+            }
+            let bg=HandOutlineFrame(width:n,cells:9,pixels:reference,boundary:fractional)
+            var pixels=reference
+            for i in pixels.indices {
+                let (x,y)=grid.grid(i)
+                if abs(x-4)>1.5 || y>0.7 {continue}
+                pixels[i].light-=mode=="widespread" ? 0.23:0.13
+                if dim.contains(i) {pixels[i] = .invalid}
+            }
+            if mode=="erased" {pixels[center+5].light=0.57}
+            if mode=="steep" {pixels[center+2].light=0.46}
+            if mode=="extreme" {pixels[center+2].light=0.35}
+            var f=HandOutlineFrame(width:n,cells:9,pixels:pixels,boundary:fractional)
+            let readings=Dictionary(uniqueKeysWithValues:dim.map{($0,Float(0.03))})
+            if mode=="direct" {f.darkLight=readings}
+            else if mode != "absent" {f.outlineDark=readings}
+            var tracker=HandOutlineTracker()
+            for t in [0.0,0.1,0.2] {_=tracker.observe(bg,pose:clear,at:t,source:"shadow")}
+            check(tracker.assessStoneMasks(f) == .required,"Missing Vision accepted a shadow: \(mode)")
+            let evidence:HandMotionPose?=mode=="pending" ? nil:(mode=="pose" ? pose(edge:0,y:0):clear)
+            let result=tracker.observe(f,pose:evidence,at:0.3,source:"shadow",requireResolvedPose:true)
+            let shadow=["gray","direct","steep"].contains(mode)
+            check(result.obstructed==(mode=="pending" ? nil:!shadow),"Uncertain outlines: \(mode), \(result.reason)")
+            if shadow {
+                check(tracker.checkpoint.temporal?.references.isEmpty==true,"Learned a shadow as bare wood")
+            }
+        }
+
         // A tentative exit must not teach the next frame that a rejected
         // hand image is bare wood. Keep the independent review pending.
         for unavailable in [false,true] {
