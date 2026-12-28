@@ -345,13 +345,38 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             // Resolve only sub-sample ambiguity with positive spatial evidence.
             if displacement>0.25 {
                 var first=[Int:Int32](),second=[Int:Int32]()
+                var rim=[Int]()
+                var brightening=false
                 for p in points {
-                    // Reject a lost or newly exposed strong return, including
-                    // an isolated peak. Keep the existing center support floor.
-                    guard abs(p.u-p.v)<35 else {return false}
-                    let k=Int(p.pt.y)*Self.side+Int(p.pt.x)
+                    let x=Int(p.pt.x),y=Int(p.pt.y)
+                    let k=y*Self.side+x
+                    if abs(p.u-p.v)>=35 {
+                        // A threshold crossing along the bright boundary can
+                        // change the white weight without adding a new peak.
+                        // Require one contiguous one- or two-sample excursion
+                        // on just one side, bright in both views. A dark cut,
+                        // an isolated peak or opposing edges still veto.
+                        guard rim.count<2, min(p.u,p.v)==0 else {return false}
+                        let a=rgb(x,y),b=next.rgb(x,y)
+                        guard min(a.min(),b.min())>=185-35.0/2,
+                              min(a.max(),b.max())>=185+35,
+                              abs(a.max()-b.max())<35 else {return false}
+                        if let prior=rim.first {
+                            let step=abs(k-prior)
+                            guard (step==1 || step==Self.side),brightening==(p.v>p.u) else {return false}
+                        }
+                        brightening=p.v>p.u
+                        rim.append(k)
+                    }
                     if p.u>0 {first[k]=Int32(p.u)}
                     if p.v>0 {second[k]=Int32(p.v)}
+                }
+                for k in rim {
+                    // Each crossing must touch the same strong sample in
+                    // both exposures. Use all original weights for alignment.
+                    guard [k-1,k+1,k-Self.side,k+Self.side].contains(where:{
+                        (first[$0] ?? 0)>=35 && (second[$0] ?? 0)>=35
+                    }) else {return false}
                 }
                 guard Self.registeredCore(first,second) else {return false}
             }

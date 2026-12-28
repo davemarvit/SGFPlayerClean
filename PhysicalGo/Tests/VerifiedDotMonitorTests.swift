@@ -262,6 +262,32 @@ import CoreGraphics
                       "Real displacement or lost return with a color change")
             }
         }}
+        // Adjacent edge samples stay bright but cross the white threshold.
+        // Keep the remote tint, center motion and hand path in this test.
+        for axis in [0,1] {
+            func shoulder(_ current:Bool, x:Int = -4, visible:Bool=true)->M.Patch {
+                patch(current ? blue:.zero,at:12,y:6,sensor:{ i,j in
+                    let u=axis==0 ? i:j,v=axis==0 ? j:i
+                    if u==x && (v==1 || v==2) {
+                        let edge=current ? Color(254,230,230) : (visible ? Color(230,185,180):Color(80,70,65))
+                        return edge &- Color(161,130,100)
+                    }
+                    if i*i+j*j<=16 && (current ? u>0 : u<0) {return Color(repeating:-18)}
+                    return .zero
+                })
+            }
+            for (x,visible) in [(-4,true),(-4,false),(-6,true)] {
+                let a=shoulder(false,x:x,visible:visible),b=shoulder(true,x:x)
+                for z in [a.compare(b)!,b.compare(a)!] {
+                    check(z.centroidShift>0.5 && z.centroidShift<1,"Edge excursion challenges position")
+                    if x == -4 && visible {
+                        check(z.confirmsSteady && !z.independentStop,"Attached bright edge with fixed registration")
+                    } else {
+                        check(z.independentStop && !z.confirmsSteady,"Dark gap or disconnected new peak")
+                    }
+                }
+            }
+        }
         // A second tint changes the diagnostic label but cannot veto
         // a directly steady cue. Exercise both directions and the actual
         // receipt used to keep a hand elsewhere from interrupting it.
