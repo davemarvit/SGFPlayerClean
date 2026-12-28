@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 /// callbacks only hand off references; compression and disk IO run on this queue.
 final class PhysicalLaserFrameBroker: @unchecked Sendable {
     struct Frame: Codable, Equatable {
+        var clockOriginUS: String? = PhysicalBridgeClock.origin
         let streamEpoch: UUID
         let frameID: UInt64
         let capturedAtUptime: Double
@@ -17,7 +18,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         let presentationSeconds: Double?
 
         func freshPresentation(now:Double,wall:Double,maximumAge:Double=CameraFrameTimestamp.safetyMaximumAge)->Bool {
-            timestampSource=="cameraPresentation" && capturedAtUptime<=arrivedAtUptime &&
+            clockOriginUS==PhysicalBridgeClock.origin && timestampSource=="cameraPresentation" && capturedAtUptime<=arrivedAtUptime &&
                 presentationSeconds?.isFinite==true && capturedAtUptime<=now && now<capturedAtUptime+maximumAge &&
                 capturedAtUnix<=wall && wall<capturedAtUnix+maximumAge
         }
@@ -194,7 +195,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     init(directory: URL,encodeImage:((CGImage)->Data?)?=nil,
          qualificationLoss:QualificationLossCapture?=QualificationLossCapture.shared,
          boardNow:@escaping ()->Double = {ProcessInfo.processInfo.systemUptime},
-         boardWallNow:@escaping ()->Double = {Date().timeIntervalSince1970},
+         boardWallNow:@escaping ()->Double = {PhysicalBridgeClock.now()},
          writeFile:((Data,URL)throws->Void)? = nil) {
         self.directory=directory;self.encodeImage=encodeImage;self.injectedWriteFile=writeFile
         self.qualificationLoss=qualificationLoss
@@ -320,7 +321,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         let frame=ticket.frame
         guard !ticket.alignmentNeedsRecovery,frame.capturedAtUptime>=ticket.capturedAfterUptime,
               frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,
-                wall:Date().timeIntervalSince1970) else {return}
+                wall:PhysicalBridgeClock.now()) else {return}
         let valid=evidence.brokerCalibration != nil && !evidence.exposureFailure &&
             evidence.lightingBlocked==false && !evidence.possibleBoardShift
         let hand=evidence.handObstructed
@@ -358,18 +359,18 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
             let publish=publishStationarySafety
             stationaryPending=nil;lock.unlock()
             let frame=item.frame
-            let now=ProcessInfo.processInfo.systemUptime,wall=Date().timeIntervalSince1970
+            let now=ProcessInfo.processInfo.systemUptime,wall=PhysicalBridgeClock.now()
             guard let publish,frame.streamEpoch==streamEpoch,frame.freshPresentation(now:now,wall:wall) else {continue}
             item.publishedAtUnix=wall
             guard let bytes=try? JSONEncoder().encode(item),frame.streamEpoch==streamEpoch,
                   frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,
-                    wall:Date().timeIntervalSince1970) else {continue}
+                    wall:PhysicalBridgeClock.now()) else {continue}
             publish(bytes)
             PhysicalLatencyTrace.shared?.record("laser_stationary_safety_live_handoff",fields:[
                 "frameID":String(frame.frameID),"streamEpoch":frame.streamEpoch.uuidString,
                 "stationaryCueSequence":String(item.stationaryCueSequence ?? -1)],metrics:[
                     "totalSeconds":ProcessInfo.processInfo.systemUptime-now,
-                    "captureAgeSeconds":Date().timeIntervalSince1970-frame.capturedAtUnix])
+                    "captureAgeSeconds":PhysicalBridgeClock.now()-frame.capturedAtUnix])
         }
     }
 
@@ -547,7 +548,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
             guard item.frame.streamEpoch==streamEpoch else {continue}
             let began=ProcessInfo.processInfo.systemUptime
             do {
-                item.publishedAtUnix=Date().timeIntervalSince1970
+                item.publishedAtUnix=PhysicalBridgeClock.now()
                 let bytes=try JSONEncoder().encode(item)
                 guard item.frame.streamEpoch==streamEpoch else {continue}
                 if let publishLive {
@@ -555,7 +556,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
                     PhysicalLatencyTrace.shared?.record("laser_safety_live_handoff",fields:[
                         "frameID":String(item.frame.frameID),"streamEpoch":item.frame.streamEpoch.uuidString],metrics:[
                             "totalSeconds":ProcessInfo.processInfo.systemUptime-began,
-                            "captureAgeSeconds":Date().timeIntervalSince1970-item.frame.capturedAtUnix])
+                            "captureAgeSeconds":PhysicalBridgeClock.now()-item.frame.capturedAtUnix])
                 }
                 enqueueMirror(MirrorItem(bytes:bytes,frame:item.frame,publicationBegan:began))
             } catch {
@@ -594,7 +595,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
                     "frameID":String(item.frame.frameID),"streamEpoch":item.frame.streamEpoch.uuidString],metrics:[
                         "totalSeconds":ProcessInfo.processInfo.systemUptime-item.publicationBegan,
                         "mirrorSeconds":ProcessInfo.processInfo.systemUptime-began,
-                        "captureAgeSeconds":Date().timeIntervalSince1970-item.frame.capturedAtUnix])
+                        "captureAgeSeconds":PhysicalBridgeClock.now()-item.frame.capturedAtUnix])
             } catch {
                 PhysicalLatencyTrace.shared?.record("laser_safety_publication_failed",fields:[
                     "frameID":String(item.frame.frameID),"streamEpoch":item.frame.streamEpoch.uuidString,
@@ -658,7 +659,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         let prepared=cached?.generation==item.generation ? cached?.bytes:nil
         guard let pixels=prepared ?? encode(item.image),current() else {return}
         let encoded=ProcessInfo.processInfo.systemUptime
-        let published=Manifest(schemaVersion:1,frame:m.frame,publishedAtUnix:Date().timeIntervalSince1970,
+        let published=Manifest(schemaVersion:1,frame:m.frame,publishedAtUnix:PhysicalBridgeClock.now(),
                                    imageFile:m.imageFile,encoding:m.encoding,width:m.width,height:m.height,
                                    cameraID:m.cameraID,cameraContext:m.cameraContext,referenceCalibration:m.referenceCalibration,
                                    currentCalibration:m.currentCalibration,handObstructed:m.handObstructed,alignmentValid:m.alignmentValid,
@@ -718,7 +719,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
                     "encodeSeconds":encoded-began,"mirrorQueueSeconds":started-m.ready,"directorySeconds":pruneBegan-started,
                     "pruneSeconds":pruned-pruneBegan,"pixelWriteSeconds":pixelsWritten-pruned,
                     "manifestWriteSeconds":finished-pixelsWritten,"totalSeconds":finished-began,
-                    "captureAgeSeconds":Date().timeIntervalSince1970-m.frame.capturedAtUnix])
+                    "captureAgeSeconds":PhysicalBridgeClock.now()-m.frame.capturedAtUnix])
         } catch {
             PhysicalLatencyTrace.shared?.record("laser_frame_publication_failed",fields:[
                 "frameID":String(m.frame.frameID),"stage":stage],metrics:[

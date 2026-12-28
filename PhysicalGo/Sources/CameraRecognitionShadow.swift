@@ -396,7 +396,7 @@ extension CameraRecognitionShadow {
         private var review=Double.infinity
         private var interrupted=true
         init(now:@escaping ()->Double={ProcessInfo.processInfo.systemUptime},
-             wall:@escaping ()->Double={Date().timeIntervalSince1970},
+             wall:@escaping ()->Double={PhysicalBridgeClock.now()},
              record:@escaping (String,[String:String],[String:Double])->Void={event,fields,metrics in
                  PhysicalLatencyTrace.shared?.record("camera_placement_"+event,fields:fields,metrics:metrics)
              }) {

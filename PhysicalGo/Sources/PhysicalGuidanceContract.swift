@@ -97,6 +97,7 @@ enum PhysicalGuidanceContract {
         }
     }
     struct Request: Codable {
+        var clockOriginUS: String? = PhysicalBridgeClock.origin
         let schemaVersion: Int
         let producer: UUID
         let sequence: Int
@@ -181,6 +182,7 @@ enum PhysicalGuidanceContract {
         let schemaVersion: Int
         let producer: UUID
         let sequence: Int
+        var clockOriginUS: String?
         let updatedAtUnix: Double
         let mode: String // hardware or simulation; simulation must never imply light
         let state: String // off, approaching, adequate, refining, spot_not_found, fault

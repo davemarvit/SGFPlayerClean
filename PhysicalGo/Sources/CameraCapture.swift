@@ -272,7 +272,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard output === currentOutput, health.active else { return }
         // Read wall time first so a preempted pair tightens wall-clock age.
-        let wall=Date().timeIntervalSince1970,now=ProcessInfo.processInfo.systemUptime
+        let wall=PhysicalBridgeClock.now(),now=ProcessInfo.processInfo.systemUptime
         let deliveryGeneration=delivery.generation
         let pts=CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
         let timestamp=CameraFrameTimestamp.make(sampleBuffer,clock:session?.synchronizationClock,arrival:now,arrivalWall:wall)
@@ -292,7 +292,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             stationaryScope=scope
         }
         if let scope,let presentation {
-            guard Self.freshStationary(timestamp,now:now,wall:Date().timeIntervalSince1970) else {return}
+            guard Self.freshStationary(timestamp,now:now,wall:PhysicalBridgeClock.now()) else {return}
             let item=WaitingFrame(buffer:buffer,pts:pts,stamp:timestamp,generation:deliveryGeneration,scope:scope)
             if let next=stationaryWork.offer(item,capturedAt:presentation) {startStationary(next)}
             return
@@ -318,7 +318,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         }
         guard laserGuidance,health.active,item.generation==delivery.generation,
               item.scope==currentSafetyLane()?.stationaryScope,
-              Self.freshStationary(item.stamp,now:ProcessInfo.processInfo.systemUptime,wall:Date().timeIntervalSince1970)
+              Self.freshStationary(item.stamp,now:ProcessInfo.processInfo.systemUptime,wall:PhysicalBridgeClock.now())
               else {return}
         selectFrame(item.buffer,pts:item.pts,timestamp:item.stamp,deliveryGeneration:item.generation,
                     lifetime:lifetime,scope:item.scope)
@@ -404,7 +404,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         guard assessment.usable else {timing?.mark("feedUnusable");return}
         if let scope {
             guard scope==safetyLane?.stationaryScope,deliveryGeneration==delivery.generation,
-                  Self.freshStationary(timestamp,now:ProcessInfo.processInfo.systemUptime,wall:Date().timeIntervalSince1970)
+                  Self.freshStationary(timestamp,now:ProcessInfo.processInfo.systemUptime,wall:PhysicalBridgeClock.now())
                   else {return}
         }
         if let supplementalDeadline,let safetyLane {
@@ -420,7 +420,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
                 // Leave room for the next regular capture and never queue extras.
                 guard supplementalDeadline-ProcessInfo.processInfo.systemUptime>=0.025,
                       Self.freshStationary(timestamp,now:ProcessInfo.processInfo.systemUptime,
-                                           wall:Date().timeIntervalSince1970) else {return}
+                                           wall:PhysicalBridgeClock.now()) else {return}
                 let frame=safetyLane.submit(image,timestamp:timestamp,prepared:prepared,extra:approach)
                 if frame != nil {cadence.submittedSupplemental()}
                 recordCaptureHandoff(frame,timestamp:timestamp,fields:fields)

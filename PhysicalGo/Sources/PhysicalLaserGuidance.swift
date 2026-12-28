@@ -60,7 +60,7 @@ import CoreGraphics
     private var pendingView:PhysicalGuidanceControl.ViewState?
 
     init(directory:URL?=nil,automatic:Bool=true,frameBroker:PhysicalLaserFrameBroker?=nil,
-         wallTime:@escaping ()->Double={Date().timeIntervalSince1970},
+         wallTime:@escaping ()->Double={PhysicalBridgeClock.now()},
          uptime:@escaping ()->Double={ProcessInfo.processInfo.systemUptime}) {
         let directory=directory ?? FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("Physical Go/LaserBridge")
         let broker=frameBroker ?? PhysicalLaserFrameBroker(directory:directory.appendingPathComponent("frames"))
@@ -309,7 +309,7 @@ struct LaserRequestPublication {
         if case let .success(bytes)=payload {
             let sent=sendLive(bytes)
             if let trace=PhysicalLatencyTrace.shared {
-                let wall=Date().timeIntervalSince1970
+                let wall=PhysicalBridgeClock.now()
                 trace.record("request_live_dispatch",fields:[
                     "producer":request.producer.uuidString,"sequence":String(request.sequence),
                     "action":request.action,"sent":String(sent)],metrics:[
@@ -667,7 +667,7 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
         let bytes=try publication.payload.get()
         try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
         try EphemeralAtomicFile.write(bytes,to:directory.appendingPathComponent("request.json"))
-        let publishedAt=Date().timeIntervalSince1970
+        let publishedAt=PhysicalBridgeClock.now()
         PhysicalLatencyTrace.shared?.record("request_published",fields:[
             "producer":request.producer.uuidString,"sequence":String(request.sequence),
             "streamEpoch":request.streamEpoch?.uuidString ?? "none","action":request.action,"reason":request.reason],metrics:[
@@ -692,6 +692,7 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
                 }
             } else {lastStatusBytes=try? Data(contentsOf:directory.appendingPathComponent("status.json"));lastStatusProvenance=nil}
             lastDriver=lastStatusBytes.flatMap {try? JSONDecoder().decode(DriverStatus.self,from:$0)}
+            if lastDriver?.clockOriginUS != PhysicalBridgeClock.origin {lastDriver=nil}
             if let trace=PhysicalLatencyTrace.shared {
                 let d=lastDriver
                 let source=d?.opticalEvidence.map{String($0.frameID)} ?? "none"

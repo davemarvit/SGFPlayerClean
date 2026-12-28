@@ -1752,7 +1752,7 @@ enum PhysicalPlayMode: String, CaseIterable {
         } else {
             let directFrame=capturedLaserFrame ?? (playMode == .ai ? cameraSafetyLane.submit(image,
                 timestamp:frameTimestamp ?? .init(capturedAt:capturedAt,arrivedAt:arrival,source:"callback",presentationSeconds:nil)):nil)
-            let laserFrame=playMode == .ai ? directFrame ?? ai.laser.frames.frame(capturedAt:capturedAt,timestamp:frameTimestamp,now:arrival,wall:Date().timeIntervalSince1970):nil
+            let laserFrame=playMode == .ai ? directFrame ?? ai.laser.frames.frame(capturedAt:capturedAt,timestamp:frameTimestamp,now:arrival,wall:PhysicalBridgeClock.now()):nil
             receive(image,capturedAt:capturedAt,frameTimestamp:frameTimestamp,laserFrame:laserFrame)
         }
     }
@@ -1954,7 +1954,7 @@ enum PhysicalPlayMode: String, CaseIterable {
             demand = .init(unchanged:{
                 guard safetyBroker.workerTicketIsCurrent(safetyTicket) else {return false}
                 return demandOwner.quiet(safetyTicket,context:demandContext,point:placement?.point,
-                    now:ProcessInfo.processInfo.systemUptime,wall:Date().timeIntervalSince1970)
+                    now:ProcessInfo.processInfo.systemUptime,wall:PhysicalBridgeClock.now())
             },omitted:{ [weak self] in
                 guard let self else {return}
                 self.diagnostics.end(diagnosticOperation,outcome:"unchanged verified placement")

@@ -533,7 +533,7 @@ final class AIHandClock: @unchecked Sendable {
     init(directory: URL? = nil, generate: Generate? = nil, laser: PhysicalLaserGuidance? = nil, testWorker: TestWorker? = nil,
          practiceStore:PhysicalAIPracticeStore?=nil,recognitionTrace:AIRecognitionTrace?=nil,
          uptime: @escaping ()->Double = {ProcessInfo.processInfo.systemUptime},
-         wallTime: @escaping ()->Double = {Date().timeIntervalSince1970}) {
+         wallTime: @escaping ()->Double = {PhysicalBridgeClock.now()}) {
         self.laser=laser ?? PhysicalLaserGuidance();self.uptime=uptime;self.wallTime=wallTime
         persistSettings=directory == nil
         self.directory=directory ?? FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("Physical Go/AI Games")

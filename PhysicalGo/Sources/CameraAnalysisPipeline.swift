@@ -531,7 +531,7 @@ final class CameraAnalysisPipeline {
                          detector:@escaping (CGImage,BoardCalibration)->HandMotionPose?) {
             self.image=image;self.frame=frame;self.grid=grid;self.scope=scope
             let launch=ProcessInfo.processInfo.systemUptime
-            deadline=launch+CameraAnalysisPipeline.poseWindow(now:launch,wall:Date().timeIntervalSince1970,frame:frame,prior:prior)
+            deadline=launch+CameraAnalysisPipeline.poseWindow(now:launch,wall:PhysicalBridgeClock.now(),frame:frame,prior:prior)
             work=PoseWork(slot:slot,fields:fields,route:"early",launch:launch,deadline:deadline) {
                 detector(image,grid)
             }
@@ -554,7 +554,7 @@ final class CameraAnalysisPipeline {
             guard aligned==grid else {unavailable = .poseFailed;return nil}
             let collected=ProcessInfo.processInfo.systemUptime
             guard completedAt<deadline,collected<validBefore,
-                  frame.freshPresentation(now:collected,wall:Date().timeIntervalSince1970) else {
+                  frame.freshPresentation(now:collected,wall:PhysicalBridgeClock.now()) else {
                 unavailable = .poseTimeout;return nil
             }
             if result==nil {unavailable = .poseFailed}
@@ -570,7 +570,7 @@ final class CameraAnalysisPipeline {
               scene.epoch==frame.streamEpoch,scene.frameID<frame.frameID,
               scene.captured<frame.capturedAtUptime,frame.capturedAtUptime==input.trackingTime,
               input.originalCaptureUptime==input.trackingTime,
-              frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,wall:Date().timeIntervalSince1970)
+              frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,wall:PhysicalBridgeClock.now())
               else {return input}
         var slot=supplemental ? supplementalPoseSlot:poseSlot
         if slot.wait(timeout:.now()) != .success {
@@ -595,7 +595,7 @@ final class CameraAnalysisPipeline {
             let launch=ProcessInfo.processInfo.systemUptime
             let image=input.target
             self.image=image;self.capture=capture
-            deadline=CameraAnalysisPipeline.aimingDeadline(input,launch:launch,wall:Date().timeIntervalSince1970)
+            deadline=CameraAnalysisPipeline.aimingDeadline(input,launch:launch,wall:PhysicalBridgeClock.now())
             work=PoseWork(slot:slot,fields:input.traceFields,route:"image",
                 launch:launch,deadline:deadline) {detect(image)}
         }
@@ -1122,7 +1122,7 @@ final class CameraAnalysisPipeline {
         let currentTime=ProcessInfo.processInfo.systemUptime
         var poseLimit=inspection==nil ? Self.poseBudget:0.065
         if inspection?.scene != nil,let f=input.stationaryHandCapture {
-            poseLimit=early == nil ? Self.poseWindow(now:currentTime,wall:Date().timeIntervalSince1970,
+            poseLimit=early == nil ? Self.poseWindow(now:currentTime,wall:PhysicalBridgeClock.now(),
                 frame:f,prior:input.priorForScheduling) : Self.fixedPoseBudget
         }
         let end=min(supplementalDeadline ?? .infinity,trackingTime+Self.directLifetime)-0.004
@@ -1176,7 +1176,7 @@ final class CameraAnalysisPipeline {
             guard let captured=input.stationaryHandCapture,captured.capturedAtUptime==trackingTime,
                   now>=previousClearCapture,now-previousClearCapture<Self.directLifetime,
                   DispatchTime.now()<poseDeadline else {return false}
-            return captured.freshPresentation(now:now,wall:Date().timeIntervalSince1970)
+            return captured.freshPresentation(now:now,wall:PhysicalBridgeClock.now())
         }
         var stationaryAnchorCheck:EstablishedStoneTracker.StationaryAnchorCheck?
         var disputedFit=false
@@ -1189,7 +1189,7 @@ final class CameraAnalysisPipeline {
         func recentStrongCheck()->Bool {
             guard primary,let capture,let prior else {return false}
             return prior.recent(before:capture,now:ProcessInfo.processInfo.systemUptime,
-                                wall:Date().timeIntervalSince1970)
+                                wall:PhysicalBridgeClock.now())
         }
         func stableScene(_ samples:BoardPatchSource,_ aligned:BoardCalibration,
                          _ reference:GrayFrame,_ referenceCalibration:BoardCalibration)->Bool {
@@ -1480,7 +1480,7 @@ final class CameraAnalysisPipeline {
                   !input.handTracking.checkpoint.active,input.handTracking.checkpoint.background != nil,
                   input.handTracking.checkpoint.temporal?.lastTime==prior.capturedAtUptime,
                   PhysicalLaserFrameBroker.VisionWait.fresh(prior,capture,now:ProcessInfo.processInfo.systemUptime,
-                      wall:Date().timeIntervalSince1970),
+                      wall:PhysicalBridgeClock.now()),
                   stripReady ?? intactStrip() else {return nil}
             return prior
         }()

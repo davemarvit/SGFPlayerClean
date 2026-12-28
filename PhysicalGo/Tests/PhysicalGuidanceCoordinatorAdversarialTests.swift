@@ -42,7 +42,7 @@ import Combine
             let r=try request(),off=state=="off",holding=state=="holding",lit=["adequate","approaching","refining"].contains(state)
             let epoch=laser.frames.streamEpoch
             let mark=L.EvidenceAfter(streamEpoch:epoch,frameID:watermark,timestampSource:"cameraPresentation")
-            var s=L.DriverStatus(schemaVersion:r.schemaVersion,producer:laser.producer,sequence:sequence ?? r.sequence,
+            var s=L.DriverStatus(schemaVersion:r.schemaVersion,producer:laser.producer,sequence:sequence ?? r.sequence,clockOriginUS:PhysicalBridgeClock.origin,
                 updatedAtUnix:wall,mode:"hardware",state:state,laserOn:lit,offSinceUnix:off ? offSince ?? wall-1:nil,
                 detail:state,evidenceAfter:off ? mark:nil,setupId:"adversarial-setup",reasonCode:reason,
                 requiresNewRevision:state=="fault",illuminationConfirmed:lit,capabilities:["darkMotorStandbyV1","stoneCenteringWiggle","capturedStoneIndication"],
@@ -299,7 +299,7 @@ import Combine
         }
         try run("explicit-enable-status-acquisition") {
             let f=Fixture();defer {f.close()}
-            let status=Fixture.L.DriverStatus(schemaVersion:1,producer:f.laser.producer,sequence:1,
+            let status=Fixture.L.DriverStatus(schemaVersion:1,producer:f.laser.producer,sequence:1,clockOriginUS:PhysicalBridgeClock.origin,
                 updatedAtUnix:f.wall,mode:"simulation",state:"off",laserOn:false,offSinceUnix:f.wall-1,
                 detail:"PRE-ENABLE-STATUS")
             try FileManager.default.createDirectory(at:f.directory,withIntermediateDirectories:true)

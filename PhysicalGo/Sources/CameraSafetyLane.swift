@@ -210,7 +210,7 @@ final class CameraSafetyLane: @unchecked Sendable {
               let configuration=supplementalConfiguration(),let sequence=configuration.supplementalSequence,
               let publishSupplemental,
               image.width==configuration.input.target.width,image.height==configuration.input.target.height else {return nil}
-        let now=ProcessInfo.processInfo.systemUptime,wall=Date().timeIntervalSince1970
+        let now=ProcessInfo.processInfo.systemUptime,wall=PhysicalBridgeClock.now()
         let frame=broker.frame(capturedAt:timestamp.capturedAt,timestamp:timestamp,now:now,wall:wall)
         guard frame.freshPresentation(now:now,wall:wall),
               frame.streamEpoch==configuration.ticket.frame.streamEpoch,
@@ -238,7 +238,7 @@ final class CameraSafetyLane: @unchecked Sendable {
                 if input.inspection != nil,Self.clear(evidence),
                    self?.stillActive(configuration,input.inspection?.scene) != true {done();return}
                 guard frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,
-                    wall:Date().timeIntervalSince1970) else {done();return}
+                    wall:PhysicalBridgeClock.now()) else {done();return}
                 var checked=evidence
                 if checked.visionWaitPrior != nil,self?.stillActive(configuration,input.inspection?.scene) != true {
                     checked.visionWaitPrior=nil
@@ -262,7 +262,7 @@ final class CameraSafetyLane: @unchecked Sendable {
         // Allocate even without a template, on the capture side. Main must not
         // re-tag a queued startup/revoked capture into a later epoch.
         let frame=broker.frame(capturedAt:timestamp.capturedAt,timestamp:timestamp,now:now,
-            wall:Date().timeIntervalSince1970)
+            wall:PhysicalBridgeClock.now())
         guard let snapshot else {return frame}
         guard timestamp.capturedAt.isFinite,now>=timestamp.capturedAt,now<timestamp.capturedAt+CameraFrameTimestamp.safetyMaximumAge else {return frame}
         guard image.width==snapshot.input.target.width,image.height==snapshot.input.target.height else {
@@ -321,7 +321,7 @@ final class CameraSafetyLane: @unchecked Sendable {
                     let current:()->Bool = { [weak self] in
                         self?.stillActive(snapshot,input.inspection?.scene)==true &&
                             broker.workerTicketIsCurrent(ticket) &&
-                            frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,wall:Date().timeIntervalSince1970)
+                            frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,wall:PhysicalBridgeClock.now())
                     }
                     guard current(),!ticket.alignmentNeedsRecovery else {return}
                     if let admit=snapshot.admitClear {
@@ -337,7 +337,7 @@ final class CameraSafetyLane: @unchecked Sendable {
                 }
                 if let aiming,Self.clear(evidence) {
                     guard let self,let live=self.snapshot,self.approach(live)==aiming,
-                          frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,wall:Date().timeIntervalSince1970)
+                          frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,wall:PhysicalBridgeClock.now())
                           else {return}
                 }
                 // Send the verdict before asynchronous IO; control never waits

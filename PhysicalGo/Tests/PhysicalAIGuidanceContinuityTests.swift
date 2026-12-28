@@ -52,7 +52,7 @@ import Foundation
    try JSONDecoder().decode(PhysicalLaserGuidance.Request.self,from:Data(contentsOf:l.directory.appendingPathComponent("request.json")))
   }
   func status(_ l:PhysicalLaserGuidance,reason:String?="controller_fault",state:String="fault",sequence:Int?=nil,producer:UUID?=nil,age:Double=0,mode:String="hardware",tick:Bool=true,omitDetail:Bool=false)throws {
-   let s=PhysicalLaserGuidance.DriverStatus(schemaVersion:1,producer:producer ?? l.producer,sequence:sequence ?? l.sequence,updatedAtUnix:wall-age,mode:mode,state:state,laserOn:false,offSinceUnix:state=="off" ? wall-1:nil,detail:omitDetail ? nil:state,evidenceAfter:state=="off" ? .init(streamEpoch:l.frames.streamEpoch,frameID:0,timestampSource:"cameraPresentation"):nil,reasonCode:reason,requiresNewRevision:state=="fault")
+   let s=PhysicalLaserGuidance.DriverStatus(schemaVersion:1,producer:producer ?? l.producer,sequence:sequence ?? l.sequence,clockOriginUS:PhysicalBridgeClock.origin,updatedAtUnix:wall-age,mode:mode,state:state,laserOn:false,offSinceUnix:state=="off" ? wall-1:nil,detail:omitDetail ? nil:state,evidenceAfter:state=="off" ? .init(streamEpoch:l.frames.streamEpoch,frameID:0,timestampSource:"cameraPresentation"):nil,reasonCode:reason,requiresNewRevision:state=="fault")
    try JSONEncoder().encode(s).write(to:l.directory.appendingPathComponent("status.json"),options:.atomic);if tick {l.tick()}
   }
   func camera(_ l:PhysicalLaserGuidance,after interval:Double=0.25,hand:Bool?=false,valid:Bool=true,paired:Bool=false,age:Double=0) {
@@ -214,7 +214,7 @@ import Foundation
                 mutate:((inout PhysicalLaserGuidance.DriverStatus)->Void)?=nil)throws {
    let r=try request(l),dark=state=="holding"
    let evidence=PhysicalLaserGuidance.EvidenceAfter(streamEpoch:l.frames.streamEpoch,frameID:0,timestampSource:"cameraPresentation")
-   var d=PhysicalLaserGuidance.DriverStatus(schemaVersion:r.schemaVersion,producer:l.producer,sequence:sequence ?? r.sequence,updatedAtUnix:updatedAt ?? wall,mode:"hardware",state:state,laserOn:laserOn,offSinceUnix:state=="off" ? offSince ?? wall-1:nil,detail:state,evidenceAfter:state=="off" ? evidence:nil,setupId:"setup",reasonCode:state=="fault" ? "controller_fault":nil,requiresNewRevision:state=="fault",capabilities:["darkMotorStandbyV1"],playSession:r.playSession,cameraContext:r.cameraContext,streamEpoch:r.streamEpoch,motorsHeld:dark,motorBusPowered:dark,beamOffSinceUnix:dark ? wall-1:nil,darkEvidenceAfter:dark ? evidence:nil,thermal:.init(policy:"warm_hold",sampleSequence:1,receivedAtUnix:wall,sampleAgeUpperMs:100,baseC:20,tiltC:20,unavailableReason:dark || laserOn ? nil:"power_off"))
+   var d=PhysicalLaserGuidance.DriverStatus(schemaVersion:r.schemaVersion,producer:l.producer,sequence:sequence ?? r.sequence,clockOriginUS:PhysicalBridgeClock.origin,updatedAtUnix:updatedAt ?? wall,mode:"hardware",state:state,laserOn:laserOn,offSinceUnix:state=="off" ? offSince ?? wall-1:nil,detail:state,evidenceAfter:state=="off" ? evidence:nil,setupId:"setup",reasonCode:state=="fault" ? "controller_fault":nil,requiresNewRevision:state=="fault",capabilities:["darkMotorStandbyV1"],playSession:r.playSession,cameraContext:r.cameraContext,streamEpoch:r.streamEpoch,motorsHeld:dark,motorBusPowered:dark,beamOffSinceUnix:dark ? wall-1:nil,darkEvidenceAfter:dark ? evidence:nil,thermal:.init(policy:"warm_hold",sampleSequence:1,receivedAtUnix:wall,sampleAgeUpperMs:100,baseC:20,tiltC:20,unavailableReason:dark || laserOn ? nil:"power_off"))
    mutate?(&d);try JSONEncoder().encode(d).write(to:l.directory.appendingPathComponent("status.json"),options:.atomic);l.tick()
   }
   for bootstrap in ["fault","off"] {
@@ -726,6 +726,7 @@ import Foundation
   func recordedReceipt(_ name:String,_ l:PhysicalLaserGuidance)throws {
    let folder=URL(fileURLWithPath:#filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/GuidanceWarmHandoff")
    var raw=try JSONSerialization.jsonObject(with:Data(contentsOf:folder.appendingPathComponent(name+".json"))) as! [String:Any]
+   raw["clockOriginUS"]=PhysicalBridgeClock.origin
    let shift=wall-(raw["updatedAtUnix"] as! Double),r=try request(l)
    raw["producer"]=l.producer.uuidString;raw["sequence"]=r.sequence;raw["updatedAtUnix"]=wall
    raw["playSession"]=try JSONSerialization.jsonObject(with:JSONEncoder().encode(r.playSession),options:.fragmentsAllowed)
@@ -772,7 +773,7 @@ import Foundation
   // transition heartbeats renew liveness without claiming darkness or a click.
   func transition(_ l:PhysicalLaserGuidance,mutate:((inout PhysicalLaserGuidance.DriverStatus)->Void)?=nil)throws {
    let r=try request(l)
-   var d=PhysicalLaserGuidance.DriverStatus(schemaVersion:2,producer:l.producer,sequence:r.sequence,updatedAtUnix:wall,
+   var d=PhysicalLaserGuidance.DriverStatus(schemaVersion:2,producer:l.producer,sequence:r.sequence,clockOriginUS:PhysicalBridgeClock.origin,updatedAtUnix:wall,
      mode:"hardware",state:"transitioning",laserOn:true,offSinceUnix:nil,detail:"Waiting for warm quiescence",
      setupId:"setup",illuminationConfirmed:false,capabilities:["darkMotorStandbyV1"],playSession:r.playSession,
      cameraContext:r.cameraContext,streamEpoch:r.streamEpoch)
@@ -1092,6 +1093,7 @@ import Foundation
    l.onTargetIndicated={_ in recoveryClicks+=1}
    let file=URL(fileURLWithPath:#filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/PausedRetryLease/expired-off.json")
    var raw=try JSONSerialization.jsonObject(with:Data(contentsOf:file)) as! [String:Any]
+   raw["clockOriginUS"]=PhysicalBridgeClock.origin
    let shift=wall-(raw["updatedAtUnix"] as! Double)
    raw["offSinceUnix"]=(raw["offSinceUnix"] as! Double)+shift
    raw["producer"]=l.producer.uuidString;raw["sequence"]=rejected;raw["updatedAtUnix"]=wall
@@ -1213,6 +1215,7 @@ import Foundation
    func rebound(_ file:String,_ l:PhysicalLaserGuidance,sequence:Int?=nil)throws->[String:Any] {
     let r=try request(l)
     var raw=try JSONSerialization.jsonObject(with:Data(contentsOf:folder.appendingPathComponent(file))) as! [String:Any]
+    raw["clockOriginUS"]=PhysicalBridgeClock.origin
     let previous=(raw["updatedAtUnix"] as? Double) ?? wall
     raw["schemaVersion"]=r.schemaVersion;raw["producer"]=l.producer.uuidString;raw["sequence"]=sequence ?? l.sequence;raw["updatedAtUnix"]=wall
     raw["playSession"]=try JSONSerialization.jsonObject(with:JSONEncoder().encode(r.playSession),options:.fragmentsAllowed)
@@ -1232,6 +1235,7 @@ import Foundation
     check(try ai.phase == .human && l.target==nil && request(l).action=="standby","Host fixture starts in real targetless active-game v2 scope")
     let r=try request(l)
     var raw=try JSONSerialization.jsonObject(with:Data(contentsOf:folder.appendingPathComponent(item.file))) as! [String:Any]
+    raw["clockOriginUS"]=PhysicalBridgeClock.origin
     let oldUpdated=(raw["updatedAtUnix"] as? Double) ?? wall
     raw["producer"]=l.producer.uuidString;raw["sequence"]=l.sequence;raw["updatedAtUnix"]=wall
     raw["playSession"]=try JSONSerialization.jsonObject(with:JSONEncoder().encode(r.playSession),options:.fragmentsAllowed)
