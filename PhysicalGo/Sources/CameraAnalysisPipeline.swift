@@ -276,41 +276,67 @@ final class CameraAnalysisPipeline {
     final class SafetyPixels: @unchecked Sendable {
         private let source: CGImage
         private let capture: Double
-        private let complete = DispatchGroup()
-        private var result: GrayFrame?
+        // One publication barrier for this exact image. Waiting on the
+        // submitted item lets Dispatch see the dependency. Never park the
+        // primary behind the optional queue or release a timed-out slot early.
+        private final class Output {
+            var frame:GrayFrame?
+            var began:CameraStageTiming.Sample?
+            var ended:CameraStageTiming.Sample?
+        }
+        private let result=Output()
+        private let conversion:DispatchWorkItem?
 
         fileprivate let deferred:Bool
         fileprivate func matches(_ image:CGImage,_ time:Double)->Bool {
             source === image && capture==time
         }
-        fileprivate init(_ image: CGImage, capture: Double, slot: DispatchSemaphore?) {
-            deferred=slot==nil
+        fileprivate init(_ image:CGImage,capture:Double,route:(DispatchQueue,DispatchSemaphore)?) {
             source=image
             self.capture=capture
-            guard let slot else {return}
-            complete.enter()
-            DispatchQueue.global(qos:.userInitiated).async { [self] in
-                defer { complete.leave(); slot.signal() }
-                guard ProcessInfo.processInfo.systemUptime < capture+CameraFrameTimestamp.safetyMaximumAge else {return}
-                result=GrayFrame(image:image,retainCameraSource:true)
+            deferred=route==nil
+            guard let (queue,slot)=route else {conversion=nil;return}
+            let output=result
+            let tracing=CameraStageTiming.enabled && PhysicalLatencyTrace.shared != nil
+            let queued=tracing ? ProcessInfo.processInfo.systemUptime:0
+            let item=DispatchWorkItem {
+                defer {slot.signal()}
+                guard ProcessInfo.processInfo.systemUptime<capture+CameraFrameTimestamp.safetyMaximumAge else {return}
+                if tracing {output.began = .read()}
+                output.frame=GrayFrame(image:image,retainCameraSource:true)
+                if tracing {output.ended = .read()}
             }
+            conversion=item
+            if tracing {
+                let label=queue.label
+                item.notify(queue:.global(qos:.utility)) { [weak output] in
+                    guard let first=output?.began,let last=output?.ended else {return}
+                    var metrics=["captureUptime":capture,"queueSeconds":first.wall-queued,
+                        "wallSeconds":last.wall-first.wall]
+                    if let begin=first.threadCPU,let end=last.threadCPU {metrics["cpuSeconds"]=end-begin}
+                    PhysicalLatencyTrace.shared?.record("camera_pixel_conversion",fields:["route":label],metrics:metrics)
+                }
+            }
+            queue.async(execute:item)
         }
 
         func read(for image:CGImage, capture:Double, before deadline:Double) -> GrayFrame? {
             let remaining=deadline-ProcessInfo.processInfo.systemUptime
             guard source === image, self.capture==capture, remaining>0,
-                  complete.wait(timeout:.now()+remaining) == .success,
+                  let conversion,conversion.wait(timeout:.now()+remaining) == .success,
                   ProcessInfo.processInfo.systemUptime<deadline else {return nil}
-            return result
+            return result.frame
         }
     }
+    private let primaryConverter=DispatchQueue(label:"PhysicalGo.primaryConversion",qos:.userInteractive)
+    private let extraConverter=DispatchQueue(label:"PhysicalGo.supplementalConversion",qos:.userInitiated)
     private let primaryConversion=DispatchSemaphore(value:1)
     private let extraConversion=DispatchSemaphore(value:1)
     func prepareSafetyPixels(_ image:CGImage,capture:Double,supplemental:Bool,deferConversion:Bool=false)->SafetyPixels? {
-        if deferConversion,capture.isFinite {return SafetyPixels(image,capture:capture,slot:nil)}
+        if deferConversion,capture.isFinite {return SafetyPixels(image,capture:capture,route:nil)}
         let slot=supplemental ? extraConversion:primaryConversion
         guard capture.isFinite,slot.wait(timeout:.now()) == .success else {return nil}
-        return SafetyPixels(image,capture:capture,slot:slot)
+        return SafetyPixels(image,capture:capture,route:(supplemental ? extraConverter:primaryConverter,slot))
     }
 
     private let directPixels = DispatchQueue(label:"PhysicalGo.directPixels",qos:.userInteractive)
