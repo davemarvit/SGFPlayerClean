@@ -519,6 +519,26 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
             if (!valid || evidence.handObstructed != false),frame.capturedAtUptime>=coordinator.cameraScopeBeganAt {
                 coordinator.withholdTimedRecovery(point:sequence,epoch:frame.streamEpoch,context:ticket.context)
             }
+            if let prior=evidence.visionWaitPrior,evidence.delayedOnly {
+                if current(),let change=dotMonitor.observe(image,frame:frame,context:ticket.context,calibration:calibration) {
+                    send([.dotChanged(change)])
+                    outcome="dot_changed"
+                    return
+                }
+                if current(),let dot=dotMonitor.receipt(frame:frame,context:ticket.context,now:uptime()),
+                   coordinator.admitVisionWait(prior,frame:frame,dot:dot,now:uptime(),wall:wallTime()) {
+                    frames.offerStationarySafety(image,ticket:ticket,evidence:evidence,calibration:calibration,
+                        producer:producer,sequence:sequence,dot:nil,visionWait:.init(prior:prior,dot:dot))
+                    outcome="awaiting_vision"
+                } else if frame.streamEpoch==coordinator.streamEpoch,ticket.context==coordinator.cameraContext,
+                          frame.capturedAtUptime>=coordinator.cameraScopeBeganAt {
+                    send([.cameraFrame(frame,hand:nil,valid:valid,now:uptime(),context:ticket.context,primary:false)])
+                    frames.offerStationarySafety(image,ticket:ticket,evidence:evidence,calibration:calibration,
+                        producer:producer,sequence:sequence,dot:nil)
+                    outcome="vision_wait_denied"
+                }
+                return
+            }
             func sample(_ applied:Bool)->Bool {
                 valid && evidence.handObstructed==false && fresh() &&
                     coordinator.acceptsRenewalSample(frame,sequence:sequence,context:ticket.context,

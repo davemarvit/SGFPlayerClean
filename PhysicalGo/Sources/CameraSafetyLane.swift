@@ -24,6 +24,7 @@ final class CameraSafetyLane: @unchecked Sendable {
     private var configuration:Configuration?
     private var handRecheckAfter:Double?
     private var priorForScheduling:PhysicalLaserFrameBroker.Frame?
+    private var visionAnchor:(frame:PhysicalLaserFrameBroker.Frame,scene:UInt64)?
     private var retryPose=false
     private var latestHandAssessment = -Double.infinity
     private let pipeline:CameraAnalysisPipeline
@@ -59,6 +60,7 @@ final class CameraSafetyLane: @unchecked Sendable {
         lock.lock()
         if let active=self.configuration,Self.sameCue(active,configuration) {
             value.priorForScheduling=priorForScheduling
+            if let anchor=visionAnchor,anchor.scene==fixed.frameID {value.visionAnchor=anchor.frame}
             value.retryPose=retryPose
         }
         lock.unlock()
@@ -77,12 +79,12 @@ final class CameraSafetyLane: @unchecked Sendable {
     func install(_ value:Configuration) {
         lock.lock();defer {lock.unlock()}
         if let previous=configuration,!Self.sameCue(previous,value) {
-            handRecheckAfter=nil;priorForScheduling=nil;retryPose=false;latestHandAssessment = -.infinity
+            visionAnchor=nil;handRecheckAfter=nil;priorForScheduling=nil;retryPose=false;latestHandAssessment = -.infinity
         }
         configuration=value
     }
     func invalidate() {
-        lock.lock();configuration=nil;handRecheckAfter=nil;priorForScheduling=nil;retryPose=false;latestHandAssessment = -.infinity;lock.unlock()
+        lock.lock();configuration=nil;visionAnchor=nil;handRecheckAfter=nil;priorForScheduling=nil;retryPose=false;latestHandAssessment = -.infinity;lock.unlock()
         revoked()
     }
     private static func sameCue(_ first:Configuration,_ second:Configuration)->Bool {
@@ -96,12 +98,21 @@ final class CameraSafetyLane: @unchecked Sendable {
         return capturedAt>previous && now>=previous && now<previous+CameraFrameTimestamp.safetyMaximumAge
     }
     private func observedHand(_ evidence:CameraAnalysisPipeline.CameraSafety,frame:PhysicalLaserFrameBroker.Frame,
-                              configuration held:Configuration) {
+                              configuration held:Configuration,primaryScene:StationaryScene?=nil) {
         guard held.supplementalSequence != nil || approach(held) != nil else {return}
         lock.lock();defer {lock.unlock()}
         guard let configuration,Self.sameCue(configuration,held),
               frame.capturedAtUptime>latestHandAssessment else {return}
         latestHandAssessment=frame.capturedAtUptime
+        // Consume on every result. Only reliable, empty primary Vision can
+        // establish another anchor. Scheduling hints have no authority.
+        visionAnchor=nil
+        if let scene=primaryScene,scene.sequence != nil,Self.clear(evidence),
+           evidence.analysisUnavailable==nil,evidence.poseUnavailable==nil,
+           evidence.poseReliable==true,evidence.detectedHands==0,evidence.usedDirectSamples,
+           evidence.lightweightHeartbeat,evidence.heartbeatDetail=="stationary_scene" {
+            visionAnchor=(frame,scene.frameID)
+        }
         priorForScheduling=Self.clear(evidence) ? frame:nil
         guard held.supplementalSequence != nil else {return}
         retryPose=evidence.poseUnavailable == .poseTimeout || evidence.poseUnavailable == .poseSlotBusy
@@ -228,7 +239,11 @@ final class CameraSafetyLane: @unchecked Sendable {
                    self?.stillActive(configuration,input.inspection?.scene) != true {done();return}
                 guard frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,
                     wall:Date().timeIntervalSince1970) else {done();return}
-                publishSupplemental(image,ticket,evidence,input.calibration,sequence,done)
+                var checked=evidence
+                if checked.visionWaitPrior != nil,self?.stillActive(configuration,input.inspection?.scene) != true {
+                    checked.visionWaitPrior=nil
+                }
+                publishSupplemental(image,ticket,checked,input.calibration,sequence,done)
             })
         if accepted {admittedRecheck(frame,configuration:configuration)}
         return accepted ? frame:nil
@@ -293,7 +308,15 @@ final class CameraSafetyLane: @unchecked Sendable {
                 { pixels, evidence in observe(frame,pixels,evidence) }
             } : nil,publish:{[weak self] evidence in
                 defer {lifetime?.finishIfTimedOut(evidence)}
-                self?.observedHand(evidence,frame:frame,configuration:snapshot)
+                self?.observedHand(evidence,frame:frame,configuration:snapshot,primaryScene:input.inspection?.scene)
+                if evidence.visionWaitPrior != nil,evidence.delayedOnly,
+                   let sequence=snapshot.supplementalSequence,let forward=self?.publishSupplemental,
+                   self?.stillActive(snapshot,input.inspection?.scene)==true,
+                   !ticket.alignmentNeedsRecovery,broker.workerTicketIsCurrent(ticket) {
+                    forward(image,ticket,evidence,input.calibration,sequence,{})
+                    observe?(image,ticket,evidence)
+                    return
+                }
                 if input.inspection != nil,Self.clear(evidence) {
                     let current:()->Bool = { [weak self] in
                         self?.stillActive(snapshot,input.inspection?.scene)==true &&

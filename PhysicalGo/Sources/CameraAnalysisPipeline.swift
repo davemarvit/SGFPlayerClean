@@ -45,6 +45,7 @@ final class CameraAnalysisPipeline {
         var target: CGImage
         var preparedSafetyPixels: SafetyPixels? = nil
         var earlyPose:EarlyPose?=nil
+        var visionAnchor:PhysicalLaserFrameBroker.Frame?=nil
         var priorForScheduling:PhysicalLaserFrameBroker.Frame?=nil
         var aiming=false
         var retryPose=false
@@ -112,6 +113,15 @@ final class CameraAnalysisPipeline {
         var heartbeatDetail:String?
         var poseUnavailable:AnalysisUnavailable?
         var quietOutlineForPoseWait=false
+        var visionWaitPrior:PhysicalLaserFrameBroker.Frame?=nil
+        var delayedOnly:Bool {
+            (poseUnavailable == .poseTimeout || poseUnavailable == .poseSlotBusy) &&
+                handObstructed==nil && detectedHands==nil && poseReliable==nil &&
+                analysisUnavailable==nil && !exposureFailure && lightingBlocked==false &&
+                !possibleBoardShift && brokerCalibration != nil && alignmentRejection==nil &&
+                !requiresPrintedGrid && printedGrid==nil && usedDirectSamples &&
+                lightweightHeartbeat && heartbeatDetail=="stationary_scene"
+        }
         var handExit:ClockPressEstimate?
         var handReason:String?
         var handEdge:Int?
@@ -129,6 +139,7 @@ final class CameraAnalysisPipeline {
              "poseReliable":poseReliable.map {String($0)} ?? "unknown",
              "handDepth":handDepth.map {String($0)} ?? "none"]
             if let poseUnavailable {
+                if let prior=visionWaitPrior {fields["visionWaitPrior"]=String(prior.frameID)}
                 fields["poseUnavailableReason"]=poseUnavailable.rawValue
                 fields["quietOutlineForPoseWait"]=String(quietOutlineForPoseWait)
             }
@@ -483,6 +494,8 @@ final class CameraAnalysisPipeline {
             }
         }
 
+        func stillRunning(at time:DispatchTime)->Bool {done.wait(timeout:time) == .timedOut}
+
         func collect(until:DispatchTime,validBefore:Double,
                      unavailable:inout AnalysisUnavailable?)->(Value?,Double)? {
             let begin=ProcessInfo.processInfo.systemUptime
@@ -521,6 +534,8 @@ final class CameraAnalysisPipeline {
                 detector(image,grid)
             }
         }
+
+        func stillRunning(at time:DispatchTime)->Bool {work.stillRunning(at:time)}
 
         func read(_ input:Input,aligned:BoardCalibration?,scope:String?,until:DispatchTime,
                   validBefore:Double,
@@ -1136,6 +1151,7 @@ final class CameraAnalysisPipeline {
         // Only direct, fresh camera input may take this route. Never reuse
         // a prior verdict, a dot crop or an occupancy label for clearance.
         // Keep pose work in parallel with lighting and outline sampling.
+        var noCrossing=false
         var heartbeatSample:HandOutlineFrame?
         var heartbeatDetail=concurrentPose ? "prerequisite" : "not_requested"
         if concurrentPose,inspection != nil {
@@ -1286,6 +1302,7 @@ final class CameraAnalysisPipeline {
             }
             switch input.handTracking.assessStoneMasks(sample,recheck:recheck) {
             case .unnecessary:
+                noCrossing=true
                 heartbeatSample=sample
             case .verifiedTexture:
                 recheckedPreviousClearCapture=previousClearCapture
@@ -1361,6 +1378,19 @@ final class CameraAnalysisPipeline {
         if heartbeat {cacheOutcome="heartbeat"}
         let rawResult=result
         let lightingBlocked:Bool? = heartbeat ? false : rawResult?.lightingBlocked
+        // Optional jobs have only 4 ms after the pose deadline. Use the
+        // tail of a slow inference for the strip comparison. Never shorten
+        // the actual join, or read a pose outside the normal collection.
+        func intactStrip()->Bool {
+            guard let scene=inspection?.scene,let direct,let boundary=input.perimeter.boundary else {return false}
+            return scene.intactForVisionWait(direct,boundary:boundary)
+        }
+        var stripReady:Bool?
+        if supplementalDeadline != nil,!joinedPose,input.visionAnchor != nil,
+           noCrossing,heartbeatDetail=="stationary_scene",let early,
+           early.stillRunning(at:poseDeadline - .milliseconds(10)) {
+            stripReady=intactStrip()
+        }
         if concurrentPose {if !joinedPose {pose=joinPose()}}
         else if input.checkHands {pose=measuredPose()}
         let handPose=pose
@@ -1433,11 +1463,24 @@ final class CameraAnalysisPipeline {
         // The fast path has already checked current alignment and lighting.
         // A missing pose still supplies no hand verdict. Only an independently
         // quiet, established outline qualifies it as a pose-only interruption.
-        let quietOutlineForPoseWait = poseUnavailable != nil && handObstructed == nil &&
+        let quietOutlineForPoseWait = supplementalDeadline==nil && poseUnavailable != nil && handObstructed == nil &&
             !possibleBoardShift && input.printedGridCheck != .required &&
             heartbeatSample.map {
                 input.handTracking.quietForPoseWait($0,at:trackingTime,source:input.handTimestampSource)
             } == true
+        let waitPrior:PhysicalLaserFrameBroker.Frame? = {
+            guard poseUnavailable == .poseTimeout || poseUnavailable == .poseSlotBusy,
+                  handPose==nil,handObstructed==nil,noCrossing,!possibleBoardShift,
+                  heartbeatDetail=="stationary_scene",let scene=inspection?.scene,scene.sequence != nil,
+                  let prior=input.visionAnchor,let capture,
+                  !input.handTracking.departureReview.pending,
+                  !input.handTracking.checkpoint.active,input.handTracking.checkpoint.background != nil,
+                  input.handTracking.checkpoint.temporal?.lastTime==prior.capturedAtUptime,
+                  PhysicalLaserFrameBroker.VisionWait.fresh(prior,capture,now:ProcessInfo.processInfo.systemUptime,
+                      wall:Date().timeIntervalSince1970),
+                  stripReady ?? intactStrip() else {return nil}
+            return prior
+        }()
         var printedGrid: PrintedGridJunctions.Result?
         var printedGridChecked = false
         if input.printedGridCheck != .disabled {
@@ -1484,7 +1527,7 @@ final class CameraAnalysisPipeline {
                           possibleBoardShift:possibleBoardShift,printedGrid:printedGrid?.calibration,
                           requiresPrintedGrid:input.printedGridCheck == .required,
                           lightweightHeartbeat:heartbeat,heartbeatDetail:heartbeatDetail,
-                          poseUnavailable:poseUnavailable,quietOutlineForPoseWait:quietOutlineForPoseWait,
+                          poseUnavailable:poseUnavailable,quietOutlineForPoseWait:quietOutlineForPoseWait,visionWaitPrior:waitPrior,
                           handExit:handOutline?.estimate,handReason:handOutline?.reason,
                           handEdge:handOutline?.edge,handDepth:handOutline?.depth,
                           detectedHands:handPose?.hands.count,poseReliable:handPose?.reliable,

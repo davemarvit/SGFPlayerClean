@@ -55,6 +55,8 @@ extension Replay {
                     let sceneTime=ProcessInfo.processInfo.systemUptime
                     let strip=pixels?.departureStrip(g,measured)
                     let intact=rim.flatMap{base in strip.map{!$0.broken(since:base)}} ?? false
+                    let checked=pixels.flatMap { reference?.intactForVisionWait($0,boundary:measured) } ?? false
+                    precondition(checked==(intact && reference?.supportsDirect==true))
                     // Also inspect the actual, unmasked foreground crossing before
                     // the current pose is available. No simulated clear pose.
                     func crossingFree(_ state:Outline) -> Bool {

@@ -29,6 +29,16 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         let referenceFrame:UInt64
         let referenceUptime:Double
     }
+    struct VisionWait:Codable,Equatable {
+        let prior:Frame
+        let dot:StationaryDot
+        static func fresh(_ prior:Frame,_ next:Frame,now:Double,wall:Double)->Bool {
+            prior.streamEpoch==next.streamEpoch && prior.frameID<next.frameID &&
+                prior.capturedAtUptime<next.capturedAtUptime && prior.capturedAtUnix<next.capturedAtUnix &&
+                prior.freshPresentation(now:now,wall:wall,maximumAge:0.200) &&
+                next.freshPresentation(now:now,wall:wall)
+        }
+    }
     struct BoardAnalysis: Codable {
         let schemaVersion: Int
         let frame: Frame
@@ -76,6 +86,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         var producer: UUID? = nil
         var stationaryCueSequence: Int? = nil
         var renewalReference:StationaryDot? = nil
+        var visionWait:VisionWait? = nil
     }
     /// Main-owner permission snapshot. The stream epoch is also the consumer's
     /// authority fence: an old write may finish after revocation, but cannot be
@@ -299,7 +310,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     /// The serialized control owner has already checked the exact hold scope.
     func offerStationarySafety(_ image:CGImage,ticket:WorkerTicket,evidence:CameraAnalysisPipeline.CameraSafety,
                                calibration:BoardCalibration,producer:UUID,sequence:Int,dot:StationaryDot?,
-                               renewalReference:StationaryDot?=nil) {
+                               renewalReference:StationaryDot?=nil,visionWait:VisionWait?=nil) {
         let frame=ticket.frame
         guard !ticket.alignmentNeedsRecovery,frame.capturedAtUptime>=ticket.capturedAfterUptime,
               frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,
@@ -311,7 +322,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
             width:image.width,height:image.height,cameraID:ticket.cameraID,cameraContext:ticket.context,
             referenceCalibration:ticket.reference,currentCalibration:evidence.brokerCalibration,
             handObstructed:hand,alignmentValid:valid,stationaryDot:valid && hand==true ? dot:nil,
-            producer:producer,stationaryCueSequence:sequence,renewalReference:renewalReference)
+            producer:producer,stationaryCueSequence:sequence,renewalReference:renewalReference,visionWait:visionWait)
         lock.lock()
         guard frame.streamEpoch==epoch,
               lastStationary.map({$0.frameID<frame.frameID && $0.capturedAtUptime<frame.capturedAtUptime}) ?? true else {
@@ -320,7 +331,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         lastStationary=frame
         // Keep the earliest undelivered veto until it has been sent. Control
         // separately receives each admitted verdict in exposure order.
-        if let pending=stationaryPending,
+        if let pending=stationaryPending,pending.visionWait==nil,
            !pending.alignmentValid || pending.handObstructed != false && pending.stationaryDot==nil {
             lock.unlock();return
         }

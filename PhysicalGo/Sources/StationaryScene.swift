@@ -38,6 +38,13 @@ struct StationaryScene {
     let sequence:Int?
     private let image:GrayFrame
     private let direct:(StationaryPixels,StationaryRim)?
+    // Only needed on a missed pose. Compare against the fixed board, never
+    // a previously delayed exposure or a rolling outline background.
+    func intactForVisionWait(_ current:StationaryPixels,boundary:HandBoardBoundary)->Bool {
+        guard let (base,_)=direct,let a=base.departureStrip(grid,boundary),
+              let b=current.departureStrip(grid,boundary) else {return false}
+        return !b.broken(since:a)
+    }
     var supportsDirect:Bool {direct != nil}
     private let rim:StationaryRim
     private let centers:[Int]

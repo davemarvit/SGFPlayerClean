@@ -652,6 +652,18 @@ final class PhysicalGuidanceCoordinator {
               else {return nil}
         return .init(id:next.frameID,capturedAt:next.capturedAtUptime)
     }
+    private var consumedVisionAnchor:PhysicalLaserFrameBroker.Frame?
+    // No new camera receipt, clear time, lease, movement or return from dark.
+    func admitVisionWait(_ prior:PhysicalLaserFrameBroker.Frame,frame:PhysicalLaserFrameBroker.Frame,
+                         dot:StationaryDot,now:Double,wall:Double)->Bool {
+        guard currentFrame==prior,consumedVisionAnchor != prior,cameraHand==false,
+              clearAt==prior.capturedAtUptime,!currentFrameFencedByLateHazard,
+              prior.capturedAtUptime>=cameraScopeBeganAt,prior.frameID>dot.referenceFrame,
+              PhysicalLaserFrameBroker.VisionWait.fresh(prior,frame,now:now,wall:wall),
+              matchesStationaryCue(dot,now:now),driver?.lightWindowCurrent(now:now,wall:wall)==true else {return false}
+        consumedVisionAnchor=prior
+        return true
+    }
     private func matchesStationaryCue(_ comparison:StationaryDot,now:Double)->Bool {
         guard localCueEligible,comparison.sequence==sequence,let proof=dotProof,
               proof.id==comparison.referenceFrame,proof.capturedAt==comparison.referenceUptime,

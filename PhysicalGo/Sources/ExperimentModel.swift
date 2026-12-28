@@ -614,6 +614,9 @@ enum PhysicalPlayMode: String, CaseIterable {
                 guidance.receiveSafety(frame:frame,evidence:evidence,context:context,alignmentNeedsRecovery:recovery)
                 handClock.observe(evidence,frame:frame,context:context,recovering:recovery)
             },publishSupplemental:{image,ticket,evidence,calibration,sequence,done in
+                if evidence.visionWaitPrior != nil {
+                    handClock.observe(evidence,frame:ticket.frame,context:ticket.context,recovering:ticket.alignmentNeedsRecovery)
+                }
                 guidance.receiveSupplementalSafety(image,ticket:ticket,evidence:evidence,
                     calibration:calibration,sequence:sequence,done:done)
             },observe:{image,ticket,evidence in

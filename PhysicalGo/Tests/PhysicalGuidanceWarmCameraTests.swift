@@ -133,6 +133,34 @@ import Foundation
         var checks=0
         let encoder=JSONEncoder()
         func check(_ ok:Bool,_ message:String) {precondition(ok,message);checks+=1}
+        do {
+            let rig=try Rig()
+            try rig.verifiedCue { d in
+                d.capabilities?.append("lightExpiryV1")
+                d.lightWindow = .init(publishedAtUptime:rig.now,expiresAtUptime:rig.now+0.240,
+                                      expiresAtUnix:rig.wall+0.240)
+            }
+            let c=rig.coordinator,proof=c.dotProof!,seq=c.sequence
+            let dot=C.StationaryDot(sequence:seq,referenceFrame:proof.id,referenceUptime:proof.capturedAt)
+            func sample(_ id:UInt64)->PhysicalLaserFrameBroker.Frame {
+                .init(streamEpoch:c.streamEpoch,frameID:id,capturedAtUptime:rig.now,arrivedAtUptime:rig.now,
+                      capturedAtUnix:rig.wall,timestampSource:"cameraPresentation",presentationSeconds:rig.now)
+            }
+            rig.now+=0.020
+            let first=sample(1001)
+            rig.exposure(1001)
+            rig.now+=0.070
+            let next=sample(1002)
+            func wait(_ ref:C.StationaryDot)->Bool {
+                c.admitVisionWait(first,frame:next,dot:ref,now:rig.now,wall:rig.wall)
+            }
+            check(!wait(.init(sequence:seq,referenceFrame:0,referenceUptime:proof.capturedAt)),"Foreign dot")
+            check(wait(dot),"Established hold could not await fresh Vision")
+            check(!wait(dot) && c.sequence==seq && c.dotProof==proof,"Repeated wait or changed optical authority")
+            rig.now+=0.020
+            rig.exposure(1003,hand:nil)
+            check(!c.localCueEligible && !wait(dot),"Repeated unknown must stop")
+        }
         // 430c crossed the positive-report cutoff during the camera event.
         // Exercise both that crossing and later arrivals after a status tick.
         for mode in ["cross","late","last","past","legacy","retired","thermal","controller","covered","oversized",

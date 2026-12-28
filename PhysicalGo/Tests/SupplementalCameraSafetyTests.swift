@@ -360,6 +360,11 @@ import ImageIO
                       capturedAtUnix:w,timestampSource:"cameraPresentation",presentationSeconds:t)
             }
             let f=sample(3,9.95,99.95)
+            let a=sample(2,9.90,99.90)
+            typealias Wait=PhysicalLaserFrameBroker.VisionWait
+            check(Wait.fresh(a,f,now:10,wall:100),"Fresh wait pair")
+            check(!Wait.fresh(a,f,now:10.101,wall:100) && !Wait.fresh(a,f,now:10,wall:100.101),"Both expiry clocks")
+            check(!Wait.fresh(f,f,now:10,wall:100) && !Wait.fresh(f,a,now:10,wall:100),"Repeated or reversed pair")
             func budget(_ prior:PhysicalLaserFrameBroker.Frame?,_ now:Double=10,_ wall:Double=100)->Double {
                 CameraAnalysisPipeline.poseWindow(now:now,wall:wall,frame:f,prior:prior)
             }
@@ -601,8 +606,12 @@ import ImageIO
                 extraReceived.append(ticket.frame)
                 extraVerdicts.append(evidence)
                 ages.append(ProcessInfo.processInfo.systemUptime-ticket.frame.capturedAtUptime)
+                let marker=evidence.visionWaitPrior.map {
+                    PhysicalLaserFrameBroker.VisionWait(prior:$0,dot:.init(sequence:sequence,
+                        referenceFrame:1,referenceUptime:$0.capturedAtUptime-0.01))
+                }
                 broker.offerStationarySafety(photo,ticket:ticket,evidence:evidence,calibration:calibration,
-                    producer:producer,sequence:sequence,dot:nil)
+                    producer:producer,sequence:sequence,dot:nil,visionWait:marker)
                 received.signal()
             })
         let templateStamp=timestamp(),template=ticket(allocate(templateStamp))
@@ -897,6 +906,94 @@ import ImageIO
         let newest=try safety()
         check(newest.frame==((try? optical())?.frame) && newest.handObstructed==false,
               "Primary did not regain same-pixel safety after optional overload")
+        // Exercise the direct camera lane with a fixed photographed scene,
+        // an actual Vision worker deadline, then a second missed exposure.
+        do {
+            let ctx=CGContext(data:nil,width:1920,height:1080,bitsPerComponent:8,bytesPerRow:7680,
+                space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedFirst.rawValue |
+                    CGBitmapInfo.byteOrder32Little.rawValue)!
+            ctx.draw(image,in:CGRect(x:0,y:0,width:1920,height:1080))
+            let photo=ctx.makeImage()!,base=GrayFrame(image:photo,includeColor:true,retainCameraSource:true)!
+            let stamp=timestamp(),origin=allocate(stamp)
+            var fixedTicket=ticket(origin)
+            let target=VerifiedDotMonitor.Target(source:"ai",session:UUID(),moveNumber:9,size:19,
+                row:8,col:3,black:true,decisionReceivedAtUnix:stamp.capturedAtUnix!)
+            fixedTicket.placementScope = .init(target:target,sequence:sequence,epoch:broker.streamEpoch,context:"reference")
+            let scene=StationaryScene(image:base,grid:calibration,epoch:broker.streamEpoch,frameID:origin.frameID,
+                captured:origin.capturedAtUptime,revision:24,sequence:sequence)!
+            var fixed=input(photo,stamp)
+            fixed.inspection = .init(scene:scene)
+            fixed.adaptiveDeparture=true
+            fixed.reference=base
+            var config=CameraSafetyLane.Configuration(input:fixed,revision:24,ticket:fixedTicket,supplementalSequence:sequence)
+            config.admitClear={_,evidence,current,finish in
+                check(current(),"Lost stationary ticket")
+                primaryVerdict=evidence
+                finish()
+                pending.signal()
+            }
+            lane.install(config)
+            func establish() -> PhysicalLaserFrameBroker.Frame {
+                var prior:PhysicalLaserFrameBroker.Frame?
+                for _ in 0..<12 {
+                Thread.sleep(forTimeInterval:0.045)
+                    prior=lane.submit(photo,timestamp:timestamp())
+                    check(pending.wait(timeout:.now()+2) == .success,"Missing stationary primary")
+                    awaitIdle()
+                    if primaryVerdict?.handObstructed==false && primaryVerdict?.usedDirectSamples==true {break}
+                }
+                check(primaryVerdict?.handObstructed==false && primaryVerdict?.poseReliable==true &&
+                      primaryVerdict?.heartbeatDetail=="stationary_scene","No authenticated anchor: "+String(describing:primaryVerdict?.handTraceFields))
+                return prior!
+            }
+            let anchor=establish()
+            Thread.sleep(forTimeInterval:0.045)
+            setPoseMode(.blocking)
+            let intermediate=supplemental(photo,prepare:false)
+            check(intermediate != nil && blockedPose.wait(timeout:.now()+1) == .success,"No supplemental delay")
+            awaitIdle()
+            setPoseMode(.clear)
+            releasePose.signal()
+            check(received.wait(timeout:.now()+1) == .success && extraReceived.last==intermediate &&
+                  extraVerdicts.last?.visionWaitPrior==anchor && extraVerdicts.last?.delayedOnly==true,
+                  "Missed intermediate delay: "+String(describing:extraVerdicts.last?.handTraceFields))
+            broker.flushForTesting()
+            check(liveExtra?.visionWait?.prior==anchor && liveExtra?.frame==intermediate &&
+                  liveExtra?.handObstructed==nil && liveExtra?.stationaryDot==nil &&
+                  liveExtra?.renewalReference==nil,"Unknown became a clear observation on the wire")
+            print("Intermediate Vision wait age ms",ages.last!*1000)
+            let prior=establish()
+            setPoseMode(.blocking)
+            Thread.sleep(forTimeInterval:0.020)
+            let delayed=lane.submit(photo,timestamp:timestamp())
+            check(blockedPose.wait(timeout:.now()+1) == .success,"No delayed job")
+            awaitIdle()
+            check(received.wait(timeout:.now()+0.25) == .success && extraReceived.last==delayed,
+                  "Wait missing: "+String(describing:primaryVerdict?.handTraceFields))
+            print("Primary Vision wait age ms",ages.last!*1000)
+            let wait=extraVerdicts.last!
+            check(wait.visionWaitPrior==prior && wait.delayedOnly && wait.handExit==nil,"Wait cleared hand or lost prior")
+            var failed=wait
+            failed.poseUnavailable = .poseFailed
+            check(!failed.delayedOnly,"Failed inference qualified")
+            failed=wait;failed.possibleBoardShift=true
+            check(!failed.delayedOnly,"Movement qualified")
+            func variant(_ hand:Bool?,_ blocked:Bool)->CameraAnalysisPipeline.CameraSafety {
+                .init(aligned:wait.aligned,handObstructed:hand,exposureFailure:false,lightingBlocked:blocked,
+                      lightweightHeartbeat:true,heartbeatDetail:"stationary_scene",poseUnavailable:.poseTimeout,
+                      visionWaitPrior:prior,usedDirectSamples:true)
+            }
+            failed=variant(nil,true)
+            check(!failed.delayedOnly,"Shadow qualified")
+            failed=variant(true,false)
+            check(!failed.delayedOnly,"Hand qualified")
+            lane.submit(photo,timestamp:timestamp())
+            awaitIdle()
+            check(pending.wait(timeout:.now()+1) == .success && primaryVerdict?.visionWaitPrior==nil &&
+                  primaryVerdict?.handObstructed==nil,"Chained delay")
+            setPoseMode(.clear)
+            releasePose.signal();releasePose.signal()
+        }
         lane.invalidate();broker.resetStream()
         check(supplemental(image)==nil,"Retired lane accepted another exposure")
         print("PASS \(checks) supplemental camera safety checks")
