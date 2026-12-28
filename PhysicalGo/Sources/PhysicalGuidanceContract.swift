@@ -163,6 +163,12 @@ enum PhysicalGuidanceContract {
     struct EvidenceCutoff: Codable {
         let uptime,unix:Double
     }
+    // Independent measurement for maintaining an existing cue during a reach.
+    // Keep the approved full-image source and its original expiry immutable.
+    struct HandOpticalEvidence:Codable {
+        let referenceFrame:UInt64,referenceUptime:Double
+        let measurement:OpticalEvidence
+    }
     struct DriverStatus: Codable {
         // An optional upper bound on evidence, never a source of illumination.
         // Old detached drivers lack the capability and keep their old contract.
@@ -208,6 +214,7 @@ enum PhysicalGuidanceContract {
         var calibrationResult: CalibrationResult?
         var lightWindow: LightWindow?
         var stationaryEvidenceUntil: EvidenceCutoff?
+        var handOpticalEvidence: HandOpticalEvidence?
         // Optional cause on the outgoing point only. No permission to emit.
         var expiredLightSequence:Int?
     }

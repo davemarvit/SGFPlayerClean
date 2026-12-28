@@ -151,7 +151,7 @@ import CoreGraphics
             let first=frame(broker)
             let receipt=PhysicalLaserFrameBroker.StationaryDot(sequence:15,referenceFrame:first.frameID,
                 referenceUptime:first.capturedAtUptime)
-            broker.setDotLookup { _,_ in receipt }
+            broker.setDotLookup { _,_,_ in receipt }
             offer(broker,first)
             check(blocked.wait(timeout:.now()+5) == .success,"missing image stall")
             broker.flushSafetyForTesting()
@@ -247,7 +247,7 @@ import CoreGraphics
                 let exporting=PhysicalLaserFrameBroker(directory:folder)
                 if name=="stationary" {
                     let prior=frame(exporting)
-                    exporting.setDotLookup { _,_ in .init(sequence:17,referenceFrame:prior.frameID,
+                    exporting.setDotLookup { _,_,_ in .init(sequence:17,referenceFrame:prior.frameID,
                                                          referenceUptime:prior.capturedAtUptime) }
                 }
                 let f=frame(exporting);offer(exporting,f,hand:hand,aligned:aligned);exporting.flushForTesting()

@@ -873,7 +873,7 @@ import Foundation
                     "A \(mode) observation cannot complete the interrupted placement")
             }
         }
-        for mode in ["steady","changed","expired","wrong point","wrong proof","misaligned",
+        for mode in ["reach","bad anchor","empty reach","window lost","bad generation","measurement expired","steady","changed","expired","wrong point","wrong proof","misaligned",
                      "unknown","unknown-invalid","unknown-unverified","unknown-expired","unknown-thermal",
                      "no crop","clear without exemption","stale","manual"] {
             let rig=try Rig(),initial=rig.request!
@@ -916,6 +916,63 @@ import Foundation
                 rig.send(.cameraFrame(frame(reference+1),hand:mode.hasPrefix("unknown") ? nil:true,
                     valid:mode != "misaligned" && mode != "unknown-invalid",
                     now:rig.now,context:rig.context,stationaryDot:mode=="no crop" ? nil:matching))
+            }
+            if ["reach","bad anchor","empty reach","window lost","bad generation","measurement expired"].contains(mode) {
+                for i in 2...1201 {
+                    rig.now+=0.1
+                    var report=try rig.driver("adequate")
+                    report.opticalEvidence=lit.opticalEvidence
+                    report.capabilities?.append("lightExpiryV1")
+                    if mode != "window lost" || i<12 {
+                        report.lightWindow = .init(publishedAtUptime:rig.now,expiresAtUptime:rig.now+0.16,expiresAtUnix:rig.wall+0.16)
+                    }
+                    let stamp=rig.now-0.1,wall=rig.wall-0.1
+                    report.handOpticalEvidence = .init(referenceFrame:reference+(mode=="bad anchor" ? 1:0),
+                        referenceUptime:began,measurement:.init(policy:"captured_optical_result_v1",
+                        producer:rig.coordinator.producer,requestSequence:initial.sequence,target:rig.target,
+                        cameraContext:rig.context,streamEpoch:scope.epoch,frameID:reference+UInt64(i-1),
+                        capturedAtUptime:stamp,arrivedAtUptime:stamp,capturedAtUnix:wall,publishedAtUnix:wall,
+                        expiresAtUptime:stamp+5,expiresAtUnix:wall+(mode=="measurement expired" ? 0.05:5),
+                        controllerSession:"ABCDEF01",controllerGeneration:mode=="bad generation" ? 2:1))
+                    rig.status=try JSONDecoder().decode(C.DriverStatus.self,from:JSONEncoder().encode(report))
+                    rig.send(.cameraFrame(frame(reference+UInt64(i)),hand:true,valid:true,now:rig.now,
+                                          context:rig.context,stationaryDot:matching))
+                    if (["bad anchor","bad generation","measurement expired"].contains(mode) && rig.now>began+1) ||
+                        (mode=="window lost" && i==12) {
+                        check(rig.request.action != "point","Refuse hand renewal for "+mode)
+                        break
+                    }
+                    check(rig.request.action=="point" && rig.request.sequence==initial.sequence &&
+                          rig.coordinator.dotProof==proof,"Distant hand holds original verified target at frame "+String(i))
+                    check(!rig.coordinator.acceptsObservation(capturedAt:rig.now,now:rig.now,requireDarkEvidence:true),
+                          "Hand measurements cannot accept a stone")
+                }
+                if mode=="empty reach" {
+                    rig.now+=0.04
+                    rig.send(.cameraFrame(frame(reference+1202),hand:false,valid:true,now:rig.now,context:rig.context))
+                    check(rig.request.action=="point" && rig.request.sequence==initial.sequence &&
+                          rig.coordinator.handComparisonUntil==nil && rig.coordinator.dotProof==nil,
+                          "Return to full measurement after an empty reach, no stale hand indication")
+                    let fresh=rig.now
+                    rig.now+=0.04
+                    var full=try rig.driver("adequate")
+                    full.opticalEvidence = .init(policy:"captured_optical_result_v1",producer:rig.coordinator.producer,
+                        requestSequence:initial.sequence,target:rig.target,cameraContext:rig.context,streamEpoch:scope.epoch,
+                        frameID:reference+1202,capturedAtUptime:fresh,arrivedAtUptime:fresh,capturedAtUnix:rig.wall-0.04,
+                        publishedAtUnix:rig.wall,expiresAtUptime:fresh+4,expiresAtUnix:rig.wall+4,
+                        controllerSession:"ABCDEF01",controllerGeneration:1)
+                    rig.status=full
+                    rig.send(.tick)
+                    check(rig.request.sequence==initial.sequence && rig.coordinator.dotProof?.id==reference+1202,
+                          "New clear full measurement takes over the original target")
+                }
+                if mode=="reach" {
+                    rig.now+=0.1
+                    rig.send(.dotChanged(.init(scope:scope,proof:try require(proof),frame:frame(reference+1202),
+                         scores:.init(local:84,broad:4,noise:3))))
+                    check(rig.request.action=="standby","A local change still wins after two minutes")
+                }
+                continue
             }
             if ["steady","changed","expired"].contains(mode) {
                 check(rig.request.action=="point" && rig.request.sequence==initial.sequence,"Maintain exact verified point")

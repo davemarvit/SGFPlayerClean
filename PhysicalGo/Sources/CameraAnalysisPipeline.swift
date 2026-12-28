@@ -128,6 +128,8 @@ final class CameraAnalysisPipeline {
         var handDepth:Double?
         var detectedHands:Int?
         var poseReliable:Bool?
+        // Same-exposure projection only. Never substitute a tracked or predicted pose.
+        var stationaryHandPose:HandMotionPose?
         var usedDirectSamples=false
 
         var handTraceFields:[String:String] {
@@ -1531,6 +1533,7 @@ final class CameraAnalysisPipeline {
                           handExit:handOutline?.estimate,handReason:handOutline?.reason,
                           handEdge:handOutline?.edge,handDepth:handOutline?.depth,
                           detectedHands:handPose?.hands.count,poseReliable:handPose?.reliable,
+                          stationaryHandPose:handObstructed==true && poseUnavailable==nil ? handPose:nil,
                           usedDirectSamples:direct != nil))
         }
         timing?.mark("safetyDispatch");timing?.finish()

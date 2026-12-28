@@ -388,8 +388,8 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
         if automatic {
             // Hand manifests are offered after receiveSafety, outside the
             // broker lock. Join that decision before reading its proof.
-            frames.setDotLookup { [dotMonitor,queue] frame,context in
-                queue.sync {dotMonitor.receipt(frame:frame,context:context,now:uptime())}
+            frames.setDotLookup { [dotMonitor,queue] frame,context,pose in
+                queue.sync {dotMonitor.receipt(frame:frame,context:context,now:uptime(),pose:pose)}
             }
         }
     }
@@ -801,7 +801,7 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
                 let transition=coordinator.reduce(event,input:state,wakeStage:wakeStage)
                 if automatic {
                     dotMonitor.configure(coordinator.dotScope,proof:coordinator.comparisonProof,
-                        comparisonOnly:!coordinator.localCueEligible)
+                        comparisonOnly:!coordinator.localCueEligible,handUntil:coordinator.handComparisonUntil)
                 }
                 confirmed = confirmed || transition.confirmedPhysicalOFF
                 for effect in transition.effects {

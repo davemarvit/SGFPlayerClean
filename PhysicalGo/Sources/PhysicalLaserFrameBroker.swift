@@ -28,6 +28,11 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         let sequence:Int
         let referenceFrame:UInt64
         let referenceUptime:Double
+        struct Measurement:Codable,Equatable {
+            let frameID:UInt64,capturedAtUptime:Double
+            let offsetCells:Double,shiftCells:Double,clearanceCells:Double
+        }
+        var measurement:Measurement?
     }
     struct VisionWait:Codable,Equatable {
         let prior:Frame
@@ -217,7 +222,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         lock.lock();defer {lock.unlock()}
         return generation==bulkImageGeneration && admitsBulkImage(frame)
     }
-    typealias DotLookup = (Frame,String)->StationaryDot?
+    typealias DotLookup = (Frame,String,HandMotionPose?)->StationaryDot?
     private var lookup:DotLookup?
     func setDotLookup(_ value:@escaping DotLookup) {
         lock.lock();lookup=value;lock.unlock()
@@ -302,6 +307,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
               aligned:!poseOnly && evidence.brokerCalibration != nil && !evidence.exposureFailure &&
                 !ticket.alignmentNeedsRecovery && evidence.lightingBlocked == false && !evidence.possibleBoardShift,
               cameraUnavailableReason:unavailable,safetyOnly:safetyOnly,
+              stationaryHandPose:evidence.stationaryHandPose,
               qualification:qualificationObservation(image,ticket:ticket,evidence:evidence,
                   inputCalibration:inputCalibration,caller:caller,possibleBoardShift:evidence.possibleBoardShift))
     }
@@ -419,9 +425,10 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     func offer(_ image: CGImage, frame: Frame, cameraID: String, context: String,
                reference: BoardCalibration?, current: BoardCalibration?, hand: Bool?, aligned: Bool,
                cameraUnavailableReason:CameraAnalysisPipeline.AnalysisUnavailable?=nil,safetyOnly:Bool=false,
+               stationaryHandPose:HandMotionPose?=nil,
                qualification:QualificationLossCapture.Observation?=nil) {
         lock.lock();let provider=lookup;lock.unlock()
-        let comparison = aligned && hand==true ? provider?(frame,context):nil
+        let comparison = aligned && hand==true ? provider?(frame,context,stationaryHandPose):nil
         let manifest=Manifest(schemaVersion:1,frame:frame,publishedAtUnix:0,
                               imageFile:"\(frame.streamEpoch)-\(frame.frameID).png",encoding:"PNG",
                               width:image.width,height:image.height,cameraID:cameraID,cameraContext:context,

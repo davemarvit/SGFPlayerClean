@@ -664,6 +664,25 @@ final class PhysicalGuidanceCoordinator {
         consumedVisionAnchor=prior
         return true
     }
+    private(set) var handComparisonUntil:Double?
+    private func measuredHandDot(_ d:DriverStatus,now:Double,wall:Double)->Double? {
+        guard wireSchema==2,localCueEligible,let point=ordinaryAIPlacement,
+              let base=d.opticalEvidence,let verified=dotProof,
+              base.frameID==verified.id,base.capturedAtUptime==verified.capturedAt,
+              let hand=d.handOpticalEvidence,hand.referenceFrame==verified.id,
+              hand.referenceUptime==verified.capturedAt else {return nil}
+        let fresh=hand.measurement
+        guard fresh.frameID>base.frameID,fresh.capturedAtUptime>base.capturedAtUptime,
+              fresh.capturedAtUnix>base.capturedAtUnix,fresh.arrivedAtUptime>=fresh.capturedAtUptime,
+              fresh.publishedAtUnix>=fresh.capturedAtUnix,
+              fresh.controllerSession==base.controllerSession,fresh.controllerGeneration==base.controllerGeneration,
+              base.current(now:base.arrivedAtUptime,wall:base.publishedAtUnix,producer:producer,
+                  sequence:sequence,target:point,context:cameraContext,epoch:streamEpoch,thermal:d.thermal,schema:wireSchema),
+              fresh.current(now:now,wall:wall,producer:producer,sequence:sequence,target:point,
+                  context:cameraContext,epoch:streamEpoch,thermal:d.thermal,schema:wireSchema),
+              now<fresh.expiresAtUptime,wall<fresh.expiresAtUnix else {return nil}
+        return fresh.expiresAtUptime
+    }
     private func matchesStationaryCue(_ comparison:StationaryDot,now:Double)->Bool {
         guard localCueEligible,comparison.sequence==sequence,let proof=dotProof,
               proof.id==comparison.referenceFrame,proof.capturedAt==comparison.referenceUptime,
@@ -674,7 +693,8 @@ final class PhysicalGuidanceCoordinator {
               let point=target,let source=driver.opticalEvidence,source.frameID==proof.id,
               source.capturedAtUptime==proof.capturedAt else {return false}
         return source.current(now:now,wall:clockWall,producer:producer,sequence:sequence,
-            target:point,context:cameraContext,epoch:streamEpoch,thermal:driver.thermal,schema:wireSchema)
+            target:point,context:cameraContext,epoch:streamEpoch,thermal:driver.thermal,schema:wireSchema) ||
+            (cameraHand==true && measuredHandDot(driver,now:now,wall:clockWall) != nil)
     }
     var recoveringCamera:Bool {enabled && (transientRecovery.isPending || target != nil && suppressed && ["camera_frame_stale","request_lease_expired"].contains(reason))}
     var interrupted:Bool {enabled && target != nil && suppressed && ["driver_interrupted","driver_link_lost"].contains(reason)}
@@ -868,6 +888,7 @@ final class PhysicalGuidanceCoordinator {
         guard case let .indicating(point)=phase,point==target,!suppressed,
               let driver,driver.lightWindowCurrent(now:now,wall:wall),
               (0..<PhysicalGuidanceContract.driverStatusMaxAgeSeconds).contains(wall-driver.updatedAtUnix),
+              (cameraHand==true && handComparisonUntil != nil && measuredHandDot(driver,now:now,wall:wall) != nil) ||
               driver.opticalEvidence?.current(now:now,wall:wall,producer:producer,sequence:sequence,
                   target:point,context:cameraContext,epoch:streamEpoch,thermal:driver.thermal,schema:wireSchema)==true
         else {return nil}
@@ -2152,6 +2173,9 @@ final class PhysicalGuidanceCoordinator {
             cameraHand==true && cameraAt.map{(0..<0.6).contains(now-$0)}==true &&
                 matchesStationaryCue(receipt,now:now)
         } ?? false
+        // Evaluate against the previous indicating phase, before recomputing
+        // aiming/indicating. A hand can only maintain an already lit cue.
+        handComparisonUntil=stationary ? driver.flatMap{measuredHandDot($0,now:now,wall:wall)}:nil
         if heldComparison != nil && !stationary {
             heldComparison=nil
             if !suppressed && cameraHand==true {suppress("hand_entered_board")}
@@ -2285,7 +2309,7 @@ final class PhysicalGuidanceCoordinator {
            driver.sequence==sequence,driver.mode=="hardware",driver.laserOn,
            driver.illuminationConfirmed == true,driver.lightWindowCurrent(now:now,wall:wall),
            driver.state=="adequate",driver.requiresNewRevision != true,
-           driver.opticalEvidence?.current(now:now,wall:wall,producer:producer,sequence:sequence,
+           handComparisonUntil != nil || driver.opticalEvidence?.current(now:now,wall:wall,producer:producer,sequence:sequence,
                target:target,context:cameraContext,epoch:streamEpoch,thermal:driver.thermal,schema:wireSchema)==true {
             phase = .indicating(target)
             if ordinaryAIPlacement==target,let setup=standbySetup,matchedStandby(driver) {

@@ -47,6 +47,37 @@ import CoreGraphics
                     check(M.Patch(picture(residual),calibration:grid,target:target)?.noResidualCore==false,
                           "Residual bright dot blocks early return")
                 }
+                if row==9 && offset==0 {
+                    let reach=M(enabled:true,localHold:true)
+                    reach.configure(scope,proof:nil)
+                    _=reach.observe(baseline,frame:frame(1),context:"board",calibration:grid)
+                    reach.configure(scope,proof:proof)
+                    func hand(_ x:Double,_ y:Double=9,count:Int=12)->HandMotionPose {
+                        .init(hands:[(0..<count).map{.init(id:String($0),x:x,y:y,confidence:0.9)}])
+                    }
+                    for id in 2...152 {
+                        let f=frame(UInt64(id))
+                        _=reach.observe(baseline,frame:f,context:"board",calibration:grid)
+                        let r=reach.receipt(frame:f,context:"board",now:f.capturedAtUptime+0.04,pose:hand(13))
+                        check(r?.measurement?.frameID==f.frameID && r?.referenceFrame==1,"Keep original optical reference")
+                        reach.configure(scope,proof:proof,handUntil:f.capturedAtUptime+5)
+                    }
+                    var unknown=hand(13);unknown.reliable=false
+                    var crossed=hand(13);crossed.hands[0]+=hand(5).hands[0]
+                    var multiple=hand(13);multiple.hands+=hand(6).hands
+                    for pose in [nil,hand(10.9),hand(13,count:7),unknown,crossed,multiple] {
+                        check(reach.receipt(frame:frame(152),context:"board",now:106.1,pose:pose)?.measurement==nil,
+                              "No new optics for uncertain or nearby hand")
+                    }
+                    _=reach.observe(covered,frame:frame(153),context:"board",calibration:grid)
+                    check(reach.receipt(frame:frame(153),context:"board",now:106.14,pose:hand(13))==nil,
+                          "Cover veto remains after the original expiry")
+                    let bare=M.Patch(covered,calibration:grid,target:target)!
+                    check(bare.measuredCore(bare)==nil,"Unchanged wood alone cannot renew")
+                    let lit=M.Patch(baseline,calibration:grid,target:target)!
+                    let shifted=M.Patch(picture(light,shift:2),calibration:grid,target:target)!
+                    check(lit.measuredCore(shifted)==nil,"Shifted core cannot renew")
+                }
                 let watch=M(enabled:true,localHold:true)
                 func sample(_ image:CGImage,_ id:UInt64,_ ctx:String="board")->M.Change? {
                     watch.observe(image,frame:frame(id),context:ctx,calibration:grid)

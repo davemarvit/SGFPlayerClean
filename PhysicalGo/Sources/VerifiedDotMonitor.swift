@@ -2,8 +2,8 @@ import Foundation
 import CoreGraphics
 
 /// Compare each ordinary AI placement with the host's exact verified image.
-/// A steady result only supports waiting at the current stationary cue. It
-/// cannot authorize movement, illumination, a new proof or a move.
+/// A steady comparison can only spend existing time. A separate positive core
+/// measurement with a distant Vision hand can maintain this stationary cue.
 final class VerifiedDotMonitor: @unchecked Sendable {
     typealias Frame = PhysicalLaserFrameBroker.Frame
     typealias Target = PhysicalGuidanceContract.Target
@@ -31,6 +31,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
     private var scope:Scope?
     private var proof:Proof?
     private var comparisonOnly=false
+    private var handUntil:Double?
     private var grid:BoardCalibration?
     private var samples=[Sample]()
     private var reference:Sample?
@@ -46,10 +47,11 @@ final class VerifiedDotMonitor: @unchecked Sendable {
 
     // Only the serialized control owner can nominate the driver's exact optical
     // frame. Never learn a baseline from the next (possibly covered) picture.
-    func configure(_ next:Scope?,proof verified:Proof?,comparisonOnly:Bool=false) {
+    func configure(_ next:Scope?,proof verified:Proof?,comparisonOnly:Bool=false,handUntil:Double?=nil) {
         guard enabled else {return}
         lock.lock();defer {lock.unlock()}
         self.comparisonOnly=comparisonOnly
+        self.handUntil=comparisonOnly ? nil:handUntil
         guard scope != next || verified != proof else {return}
         let previous=proof
         let pending=steady
@@ -96,10 +98,11 @@ final class VerifiedDotMonitor: @unchecked Sendable {
         let sample=Sample(frame:frame,patch:patch)
         samples.append(sample)
         if samples.count>64 {samples.removeFirst()}
-        let verified=proof,base=reference
+        let verified=proof,base=reference,until=handUntil
         lock.unlock()
         guard let verified,let base,frame.frameID>verified.id,
-              (0...5).contains(frame.capturedAtUptime-verified.capturedAt),
+              frame.capturedAtUptime>=verified.capturedAt,
+              frame.capturedAtUptime<=verified.capturedAt+5 || frame.capturedAtUptime<(until ?? 0),
               let scores=base.patch.compare(patch) else {return nil}
         // The optional recorder receives only the already sampled pair. No
         // compression or file access on the camera or guidance queues.
@@ -142,14 +145,35 @@ final class VerifiedDotMonitor: @unchecked Sendable {
 
     // A missing reference, failed crop, retired request or stale comparison
     // must never look like a steady measurement. Match original camera time.
-    func receipt(frame:Frame,context:String,now:Double,forRenewal:Bool=false)->Receipt? {
+    func receipt(frame:Frame,context:String,now:Double,forRenewal:Bool=false,pose:HandMotionPose?=nil)->Receipt? {
         lock.lock();defer {lock.unlock()}
         guard (!comparisonOnly || forRenewal),
               let scope,scope.context==context,scope.epoch==frame.streamEpoch,
               let proof,reference != nil,frame.frameID>proof.id,
               frame.capturedAtUptime>proof.capturedAt,(0..<0.2).contains(now-frame.capturedAtUptime),
               steady.contains(frame) else {return nil}
-        return .init(sequence:scope.sequence,referenceFrame:proof.id,referenceUptime:proof.capturedAt)
+        var receipt=Receipt(sequence:scope.sequence,referenceFrame:proof.id,referenceUptime:proof.capturedAt)
+        // A steady comparison alone may spend existing time but never add time.
+        // Remeasure against the ORIGINAL approved footprint, never the last renewal.
+        if !forRenewal,let pose,let distance=Self.clearance(pose,scope.target),
+           let base=reference,let fresh=samples.last(where:{$0.frame==frame}),
+           let core=base.patch.measuredCore(fresh.patch) {
+            receipt.measurement = .init(frameID:frame.frameID,capturedAtUptime:frame.capturedAtUptime,
+                offsetCells:core.offset,shiftCells:core.shift,clearanceCells:distance)
+        }
+        return receipt
+    }
+
+    // Bound the entire projected hand, including gaps between joint samples.
+    // Ambiguous, multiple or sparse hands do not supply a new measurement.
+    private static func clearance(_ pose:HandMotionPose,_ target:Target)->Double? {
+        guard pose.reliable,pose.hands.count==1,let joints=pose.hands.first,
+              joints.allSatisfy({$0.x.isFinite && $0.y.isFinite && (0.25...1).contains($0.confidence)}),
+              Set(joints.filter{$0.confidence>=0.5}.map{$0.id}).count>=8,
+              pose.obstructed(size:target.size)==true else {return nil}
+        let x=joints.map{$0.x-Double(target.col)},y=joints.map{$0.y-Double(target.row)}
+        let distance=hypot(max(0,x.min()!,-x.max()!),max(0,y.min()!,-y.max()!))
+        return distance>=2 ? distance:nil
     }
 
     func matches(capturedAt:Double,scope expected:Scope?,proof verified:Proof?)->Bool {
@@ -285,7 +309,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             var contourChanged:Bool {(lostEdges>8 || addedEdges>8) && !confirmedContinuity && !unsupportedResponse}
             var isolatedChroma=false
             var isolatedBlue:Bool {isolatedChroma && maxRG<22} // historical trace
-            var centroidShift:Float = -1, surfaceLuma:Float = -1
+            var centroidShift:Float = -1, surfaceLuma:Float = -1, centerOffset:Float = -1
             var coreResult="unmeasured"
             var decision="belowThreshold"
             var crossings=0
@@ -317,6 +341,13 @@ final class VerifiedDotMonitor: @unchecked Sendable {
         // to find a target. Only a strong, compact white core in BOTH crops
         // can explain a remote color fluctuation. Dim and colored returns
         // retain the ordinary stop. All coordinates use the same frozen grid.
+        func measuredCore(_ next:Patch)->(offset:Double,shift:Double)? {
+            var s=Scores(local:0,broad:0,noise:0)
+            guard sameCore(next,changes:[],scores:&s),s.fringeCount==0,
+                  s.overlap>=0.75,s.shape>=0.8 else {return nil}
+            return (Double(s.centerOffset)/40,Double(s.centroidShift)/40)
+        }
+
         private func sameCore(_ next:Patch,changes:[SIMD2<Int>],scores:inout Scores)->Bool {
             var a=RGB.zero,b=RGB.zero
             var shared:Float=0
@@ -338,6 +369,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             let old=SIMD2(a.x,a.y)/a.z,new=SIMD2(b.x,b.y)/b.z
             func square(_ v:SIMD2<Float>)->Float {v.x*v.x+v.y*v.y}
             scores.centroidShift=sqrt(square(old-new))
+            scores.centerOffset=sqrt(square(new))
             if contact {scores.decision="coreContact";return false}
             scores.decision="corePosition"
             let displacement=square(old-new)
