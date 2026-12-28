@@ -710,6 +710,20 @@ final class PhysicalGuidanceCoordinator {
         }
     }
     private var expiredLightRecovery:(point:Int,standby:Int?)?
+    // A newer clear sample cannot erase the reason for interrupting
+    // this point. Even a delayed supplemental veto received after the
+    // standby revision must rule out a timing-only return.
+    private var withheldPointRevision:Int?
+    func withholdTimedRecovery(point:Int,epoch:UUID,context:String) {
+        guard epoch==streamEpoch,context==cameraContext,point==interruptedPlacementRevision,
+              point==sequence || (transientRecovery.isRetainedCameraPending &&
+                                  retainedCameraSourceRevision==point) else {return}
+        withheldPointRevision=point
+        if expiredLightRecovery?.point==point {
+            expiredLightRecovery=nil
+            if recoveryTrace?.point==point {recoveryTrace?.route="ordinary"}
+        }
+    }
     var awaitingTimedDark:Bool {expiredLightRecovery != nil && transientRecovery.isRetainedCameraPending}
     // A hand verdict can publish standby before the host's stop reaches us.
     // Keep only the point withdrawn for this AI placement and camera scope.
@@ -965,6 +979,9 @@ final class PhysicalGuidanceCoordinator {
     /// the clear-frame history or use it to arm, move or accept a stone.
     private func observeCamera(hand: Bool?, valid: Bool, capturedAt: Double, now: Double, context: String,
                                comparison:StationaryDot?=nil) {
+        if (!valid || hand != false),let point=interruptedPlacementRevision {
+            withholdTimedRecovery(point:point,epoch:streamEpoch,context:context)
+        }
         heldComparison=comparison
         guard capturedAt.isFinite,now>=capturedAt,now-capturedAt<1.5 else {
             clearSafetyFrames.removeAll(keepingCapacity:true)
@@ -1001,6 +1018,9 @@ final class PhysicalGuidanceCoordinator {
         }
         if let recent=currentFrame,recent.streamEpoch==streamEpoch,
            (frame.frameID<=recent.frameID || stamp<=recent.capturedAtUptime) {
+            if !clear,let point=interruptedPlacementRevision {
+                withholdTimedRecovery(point:point,epoch:frame.streamEpoch,context:context)
+            }
             // An older verdict with its own matching steady crop cannot
             // advance the current frame or renew a hold.
             if steady != nil {return}
@@ -1591,7 +1611,7 @@ final class PhysicalGuidanceCoordinator {
         let timingOnly = retainWarm && cause == .camera && d.expiredLightSequence==d.sequence &&
             d.capabilities?.contains("lightExpiryV1")==true && d.sequence==interruptedPlacementRevision &&
             d.setupId==interruptedPlacement?.setup && cameraHand==false && !suppressed &&
-            !currentFrameFencedByLateHazard && d.requiresNewRevision != true
+            !currentFrameFencedByLateHazard && d.requiresNewRevision != true && withheldPointRevision != d.sequence
         enterTransientRecovery(cause:cause,setup:d.setupId,now:now,retainWarm:retainWarm,timed:timingOnly)
         if timingOnly {expiredLightRecovery=(d.sequence,nil)}
     }

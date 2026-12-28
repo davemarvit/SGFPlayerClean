@@ -514,6 +514,11 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
             func current()->Bool {coordinator.localCueEligible && fresh()}
             let valid=evidence.brokerCalibration != nil && !evidence.exposureFailure &&
                 evidence.lightingBlocked==false && !evidence.possibleBoardShift
+            // Preserve a withheld verdict even if the transition to a
+            // retained dark hold just invalidated the old cue ticket.
+            if (!valid || evidence.handObstructed != false),frame.capturedAtUptime>=coordinator.cameraScopeBeganAt {
+                coordinator.withholdTimedRecovery(point:sequence,epoch:frame.streamEpoch,context:ticket.context)
+            }
             var checkedRenewal=false
             if !coordinator.localCueEligible,valid,evidence.handObstructed==false,fresh(),
                coordinator.canPollStationaryStatus(sequence:sequence,epoch:frame.streamEpoch,context:ticket.context) {

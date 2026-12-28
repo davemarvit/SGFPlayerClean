@@ -217,7 +217,8 @@ import Foundation
         }
         // Early recovery may request the same point, never qualify a move.
         for mode in ["first","lag","before","equal","wall","mono","future","callback","unknown",
-                     "watermark","replacement","mismatch","noHold","stale","hand","invalid","other","noCause"] {
+                     "watermark","replacement","mismatch","noHold","stale","hand","invalid","other","noCause",
+                     "vetoThenClear","lateVeto","vetoDuringVerification","foreignVeto"] {
             let rig=try Rig(),point=rig.request!
             rig.exposure(90)
             try rig.verifiedCue { d in
@@ -228,9 +229,27 @@ import Foundation
             var stop=try rig.driver("transitioning",reason:"camera_frame_stale")
             stop.capabilities?.append("lightExpiryV1")
             if mode != "noCause" {stop.expiredLightSequence=point.sequence}
+            let c=rig.coordinator
+            func withhold() {
+                c.withholdTimedRecovery(point:point.sequence,epoch:c.streamEpoch,context:rig.context)
+            }
+            if mode=="vetoThenClear" {
+                withhold()
+                rig.exposure(91,age:0.02)
+                check(c.sequence==point.sequence,"Clear exposure precedes host interruption")
+            }
             rig.status=stop;rig.send(.tick)
             let dark=rig.wall,barrier=rig.now
             check(rig.request.action=="standby","Timed standby "+mode)
+            if mode=="lateVeto" {withhold()}
+            if mode=="foreignVeto" {
+                c.withholdTimedRecovery(point:point.sequence,epoch:UUID(),context:rig.context)
+                c.withholdTimedRecovery(point:point.sequence,epoch:c.streamEpoch,context:"other")
+                c.withholdTimedRecovery(point:point.sequence+1,epoch:c.streamEpoch,context:rig.context)
+            }
+            if mode=="vetoThenClear" || mode=="lateVeto" {
+                check(!c.awaitingTimedDark,"Withheld point must use ordinary recovery")
+            }
             if mode=="hand" || mode=="invalid" {
                 rig.now+=0.004;rig.exposure(91,hand:mode=="hand",valid:mode != "invalid")
             }
@@ -249,9 +268,10 @@ import Foundation
             if mode=="lag" {rig.now+=0.01;rig.exposure(93)}
             if mode=="stale" {rig.now+=0.25}
             if mode=="replacement" {held.darkEvidenceAfter?.confirmedDarkUptime=rig.now;rig.status=held;rig.send(.tick)}
+            if mode=="vetoDuringVerification" {withhold()}
             let offered=mode=="other" ? try Rig().target:rig.target
             rig.send(.verify(.timedVacancy(offered,f),capturedAt:mode=="mismatch" ? stamp+0.0001:stamp,now:rig.now))
-            check((rig.request.action=="point") == (mode=="first" || mode=="lag"),"After dark "+mode)
+            check((rig.request.action=="point") == (mode=="first" || mode=="lag" || mode=="foreignVeto"),"After dark "+mode)
             check(!rig.coordinator.localCueEligible,"Never synthesize optical proof")
         }
         // The driver's typed cause belongs only to a previously verified
