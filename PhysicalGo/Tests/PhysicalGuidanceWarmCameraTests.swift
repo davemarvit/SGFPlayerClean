@@ -1105,6 +1105,74 @@ import Foundation
             rig.verify(rig.exposure(515))
             check(rig.request.action=="point" && rig.request.target==next,"Only a fresh post-turn observation can authorize the point")
         }
+
+        // A fresh hand can overtake a warm return before the dot comes on.
+        // It may request a new dark receipt but never revive the earlier one.
+        for mode in ["handoff","linger","prior receipt","timeout","stale","foreign","overheated","fault"] {
+            let rig=try Rig()
+            try rig.verifiedCue()
+            rig.now+=0.1
+            rig.exposure(100,age:0.07,hand:nil,valid:false)
+            let first=rig.request!,dark=rig.wall,start=rig.now
+            check(first.cameraRecovery==true,"Start with a retained camera interruption")
+            for (dt,id) in [(0.4,UInt64(101)),(0.7,102),(1.0,103)] {
+                rig.now=start+dt
+                try rig.deliver("holding",offSince:dark,watermark:100)
+                let stamp=rig.exposure(id)
+                rig.send(.verify(.empty,capturedAt:stamp,now:rig.now))
+            }
+            let point=rig.request!
+            check(point.action=="point" && point.target==rig.target,"Start a return to the same move")
+            rig.now+=0.2
+            var status=try rig.driver("approaching")
+            if mode=="foreign" {status.thermal?.controllerSession="ABCDEF02"}
+            if mode=="overheated" {status.thermal?.sampleAgeUpperMs=5001}
+            if mode != "prior receipt" {rig.status=status}
+            rig.send(.tick)
+            rig.now+=0.1
+            let hand=rig.exposure(104,age:mode=="stale" ? 0.251:0.076,hand:true)
+            let hold=rig.request!
+            let retained=hold.action=="standby" && hold.retainOnly==true && hold.cameraRecovery==true &&
+                hold.cameraRecoveryTarget==first.cameraRecoveryTarget && hold.target==nil && hold.sequence>point.sequence
+            if ["foreign","overheated","stale","prior receipt"].contains(mode) {
+                check(!retained && hold.action != "point","Never inherit from unverified approach")
+                continue
+            }
+            check(retained,"Keep the exact recovery identity while withdrawing an unlit return")
+            rig.send(.verify(.empty,capturedAt:hand,now:rig.now))
+            check(rig.request.sequence==hold.sequence,"A hand cannot establish vacancy")
+            if mode=="fault" {
+                var fault=try rig.driver("fault",reason:"controller_fault",sequence:point.sequence)
+                fault.requiresNewRevision=true;rig.status=fault;rig.send(.tick)
+                check(rig.request.action=="off" && rig.coordinator.controllerResetRequired,"Racing controller fault")
+                continue
+            }
+            let heldAt=rig.wall
+            if mode=="timeout" {
+                rig.now+=2.51
+                try rig.deliver("holding",offSince:heldAt,watermark:104)
+                check(rig.request.action=="off","No evidence cannot renew a dark hold")
+                continue
+            }
+            var id:UInt64=104
+            if mode=="linger" {
+                for _ in 0..<36 {
+                    id+=1;rig.now+=0.45
+                    try rig.deliver("holding",offSince:heldAt,watermark:104)
+                    rig.exposure(id,age:0.08,hand:true)
+                    check(rig.request.sequence==hold.sequence && rig.request.cameraRecovery==true,"Fresh hand keeps only darkness")
+                }
+            }
+            for _ in 0..<3 {
+                id+=1;rig.now+=0.35
+                try rig.deliver("holding",offSince:heldAt,watermark:104)
+                rig.verify(rig.exposure(id))
+                check(rig.request.sequence==hold.sequence,"Recheck vacancy after withdrawal")
+            }
+            rig.send(.verify(.empty,capturedAt:rig.now,now:rig.now))
+            check(rig.request.action=="point" && rig.request.target==point.target && rig.request.sequence>hold.sequence,
+                  "Resume only after independent vacancy on the new dark hold")
+        }
         // M11. A late 611 result, a busy 612 and fresh 613 followed RS while
         // POSE was in flight. A warm origin can request SB, never grant it.
         for control in ["warm","RS successor","cold","controller generation","controller session","illumination","thermal","fault"] {

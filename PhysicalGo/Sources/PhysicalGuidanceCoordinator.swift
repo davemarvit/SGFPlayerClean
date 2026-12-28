@@ -522,7 +522,7 @@ final class PhysicalGuidanceCoordinator {
     private var standbyCameraGapBeganAt:Double?
     // Only the exact point dispatched from authenticated dark standby can
     // ask the host to interrupt a pre-travel handoff and recheck the pose.
-    private var warmPointOrigin:(revision:Int,standbyRevision:Int,controllerSession:String,generation:Int,epoch:Int?)?
+    private var warmPointOrigin:(revision:Int,standbyRevision:Int,controllerSession:String,generation:Int,epoch:Int?,returning:Bool)?
     private var retainedCameraSourceRevision:Int?
     private var cameraAt: Double?
     private var cameraHand: Bool?
@@ -1724,13 +1724,18 @@ final class PhysicalGuidanceCoordinator {
                 $0.timestampSource=="cameraPresentation" && now >= $0.capturedAtUptime &&
                     now < $0.capturedAtUptime+CameraFrameTimestamp.safetyMaximumAge
             }==true
+        // A valid hand verdict can overtake a dark return. Suppression
+        // has already revoked vacancy. Keep the move identity only for
+        // a fresh, paired hand on this exact warm camera handoff.
+        let interruptedReturn=warmPointOrigin?.returning==true && ordinaryAIPlacement != nil &&
+            reason=="hand_entered_board" && cameraAt != nil && cameraAt==freshPositiveHandAt(now:now)
         // A capture may be withdrawn before the host even publishes its point
         // status. Allow only the verified standby receipt that gave this exact
         // point its origin. The host still has to confirm no travel and earn SB.
         let awaitingCapturePoint=capture && warmPointOrigin.map {
             $0.revision==sequence && d.sequence==$0.standbyRevision
         }==true && confirmsDarkHold(d,wall:wall)
-        guard wireSchema==2,lastAction=="point",target != nil,(!suppressed || knownHandGap),
+        guard wireSchema==2,lastAction=="point",target != nil,(!suppressed || knownHandGap || interruptedReturn),
               !transientRecovery.isPending,!gameFaultNeedsRecheck,!controllerResetRequired,
               standbyFault==nil,!closingStandby,blockedMove==nil,
               awaitingCapturePoint || currentHardFaultScope(d,wall:wall) != nil,
@@ -1748,7 +1753,7 @@ final class PhysicalGuidanceCoordinator {
         // A dark point startup status is not proof of a stationary pose.
         // It can request a bounded interruption of its exact warm handoff.
         // The host must check that travel hasn't started and confirm SB.
-        let lostWarmHandoff=cameraAt==nil && (ordinaryAIPlacement != nil || capture) && !d.laserOn &&
+        let lostWarmHandoff=(cameraAt==nil || interruptedReturn) && (ordinaryAIPlacement != nil || capture) && !d.laserOn &&
             d.illuminationConfirmed==false && ["holding","approaching"].contains(d.state) &&
             warmPointOrigin.map {
                 $0.revision==sequence && (d.sequence==sequence || awaitingCapturePoint) &&
@@ -1759,7 +1764,7 @@ final class PhysicalGuidanceCoordinator {
         guard stale || lostStationaryCue || lostWarmHandoff else {return}
         let eligiblePose=d.state != "holding" || confirmsDarkHold(d,wall:wall)
         var thermalRejection:ThermalStatus.Rejection?
-        let retainWarm=eligiblePose && canRetainCameraHold(d,wall:wall,allowKnownHand:knownHandGap,
+        let retainWarm=eligiblePose && canRetainCameraHold(d,wall:wall,allowKnownHand:knownHandGap || interruptedReturn,
             observeThermalRejection:input.tracing ? {thermalRejection=$0}:nil)
         traceCameraRecoveryAdmission(d,wall:wall,trigger:"native",retainWarm:retainWarm,thermalRejection:thermalRejection,
                                      preconditionRejection:eligiblePose ? "standby_precondition":"invalid_held_pose")
@@ -2278,7 +2283,8 @@ final class PhysicalGuidanceCoordinator {
         if let warmOrigin,let token=warmOrigin.thermal?.controllerSession,
            let generation=warmOrigin.thermal?.controllerGeneration,
            (1...0xffffffff).contains(generation) {
-            warmPointOrigin=(sequence,warmOrigin.sequence,token,generation,warmOrigin.thermal?.controllerEpoch)
+            warmPointOrigin=(sequence,warmOrigin.sequence,token,generation,warmOrigin.thermal?.controllerEpoch,
+                             reason==Recovery.Cause.camera.recoveredReason)
         }
         if action == "point" {
             acceptedCompletion=nil
