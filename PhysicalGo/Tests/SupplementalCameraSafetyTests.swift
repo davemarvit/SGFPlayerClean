@@ -420,6 +420,39 @@ import ImageIO
             if late {check(pose==nil && reason == .poseTimeout,"Late inference cleared aiming")}
             else {check(pose?.hands.isEmpty==true && reason==nil,"In-budget aiming result was lost")}
         }
+        // A stalled call may keep its own slot. The observer still gets
+        // unknown at the deadline and the next job cannot borrow a verdict.
+        do {
+            let stamp=timestamp()
+            var value=input(image,stamp)
+            value.aiming=true
+            value.stationaryHandCapture=allocate(stamp)
+            let slot=DispatchSemaphore(value:1),release=DispatchSemaphore(value:0)
+            let job=CameraAnalysisPipeline.ImagePose(input:value,capture:stamp.capturedAt,slot:slot) {_ in
+                _=release.wait(timeout:.now()+2)
+                return .init(hands:[])
+            }!
+            let end=job.deadline!
+            var reason:CameraAnalysisPipeline.AnalysisUnavailable?
+            let wait=max(0,end-ProcessInfo.processInfo.systemUptime)
+            let result=job.read(image,capture:stamp.capturedAt,calibration:calibration,
+                until:.now()+wait,validBefore:stamp.capturedAt+0.246,unavailable:&reason)
+            let returned=ProcessInfo.processInfo.systemUptime
+            check(result==nil && reason == .poseTimeout,"Stalled call gave clearance")
+            let next=timestamp()
+            var newer=input(image,next)
+            newer.aiming=true
+            newer.stationaryHandCapture=allocate(next)
+            let blocked=CameraAnalysisPipeline.ImagePose(input:newer,capture:next.capturedAt,slot:slot) {_ in
+                fatalError("Started concurrent Vision work in a busy slot")
+            }
+            release.signal()
+            check(blocked==nil,"Stalled call surrendered slot")
+            check(slot.wait(timeout:.now()+1) == .success,"Completed call leaked slot")
+            slot.signal() // Balance the test-only wait before destroying this semaphore.
+            print("Stalled aiming probe, one newer job blocked, timeout after capture ms",
+                  (returned-stamp.capturedAt)*1000,"past deadline ms",(returned-end)*1000)
+        }
         // Cold loading is single-flight and has no result channel.
         do {
             let began=DispatchSemaphore(value:0),finish=DispatchSemaphore(value:0)
