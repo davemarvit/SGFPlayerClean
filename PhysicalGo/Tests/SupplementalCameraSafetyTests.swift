@@ -776,9 +776,17 @@ import ImageIO
         for period in 1...20 {
             let due=start+Double(period)*0.1
             until(due)
-            let original=lane.submit(image,timestamp:timestamp(age:0.040))
+            let primaryStamp=timestamp(age:0.040)
+            let original=lane.submit(image,timestamp:primaryStamp,
+                prepared:lane.prepare(image,timestamp:primaryStamp,supplemental:false))
             check(original != nil && pending.wait(timeout:.now()+1) == .success,"Lost primary during interleave")
             awaitIdle()
+            if primaryVerdict?.handObstructed != false {
+                print("Missing primary",period,"age ms",
+                      1000*(ProcessInfo.processInfo.systemUptime-primaryStamp.capturedAt),
+                      primaryVerdict?.handTraceFields ?? [:])
+                _=PhysicalLatencyTrace.shared?.waitForTesting()
+            }
             check(primaryVerdict?.handObstructed==false,"Interleaved primary lost its clear view")
             until(due+0.04)
             if let extra=supplemental(image) {
