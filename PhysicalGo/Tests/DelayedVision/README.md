@@ -1,0 +1,9 @@
+# Delayed hand-pose replay
+
+This test links the app test runtime only. It uses fixed recorded inputs, no controller and no app session. There is no command, permission or clock output. Compare.swift computes the existing whole-scene and perimeter results before running Vision. For continuous sequences it also replays the outline and departure logic with and without a withheld pose stream at the labeled exit. Labels select the challenge intervals and score results. They do not supply detector verdicts. Photos.swift delays return from Apple's hand detector inside the real bounded image worker. Delta.swift counts sample changes for diagnosis only.
+
+Use the [offline launcher and input selection](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/fallback432/>) on the verified T9 worktree. The launcher requires the test runtime for native 397ad07 and the original recording catalogs. Follow the project's capture storage contract. Run bash run.sh with a fresh alphanumeric trial name. Pass the resulting log and the generated photos.json to python3 -B score.py. The [report](</Users/Dave/Documents/SGF PLayer/work/observed-play-20261211/execution/fallback432/Result.md>) lists limitations and evidence.
+
+Do not combine ordinary and delayed columns as live evidence. Agreement over these photos cannot establish hand absence or withdrawal for a new exposure.
+
+For multi-frame interruptions, windows.py accepts the same two arguments as score.py. It checks that each simulated interval inherits a previously confirmed tracker, cannot train on withheld frames, and stops on the first inconsistent comparison. The longest synthetic interval is 840 ms. This only controls the replay and has no relation to laser permissions. The frozen tracker cannot confirm withdrawal. An independently timed replay supplies the disagreement count after the experiment.

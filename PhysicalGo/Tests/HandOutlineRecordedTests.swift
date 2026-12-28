@@ -4,7 +4,7 @@ enum HandOutlineRecordedTests {
     struct Frame:Decodable {let index:Int;let time:Double;let pose:HandMotionPose?;let source:String;let disks:[[Double]]?}
     struct Group:Decodable {let name:String;let indices:[Int];let lower:Double;let upper:Double;let clearBy:Int?;let lastHand:Int?;let noEstimate:Bool?}
     struct Manifest:Decodable {let version:Int;let width:Int;let cells:Int;let scale:Float;let frames:[Frame];let groups:[Group]}
-    static func run(folder:URL=URL(fileURLWithPath:"PhysicalGo/Tests/Fixtures/HandOutline",isDirectory:true),boundary:HandBoardBoundary?=nil)throws->Int {
+    static func samples(folder:URL,boundary:HandBoardBoundary?) throws -> (Manifest, [Int:HandOutlineFrame]) {
         func require(_ condition:Bool,_ message:String="Invalid recorded hand fixture") {
             if !condition {print("FAIL: \(folder.lastPathComponent): \(message)")}
             precondition(condition,message)
@@ -32,6 +32,14 @@ enum HandOutlineRecordedTests {
                 frames[frame.index] = .init(width:manifest.width,cells:manifest.cells,pixels:pixels,whiteStones:stones,boundary:boundary)
             }
         }
+        return (manifest,frames)
+    }
+    static func run(folder:URL=URL(fileURLWithPath:"PhysicalGo/Tests/Fixtures/HandOutline",isDirectory:true),boundary:HandBoardBoundary?=nil)throws->Int {
+        func require(_ condition:Bool,_ message:String="Invalid recorded hand fixture") {
+            if !condition {print("FAIL: \(folder.lastPathComponent): \(message)")}
+            precondition(condition,message)
+        }
+        let (manifest,frames)=try samples(folder:folder,boundary:boundary)
         var checks=0
         let observations=Dictionary(uniqueKeysWithValues:manifest.frames.map{($0.index,$0)})
         for group in manifest.groups {
