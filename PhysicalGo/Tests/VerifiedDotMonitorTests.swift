@@ -61,6 +61,13 @@ import CoreGraphics
                 let steady=watch.receipt(frame:frame(5),context:"board",now:t+0.1)
                 check(steady?.referenceFrame==1 && steady?.sequence==7 &&
                       steady?.referenceUptime==proof.capturedAt,"Same-frame independent steady signal")
+                watch.configure(scope,proof:proof,comparisonOnly:true)
+                check(watch.receipt(frame:frame(5),context:"board",now:t+0.1)==nil &&
+                      !watch.matches(capturedAt:t,scope:scope,proof:proof),"No hand exception from retained reference")
+                check(watch.receipt(frame:frame(5),context:"board",now:t+0.1,forRenewal:true)==steady &&
+                      watch.receipt(frame:frame(5),context:"board",now:t+0.21,forRenewal:true)==nil,
+                      "Comparison-only use never rebases capture age")
+                watch.configure(scope,proof:proof)
                 check(watch.receipt(frame:frame(5),context:"board",now:t+0.21)==nil,"Expired comparison")
                 check(watch.receipt(frame:frame(5),context:"other",now:t)==nil,"Wrong context")
                 check(watch.receipt(frame:frame(5,UUID()),context:"board",now:t)==nil,"Wrong camera epoch")

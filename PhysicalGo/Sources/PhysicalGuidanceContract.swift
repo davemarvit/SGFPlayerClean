@@ -159,6 +159,10 @@ enum PhysicalGuidanceContract {
     struct LightWindow: Codable {
         let publishedAtUptime, expiresAtUptime, expiresAtUnix: Double
     }
+    // A bound for offering another observation, never a light receipt.
+    struct EvidenceCutoff: Codable {
+        let uptime,unix:Double
+    }
     struct DriverStatus: Codable {
         // An optional upper bound on evidence, never a source of illumination.
         // Old detached drivers lack the capability and keep their old contract.
@@ -203,6 +207,7 @@ enum PhysicalGuidanceContract {
         var admissionSuccessor: PhysicalMotorAdmission.Successor?
         var calibrationResult: CalibrationResult?
         var lightWindow: LightWindow?
+        var stationaryEvidenceUntil: EvidenceCutoff?
         // Optional cause on the outgoing point only. No permission to emit.
         var expiredLightSequence:Int?
     }

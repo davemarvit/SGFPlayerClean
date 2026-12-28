@@ -133,6 +133,84 @@ import Foundation
         var checks=0
         let encoder=JSONEncoder()
         func check(_ ok:Bool,_ message:String) {precondition(ok,message);checks+=1}
+        // 430c crossed the positive-report cutoff during the camera event.
+        // Exercise both that crossing and later arrivals after a status tick.
+        for mode in ["cross","late","last","past","legacy","retired","thermal","controller","covered","oversized",
+                     "wall","monotonic","hand","unknown","geometry","wrong frame","foreign","dark","fault"] {
+            let rig=try Rig()
+            let start=rig.now,unix=rig.wall
+            try rig.verifiedCue { status in
+                status.capabilities?.append("lightExpiryV1")
+                status.lightWindow = .init(publishedAtUptime:start,expiresAtUptime:start+0.240,expiresAtUnix:unix+0.240)
+                if mode != "legacy" {
+                    status.stationaryEvidenceUntil = .init(uptime:start+(mode=="oversized" ? 0.36:0.332),unix:unix+0.339)
+                }
+            }
+            let c=rig.coordinator,seq=c.sequence,epoch=c.streamEpoch
+            let source=c.dotProof,original=rig.status!
+            check(c.localCueEligible && source != nil,"Missing original proof")
+            rig.now=start+(mode=="past" ? 0.333:mode=="last" ? 0.331:0.24060670821927488)
+            let capture=start+0.1860004166373983
+            let frame=PhysicalLaserFrameBroker.Frame(streamEpoch:epoch,frameID:10285,
+                capturedAtUptime:capture,arrivedAtUptime:capture+0.010,capturedAtUnix:unix+(capture-start),
+                timestampSource:"cameraPresentation",presentationSeconds:capture)
+            if mode != "cross" {
+                var pending=try rig.driver("adequate")
+                pending.capabilities?.append("lightExpiryV1")
+                pending.illuminationConfirmed=false
+                if mode=="thermal" {pending.thermal?.baseC=60}
+                if mode=="controller" {pending.thermal?.controllerGeneration=2}
+                if mode=="fault" {pending.reasonCode="laser_transport_fault"}
+                if mode=="retired" {pending.requiresNewRevision=true}
+                rig.status=mode=="dark" ? try rig.driver("holding"):pending
+                rig.send(.tick)
+            }
+            func accepts(_ applied:Bool)->Bool {
+                c.acceptsRenewalSample(frame,sequence:mode=="foreign" ? seq+1:seq,
+                    context:rig.context,now:mode=="monotonic" ? start+0.34:rig.now,
+                    wall:mode=="wall" ? unix+0.34:rig.wall,applied:applied)
+            }
+            let eligible=["cross","late","last"].contains(mode)
+            if eligible {check(accepts(false),"Expected comparison before application: "+mode)}
+            if mode=="covered" {
+                rig.send(.dotChanged(.init(scope:c.dotScope!,proof:source!,frame:frame,
+                    scores:.init(local:84,broad:4,noise:3))))
+                check(rig.request.action != "point","Independent optical veto during the gap")
+            } else if mode != "wrong frame" {
+                rig.send(.cameraFrame(frame,hand:mode=="unknown" ? nil:mode=="hand",
+                    valid:mode != "geometry",now:rig.now,context:rig.context,primary:false))
+            }
+            check(!c.localCueEligible && c.dotProof==nil,"Gap created an indication: "+mode)
+            check(accepts(true)==eligible,"Wrong evidence decision: "+mode)
+            if eligible {
+                check(c.comparisonProof==source && c.sequence==seq,"Reference replaced")
+                check(!accepts(false),"Duplicate observation")
+                let reference=PhysicalLaserFrameBroker.StationaryDot(sequence:seq,
+                    referenceFrame:source!.id,referenceUptime:source!.capturedAt)
+                let packet=PhysicalLaserFrameBroker.SafetyManifest(schemaVersion:2,kind:"cameraSafety",
+                    frame:frame,publishedAtUnix:rig.wall,width:100,height:100,cameraID:"simulated-camera",
+                    cameraContext:rig.context,referenceCalibration:nil,currentCalibration:nil,
+                    handObstructed:false,alignmentValid:true,producer:c.producer,
+                    stationaryCueSequence:seq,renewalReference:reference)
+                let raw=try encoder.encode(packet)
+                let decoded=try JSONDecoder().decode(PhysicalLaserFrameBroker.SafetyManifest.self,from:raw)
+                check(decoded.renewalReference==reference && decoded.stationaryDot==nil,"Distinct reference")
+                if mode=="cross",ProcessInfo.processInfo.environment["PHYSICAL_GO_PRINT_RECOVERY"]=="1" {
+                    print("SAMPLE",String(decoding:raw,as:UTF8.self))
+                }
+                rig.now+=0.001
+                var renewed=try rig.driver("adequate")
+                renewed.opticalEvidence=original.opticalEvidence
+                renewed.capabilities?.append("lightExpiryV1")
+                renewed.lightWindow = .init(publishedAtUptime:rig.now,expiresAtUptime:capture+0.240,
+                    expiresAtUnix:frame.capturedAtUnix+0.240)
+                renewed.stationaryEvidenceUntil = .init(uptime:capture+0.332,unix:frame.capturedAtUnix+0.339)
+                rig.status=try JSONDecoder().decode(C.DriverStatus.self,from:encoder.encode(renewed))
+                rig.send(.tick)
+                check(c.localCueEligible && c.sequence==seq && c.dotProof==source,
+                    "New confirmed status did not restore the original cue")
+            }
+        }
         func json(_ r:R) throws -> [String:Any] {
             try JSONSerialization.jsonObject(with:encoder.encode(r)) as! [String:Any]
         }

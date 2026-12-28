@@ -30,6 +30,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
     private let lock=NSLock()
     private var scope:Scope?
     private var proof:Proof?
+    private var comparisonOnly=false
     private var grid:BoardCalibration?
     private var samples=[Sample]()
     private var reference:Sample?
@@ -45,9 +46,10 @@ final class VerifiedDotMonitor: @unchecked Sendable {
 
     // Only the serialized control owner can nominate the driver's exact optical
     // frame. Never learn a baseline from the next (possibly covered) picture.
-    func configure(_ next:Scope?,proof verified:Proof?) {
+    func configure(_ next:Scope?,proof verified:Proof?,comparisonOnly:Bool=false) {
         guard enabled else {return}
         lock.lock();defer {lock.unlock()}
+        self.comparisonOnly=comparisonOnly
         guard scope != next || verified != proof else {return}
         let previous=proof
         let pending=steady
@@ -140,9 +142,10 @@ final class VerifiedDotMonitor: @unchecked Sendable {
 
     // A missing reference, failed crop, retired request or stale comparison
     // must never look like a steady measurement. Match original camera time.
-    func receipt(frame:Frame,context:String,now:Double)->Receipt? {
+    func receipt(frame:Frame,context:String,now:Double,forRenewal:Bool=false)->Receipt? {
         lock.lock();defer {lock.unlock()}
-        guard let scope,scope.context==context,scope.epoch==frame.streamEpoch,
+        guard (!comparisonOnly || forRenewal),
+              let scope,scope.context==context,scope.epoch==frame.streamEpoch,
               let proof,reference != nil,frame.frameID>proof.id,
               frame.capturedAtUptime>proof.capturedAt,(0..<0.2).contains(now-frame.capturedAtUptime),
               steady.contains(frame) else {return nil}
@@ -151,7 +154,7 @@ final class VerifiedDotMonitor: @unchecked Sendable {
 
     func matches(capturedAt:Double,scope expected:Scope?,proof verified:Proof?)->Bool {
         lock.lock();defer {lock.unlock()}
-        return expected != nil && scope==expected && verified != nil && verified==proof &&
+        return !comparisonOnly && expected != nil && scope==expected && verified != nil && verified==proof &&
             steady.contains {$0.capturedAtUptime==capturedAt}
     }
 

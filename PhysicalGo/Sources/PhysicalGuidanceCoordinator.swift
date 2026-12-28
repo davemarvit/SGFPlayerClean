@@ -211,7 +211,7 @@ final class PhysicalGuidanceCoordinator {
         case let .cameraFrame(frame,hand,valid,now,context,comparison,primary):
             observeCameraFrame(frame,hand:hand,valid:valid,now:now,context:context,comparison:comparison,primary:primary)
         case let .dotChanged(change):
-            if change.scope==dotScope,change.proof==dotProof,change.frame.streamEpoch==streamEpoch,
+            if change.scope==dotScope,change.proof==comparisonProof,change.frame.streamEpoch==streamEpoch,
                change.frame.frameID>change.proof.id,change.frame.capturedAtUptime>change.proof.capturedAt,
                (0..<0.2).contains(clockNow-change.frame.capturedAtUptime),change.scores.independentStop {
                 if input.tracing {
@@ -309,6 +309,7 @@ final class PhysicalGuidanceCoordinator {
                 n11?.pointRevision=sequence
             }
         }
+        updateComparisonSource()
         if input.tracing {traceReturnState()}
         // Resume may finish the save before another worker receives frame
         // authority. In that case setPlaySession cannot revoke it a second
@@ -537,6 +538,69 @@ final class PhysicalGuidanceCoordinator {
               dotProof != nil,!suppressed,lastAction=="point" else {return false}
         return true
     }
+    // Keep the original optical reference for comparison only. A lapsed
+    // report cannot indicate, authorize a hand exception or issue a grant.
+    private var comparisonSource:DriverStatus?
+    var comparisonProof:VerifiedDotMonitor.Proof? {
+        if let dotProof {return dotProof}
+        guard let optical=comparisonSource?.opticalEvidence else {return nil}
+        return .init(id:optical.frameID,capturedAt:optical.capturedAtUptime)
+    }
+    private func comparisonAllowed(_ original:DriverStatus,at now:Double,wall:Double)->Bool {
+        guard enabled,!suppressed,lastAction=="point",wireSchema==2,
+              let target=ordinaryAIPlacement,let context=cameraContext,
+              interruptedPlacementRevision==sequence,dotScope != nil,
+              !transientRecovery.isPending,standbyFault==nil,!controllerResetRequired,
+              !input.liveStatusInvalidated,let latest=driver,
+              let window=original.lightWindow,let end=original.stationaryEvidenceUntil,
+              original.illuminationConfirmed==true,
+              original.lightWindowCurrent(now:window.publishedAtUptime,wall:original.updatedAtUnix),
+              window.expiresAtUptime<end.uptime,end.uptime<=window.expiresAtUptime+0.100,
+              window.expiresAtUnix<end.unix,end.unix<=window.expiresAtUnix+0.100,
+              now>=window.publishedAtUptime,now<end.uptime,wall<end.unix,
+              latest.updatedAtUnix>=original.updatedAtUnix,
+              let source=original.opticalEvidence else {return false}
+        for d in [original,latest] {
+            guard matchedStandby(d),d.producer==producer,d.sequence==sequence,d.mode=="hardware",
+                  d.capabilities?.contains("lightExpiryV1")==true,d.state=="adequate",d.laserOn,
+                  d.motorBusPowered==true,d.requiresNewRevision==false,d.reasonCode==nil,
+                  d.expiredLightSequence==nil,d.beamOffSinceUnix==nil,d.darkEvidenceAfter==nil,
+                  d.thermal?.admissible(statusAge:wall-d.updatedAtUnix,updatedAtUnix:d.updatedAtUnix)==true,
+                  source.current(now:now,wall:wall,producer:producer,sequence:sequence,
+                    target:target,context:context,epoch:streamEpoch,thermal:d.thermal,schema:wireSchema)
+                  else {return false}
+        }
+        if latest.illuminationConfirmed==false {
+            return latest.lightWindow==nil && latest.opticalEvidence==nil
+        }
+        return latest.illuminationConfirmed==true && latest.updatedAtUnix==original.updatedAtUnix &&
+            latest.lightWindow?.publishedAtUptime==window.publishedAtUptime &&
+            latest.opticalEvidence?.frameID==source.frameID &&
+            latest.opticalEvidence?.capturedAtUptime==source.capturedAtUptime
+    }
+    private func updateComparisonSource() {
+        if localCueEligible,let d=driver,d.lightWindowCurrent(now:clockNow,wall:clockWall),
+           d.opticalEvidence?.frameID==dotProof?.id,d.opticalEvidence?.capturedAtUptime==dotProof?.capturedAt {
+            comparisonSource=d
+        }
+        guard let original=comparisonSource,comparisonAllowed(original,at:clockNow,wall:clockWall),
+              cameraHand==false,!currentFrameFencedByLateHazard else {comparisonSource=nil;return}
+    }
+    func acceptsRenewalSample(_ frame:PhysicalLaserFrameBroker.Frame,sequence expected:Int,
+                              context:String,now:Double,wall:Double,applied:Bool)->Bool {
+        guard let original=comparisonSource,let window=original.lightWindow,
+              comparisonAllowed(original,at:now,wall:wall),sequence==expected,context==cameraContext,
+              frame.streamEpoch==streamEpoch,frame.capturedAtUptime>=cameraScopeBeganAt,
+              frame.freshPresentation(now:now,wall:wall),let source=original.opticalEvidence,
+              frame.frameID>source.frameID,frame.capturedAtUptime>source.capturedAtUptime,
+              frame.capturedAtUnix>source.capturedAtUnix,
+              cameraHand==false,!currentFrameFencedByLateHazard,
+              now>=window.expiresAtUptime,wall>=window.expiresAtUnix else {return false}
+        if applied {return currentFrame==frame && clearAt==frame.capturedAtUptime}
+        guard let last=currentFrame else {return false}
+        return last.frameID<frame.frameID && last.capturedAtUptime<frame.capturedAtUptime
+    }
+
     // A short-lived light status can lapse between camera events while a
     // newer controller report is already in flight. Only request an early
     // ordinary tick. Neither the previous status nor this check grants light.

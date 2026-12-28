@@ -75,6 +75,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         var stationaryDot:StationaryDot? = nil
         var producer: UUID? = nil
         var stationaryCueSequence: Int? = nil
+        var renewalReference:StationaryDot? = nil
     }
     /// Main-owner permission snapshot. The stream epoch is also the consumer's
     /// authority fence: an old write may finish after revocation, but cannot be
@@ -297,7 +298,8 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     /// the ordinary camera sample, overwrite a PNG or displace a primary job.
     /// The serialized control owner has already checked the exact hold scope.
     func offerStationarySafety(_ image:CGImage,ticket:WorkerTicket,evidence:CameraAnalysisPipeline.CameraSafety,
-                               calibration:BoardCalibration,producer:UUID,sequence:Int,dot:StationaryDot?) {
+                               calibration:BoardCalibration,producer:UUID,sequence:Int,dot:StationaryDot?,
+                               renewalReference:StationaryDot?=nil) {
         let frame=ticket.frame
         guard !ticket.alignmentNeedsRecovery,frame.capturedAtUptime>=ticket.capturedAfterUptime,
               frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,
@@ -309,7 +311,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
             width:image.width,height:image.height,cameraID:ticket.cameraID,cameraContext:ticket.context,
             referenceCalibration:ticket.reference,currentCalibration:evidence.brokerCalibration,
             handObstructed:hand,alignmentValid:valid,stationaryDot:valid && hand==true ? dot:nil,
-            producer:producer,stationaryCueSequence:sequence)
+            producer:producer,stationaryCueSequence:sequence,renewalReference:renewalReference)
         lock.lock()
         guard frame.streamEpoch==epoch,
               lastStationary.map({$0.frameID<frame.frameID && $0.capturedAtUptime<frame.capturedAtUptime}) ?? true else {
