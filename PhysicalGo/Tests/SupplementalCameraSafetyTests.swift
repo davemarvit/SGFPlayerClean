@@ -114,7 +114,7 @@ import ImageIO
                     precondition(mask.touches(y*w+x,side:n)==hit)
                 }}
             }
-            func patch(x:Int=0,y:Int=0,width:Int=0,height:Int=0,b:Int=0,g:Int=0,r:Int=0,rim:Int?=nil,band:Int=14)->StationaryPixels {
+            func patch(x:Int=0,y:Int=0,width:Int=0,height:Int=0,b:Int=0,g:Int=0,r:Int=0,rim:Int?=nil,band:Int=14,softEnds:Bool=false)->StationaryPixels {
                 var data=Data(repeating:127,count:1920*1080*4)
                 data.withUnsafeMutableBytes { buffer in
                     let a=buffer.bindMemory(to:UInt8.self)
@@ -127,7 +127,8 @@ import ImageIO
                     }
                     for j in y..<y+height {for i in x..<x+width {
                         let k=(j*1920+i)*4
-                        a[k]=UInt8(127+b);a[k+1]=UInt8(127+g);a[k+2]=UInt8(127+r)
+                        let scale=softEnds && (j==y || j==y+height-1) ? 2:1
+                        a[k]=UInt8(127+b/scale);a[k+1]=UInt8(127+g/scale);a[k+2]=UInt8(127+r/scale)
                     }}
                 }
                 let provider=CGDataProvider(data:data as CFData)!
@@ -236,6 +237,45 @@ import ImageIO
                   "Compact exterior feature has insufficient span")
             check(!line(885,38).boardEdges(from:line(800,38),perimeter:perimeter,review:[]).clear,
                   "Aligned rim cannot replace missing board detail")
+            // A dimmer highlight retains a small outline. A vanished
+            // highlight, a longer break or a displacement must still fail.
+            func spot(_ level:Int,_ side:Int=6,_ x:Int=532)->StationaryPixels {
+                patch(x:x,y:244,width:side,height:side,b:level,g:level,r:level,rim:600)
+            }
+            func compare(_ old:StationaryPixels,_ now:StationaryPixels)->StationaryPixels.BoardEdges {
+                now.boardEdges(from:old,perimeter:perimeter,review:[])
+            }
+            let glint=spot(50)
+            let dim=patch(x:532,y:244,width:6,height:6,b:16,g:16,r:16,rim:600,softEnds:true)
+            let faded=compare(glint,dim),brightened=compare(dim,glint)
+            check(faded.clear && faded.contrastWindows>0 && faded.maxLoss>50,"Compact contrast loss")
+            check(brightened.clear && brightened.contrastWindows>0,"Compact contrast gain")
+            check(!compare(glint,detail).clear && !compare(detail,glint).clear,"Missing and new outlines")
+            check(!compare(glint,spot(50,6,536)).clear,"Moved outline")
+            check(!compare(spot(50,12),spot(19,12)).clear,"Extended contrast loss")
+            check(!compare(glint,spot(-19)).clear,"Opposite gradient polarity")
+            // One full-width rim row in a partly covered tile. Neither a
+            // short segment nor the same row elsewhere can prove visibility.
+            let rimTile=55*w+32
+            func sliver(_ extent:Int)->StationaryPixels {
+                patch(x:512,y:886,width:extent,height:8,b:60,g:60,r:60,rim:600)
+            }
+            let short=sliver(12),whole=sliver(16)
+            let valid=whole.boardEdges(from:whole,perimeter:perimeter,review:[rimTile],checkColor:true)
+            check(valid.clear && valid.rimSpans==1,"Full rim on a partial tile")
+            check(!short.boardEdges(from:short,perimeter:perimeter,review:[rimTile]).clear,"Short rim")
+            check(!short.boardEdges(from:whole,perimeter:perimeter,review:[rimTile]).clear,"Broken rim")
+            check(!whole.boardEdges(from:whole,perimeter:perimeter,review:[rimTile+3]).clear,"No borrowed rim")
+            // Color alone cannot establish structure. A modest tint with
+            // preserved detail passes. A large change of hue still vetoes.
+            let tintTile=37*w+32
+            func color(_ g:Int)->StationaryPixels.BoardEdges {
+                patch(x:512,y:604,width:16,height:4,b:21,g:g,r:7,rim:600)
+                    .boardEdges(from:detail,perimeter:perimeter,review:[tintTile],checkColor:true)
+            }
+            check(color(9).clear && color(-20).reason=="color","Bounded tint and stronger hue")
+            check(!measured(patch(x:544,y:304,width:64,height:64,b:21,g:9,r:7)).edges!.clear,
+                  "Quiet tint cannot prove visibility without local detail")
             check(!perimeter.exterior(-1) && !perimeter.exterior(w*h),"Bad tile index")
             check(!changed(patch(x:512,y:192,width:64,height:64,b:18)),"Original exact threshold")
         }

@@ -5,7 +5,7 @@ extension StationaryPixels {
     /// reference or as evidence of a clear hand, a dot or an unchanged move.
     struct BoardEdges {
         var reference=0, lost=0, added=0, maxLoss=0, maxAddition=0
-        var alignedRimWindows=0
+        var alignedRimWindows=0, contrastWindows=0, rimSpans=0
         var reason="geometry"
         var clear:Bool { reason=="visible" }
     }
@@ -52,7 +52,7 @@ extension StationaryPixels {
     /// Compare both directed Sobel maps over the whole playing surface.
     /// A 32 px window on a 16 px stride can detect loss masked by a high
     /// global match rate. Extra contours cannot replace a hidden grid line.
-    func boardEdges(from base:StationaryPixels,perimeter:Perimeter,review:Set<Int>)->BoardEdges {
+    func boardEdges(from base:StationaryPixels,perimeter:Perimeter,review:Set<Int>,checkColor:Bool=false)->BoardEdges {
         var result=BoardEdges()
         guard width==base.width,height==base.height,let (rows,corners)=spans(perimeter) else {return result}
         let w=width,columns=w/16
@@ -70,13 +70,13 @@ extension StationaryPixels {
             return (b-a+d-c+2*(Int(v[i+1])-Int(v[i-1])),
                     c-a+d-b+2*(Int(v[i+w])-Int(v[i-w])))
         }
-        @inline(__always) func matches(_ a:(Int,Int),_ b:(Int,Int))->Bool {
+        @inline(__always) func matches(_ a:(Int,Int),_ b:(Int,Int),_ minimum:Int=100)->Bool {
             let dot=a.0*b.0+a.1*b.1
-            return abs(b.0)+abs(b.1)>=100 && dot>0 && abs(a.0*b.1-a.1*b.0)<=dot
+            return abs(b.0)+abs(b.1)>=minimum && dot>0 && abs(a.0*b.1-a.1*b.0)<=dot
         }
-        func nearby(_ a:(Int,Int),_ v:[Int16],_ i:Int)->Bool {
+        func nearby(_ a:(Int,Int),_ v:[Int16],_ i:Int,_ minimum:Int=100)->Bool {
             for y in -1...1 {for x in -1...1 where x != 0 || y != 0 {
-                if matches(a,gradient(v,i+y*w+x)) {return true}
+                if matches(a,gradient(v,i+y*w+x),minimum) {return true}
             }}
             return false
         }
@@ -93,6 +93,38 @@ extension StationaryPixels {
                     if !matches(b,a) && !nearby(b,old,i) {tiles[k].added+=1}
                 }
             }
+        }
+        if checkColor {
+            for k in review {
+                guard tiles.indices.contains(k),
+                      shadowColor(k,from:base,rows:rows,retained:tiles[k].old-tiles[k].missing) else {
+                    result.reason="color";return result
+                }
+            }
+        }
+        // A highlight can supply most of a window's gradients. Recheck
+        // only the failing direction, on the same pixels. All unmatched
+        // samples must fit in half a tile and at least 3/4 of the original
+        // points must still match at half the strong contrast. Never extend
+        // the search radius or substitute neighboring board detail.
+        func compactContrast(_ k:Int,_ source:[Int16],_ other:[Int16],_ total:Int)->Bool {
+            let x0=(k%columns-1)*16,y0=(k/columns-1)*16
+            var left=x0+32,right=x0,top=y0+32,bottom=y0,missing=0
+            for y in y0..<min(y0+32,height) {
+                for x in rows[y].clamped(to:x0..<x0+32) {
+                    let i=y*w+x,a=gradient(source,i)
+                    guard abs(a.0)+abs(a.1)>=140 else {continue}
+                    let b=gradient(other,i)
+                    if matches(a,b) || nearby(a,other,i) {continue}
+                    left=min(left,x);right=max(right,x);top=min(top,y);bottom=max(bottom,y)
+                    if right-left>=8 || bottom-top>=8 {return false}
+                    if !matches(a,b,70) && !nearby(a,other,i,70) {
+                        missing+=1
+                        if missing*4>total {return false}
+                    }
+                }
+            }
+            return true
         }
         // Contrast changes can make an existing rim look entirely new.
         // For an addition alarm, test ALL strong points against one fixed
@@ -136,7 +168,10 @@ extension StationaryPixels {
             box.merge(tiles[k-1]);box.merge(tiles[k-columns]);box.merge(tiles[k-columns-1])
             if box.old>=40 {
                 result.maxLoss=max(result.maxLoss,100*box.missing/box.old)
-                if box.missing*2>box.old {loss=true}
+                if !loss,box.missing*2>box.old {
+                    if compactContrast(k,old,now,box.old) {result.contrastWindows+=1}
+                    else {loss=true}
+                }
                 if !review.isEmpty {
                     for j in [k,k-1,k-columns,k-columns-1] where review.contains(j) {supported.insert(j)}
                 }
@@ -145,18 +180,49 @@ extension StationaryPixels {
                 result.maxAddition=max(result.maxAddition,100*box.added/box.new)
                 if !addition,box.added*2>box.new {
                     if alignedExteriorRim(k) {result.alignedRimWindows+=1}
+                    else if compactContrast(k,now,old,box.new) {result.contrastWindows+=1}
                     else {addition=true}
                 }
             }
         }
-        // A reviewed tile entirely outside the guarded map has no board
-        // samples of its own. At a low-contrast rim, require positive support
-        // straight in from EVERY scanline instead. Never borrow support along
-        // the rim, across a corner or for a tile touching the guarded wood.
+        // A sliver of the board can contain a continuous rim but
+        // fewer than 40 points in every overlapping window. Require a
+        // real crossing of the projected guard, an uninterrupted span
+        // in BOTH images and no loss. Allow a few new samples only
+        // when the original line still accounts for at least 3/4.
+        func intactRim(_ k:Int)->Bool {
+            guard (0..<8040).contains(k) else {return false}
+            let t=tiles[k]
+            guard t.old>=16,t.new>=16,t.missing==0,t.added*4<=t.new else {return false}
+            let x=k%columns*16,y=k/columns*16
+            var area=0,oldX=0,oldY=0,newX=0,newY=0
+            for j in y..<y+16 {
+                for i in rows[j].clamped(to:x..<x+16) {
+                    let a=gradient(old,j*w+i),b=gradient(now,j*w+i)
+                    area+=1
+                    if abs(a.0)+abs(a.1)>=140 {oldX |= 1<<(i-x);oldY |= 1<<(j-y)}
+                    if abs(b.0)+abs(b.1)>=140 {newX |= 1<<(i-x);newY |= 1<<(j-y)}
+                }
+            }
+            return area<256 && ((oldX & newX)==0xffff || (oldY & newY)==0xffff)
+        }
+        // A tile entirely outside the wood may graze the exterior
+        // guard. Keep a pixel of separation for the gradient kernel.
+        // Require a quiet path straight in to matching detail on EVERY
+        // scanline. Never look along the rim or across a corner.
         func interiorSupport(_ k:Int)->Bool {
             guard (0..<8040).contains(k) else {return false}
             let x=k%columns*16,y=k/columns*16
-            for j in y..<y+16 where rows[j].overlaps(x..<x+16) {return false}
+            let grazesGuard=(y..<y+16).contains(where:{rows[$0].overlaps(x..<x+16)})
+            if grazesGuard {
+                let outside=(0..<4).contains { edge in
+                    let (u,v)=corners[edge],end=corners[(edge+1)%4]
+                    let dx=end.0-u,dy=end.1-v
+                    let px=dy>0 ? x:x+15,py=dx>0 ? y+15:y
+                    return dy*(Double(px)-u)-dx*(Double(py)-v)>hypot(dx,dy)
+                }
+                guard outside else {return false}
+            }
             for direction in [1,-1,w,-w] {
                 let vertical=abs(direction)==w
                 let start=(direction>0 ? (vertical ? (y+15)*w+x:y*w+x+15):y*w+x)
@@ -178,8 +244,11 @@ extension StationaryPixels {
                         }
                         if n-gap>=36 {break}
                         let a=gradient(old,i),b=gradient(now,i)
-                        let strong=abs(a.0)+abs(a.1)>=140 || abs(b.0)+abs(b.1)>=140
-                        if strong {
+                        // The first exterior gradient still samples
+                        // the changed table pixel. Keep the quiet pixel
+                        // check and every original strong contour.
+                        let tableNeighbor=grazesGuard && n==1
+                        if abs(a.0)+abs(a.1)>=140 || (!tableNeighbor && abs(b.0)+abs(b.1)>=140) {
                             // Don't skip a displaced or obscured contour to
                             // find a more distant match behind it.
                             if n-gap>=12,matches(a,b),matches(b,a) {
@@ -197,7 +266,10 @@ extension StationaryPixels {
         }
         if loss {result.reason="loss"}
         else if addition {result.reason="new_contour"}
-        else if result.reference<40 || !review.subtracting(supported).allSatisfy(interiorSupport) {result.reason="sparse"}
+        else if result.reference<40 || !review.subtracting(supported).allSatisfy({ k in
+            if intactRim(k) {result.rimSpans+=1;return true}
+            return interiorSupport(k)
+        }) {result.reason="sparse"}
         else {result.reason="visible"}
         return result
     }

@@ -546,10 +546,10 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
         }
         var edges:BoardEdges?
         if !changed,let candidate,let perimeter {
-            // A moderate brightness change may retain structure. A change
-            // of hue, saturation, or a strong local contrast still vetoes.
-            if review.count<=256 && (!moderate || review.allSatisfy({shadowColor($0,from:base)})) {
-                edges=boardEdges(from:base,perimeter:perimeter,review:review)
+            // Judge moderate color variation and structure on the
+            // same guarded board. A large affected area still vetoes.
+            if review.count<=256 {
+                edges=boardEdges(from:base,perimeter:perimeter,review:review,checkColor:moderate)
             } else {edges=BoardEdges(reason:"color")}
             if edges?.clear != true {veto=candidate;changed=true}
         }
@@ -558,24 +558,39 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
             edges:edges,reviewed:candidate)
     }
 
-    private func shadowColor(_ tile:Int,from base:StationaryPixels)->Bool {
+    // A mixed tile may be mostly table. Use exactly the guarded wood
+    // samples used for contour matching. Exterior tiles still need inward
+    // support. Neither a quiet color nor a shadow establishes visibility.
+    func shadowColor(_ tile:Int,from base:StationaryPixels,rows:[Range<Int>],retained:Int)->Bool {
+        guard (0..<8040).contains(tile) else {return false}
         let x=tile%120*16,y=tile/120*16
-        var spread=0,brightness=0,clipped=0
-        for j in y..<y+16 {for i in x..<x+16 {
+        var spread=0,brightness=0,clipped=0,samples=0,magnitude=0,outliers=0,washedOut=0
+        for j in y..<y+16 {for i in rows[j].clamped(to:x..<x+16) {
+            samples+=1
             let k=(j*width+i)*4
             let b=Int(bytes[k])-Int(base.bytes[k]),g=Int(bytes[k+1])-Int(base.bytes[k+1])
             let r=Int(bytes[k+2])-Int(base.bytes[k+2])
-            guard max(abs(r),abs(g),abs(b))<=52 else {return false}
+            let change=max(abs(r),abs(g),abs(b))
+            guard change<=64 else {return false}
+            magnitude+=change
             let chroma=max(b,g,r)-min(b,g,r)
-            guard chroma<=36 else {return false}
+            if change>52 || chroma>36 {outliers+=1}
             spread+=chroma
             brightness+=29*b+150*g+77*r
             if min(bytes[k],bytes[k+1],bytes[k+2])==0 ||
-                max(bytes[k],bytes[k+1],bytes[k+2])==255 {clipped+=1}
+                max(bytes[k],bytes[k+1],bytes[k+2])==255 {
+                clipped+=1
+                if bytes[k]==bytes[k+1],bytes[k]==bytes[k+2],change>0 {washedOut+=1}
+            }
         }}
-        // Reject shifts dominated by color rather than a common light
-        // change. Allow isolated channel clipping in an otherwise clear tile.
-        return clipped<=2 && spread<=16*256 && spread*256<=abs(brightness)
+        // Bound both tint and overall change on the wood. A modest
+        // exposure change may clip a channel on a white or black stone.
+        // Structural evidence is still mandatory. For larger shifts keep
+        // the stricter common-light and clipping requirements.
+        // Extensive new clipping needs retained detail in this tile.
+        guard spread<=16*samples,washedOut*2<=samples || retained>=16 else {return false}
+        if magnitude<=24*samples && outliers<=(samples+64)/128 {return true}
+        return outliers==0 && clipped<=2 && spread*256<=abs(brightness)
     }
 }
 

@@ -1208,6 +1208,7 @@ final class CameraAnalysisPipeline {
                         fields:input.traceFields.merging(["reason":e.reason,"anchor":String(fixed.frameID)],
                             uniquingKeysWith:{$1}),
                         metrics:["reference":Double(e.reference),"lost":Double(e.lost),"added":Double(e.added),
+                            "contrastWindows":Double(e.contrastWindows),"rimSpans":Double(e.rimSpans),
                             "alignedRimWindows":Double(e.alignedRimWindows),"peakLossPercent":Double(e.maxLoss),"peakAddedPercent":Double(e.maxAddition),
                             "x":Double(region.x),"y":Double(region.y),"mean":region.mean])
                 }
