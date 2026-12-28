@@ -97,12 +97,13 @@ final class CameraSafetyLane: @unchecked Sendable {
     }
     private func observedHand(_ evidence:CameraAnalysisPipeline.CameraSafety,frame:PhysicalLaserFrameBroker.Frame,
                               configuration held:Configuration) {
-        guard held.supplementalSequence != nil else {return}
+        guard held.supplementalSequence != nil || approach(held) != nil else {return}
         lock.lock();defer {lock.unlock()}
         guard let configuration,Self.sameCue(configuration,held),
               frame.capturedAtUptime>latestHandAssessment else {return}
         latestHandAssessment=frame.capturedAtUptime
         priorForScheduling=Self.clear(evidence) ? frame:nil
+        guard held.supplementalSequence != nil else {return}
         retryPose=evidence.poseUnavailable == .poseTimeout || evidence.poseUnavailable == .poseSlotBusy
         handRecheckAfter=evidence.handObstructed==nil ? frame.capturedAtUptime:nil
     }
@@ -258,6 +259,16 @@ final class CameraSafetyLane: @unchecked Sendable {
                 alignmentNeedsRecovery:snapshot.ticket.alignmentNeedsRecovery,
                 capturedAfterUptime:snapshot.ticket.capturedAfterUptime) else {return frame}
         var input=boundInput(snapshot,frame:frame)
+        // Regular and extra exposures can both belong to the same approach.
+        let aiming=approach(snapshot)
+        if aiming != nil {
+            lock.lock()
+            if let live=configuration,Self.sameCue(live,snapshot) {
+                input.priorForScheduling=priorForScheduling
+            }
+            lock.unlock()
+        }
+        input.aiming=aiming != nil
         input.stationaryHandCapture=timestamp.capturedAtUnix?.isFinite==true ? frame:nil
         input.stationaryPlacement=snapshot.supplementalSequence != nil
         input.preparedSafetyPixels=prepared
@@ -301,8 +312,8 @@ final class CameraSafetyLane: @unchecked Sendable {
                     // Only the disconnected timing probe uses an unlit scene.
                     guard input.inspection?.scene?.sequence==nil else {return}
                 }
-                if let extra,Self.clear(evidence) {
-                    guard let self,let live=self.snapshot,self.approach(live)==extra,
+                if let aiming,Self.clear(evidence) {
+                    guard let self,let live=self.snapshot,self.approach(live)==aiming,
                           frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,wall:Date().timeIntervalSince1970)
                           else {return}
                 }

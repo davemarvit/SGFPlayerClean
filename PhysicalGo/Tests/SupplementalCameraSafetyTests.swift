@@ -368,6 +368,25 @@ import ImageIO
             check(abs(budget(sample(2,9.82,99.85))-0.050)<1e-8,"Uptime reserve")
             check(abs(budget(nil,10.14)-0.040)<1e-8,"Own age ignored")
             check(budget(nil,10.20)==0 && budget(nil,10,100.20)==0,"Expired input received work")
+            // Replay frame 18309 relative to the original camera epoch.
+            var job=input(image,timestamp())
+            let capture=641890.0971999174,launch=641890.1309364584
+            job.originalCaptureUptime=capture
+            job.stationaryHandCapture=sample(18309,capture,100)
+            job.priorForScheduling=sample(18308,641890.0041999167,99.907)
+            func finish(_ wall:Double=100.034)->Double? {
+                CameraAnalysisPipeline.aimingDeadline(job,launch:launch,wall:wall)
+            }
+            check(finish()==nil,"Ordinary task used aiming budget")
+            job.aiming=true
+            check(abs(finish()!-launch-0.100)<1e-8 && finish()!>641890.19544925,"Lost on-time approach")
+            check(abs(finish(100.100)!-launch-0.037)<1e-8,"Ignored previous wall margin")
+            job.priorForScheduling=sample(18308,launch-0.20,99.95)
+            check(abs(finish()!-launch-0.030)<1e-8,"Ignored previous uptime margin")
+            job.priorForScheduling=nil
+            check(finish(100.251)==launch && finish(99.9)==launch,"Invalid clock extended deadline")
+            job.originalCaptureUptime=capture+1
+            check(finish()==nil,"Changed capture received aiming budget")
             var work=LatestSafetyWork<Int>()
             let first=work.offer(1,capturedAt:1)!
             var started=[Int]()
@@ -381,6 +400,25 @@ import ImageIO
             check(started==[3],"Newest exposure waited on timeout closure retention")
             lifetime.finish()
             check(started==[3],"Check lifetime released twice")
+        }
+        // Exercise actual asynchronous collection. Joining a completed job
+        // after its budget is never permission to use a late clear result.
+        for late in [false,true] {
+            let stamp=timestamp()
+            var value=input(image,stamp)
+            value.aiming=true
+            value.stationaryHandCapture=allocate(stamp)
+            let slot=DispatchSemaphore(value:1)
+            let task=CameraAnalysisPipeline.ImagePose(input:value,capture:stamp.capturedAt,
+                slot:slot) {_ in
+                    Thread.sleep(forTimeInterval:late ? 0.115:0.064)
+                    return .init(hands:[])
+                }!
+            var reason:CameraAnalysisPipeline.AnalysisUnavailable?
+            let pose=task.read(image,capture:stamp.capturedAt,calibration:calibration,
+                until:.now()+0.200,validBefore:stamp.capturedAt+0.246,unavailable:&reason)
+            if late {check(pose==nil && reason == .poseTimeout,"Late inference cleared aiming")}
+            else {check(pose?.hands.isEmpty==true && reason==nil,"In-budget aiming result was lost")}
         }
         // Cold loading is single-flight and has no result channel.
         do {

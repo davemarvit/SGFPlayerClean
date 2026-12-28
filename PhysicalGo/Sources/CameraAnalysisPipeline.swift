@@ -46,6 +46,7 @@ final class CameraAnalysisPipeline {
         var preparedSafetyPixels: SafetyPixels? = nil
         var earlyPose:EarlyPose?=nil
         var priorForScheduling:PhysicalLaserFrameBroker.Frame?=nil
+        var aiming=false
         var retryPose=false
         var stationaryPlacement=false
         var inspection:StationaryScene.Request?
@@ -430,6 +431,14 @@ final class CameraAnalysisPipeline {
         return min(budget,remaining(prior))
     }
 
+    // This only schedules the wait. The original camera clocks, independent
+    // light checks and current ticket still govern publication and use.
+    static func aimingDeadline(_ input:Input,launch:Double,wall:Double)->Double? {
+        guard input.aiming,let frame=input.stationaryHandCapture,
+              frame.capturedAtUptime==input.originalCaptureUptime else {return nil}
+        return launch+poseWindow(now:launch,wall:wall,frame:frame,prior:input.priorForScheduling)
+    }
+
     // One in-flight job per existing slot. Do not serialize primary,
     // supplemental and retry behind one another or behind diagnostics.
     private static let safetyPoseQueue=DispatchQueue(label:"PhysicalGo.safetyPose",
@@ -562,19 +571,24 @@ final class CameraAnalysisPipeline {
         let image:CGImage
         let capture:Double
         private let work:PoseWork<BoardHandDetector.ImageHands>
-        init?(image:CGImage,capture:Double,slot:DispatchSemaphore,fields:[String:String],
+        let deadline:Double?
+        init?(input:Input,capture:Double,slot:DispatchSemaphore,
               detect:@escaping (CGImage)->BoardHandDetector.ImageHands?=BoardHandDetector.imageHands) {
             guard slot.wait(timeout:.now()) == .success else {return nil}
+            let launch=ProcessInfo.processInfo.systemUptime
+            let image=input.target
             self.image=image;self.capture=capture
-            work=PoseWork(slot:slot,fields:fields,route:"image",
-                launch:ProcessInfo.processInfo.systemUptime) {detect(image)}
+            deadline=CameraAnalysisPipeline.aimingDeadline(input,launch:launch,wall:Date().timeIntervalSince1970)
+            work=PoseWork(slot:slot,fields:input.traceFields,route:"image",
+                launch:launch,deadline:deadline) {detect(image)}
         }
         func read(_ source:CGImage,capture:Double,calibration:BoardCalibration,until:DispatchTime,
                   validBefore:Double,unavailable:inout AnalysisUnavailable?)->HandMotionPose? {
             guard source===image,capture==self.capture else {unavailable = .poseFailed;return nil}
-            guard let (result,_)=work.collect(until:until,validBefore:validBefore,
+            guard let (result,finished)=work.collect(until:until,validBefore:validBefore,
                 unavailable:&unavailable) else {return nil}
             guard let result else {unavailable = .poseFailed;return nil}
+            if let deadline,finished>=deadline {unavailable = .poseTimeout;return nil}
             let pose=result.project(calibration)
             guard ProcessInfo.processInfo.systemUptime<validBefore else {unavailable = .poseTimeout;return nil}
             return pose
@@ -612,7 +626,7 @@ final class CameraAnalysisPipeline {
         let imagePose = nativePose && !supplemental && input.inspection==nil && input.checkHands &&
             input.earlyPose==nil && input.trackingTime==captured && input.originalCaptureUptime==captured &&
             ProcessInfo.processInfo.systemUptime<expires
-            ? ImagePose(image:input.target,capture:captured,slot:poseSlot,fields:input.traceFields):nil
+            ? ImagePose(input:input,capture:captured,slot:poseSlot):nil
         // This queue already owns the bounded wait for pixel completion.
         // Do not also park a pixel worker waiting for the same conversion.
         let prepared:GrayFrame?
@@ -1095,7 +1109,8 @@ final class CameraAnalysisPipeline {
                 frame:f,prior:input.priorForScheduling) : Self.fixedPoseBudget
         }
         let end=min(supplementalDeadline ?? .infinity,trackingTime+Self.directLifetime)-0.004
-        let poseBudget=max(0,min(poseLimit,min(end,early?.deadline ?? .infinity)-currentTime))
+        let finish=imagePose?.deadline ?? min(currentTime+poseLimit,early?.deadline ?? .infinity)
+        let poseBudget=max(0,min(end,finish)-currentTime)
         let poseDeadline=DispatchTime.now()+poseBudget
         let poseWork:PoseWork<HandMotionPose>?
         if concurrentPose,early==nil,imagePose==nil,let poseSlot,poseSlot.wait(timeout:.now()) == .success {
