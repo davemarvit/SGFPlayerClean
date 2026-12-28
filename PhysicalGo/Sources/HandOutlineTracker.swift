@@ -312,6 +312,18 @@ struct HandOutlineTracker {
         return .init(obstructed:nil,poseLost:true,reason:"Hand detector unavailable")
     }
 
+    /// A tentative outline exit may still fail independent rim review.
+    /// Do not learn the rejected exposure as the next clear reference.
+    mutating func reviewDeparture(_ outline:Result,previous:Self,pose:HandMotionPose?,time:Double,
+                                  scope:String,boundary:HandBoardBoundary,strip:()->DepartureReview.Strip?)->Result {
+        let result=departureReview.check(outline,pose:pose,time:time,scope:scope,boundary:boundary,strip:strip)
+        if outline.obstructed==false,result.obstructed != false {
+            baseline=previous.baseline
+            references=[]
+        }
+        return result
+    }
+
     mutating func reset() {self=Self()}
     mutating func observe(_ frame:HandOutlineFrame,pose:HandMotionPose?,at time:Double,source:String,emptyReference:EmptyReference?=nil,requireResolvedPose:Bool=false,verifiedDetail:[[Int]]=[])->Result {
         stallEvidence=nil
@@ -401,7 +413,7 @@ struct HandOutlineTracker {
                             // interior support before a weak, pose-free fringe can
                             // start a track. Never release an existing track here.
                             if pose?.reliable==true,pose?.hands.isEmpty==true,
-                               !hasInteriorSupport(component,frame:frame,background:background) {continue}
+                               !hasEntrySupport(component,frame:frame,background:background) {continue}
                             // Same frame, same unmasked components, same tracker.
                             // The direct recheck has already examined every one.
                             if verifiedDetail.contains(component.indices) && frame.whiteStones.isEmpty && pose?.reliable==true &&
@@ -887,11 +899,46 @@ struct HandOutlineTracker {
     }
 
     /// Count only core samples within the physical polygon, even at corners.
-    /// Use the established one-sample depth or broad shallow crossing rule.
-    /// For new entries preserve even a single shallow sample if it passes
-    /// the ordinary foreground test without the diagonal rim allowance.
-    private func hasInteriorSupport(_ component:Component,frame:HandOutlineFrame,
-                                    background:HandOutlineFrame?=nil)->Bool {
+    /// New crossings without a pose need support on the wood itself.
+    /// A deep sample alone can be color noise, even in a large exterior group.
+    /// Keep high contrast independent. For color, require the on-wood part
+    /// of a 3x3 patch to move together. Only an extended crossing can
+    /// use the weak diagonal threshold. Never use this to release a track.
+    private func hasEntrySupport(_ component:Component,frame:HandOutlineFrame,
+                                 background:HandOutlineFrame)->Bool {
+        guard let boundary=frame.boundary else {return true}
+        func inside(_ i:Int)->Bool {
+            let p=frame.grid(i)
+            return boundary.minimumDepth(x:p.0,y:p.1)>0
+        }
+        var core=[Int]()
+        for i in component.indices where inside(i) {
+            if abs(frame.pixels[i].light-background.pixels[i].light)>0.10 {return true}
+            core.append(i)
+        }
+        guard core.count>=3 else {return false}
+        let threshold=core.count>=6 && hasInteriorSupport(component,frame:frame) ? 0.020:0.035
+        patch: for i in core {
+            let r=Double(frame.pixels[i].red-background.pixels[i].red)
+            let g=Double(frame.pixels[i].green-background.pixels[i].green)
+            let length=sqrt(r*r+g*g+(r+g)*(r+g))
+            guard length>threshold else {continue}
+            var count=0
+            for row in [i-frame.width,i,i+frame.width] {
+                for j in (row-1)...(row+1) where inside(j) {
+                    let p=frame.pixels[j],b=background.pixels[j]
+                    guard p.valid,b.valid else {continue patch}
+                    let x=Double(p.red-b.red),y=Double(p.green-b.green)
+                    if r*x+g*y+(r+g)*(x+y)<=threshold*length {continue patch}
+                    count+=1
+                }
+            }
+            if count>=6 {return true}
+        }
+        return false
+    }
+
+    private func hasInteriorSupport(_ component:Component,frame:HandOutlineFrame)->Bool {
         var inside=0
         for i in component.indices {
             let p=frame.grid(i),high=Double(frame.cells)-0.25
@@ -900,12 +947,6 @@ struct HandOutlineTracker {
             guard depth>0 else {continue}
             inside+=1
             if inside>=9 {return true}
-            if let background {
-                let current=frame.pixels[i],prior=background.pixels[i]
-                if abs(current.light-prior.light)>0.10 {return true}
-                let r=Double(current.red-prior.red),g=Double(current.green-prior.green)
-                if r*r+g*g+(r+g)*(r+g)>0.035*0.035 {return true}
-            }
         }
         return false
     }

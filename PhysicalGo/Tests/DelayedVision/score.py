@@ -60,6 +60,11 @@ def summarize(groups):
         assert all(not checked(v) for v in rows if v['label'] in ('overlap','lastHand'))
     print('Vision present at scene stable' ,[(n,v['i']) for n,t in groups.items() for v in t.values()
                                               if v['scene']=='stationary_scene' and v['pose']=='hand'][:15])
+    # Reviewed hand-free pairs in three independent timing recordings.
+    for session,start in [('69B81321',108),('B1024178',102),('B1024178',248),('F6F2414C',142)]:
+        for i in (start,start+1):
+            row=groups['fulllab'+session][i]
+            assert row['regular']==row['stalled']==row['pose']=='clear', (session,i,row)
     for name,stream in groups.items():
         if not name.startswith('fulllab'):continue
         ids=list(stream)
@@ -70,9 +75,12 @@ def summarize(groups):
             def after(k):
                 i=next((j for j in range(clear,min(clear+31,ids[-1]+1)) if stream[j][k]=='clear'),None)
                 return (i,round((stream[i]['t']-stream[clear]['t'])*1000)) if i else (None,None)
-            early=[j for j in range(last-5,clear) if stream[j]['stalled']=='clear']
+            # A masked final view can hide an early exit in the ordinary
+            # tracker. Both timelines must protect every labeled overlap.
+            early=[j for j in range(last-5,clear)
+                   if 'clear' in (stream[j]['regular'],stream[j]['stalled'])]
             print('exit',name,last,clear,'ordinary',after('regular'),'delayed',after('stalled'),'early',early)
-            assert not early and after('stalled')[0] is not None
+            assert not early and all(after(k)[0] is not None for k in ('regular','stalled'))
             assert stream[last]['stalled']=='waiting' and stream[clear]['stalled']=='waiting'
 
 def gaps(groups,test):
@@ -107,7 +115,15 @@ def gaps(groups,test):
 
 if __name__=='__main__':
     assert __debug__
-    data=read(Path(sys.argv[1]).read_text(),json.loads(Path(sys.argv[2]).read_bytes()))
+    log=Path(sys.argv[1]).read_text()
+    data=read(log,json.loads(Path(sys.argv[2]).read_bytes()))
+    # Original photos show bare wood and stones at these times.
+    rows=[r.split('\t') for r in log.splitlines() if r.startswith('row\t')]
+    assert len(rows)==220
+    decisions={(r[1],int(r[2])):r[7] for r in rows}
+    for group,indices in [('White A18 placement',(236,237)),
+                          ('A19 removal with five-second hand cover',(1049,1050,1051))]:
+        assert all(decisions[group,i]=='-' for i in indices)
     summarize(data)
     gaps(data,consistent)
     if next(iter(next(iter(data.values())).values()))['fixed'] is not None:

@@ -87,8 +87,9 @@ extension Replay {
                                 precondition(unknown.obstructed==nil && unknown.estimate==nil)
                                 return "waiting"
                             }
+                            let previous=state
                             let outline=state.observe(sample,pose:pose,at:t,source:"cameraPresentation",requireResolvedPose:true)
-                            let result=state.departureReview.check(outline,pose:pose,time:t,scope:batch.name,boundary:measured){strip}
+                            let result=state.reviewDeparture(outline,previous:previous,pose:pose,time:t,scope:batch.name,boundary:measured){strip}
                             return result.obstructed==nil ? "?":result.obstructed==true ? "hand":"clear"
                         }
                         regular=classify(&history,false)

@@ -1385,7 +1385,7 @@ final class CameraAnalysisPipeline {
                 requireResolvedPose:scope != nil,
                 verifiedDetail:recheckedPreviousClearCapture == nil ? []:checkedComponents)
             if input.adaptiveDeparture,let b=input.perimeter.boundary {
-                handOutline=handTracking.departureReview.check(observed,pose:handPose,time:trackingTime,
+                handOutline=handTracking.reviewDeparture(observed,previous:input.handTracking,pose:handPose,time:trackingTime,
                     scope:trackingContext,boundary:b) {
                     guard let grid=aligned else{return nil}
                     if let direct {return direct.departureStrip(grid,b)}

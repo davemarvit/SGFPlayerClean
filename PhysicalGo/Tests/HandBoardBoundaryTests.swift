@@ -151,6 +151,71 @@ import Foundation
                   "Exterior support, edge \(edge), mode \(mode), \(result.reason)")
         }}
 
+        // Strong color along the table and one line on the wood can make
+        // a solid foreground core. Only a patch on the wood corroborates
+        // that line. Keep broad, deep, high-contrast and pose evidence.
+        for edge in 0..<4 {for mode in ["line","spikes","patch","mixed","bands","narrow","contrast","pose","unknown"] {
+            let bg=frame(boundary:fractional)
+            var pixels=bg.pixels,tracker=HandOutlineTracker()
+            for i in pixels.indices {
+                let (x,y)=bg.grid(i),d=[y+0.85,8.85-x,8.85-y,x+0.85][edge]
+                let lateral=abs((edge%2==0 ? x:y)-4)
+                if d<0 && lateral<1.6 {pixels[i].red+=0.07}
+                if mode=="bands" && d>0 && d<0.31 && lateral<0.35 {
+                    // Two columns agree, the third changes in the opposite direction.
+                    let col=Int(((edge%2==0 ? x:y)*HandOutlineFrame.scale).rounded())
+                    pixels[i].red += (col/2)%2==0 ? 0.07:-0.07
+                    continue
+                }
+                if mode=="mixed" && d>0 && d<0.31 && lateral<0.35 {
+                    pixels[i].red += d<0.1 || d>0.2 ? 0.07:-0.07
+                    continue
+                }
+                if mode=="narrow" && d>0 && d<0.31 && lateral<0.15 {
+                    pixels[i].red+=0.07
+                    continue
+                }
+                if mode != "narrow" && d>0 && d<0.21 && lateral<0.35 {
+                    let strong=d<0.1 || mode=="patch" || (mode=="spikes" && lateral<0.01)
+                    pixels[i].red += strong ? 0.07:0.021
+                    if mode=="contrast" && lateral<0.01 && d<0.1 {pixels[i].light+=0.2}
+                }
+            }
+            for t in [0.0,0.1,0.2] {_=tracker.observe(bg,pose:clear,at:t,source:"line")}
+            let changed=HandOutlineFrame(width:n,cells:9,pixels:pixels,boundary:fractional)
+            let evidence:HandMotionPose?=mode=="unknown" ? nil:(mode=="pose" ? pose(edge:edge,y:0):clear)
+            let result=tracker.observe(changed,pose:evidence,at:0.3,source:"line")
+            check(result.obstructed==(mode=="unknown" ? nil:!["line","spikes","mixed","bands","narrow"].contains(mode)),
+                  "On-wood evidence, edge \(edge), mode \(mode), \(result.reason)")
+        }}
+
+        // A tentative exit must not teach the next frame that a rejected
+        // hand image is bare wood. Keep the independent review pending.
+        for unavailable in [false,true] {
+            var state=HandOutlineTracker()
+            let bg=frame(),tip=frame(edge:0,tip:0.3)
+            typealias Strip=DepartureReview.Strip
+            let clean=Strip(rgb:Array(repeating:80,count:Strip.positions*Strip.stride))
+            let covered=Strip(rgb:Array(repeating:160,count:clean.rgb.count))
+            func step(_ f:HandOutlineFrame,_ t:Double,_ strip:Strip?)->Bool? {
+                let previous=state
+                let raw=state.observe(f,pose:clear,at:t,source:"cameraPresentation",requireResolvedPose:true)
+                return state.reviewDeparture(raw,previous:previous,pose:clear,time:t,scope:"review",boundary:wood){strip}.obstructed
+            }
+            for t in [0.0,0.1,0.2,0.3] {_=step(bg,t,clean)}
+            check(step(tip,0.4,covered)==true,"Missing rim entry")
+            var pixels=bg.pixels
+            pixels[bg.index(x:4,y:4)!].light=0.1
+            let changed=HandOutlineFrame(width:n,cells:9,pixels:pixels,boundary:wood)
+            check(step(changed,0.5,covered)==true,"Missing first exit check")
+            check(step(changed,0.6,unavailable ? nil:covered) != false && state.departureReview.pending,
+                  "Released despite unresolved rim")
+            let i=bg.index(x:4,y:4)!
+            check(state.checkpoint.background?.pixels[i].light==bg.pixels[i].light,
+                  "Unconfirmed exit became the reference")
+            check(step(bg,0.7,clean)==false && !state.departureReview.pending,"Confirmed withdrawal never cleared")
+        }
+
         var missed=HandOutlineTracker()
         for t in [0.0,0.1,0.2] {_=missed.observe(frame(),pose:clear,at:t,source:"missed")}
         var mismatch=frame()
