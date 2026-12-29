@@ -201,6 +201,32 @@ import ImageIO
                 check(tableScore(shift,882,882,880).edges?.reason != "exterior_review","Protect mixed wood")
             }
             check(tableScore(37,882,882).changed && tableScore(37,882,882).edges==nil,"Keep compact veto")
+            // y=885 is still in the 3px guard. y=886,887 are
+            // gradient support only. Require a continuous measured edge
+            // and hand review even for a strong exterior color change.
+            let outerTile=56*w+32
+            func rimColor(_ row:Int,_ blue:Int,_ edge:Int?=882)->String {
+                patch(x:512,y:row,width:16,height:2,b:blue,rim:edge)
+                    .boardEdges(from:patch(rim:882),perimeter:perimeter,review:[],
+                                remote:[outerTile]).reason
+            }
+            for blue in [-64,38,64] {
+                check(rimColor(886,blue)=="exterior_review","Exterior color does not hide a visible rim")
+                check(rimColor(885,blue)=="rim","Inside margin is still protected")
+                check(rimColor(886,blue,nil)=="rim","Missing rim cannot be explained by exterior color")
+                check(rimColor(886,blue,878)=="rim","Displaced rim cannot be explained by exterior color")
+            }
+            // A narrow new patch can sit below both the 32px
+            // window and single-tile mean while a remote change is
+            // under review. Never let the two cancel one another.
+            for dx in [0,3,8] {
+                var cover=[Int]()
+                for y in 0..<16 {for x in dx..<dx+8 {cover.append(y*1920+x)}}
+                let mixed=patch(x:512,y:896,width:64,height:64,b:26,rim:882,spots:cover)
+                let decision=mixed.difference(patch(rim:882),centers:wide,footprint:wideFoot,perimeter:perimeter)
+                check(decision.changed && decision.edges?.reason=="color",
+                      "Exterior variation cannot excuse a concentrated interior change")
+            }
             // A flat color change must not provide its own explanation.
             let rows=Array(repeating:0..<1920,count:1080)
             let solid=patch(x:512,y:480,width:16,height:16,b:20,g:20,r:20)

@@ -117,12 +117,18 @@ extension StationaryPixels {
                           Double(sign)*(Double(nearest)-center) >= -12,
                           Double(sign)*(Double(far)-center) >= 4 else {ok=false;break}
                     let n=Int(center.rounded()),i=horizontal ? n*w+a:a*w+n
-                    var sum=0,matched=false
+                    var sum=0,count=0,matched=false
                     for offset in -12...4 {
                         let j=i+sign*stride*offset
-                        let delta=channelChange(j,from:base)
-                        if delta>36 {ok=false;break}
-                        sum+=delta
+                        // Color belongs to the same guarded polygon as the
+                        // whole-board comparison. The rounded scan also
+                        // extends onto the table for gradient support only.
+                        if rows[j/w].contains(j%w) {
+                            let delta=channelChange(j,from:base)
+                            if delta>36 {ok=false;break}
+                            sum+=delta
+                            count+=1
+                        }
                         let before=gradient(old,j),after=gradient(now,j)
                         if abs(before.0)+abs(before.1)>=140 {
                             guard matches(before,after) || nearby(before,now,j) else {ok=false;break}
@@ -132,7 +138,7 @@ extension StationaryPixels {
                             ok=false;break
                         }
                     }
-                    if !ok || !matched || sum>18*17 {ok=false;break}
+                    if !ok || !matched || count<15 || sum>18*count {ok=false;break}
                 }
                 if ok {return true}
             }

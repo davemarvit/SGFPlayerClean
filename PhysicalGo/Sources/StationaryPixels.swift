@@ -543,8 +543,28 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
         // obstruction in a quiet 64px average. Require structural evidence
         // here too. A single bright tile alone cannot identify an object.
         let moderate = candidate != nil
-        if !changed,peak>36*64,let perimeter,footprint != nil {
-            for k in centers where sums[k]>36*64 {
+        // A disputed background must not mask a separate, compact
+        // change on the playing surface. Look only in elevated tiles.
+        // Require a dense patch, not scattered high contrast pixels,
+        // before requesting the existing color and structure checks.
+        func concentrated(_ k:Int)->Bool {
+            let origin=k/columns*16*width+k%columns*16+width+1
+            var pattern:UInt64=0
+            for y in 0..<8 {for x in 0..<8 {
+                let i=(origin+2*y*width+2*x)*4
+                let b=Int(bytes[i])-Int(base.bytes[i])
+                let g=Int(bytes[i+1])-Int(base.bytes[i+1])
+                let r=Int(bytes[i+2])-Int(base.bytes[i+2])
+                if max(0,b,g,r)-min(0,b,g,r)>36 {pattern |= 1<<(8*y+x)}
+            }}
+            guard pattern.nonzeroBitCount>=14 else {return false}
+            for y in 0...4 {for x in 0...4 {
+                if (pattern & (0x0f0f0f0f<<(8*y+x))).nonzeroBitCount>=14 {return true}
+            }}
+            return false
+        }
+        if !changed,peak>18*64,let perimeter,footprint != nil {
+            for k in centers where sums[k]>36*64 || (moderate && sums[k]>18*64 && concentrated(k)) {
                 let center=ImagePoint(x:Double(k%columns*16+8)/1919,y:Double(k/columns*16+8)/1079)
                 guard let point=perimeter.grid.gridPoint(for:center),
                       perimeter.boundary.contains(x:point.x,y:point.y) else {continue}
