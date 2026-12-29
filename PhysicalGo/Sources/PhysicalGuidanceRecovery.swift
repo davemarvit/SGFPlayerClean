@@ -106,10 +106,10 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
     var isPending:Bool {pending != nil}
     var isRetainedCameraPending:Bool {pending?.retainsWarmHold == true}
 
-    // The coordinator binds a host-classified expiry to the interrupted
+    // The coordinator binds a host expiry or temporary Vision timeout to the interrupted
     // placement. A fresh paired vacancy may finish this recovery alone.
     // All other recovery causes continue through the unchanged verifier.
-    mutating func recoverExpiredLight(scope:Scope,target:Target,receipt:Receipt,
+    mutating func recoverSingleObservation(scope:Scope,target:Target,receipt:Receipt,
                                      capturedAt:Double,now:Double)->Effect {
         guard let p=pending,p.retainsWarmHold,p.cause == .camera,p.lastPositiveHandAt==nil,
               p.operation.target==target,p.scope==scope,p.scope.schema==2,

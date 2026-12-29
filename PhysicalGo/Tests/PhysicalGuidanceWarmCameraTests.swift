@@ -96,12 +96,13 @@ import Foundation
             return capturedAt
         }
 
-        @discardableResult func exposure(_ id:UInt64,age:Double=0,hand:Bool?=false,valid:Bool=true)->Double {
+        @discardableResult func exposure(_ id:UInt64,age:Double=0,hand:Bool?=false,valid:Bool=true,
+            vision:CameraAnalysisPipeline.VisionRecovery = .unavailable)->Double {
             let stamp=now-age
             send(.cameraFrame(.init(streamEpoch:coordinator.streamEpoch,frameID:id,
                 capturedAtUptime:stamp,arrivedAtUptime:now,capturedAtUnix:wall-age,
                 timestampSource:"cameraPresentation",presentationSeconds:stamp),
-                hand:hand,valid:valid,now:now,context:context))
+                hand:hand,valid:valid,now:now,context:context,vision:vision))
             return stamp
         }
 
@@ -241,6 +242,81 @@ import Foundation
         }
         func json(_ r:R) throws -> [String:Any] {
             try JSONSerialization.jsonObject(with:encoder.encode(r)) as! [String:Any]
+        }
+        do {
+            let grid=BoardCalibration(size:19,corners:[.init(x:0.25,y:0.15),.init(x:0.75,y:0.15),
+                .init(x:0.75,y:0.80),.init(x:0.25,y:0.80)])!
+            var result=CameraAnalysisPipeline.CameraSafety(aligned:grid,handObstructed:nil,
+                exposureFailure:false,lightingBlocked:false,lightweightHeartbeat:true,
+                heartbeatDetail:"stationary_scene",poseUnavailable:.poseTimeout,usedDirectSamples:true)
+            check(result.visionRecovery == .timeout,"Typed delay on a verified stationary scene")
+            result.poseUnavailable = .poseSlotBusy
+            check(result.visionRecovery == .timeout,"Busy pose slot")
+            result.poseUnavailable = .poseFailed
+            check(result.visionRecovery == .unavailable,"Failed pose is not a delay")
+            result.poseUnavailable = .poseTimeout;result.possibleBoardShift=true
+            check(result.visionRecovery == .unavailable,"Movement excludes the timeout path")
+            result.possibleBoardShift=false;result.poseUnavailable=nil
+            result.detectedHands=0;result.poseReliable=true;result.buildingReference=true
+            check(result.visionRecovery == .buildingReference,"An incomplete outline cannot clear")
+            var clear=CameraAnalysisPipeline.CameraSafety(aligned:grid,handObstructed:false,
+                exposureFailure:false,lightingBlocked:false,detectedHands:0,poseReliable:true)
+            check(clear.visionRecovery == .clear,"Reliable pose and clear outline")
+            clear.detectedHands=1
+            check(clear.visionRecovery == .unavailable,"A detected hand excludes fast return")
+            clear.detectedHands=0;clear.poseReliable=false
+            check(clear.visionRecovery == .unavailable,"An unreliable pose is insufficient")
+        }
+        // C18 trace 145592–145606. Recreate the missing positive vacancy
+        // explicitly. No image or vacancy is inferred from a pose result.
+        for scenario in ["first","overtaken","noVision","generic","hand","lateHand","badView","rebuilding",
+                         "uncertain","early","stale","noReceipt","wrongSetup","wrongFrame","veto","expired","invalidated","reset"] {
+            let rig=try Rig(),point=rig.request!,c=rig.coordinator
+            rig.tracing=true
+            rig.exposure(145591)
+            try rig.verifiedCue()
+            rig.now+=0.17
+            let start=rig.now
+            rig.exposure(145592,age:0.163,hand:nil,vision:scenario=="generic" ? .unavailable:.timeout)
+            let standby=rig.request!
+            check(standby.action=="standby" && standby.sequence>point.sequence && !c.localCueEligible,
+                  "Timeout must first go dark")
+            let dark=rig.wall+0.283
+            for id in 145593...145602 {
+                rig.now=start+Double(id-145592)*0.09
+                if id>=145596 {
+                    var held=try rig.driver("holding",offSince:dark,watermark:145592)
+                    if scenario=="noReceipt" {held.darkEvidenceAfter=nil}
+                    if scenario=="wrongSetup" {held.setupId="changed"}
+                    rig.status=held;rig.send(.tick)
+                }
+                let hand:Bool?=scenario=="hand" && id==145600 ? true:nil
+                rig.exposure(UInt64(id),hand:hand,valid:!(scenario=="badView" && id==145601),
+                             vision:id<145600 ? .timeout:.buildingReference)
+                check(rig.request.action != "point","A busy pose or baseline must stay dark")
+            }
+            rig.now=start+(scenario=="expired" ? 3.5:0.953)
+            if scenario != "noReceipt" && scenario != "wrongSetup" {
+                try rig.deliver("holding",offSince:dark,watermark:scenario=="early" ? 145603:145592)
+            }
+            if scenario=="invalidated" {rig.send(.invalidateCamera("lost camera"))}
+            if scenario=="veto" {c.withholdTimedRecovery(point:point.sequence,epoch:c.streamEpoch,context:rig.context)}
+            let stamp=rig.exposure(145603,hand:scenario=="rebuilding" ? nil:false,
+                vision:scenario=="noVision" ? .unavailable:scenario=="rebuilding" ? .buildingReference:.clear)
+            check(rig.request.action != "point","Clearance without board evidence cannot resume")
+            rig.now+=0.064
+            if scenario=="overtaken" {rig.exposure(145604,vision:.clear)}
+            if scenario=="lateHand" {rig.exposure(145602,age:0.12,hand:true)}
+            if scenario=="stale" {rig.now+=0.75}
+            if scenario=="reset" {rig.send(.resetHandEvidence)}
+            rig.send(.verify(scenario=="uncertain" ? .move:.empty,
+                             capturedAt:stamp+(scenario=="wrongFrame" ? 0.002:0),now:rig.now))
+            if ["first","overtaken"].contains(scenario) {
+                check(rig.request.action=="point" && rig.request.target==point.target &&
+                      rig.request.sequence>standby.sequence && !c.localCueEligible,
+                      "One paired post-dark clearance and vacancy should return to the same point: \(scenario)")
+                check(rig.stages.contains{$0["route"]=="vision_timeout"},"Identify the timeout route")
+            } else {check(rig.request.action != "point","No single-frame return for \(scenario)")}
         }
         // A wake schedules one ordinary tick per qualified revision. It
         // cannot act on light, foreign receipts or superseded standby.

@@ -98,6 +98,7 @@ final class CameraAnalysisPipeline {
             }
         }
     }
+    enum VisionRecovery {case unavailable, timeout, buildingReference, clear}
     struct CameraSafety {
         let aligned:BoardCalibration?
         let handObstructed:Bool?
@@ -121,6 +122,17 @@ final class CameraAnalysisPipeline {
                 !possibleBoardShift && brokerCalibration != nil && alignmentRejection==nil &&
                 !requiresPrintedGrid && printedGrid==nil && usedDirectSamples &&
                 lightweightHeartbeat && heartbeatDetail=="stationary_scene"
+        }
+        var buildingReference=false
+        // Only a typed stationary timeout may start a fast return. Waiting
+        // for a baseline or a pose is never evidence of hand withdrawal.
+        var visionRecovery:VisionRecovery {
+            if delayedOnly {return .timeout}
+            guard poseReliable==true,detectedHands==0,poseUnavailable==nil,analysisUnavailable==nil,
+                  !exposureFailure,lightingBlocked==false,!possibleBoardShift,
+                  brokerCalibration != nil,alignmentRejection==nil else {return .unavailable}
+            if buildingReference && handObstructed==nil {return .buildingReference}
+            return handObstructed==false && !buildingReference ? .clear:.unavailable
         }
         var handExit:ClockPressEstimate?
         var handReason:String?
@@ -1531,6 +1543,7 @@ final class CameraAnalysisPipeline {
                           requiresPrintedGrid:input.printedGridCheck == .required,
                           lightweightHeartbeat:heartbeat,heartbeatDetail:heartbeatDetail,
                           poseUnavailable:poseUnavailable,quietOutlineForPoseWait:quietOutlineForPoseWait,visionWaitPrior:waitPrior,
+                          buildingReference:handOutline?.buildingReference==true,
                           handExit:handOutline?.estimate,handReason:handOutline?.reason,
                           handEdge:handOutline?.edge,handDepth:handOutline?.depth,
                           detectedHands:handPose?.hands.count,poseReliable:handPose?.reliable,

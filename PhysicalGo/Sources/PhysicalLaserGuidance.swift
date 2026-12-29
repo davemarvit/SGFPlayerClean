@@ -152,7 +152,7 @@ import CoreGraphics
         control.receiveSafety(frame:frame,hand:evidence.handObstructed,
             valid:evidence.brokerCalibration != nil && !evidence.exposureFailure && !alignmentNeedsRecovery &&
                 evidence.lightingBlocked == false && !evidence.possibleBoardShift,
-            context:context)
+            context:context,vision:evidence.visionRecovery)
     }
 
     nonisolated func receiveSupplementalSafety(_ image:CGImage,ticket:PhysicalLaserFrameBroker.WorkerTicket,
@@ -479,13 +479,14 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
         }
     }
 
-    func receiveSafety(frame:PhysicalLaserFrameBroker.Frame,hand:Bool?,valid:Bool,context:String) {
+    func receiveSafety(frame:PhysicalLaserFrameBroker.Frame,hand:Bool?,valid:Bool,context:String,
+                       vision:CameraAnalysisPipeline.VisionRecovery) {
         guard automatic else {return}
         queue.async { [self] in
             let now=uptime()
             guard frame.streamEpoch==coordinator.streamEpoch,frame.streamEpoch==frames.streamEpoch,
                   (0..<1.5).contains(now-frame.capturedAtUptime) else {return}
-            send([.cameraFrame(frame,hand:hand,valid:valid,now:now,context:context)])
+            send([.cameraFrame(frame,hand:hand,valid:valid,now:now,context:context,vision:vision)])
         }
     }
 
@@ -787,7 +788,7 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
                     }
                 }
                 var event=next
-                if automatic,case let .cameraFrame(frame,hand,valid,_,context,_,primary)=next,hand==true,valid {
+                if automatic,case let .cameraFrame(frame,hand,valid,_,context,_,primary,_)=next,hand==true,valid {
                     if let renewal=coordinator.stationaryRenewal(in:state) {
                         dotMonitor.configure(coordinator.dotScope,proof:renewal)
                     }
@@ -797,7 +798,7 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
                     let receipt=dotMonitor.receipt(frame:frame,context:context,now:state.now)
                     event = .cameraFrame(frame,hand:true,valid:true,now:state.now,context:context,stationaryDot:receipt,primary:primary)
                 }
-                if case let .cameraFrame(frame,_,_,_,_,_,primary)=event,!primary,
+                if case let .cameraFrame(frame,_,_,_,_,_,primary,_)=event,!primary,
                    !frame.freshPresentation(now:uptime(),wall:wallTime()) {continue}
                 let transition=coordinator.reduce(event,input:state,wakeStage:wakeStage)
                 if automatic {

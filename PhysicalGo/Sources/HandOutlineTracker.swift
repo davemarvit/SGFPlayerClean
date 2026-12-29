@@ -109,6 +109,7 @@ struct HandOutlineTracker {
         var estimate:ClockPressEstimate?
         var reason:String
         var clearanceDelayed=false
+        var buildingReference:Bool?
     }
     /// A suspected stall is a diagnostic condition, never proof of clearance.
     /// Store the exact sampled view and pre-observation state for offline replay.
@@ -375,7 +376,7 @@ struct HandOutlineTracker {
         guard let background=baseline else {
             if hand==false {initialization+=1;if initialization>=3 {baseline=frame}}
             else {initialization=0}
-            return .init(obstructed:hand==true ? true:nil,reason:"Establishing a clear visual reference")
+            return .init(obstructed:hand==true ? true:nil,reason:"Establishing a clear visual reference",buildingReference:true)
         }
         if let boundary=frame.boundary,let pose,!pose.reliable,!pose.hands.isEmpty,
            pose.hands.allSatisfy({points in
