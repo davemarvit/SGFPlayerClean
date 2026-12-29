@@ -282,6 +282,31 @@ import CoreGraphics
         // current hand clearance. A separate hand or uncertain Vision result
         // must never get a steady receipt from this frame or its predecessor.
         let remoteTint=Color(0,0,56)
+        // A lit, registered white core can have a blue channel one count
+        // above red. This grants no same-frame stationary or renewal credit.
+        do {
+            let white=Color(254,244,255)
+            let a=patch(edge:white,edgeX:0,edgeY:0)
+            let b=patch(remoteTint,edge:Color(254,242,254),edgeX:0,edgeY:0)
+            for s in [a.compare(b)!,b.compare(a)!] {
+                check(s.requiresClearHand && !s.confirmsSteady && !s.independentStop,
+                      "White center remains part of the existing light")
+            }
+            check(!a.noResidualCore && !b.noResidualCore,"Neither lit crop can prove dark")
+            for (x,y) in [(0,0),(4,0),(-10,0)] {
+                let rival=patch(remoteTint,edge:Color(194,190,252),edgeX:x,edgeY:y)
+                check(a.compare(rival)!.independentStop && rival.compare(a)!.independentStop,
+                      "A rival or unsupported color is still an independent stop")
+            }
+            // One opposing peak can reduce the average below 52.
+            let low=patch(Color(0,0,-52),edge:Color(180,160,255),edgeX:4,edgeY:16)
+            let mixed=base.compare(low)!
+            check(mixed.local>=38 && mixed.local<52 && mixed.independentStop,
+                  "Window cancellation cannot hide a competing return")
+            let clipped=patch(remoteTint,edge:Color(254,244,230),edgeX:0,edgeY:0)
+            check(a.compare(clipped)!.independentStop,"Local change at the shared white sample")
+        }
+
         for (x,y) in [(12,6),(-12,6),(6,12),(6,-12)] {
             for sign in [-1,1] {
                 let other=patch(Color(0,0,56*sign),at:x,y:y)

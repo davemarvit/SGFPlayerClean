@@ -369,15 +369,25 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             var a=RGB.zero,b=RGB.zero
             var shared:Float=0
             var points=[(pt:SIMD2<Float>,u:Float,v:Float,peak:Float,delta:Float)]()
-            var contact=false,blueReturn=false
+            var contact=false
+            var blueSites=[SIMD2<Float>]()
             for j in -20...20 {for i in -20...20 where i*i+j*j<=400 {
                 let old=rgb(i,j),new=next.rgb(i,j)
                 let u=max(0,min(old.x,old.y,old.z)-185)
                 let v=max(0,min(new.x,new.y,new.z)-185)
-                // A competing blue return may disappear in a 5x5 mean.
-                // Apply the same individual-sample veto as dark recovery
-                // before either extra explanation of a changed frame.
-                if Self.brightBlue(old) || Self.brightBlue(new) {blueReturn=true}
+                // A rival can disappear in a window mean. Classify each
+                // candidate against both lit cores after locating them.
+                if Self.brightBlue(old) || Self.brightBlue(new) {
+                    // A new or lost blue peak outside the shared white
+                    // support can REDUCE the residual of an overlapping
+                    // window. Apply the individual-sample check on every
+                    // core review before choosing a surface explanation.
+                    if min(u,v)==0 && abs(old.z-new.z)>=38 {
+                        scores.decision="blueReturn"
+                        return false
+                    }
+                    blueSites.append(SIMD2(Float(i),Float(j)))
+                }
                 if u==0 && v==0 {continue}
                 if changes.contains(where:{abs(i-$0.x)<=3 && abs(j-$0.y)<=3}) {contact=true}
                 let pt=RGB(Float(i),Float(j),1)
@@ -393,9 +403,21 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             scores.centerOffset=sqrt(square(new))
             if contact {scores.decision="coreContact";return false}
             let displacement=square(old-new)
-            if blueReturn && (displacement>=1 || scores.local>=52) {
-                scores.decision="blueReturn"
-                return false
+            if displacement>=1 || scores.local>=52 {
+                // A channel winning by a single count inside the shared
+                // white center is not evidence of a second return. Require
+                // the same bright, near-neutral sample in BOTH views.
+                // Any unsupported site still vetoes the entire explanation.
+                for site in blueSites {
+                    let x=Int(site.x),y=Int(site.y)
+                    let a=rgb(x,y),b=next.rgb(x,y)
+                    guard displacement<1, max(square(site-old),square(site-new))<=9,
+                          min(a.min(),b.min())>=220, max(a.max()-a.min(),b.max()-b.min())<22,
+                          Self.magnitude(a-b)<9 else {
+                        scores.decision="blueReturn"
+                        return false
+                    }
+                }
             }
             scores.decision="corePosition"
             guard square(old)<=144,square(new)<=144,Self.withinHoldTolerance(old-new) else {return false}
@@ -781,6 +803,14 @@ final class VerifiedDotMonitor: @unchecked Sendable {
         // Review a strong blue peak only on the original lit pair. The
         // reference footprint, all secondary windows and their margins must
         // agree. A single maximum cannot describe contact or surface extent.
+        private func sharedBrightNeighbor(_ next:Patch,_ x:Int,_ y:Int)->Bool {
+            for (dx,dy) in [(0,1),(0,-1),(1,0),(-1,0)] {
+                let i=x+dx,j=y+dy
+                if i*i+j*j<=400 && min(rgb(i,j).min(),next.rgb(i,j).min())>=220 {return true}
+            }
+            return false
+        }
+
         private func remoteBlue(_ next:Patch,light:RGB,sites:[SIMD2<Int>],
                                 crossings:[SIMD2<Int>],scores:Scores)->Bool {
             guard scores.coreResult=="steady",scores.fringeCount==0,
@@ -795,10 +825,20 @@ final class VerifiedDotMonitor: @unchecked Sendable {
                 var luma:Float=0,blue:Float=0
                 for j in -3...3 {for i in -3...3 {
                     let a=rgb(site.x+i,site.y+j),b=next.rgb(site.x+i,site.y+j)
-                    // Include one sample beyond the 5x5 support. Even one
-                    // white or strong blue return blocks this explanation.
+                    // The 5x5 change window must be separate from the spot.
+                    // Its one-sample guard can touch the dim shoulder of
+                    // that same registered spot. Require an axial neighbor
+                    // in the shared white support, with no white or blue
+                    // return at the guard pixel in either exposure.
+                    if abs(i)>2 || abs(j)>2 {
+                        if max(a.z,b.z)>185 {
+                            guard a.x>a.z, b.x>b.z, max(a.min(),b.min())<=185,
+                                  Self.magnitude(a-b)<22,
+                                  sharedBrightNeighbor(next,site.x+i,site.y+j) else {return false}
+                        }
+                        continue
+                    }
                     guard max(a.z,b.z)<=185 else {return false}
-                    if abs(i)>2 || abs(j)>2 {continue}
                     let c=b-a-light
                     // Prevent color cancellation from masking a large
                     // single-channel excursion in a low-luma window.
