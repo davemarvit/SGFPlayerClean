@@ -551,6 +551,14 @@ final class CameraAnalysisPipeline {
 
         func stillRunning(at time:DispatchTime)->Bool {work.stillRunning(at:time)}
 
+        // Never wait for Vision at the scene checkpoint. If it is still
+        // running the ordinary join retains its entire original budget.
+        func completed(_ input:Input,aligned:BoardCalibration?,scope:String?,validBefore:Double)->HandMotionPose? {
+            guard !work.stillRunning(at:.now()) else {return nil}
+            var failure:AnalysisUnavailable?
+            return read(input,aligned:aligned,scope:scope,until:.now(),validBefore:validBefore,unavailable:&failure)
+        }
+
         func read(_ input:Input,aligned:BoardCalibration?,scope:String?,until:DispatchTime,
                   validBefore:Double,
                   unavailable:inout AnalysisUnavailable?)->HandMotionPose? {
@@ -1148,7 +1156,9 @@ final class CameraAnalysisPipeline {
             }
         } else {poseWork=nil}
         var poseUnavailable:AnalysisUnavailable?
+        var completedPose:HandMotionPose?
         func joinPose() -> HandMotionPose? {
+            if let completedPose {return completedPose}
             if let early {
                 return early.read(input,aligned:aligned,scope:scope,until:poseDeadline,validBefore:end,unavailable:&poseUnavailable)
             }
@@ -1214,13 +1224,20 @@ final class CameraAnalysisPipeline {
                 guard let verdict=reading else {
                     heartbeatDetail="scene_unavailable";return false
                 }
+                // Same image and analysis invocation only. Collect before
+                // diagnostics, lighting and outline work consume the join
+                // reserve. Lighting, outline and the independent deadline
+                // for publishing a clear verdict still apply.
+                if verdict.stable,supplementalDeadline != nil,let early {
+                    completedPose=early.completed(input,aligned:aligned,scope:scope,validBefore:end)
+                }
                 heartbeatDetail=verdict.reason
                 if let d=verdict.directScore,let e=d.edges,let region=d.reviewed {
                     PhysicalLatencyTrace.shared?.record("camera_board_edges",
                         fields:input.traceFields.merging(["reason":e.reason,"anchor":String(fixed.frameID)],
                             uniquingKeysWith:{$1}),
                         metrics:["reference":Double(e.reference),"lost":Double(e.lost),"added":Double(e.added),
-                            "contrastWindows":Double(e.contrastWindows),"rimSpans":Double(e.rimSpans),
+                            "shiftedTiles":Double(e.shiftedTiles),"contrastWindows":Double(e.contrastWindows),"rimSpans":Double(e.rimSpans),
                             "alignedRimWindows":Double(e.alignedRimWindows),"peakLossPercent":Double(e.maxLoss),"peakAddedPercent":Double(e.maxAddition),
                             "x":Double(region.x),"y":Double(region.y),"mean":region.mean])
                 }

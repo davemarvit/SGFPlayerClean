@@ -266,6 +266,21 @@ import ImageIO
             check(!short.boardEdges(from:short,perimeter:perimeter,review:[rimTile]).clear,"Short rim")
             check(!short.boardEdges(from:whole,perimeter:perimeter,review:[rimTile]).clear,"Broken rim")
             check(!whole.boardEdges(from:whole,perimeter:perimeter,review:[rimTile+3]).clear,"No borrowed rim")
+            // A one-pixel shift of a fixed stripe retains both edges.
+            // Larger shifts, missing detail and a solid tint remain vetoes.
+            let tile=37*w+32
+            func stripe(_ x:Int)->StationaryPixels {
+                patch(x:x,y:592,width:5,height:16,b:88,g:88,r:88)
+            }
+            let stripeBase=stripe(516)
+            let jitter=stripe(517).boardEdges(from:stripeBase,perimeter:perimeter,review:[tile],checkColor:true)
+            check(jitter.clear && jitter.shiftedTiles==1,"Shifted high-contrast edge")
+            check(!stripe(518).boardEdges(from:stripeBase,perimeter:perimeter,review:[tile],checkColor:true).clear,
+                  "Moved stripe")
+            check(!unchanged.boardEdges(from:stripeBase,perimeter:perimeter,review:[tile],checkColor:true).clear,
+                  "Missing stripe")
+            check(!stripe(517).consistentEdgeShift(from:stripeBase,tiles:[]) &&
+                  !stripe(517).consistentEdgeShift(from:stripeBase,tiles:[-1]),"Invalid shift region")
             // Color alone cannot establish structure. A modest tint with
             // preserved detail passes. A large change of hue still vetoes.
             let tintTile=37*w+32
@@ -548,6 +563,12 @@ import ImageIO
             check(clear.read(value,aligned:nil,scope:"one",until:.now()+0.2,validBefore:frame.capturedAtUptime+0.246,unavailable:&reason)==nil &&
                   reason == .poseFailed,"Missing alignment cleared")
             let hand=task(.init(hands:[[.init(id:"finger",x:8,y:8,confidence:1)]]))
+            let joinEnd=ProcessInfo.processInfo.systemUptime+0.07
+            check(!clear.stillRunning(at:.now()+0.05),"Expected immediate result")
+            let collected=clear.completed(value,aligned:calibration,scope:"one",validBefore:joinEnd)
+            check(collected?.hands.isEmpty==true,"Ready result lost before outline work")
+            check(clear.completed(value,aligned:calibration,scope:"other",validBefore:joinEnd)==nil,"Foreign scope")
+            check(clear.completed(value,aligned:nil,scope:"one",validBefore:joinEnd)==nil,"No calibration")
             let slow=CameraAnalysisPipeline.EarlyPose(image:image,frame:frame,grid:calibration,
                 scope:"one",slot:slot,fields:[:],detector:{_,_ in
                     Thread.sleep(forTimeInterval:0.111)
@@ -560,6 +581,12 @@ import ImageIO
             check(clear.read(value,aligned:calibration,scope:"one",until:.now(),
                 validBefore:ProcessInfo.processInfo.systemUptime,unavailable:&reason)==nil &&
                 reason == .poseTimeout,"Expired worker accepted a negative")
+            check(clear.completed(value,aligned:calibration,scope:"one",validBefore:joinEnd)==nil &&
+                  collected?.hands.isEmpty==true,"Expired join must not supply another result")
+            check(hand.completed(value,aligned:nil,scope:"one",validBefore:joinEnd)?
+                  .obstructed(size:19,boundary:rim)==true,"Missed late hand")
+            check(slow.completed(value,aligned:calibration,scope:"one",
+                  validBefore:frame.capturedAtUptime+0.246)==nil,"Late pose harvested")
             check(read(slow)==nil && reason == .poseTimeout,"Late inference accepted")
             check(read(hand)?.obstructed(size:19,boundary:rim)==true,"Late positive lost its veto")
             check(hand.read(value,aligned:nil,scope:"one",until:.now()+0.2,validBefore:frame.capturedAtUptime+0.246,unavailable:&reason)?

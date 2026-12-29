@@ -558,6 +558,55 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
             edges:edges,reviewed:candidate)
     }
 
+    // A subpixel change in registration can move a high-contrast stone
+    // boundary across a sample. Test one shared one-pixel translation of
+    // the fixed reference, never an independent search for each pixel.
+    // Call only for fully interior tiles with strong, bidirectional detail.
+    func consistentEdgeShift(from base:StationaryPixels,tiles:Set<Int>)->Bool {
+        guard !tiles.isEmpty,tiles.count<=16,width==base.width,height==base.height else {return false}
+        let columns=width/16
+        var original=0
+        for k in tiles {
+            guard k>=columns,k<columns*(height/16-1),k%columns>0,k%columns<columns-1 else {return false}
+            for y in 0..<16 {
+                let start=(k/columns*16+y)*width+k%columns*16
+                for i in start..<start+16 {original+=abs(self[i]-base[i])}
+            }
+        }
+        guard original>0 else {return false}
+        for shift in [-width-1,-width,-width+1,-1,1,width-1,width,width+1] {
+            var total=0
+            let matches=tiles.allSatisfy { k in
+                let start=k/columns*16*width+k%columns*16
+                var light=0,color=0,raw=0
+                for row in stride(from:0,to:16,by:4) {
+                    for col in stride(from:0,to:16,by:4) {
+                        var patch=0,tint=0
+                        for dy in 0..<4 {
+                            let first=start+(row+dy)*width+col
+                            for i in first..<first+4 {
+                                let j=i+shift
+                                let b=Int(bytes[4*i])-Int(base.bytes[4*j])
+                                let g=Int(bytes[4*i+1])-Int(base.bytes[4*j+1])
+                                let r=Int(bytes[4*i+2])-Int(base.bytes[4*j+2])
+                                patch+=max(abs(b),abs(g),abs(r))
+                                tint+=max(b,g,r)-min(b,g,r)
+                                light+=abs(self[i]-base[j])
+                                raw+=abs(self[i]-base[i])
+                            }
+                        }
+                        guard patch<=36*16,tint<=36*16 else {return false}
+                        color+=patch
+                    }
+                }
+                total+=light
+                return light<=raw && light<=12*256 && color<=24*256
+            }
+            if matches && 3*total<=2*original {return true}
+        }
+        return false
+    }
+
     // A mixed tile may be mostly table. Use exactly the guarded wood
     // samples used for contour matching. Exterior tiles still need inward
     // support. Neither a quiet color nor a shadow establishes visibility.

@@ -5,7 +5,7 @@ extension StationaryPixels {
     /// reference or as evidence of a clear hand, a dot or an unchanged move.
     struct BoardEdges {
         var reference=0, lost=0, added=0, maxLoss=0, maxAddition=0
-        var alignedRimWindows=0, contrastWindows=0, rimSpans=0
+        var shiftedTiles=0, alignedRimWindows=0, contrastWindows=0, rimSpans=0
         var reason="geometry"
         var clear:Bool { reason=="visible" }
     }
@@ -95,11 +95,27 @@ extension StationaryPixels {
             }
         }
         if checkColor {
+            var disputed=Set<Int>()
             for k in review {
-                guard tiles.indices.contains(k),
-                      shadowColor(k,from:base,rows:rows,retained:tiles[k].old-tiles[k].missing) else {
+                guard tiles.indices.contains(k) else {result.reason="color";return result}
+                if !shadowColor(k,from:base,rows:rows,retained:tiles[k].old-tiles[k].missing) {
+                    disputed.insert(k)
+                }
+            }
+            if !disputed.isEmpty {
+                // Preserve the original edge search, polarity, spatial
+                // coverage and every subsequent whole-board check. Do not
+                // borrow detail from another tile or across the wood rim.
+                guard disputed.allSatisfy({ k in
+                    let t=tiles[k],x=k%columns*16,y=k/columns*16
+                    return t.old>=40 && t.new>=40 && t.missing*10<=t.old && t.added*10<=t.new &&
+                        y>0 && y+16<height && (y-1...y+16).allSatisfy {
+                            rows[$0].contains(x-1) && rows[$0].contains(x+16)
+                        }
+                }),consistentEdgeShift(from:base,tiles:disputed) else {
                     result.reason="color";return result
                 }
+                result.shiftedTiles=disputed.count
             }
         }
         // A highlight can supply most of a window's gradients. Recheck
