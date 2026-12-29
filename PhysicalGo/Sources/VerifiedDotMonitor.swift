@@ -259,10 +259,13 @@ final class VerifiedDotMonitor: @unchecked Sendable {
         }
         // Extra veto for buffered pixels in the timed-only return. Even
         // one bright white core sample or strong blue return blocks it.
+        private static func brightBlue(_ p:RGB)->Bool {
+            p.z>185 && p.z>max(p.x,p.y)
+        }
         var noResidualCore:Bool {
             for y in -20...20 {for x in -20...20 where x*x+y*y<=400 {
                 let p=rgb(x,y)
-                if min(p.x,p.y,p.z)>185 || (p.z>185 && p.z>max(p.x,p.y)) {return false}
+                if min(p.x,p.y,p.z)>185 || Self.brightBlue(p) {return false}
             }}
             return true
         }
@@ -289,12 +292,16 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             // A nil span means the complete weak-surface review did not
             // pass. Never infer harmless variation from missing evidence.
             var weakSurfaceSpan:Int?
+            // A strong peripheral color signal can never supply a steady
+            // receipt for a hand, a late Vision result or a renewal gap.
+            fileprivate(set) var reviewedBlue=false
             // All consumers (new comparison, proof rollover, hand receipt
             // and coordinator) must agree. Diagnostic color classifications
             // can neither create a stop nor erase an unresolved hand check.
             enum Verdict { case steady, needsClearHand, stop }
             var verdict:Verdict {
                 if changed {
+                    if reviewedBlue {return .needsClearHand}
                     guard weakSurfaceSpan != nil, coreResult=="steady",
                           max(supportedOld,supportedNew)<=8, local<52,
                           broad<9, noise<8, ambient<12 else {return .stop}
@@ -343,20 +350,34 @@ final class VerifiedDotMonitor: @unchecked Sendable {
         // retain the ordinary stop. All coordinates use the same frozen grid.
         func measuredCore(_ next:Patch)->(offset:Double,shift:Double)? {
             var s=Scores(local:0,broad:0,noise:0)
-            guard sameCore(next,changes:[],scores:&s),s.fringeCount==0,
+            // Extending authority during a distant reach has a separate
+            // one-sample contract with the driver. Do not extend that limit.
+            guard sameCore(next,changes:[],scores:&s),s.centroidShift<1,s.fringeCount==0,
                   s.overlap>=0.75,s.shape>=0.8 else {return nil}
             return (Double(s.centerOffset)/40,Double(s.centroidShift)/40)
+        }
+
+        // Compare with the approved reference in the frozen 40-sample grid.
+        // This is a bound on position alone. A displaced footprint, loss of
+        // support or a changed surface can fail independently inside it.
+        static func withinHoldTolerance(_ shift:SIMD2<Float>)->Bool {
+            let limit:Float=40 * 0.25
+            return shift.x*shift.x+shift.y*shift.y < limit*limit
         }
 
         private func sameCore(_ next:Patch,changes:[SIMD2<Int>],scores:inout Scores)->Bool {
             var a=RGB.zero,b=RGB.zero
             var shared:Float=0
             var points=[(pt:SIMD2<Float>,u:Float,v:Float,peak:Float,delta:Float)]()
-            var contact=false
+            var contact=false,blueReturn=false
             for j in -20...20 {for i in -20...20 where i*i+j*j<=400 {
                 let old=rgb(i,j),new=next.rgb(i,j)
                 let u=max(0,min(old.x,old.y,old.z)-185)
                 let v=max(0,min(new.x,new.y,new.z)-185)
+                // A competing blue return may disappear in a 5x5 mean.
+                // Apply the same individual-sample veto as dark recovery
+                // before either extra explanation of a changed frame.
+                if Self.brightBlue(old) || Self.brightBlue(new) {blueReturn=true}
                 if u==0 && v==0 {continue}
                 if changes.contains(where:{abs(i-$0.x)<=3 && abs(j-$0.y)<=3}) {contact=true}
                 let pt=RGB(Float(i),Float(j),1)
@@ -371,20 +392,35 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             scores.centroidShift=sqrt(square(old-new))
             scores.centerOffset=sqrt(square(new))
             if contact {scores.decision="coreContact";return false}
-            scores.decision="corePosition"
             let displacement=square(old-new)
-            guard square(old)<=144,square(new)<=144,displacement<1 else {return false}
-            // A weak change elsewhere can trigger this review even if the
-            // dot itself would have passed. A brightness-weighted center
-            // can move between samples without moving the bright footprint.
-            // Resolve only sub-sample ambiguity with positive spatial evidence.
-            if displacement>0.25 {
+            if blueReturn && (displacement>=1 || scores.local>=52) {
+                scores.decision="blueReturn"
+                return false
+            }
+            scores.decision="corePosition"
+            guard square(old)<=144,square(new)<=144,Self.withinHoldTolerance(old-new) else {return false}
+            // For shifts of a sample or more, explain the variation only by
+            // reweighting the same compact, continuously illuminated support.
+            // A cut, new peak or translated pattern is independent evidence.
+            if displacement>=1 {
+                guard points.allSatisfy({$0.u>0 && $0.v>0 &&
+                        max(square($0.pt-old),square($0.pt-new))<=36}) else {return false}
+            }
+            // This threshold is HALF A SAMPLE squared, in sample units.
+            // It selects a registration check, never the grid tolerance.
+            if displacement>0.5*0.5 || scores.local>=52 {
                 var first=[Int:Int32](),second=[Int:Int32]()
                 var rim=[Int]()
                 var brightening=false
                 for p in points {
                     let x=Int(p.pt.x),y=Int(p.pt.y)
                     let k=y*Self.side+x
+                    if scores.local>=52 {
+                        // A bright spot can lose a small part of its center
+                        // without noticeably moving the centroid.
+                        guard p.delta<52, min(rgb(x,y).min(),next.rgb(x,y).min())>=185-35.0/2
+                            else {return false}
+                    }
                     if abs(p.u-p.v)>=35 {
                         // A threshold crossing along the bright boundary can
                         // change the white weight without adding a new peak.
@@ -742,6 +778,39 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             }
             return extent
         }
+        // Review a strong blue peak only on the original lit pair. The
+        // reference footprint, all secondary windows and their margins must
+        // agree. A single maximum cannot describe contact or surface extent.
+        private func remoteBlue(_ next:Patch,light:RGB,sites:[SIMD2<Int>],
+                                crossings:[SIMD2<Int>],scores:Scores)->Bool {
+            guard scores.coreResult=="steady",scores.fringeCount==0,
+                  scores.overlap>=0.75,scores.shape>=0.8,
+                  !scores.contourChanged,scores.broad<9,scores.noise<8,
+                  scores.ambient<12,scores.maxRG<22,Self.oneRegion(crossings),
+                  !sites.isEmpty else {return false}
+            for site in sites {
+                guard site.x*site.x+site.y*site.y>=100,
+                      crossings.contains(where:{abs(site.x-$0.x)<=4 && abs(site.y-$0.y)<=4})
+                      else {return false}
+                var luma:Float=0,blue:Float=0
+                for j in -3...3 {for i in -3...3 {
+                    let a=rgb(site.x+i,site.y+j),b=next.rgb(site.x+i,site.y+j)
+                    // Include one sample beyond the 5x5 support. Even one
+                    // white or strong blue return blocks this explanation.
+                    guard max(a.z,b.z)<=185 else {return false}
+                    if abs(i)>2 || abs(j)>2 {continue}
+                    let c=b-a-light
+                    // Prevent color cancellation from masking a large
+                    // single-channel excursion in a low-luma window.
+                    guard max(abs(c.x),abs(c.y))<38,0.114*abs(c.z)<9 else {return false}
+                    blue+=c.z
+                    luma+=abs(0.299*c.x+0.587*c.y+0.114*c.z)
+                }}
+                guard blue*scores.peak.z>0,luma/25<9 else {return false}
+            }
+            return true
+        }
+
         func compare(_ next:Patch)->Scores? {
             guard width==next.width,height==next.height,rect==next.rect else {return nil}
             // Estimate ambient RGB drift and noise away from the intersection.
@@ -824,7 +893,12 @@ final class VerifiedDotMonitor: @unchecked Sendable {
             // eclipse or a split can leave its first moment unchanged.
             let stable=sameCore(next,changes:crossings,scores:&scores)
             scores.coreResult=stable ? "steady":scores.decision
-            if local>=52 {scores.decision="strong";return scores}
+            if local>=52 {
+                scores.reviewedBlue = peakLuma<9 && remoteBlue(next,light:light,sites:surfaceSites,
+                                                              crossings:crossings,scores:scores)
+                scores.decision=scores.reviewedBlue ? "remoteBlueNeedsClearHand":"strong"
+                return scores
+            }
             guard stable else {return scores}
             // Review the physical evidence before *any* interpretation of
             // hue, sign, proximity, disconnected sites or edge continuity.

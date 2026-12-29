@@ -255,6 +255,88 @@ import CoreGraphics
                 space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:.init(rawValue:CGImageAlphaInfo.premultipliedLast.rawValue),
                 provider:CGDataProvider(data:Data(data) as CFData)!,decode:nil,shouldInterpolate:false,intent:.defaultIntent)!
         }
+        // Hold tolerance is radial in the fixed grid, not per axis. Rounding
+        // at a quarter grid interval must not qualify movement at the limit.
+        for direction:SIMD2<Float> in [.init(1,0),.init(0,-1),.init(-0.6,0.8)] {
+            for distance:Float in [0,0.344,1,5,9.99,10,10.01] {
+                check(M.Patch.withinHoldTolerance(direction*distance)==(distance<10),
+                      "Strict quarter-grid bound")
+            }
+        }
+        // Reweight a stationary disk enough to move the centroid over the
+        // former one-sample cutoff. No bright pixel entered or left it.
+        for axis in [0,1] {
+            func weighted(_ side:Int,_ tint:Color)->M.Patch {
+                patch(tint,at:12,y:6,sensor:{ x,y in
+                    x*x+y*y<=16 && side*(axis==0 ? x:y)>0 ? Color(repeating:-32):.zero
+                })
+            }
+            let a=weighted(1,.zero),b=weighted(-1,blue)
+            for s in [a.compare(b)!,b.compare(a)!] {
+                check(s.centroidShift>=1 && s.centroidShift<10 && s.coreResult=="steady" &&
+                      s.confirmsSteady,"Stable support permits in-tolerance uncertainty")
+            }
+            check(a.measuredCore(b)==nil,"A held comparison cannot extend distant-hand authority")
+        }
+        // A strong single blue residual away from an intact return requires
+        // current hand clearance. A separate hand or uncertain Vision result
+        // must never get a steady receipt from this frame or its predecessor.
+        let remoteTint=Color(0,0,56)
+        for (x,y) in [(12,6),(-12,6),(6,12),(6,-12)] {
+            for sign in [-1,1] {
+                let other=patch(Color(0,0,56*sign),at:x,y:y)
+                for s in [base.compare(other)!,other.compare(base)!] {
+                    check(s.local>=52 && s.changed && s.requiresClearHand &&
+                          !s.confirmsSteady && !s.independentStop,"Remote blue still requires clear Vision")
+                }
+            }
+        }
+        do {
+            let m=M(enabled:true,localHold:true)
+            let scope=M.Scope(target:target,sequence:7,epoch:epoch,context:"board")
+            m.configure(scope,proof:nil)
+            func observe(_ p:M.Patch,_ id:UInt64)->M.Change? {
+                m.observe(cameraImage(p),frame:frame(id),context:"board",calibration:grid)
+            }
+            func receipt(_ id:UInt64,_ renewal:Bool=false)->Bool {
+                m.receipt(frame:frame(id),context:"board",now:frame(id).capturedAtUptime+0.04,
+                          forRenewal:renewal) != nil
+            }
+            check(observe(base,1)==nil,"Reference")
+            m.configure(scope,proof:.init(id:1,capturedAt:frame(1).capturedAtUptime))
+            check(observe(base,2)==nil && receipt(2),"Prior evidence")
+            check(observe(patch(remoteTint),3)==nil && !receipt(3) && !receipt(3,true) && !receipt(2),
+                  "No hand, delayed Vision or renewal credit from the strong residual")
+            m.configure(scope,proof:.init(id:2,capturedAt:frame(2).capturedAtUptime))
+            check(!receipt(3) && !receipt(3,true),"No credit across reference change")
+            check(observe(base,4)==nil && receipt(4),"Fresh image restores the ordinary comparison")
+        }
+        for danger in [
+            patch(remoteTint,spot:false),patch(remoteTint,extra:true),patch(remoteTint,cut:1),
+            patch(remoteTint,second:true),patch(remoteTint,at:8,y:0),patch(remoteTint,shift:3,cut:9),
+            patch(remoteTint,surface:14),patch(remoteTint,surface:232),patch(remoteTint,band:40),
+            patch(remoteTint,edge:Color(162,130,190),edgeX:4,edgeY:14),
+            patch(remoteTint,edge:Color(180,180,210),edgeX:-10,edgeY:0),
+            patch(remoteTint,edge:Color(50,45,40),edgeX:0,edgeY:0),
+            patch(Color(-10,-10,84)),patch(Color(0,0,90)),patch(Color(0,30,56)),patch(Color(40,0,56)),
+            patch(remoteTint,sensor:{ x,y in x*x+y*y<10 ? Color(repeating:-170):.zero }),
+            patch(remoteTint,sensor:{ x,y in abs(x)<2 && abs(y)<=4 ? Color(repeating:-165):.zero }),
+            patch(remoteTint,sensor:{ x,y in abs(x+12)<=2 && abs(y-6)<=2 ? Color(0,0,-25):.zero })
+        ] {
+            for s in [base.compare(danger)!,danger.compare(base)!] {
+                check(s.independentStop,"Lost, split, multiple, bright or obstructed returns still stop")
+            }
+        }
+        // Near-white board: light can disappear in the blue channel alone,
+        // without motion, a broad change or a luminance contour alarm.
+        for drop in [42,53,65] {
+            let cream=Color(89,118,145-drop)
+            let lit=patch(sensor:{ x,y in x*x+y*y>16 ? cream:.zero })
+            let dark=patch(spot:false,sensor:{ _,_ in cream })
+            let score=lit.compare(dark)!
+            check(score.maxRG==0 && score.broad==0 && !score.contourChanged && score.independentStop,
+                  "Blue is the only loss signal on the bright fixture")
+        }
         // Opposite brightness gradients can move a weighted center without
         // moving the return. Combine with several unrelated surface signals.
         for axis in [0,1] {for gain in [18,22,26] {
