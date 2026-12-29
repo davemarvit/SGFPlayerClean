@@ -1243,7 +1243,7 @@ final class CameraAnalysisPipeline {
                         fields:input.traceFields.merging(["reason":e.reason,"anchor":String(fixed.frameID)],
                             uniquingKeysWith:{$1}),
                         metrics:["reference":Double(e.reference),"lost":Double(e.lost),"added":Double(e.added),
-                            "shiftedTiles":Double(e.shiftedTiles),"contrastWindows":Double(e.contrastWindows),"rimSpans":Double(e.rimSpans),
+                            "variationTiles":Double(e.variationTiles),"shiftedTiles":Double(e.shiftedTiles),"contrastWindows":Double(e.contrastWindows),"rimSpans":Double(e.rimSpans),
                             "alignedRimWindows":Double(e.alignedRimWindows),"peakLossPercent":Double(e.maxLoss),"peakAddedPercent":Double(e.maxAddition),
                             "x":Double(region.x),"y":Double(region.y),"mean":region.mean])
                 }
@@ -1553,14 +1553,16 @@ final class CameraAnalysisPipeline {
             if heartbeat,!expiredRecheck,!possibleBoardShift,poseUnavailable==nil,
                lightingBlocked==false,let direct,let scene=inspection?.scene,
                let boundary=input.perimeter.boundary,let edges=appearance.directScore?.edges,
-               edges.reason=="exterior_review" || edges.reason=="sparse",
+               edges.reason=="exterior_review" || edges.reason=="variation_review" || edges.reason=="sparse",
                handOutline?.buildingReference != true,!input.handTracking.departureReview.pending,
                handPose?.reliable==true,handPose?.hands.isEmpty==true,handOutline?.obstructed==false,
                let entry=scene.entryEvidence(direct,boundary:boundary),entry.clear,intactStrip() {
-                unresolvedAppearance = edges.reason != "exterior_review"
+                unresolvedAppearance = edges.reason=="sparse"
                 appearanceOnly = unresolvedAppearance && supplementalDeadline==nil && edges.reference>=40
             }
-            heartbeatDetail=unresolvedAppearance ? "scene_change":"exterior_verified"
+            let verified=appearance.directScore?.edges?.reason=="variation_review"
+                ? "variation_verified":"exterior_verified"
+            heartbeatDetail=unresolvedAppearance ? "scene_change":verified
         }
         if !expiredRecheck && (!unresolvedAppearance || handObstructed==true) {history?(handTracking,movement)}
         let isolated=stationaryAnchorCheck?.isolated==true

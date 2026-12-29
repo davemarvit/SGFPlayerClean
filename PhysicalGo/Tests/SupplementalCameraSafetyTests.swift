@@ -114,7 +114,7 @@ import ImageIO
                     precondition(mask.touches(y*w+x,side:n)==hit)
                 }}
             }
-            func patch(x:Int=0,y:Int=0,width:Int=0,height:Int=0,b:Int=0,g:Int=0,r:Int=0,rim:Int?=nil,band:Int=14,softEnds:Bool=false)->StationaryPixels {
+            func patch(x:Int=0,y:Int=0,width:Int=0,height:Int=0,b:Int=0,g:Int=0,r:Int=0,rim:Int?=nil,band:Int=14,softEnds:Bool=false,spots:[Int]=[])->StationaryPixels {
                 var data=Data(repeating:127,count:1920*1080*4)
                 data.withUnsafeMutableBytes { buffer in
                     let a=buffer.bindMemory(to:UInt8.self)
@@ -130,6 +130,9 @@ import ImageIO
                         let scale=softEnds && (j==y || j==y+height-1) ? 2:1
                         a[k]=UInt8(127+b/scale);a[k+1]=UInt8(127+g/scale);a[k+2]=UInt8(127+r/scale)
                     }}
+                }
+                for offset in spots {
+                    for c in 0..<3 {data[((480*1920+512)+offset)*4+c]=192}
                 }
                 let provider=CGDataProvider(data:data as CFData)!
                 let flags=CGBitmapInfo.byteOrder32Little.union(CGBitmapInfo(rawValue:CGImageAlphaInfo.premultipliedFirst.rawValue))
@@ -180,6 +183,46 @@ import ImageIO
             check(measured(patch(x:512,y:896,width:64,height:48,r:34)).changed,"Strong exterior change")
             check(measured(patch(x:512,y:880,width:32,height:32,g:37)).changed,"Compact edge change")
             check(measured(patch(width:1920,height:1080,b:9)).changed,"Whole image independent")
+            // A 64px window can be entirely table yet overlap the coarse
+            // acquisition footprint. A continuous rim can request the
+            // independent hand review. It must never grant clearance.
+            let wide=region+(30...88).map{56*w+$0}
+            let wideFoot=StationaryPixels.Footprint(centers:wide)!
+            func tableScore(_ level:Int,_ edge:Int?,_ current:Int?,_ top:Int=896)->StationaryPixels.Difference {
+                let p=patch(x:512,y:top,width:64,height:64,b:level,rim:current)
+                return p.difference(patch(rim:edge),centers:wide,footprint:wideFoot,perimeter:perimeter)
+            }
+            for shift in [25,26,30] {
+                let candidate=tableScore(shift,882,882)
+                check(candidate.changed && candidate.edges?.reason=="exterior_review",
+                      "Table beyond an intact rim still needs current hand and entry evidence")
+                check(tableScore(shift,nil,nil).edges?.reason != "exterior_review","No unsupported rim")
+                check(tableScore(shift,882,886).edges?.reason != "exterior_review","No relocated rim")
+                check(tableScore(shift,882,882,880).edges?.reason != "exterior_review","Protect mixed wood")
+            }
+            check(tableScore(37,882,882).changed && tableScore(37,882,882).edges==nil,"Keep compact veto")
+            // A flat color change must not provide its own explanation.
+            let rows=Array(repeating:0..<1920,count:1080)
+            let solid=patch(x:512,y:480,width:16,height:16,b:20,g:20,r:20)
+            let k=30*w+32
+            check(!solid.sharedBrightness(k,from:unchanged,rows:rows),"No independent support")
+            let common=patch(x:508,y:476,width:24,height:24,b:20,g:20,r:20)
+            check(common.sharedBrightness(k,from:unchanged,rows:rows),"All four sides agree")
+            func offsets(_ spots:[Int])->Bool {
+                patch(x:508,y:476,width:24,height:24,b:20,g:20,r:20,spots:spots)
+                    .sharedBrightness(k,from:unchanged,rows:rows)
+            }
+            check(offsets([0,15]),"Two separated samples consistent with the ring")
+            check(!offsets([0,1]),"Connected change")
+            check(!offsets([0,-1]),"Connected change across a tile boundary")
+            check(!offsets([0,4,8]),"Too many isolated changes")
+            check(!common.sharedBrightness(k,from:unchanged,rows:[]),"Missing guard")
+            let tint=patch(x:508,y:476,width:24,height:24,b:42,g:18,r:2)
+            check(!tint.sharedBrightness(k,from:unchanged,rows:rows),"No tint substitution")
+            check(!common.sharedBrightness(k,from:unchanged,rows:Array(repeating:512..<528,count:1080)),
+                  "Never use the exterior as a brightness control")
+            let flat=common.boardEdges(from:unchanged,perimeter:perimeter,review:[k],checkColor:true)
+            check(!flat.clear && flat.reason != "variation_review","A common offset cannot prove structure")
             // A visible boundary at 891 lies within the uncertainty
             // margin of the changed tile at 896. Only continuous stationarity
             // on the inner strip distinguishes this from an intrusion.

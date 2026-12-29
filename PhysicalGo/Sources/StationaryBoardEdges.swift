@@ -6,7 +6,7 @@ extension StationaryPixels {
     struct BoardEdges {
         var reference=0, lost=0, added=0, maxLoss=0, maxAddition=0
         var shiftedTiles=0, alignedRimWindows=0, contrastWindows=0, rimSpans=0
-        var exteriorCandidates=0
+        var exteriorCandidates=0, variationTiles=0
         var reason="geometry"
         var clear:Bool { reason=="visible" }
     }
@@ -53,7 +53,7 @@ extension StationaryPixels {
     /// Compare both directed Sobel maps over the whole playing surface.
     /// A 32 px window on a 16 px stride can detect loss masked by a high
     /// global match rate. Extra contours cannot replace a hidden grid line.
-    func boardEdges(from base:StationaryPixels,perimeter:Perimeter,review:Set<Int>,checkColor:Bool=false)->BoardEdges {
+    func boardEdges(from base:StationaryPixels,perimeter:Perimeter,review:Set<Int>,checkColor:Bool=false,remote:Set<Int>=[])->BoardEdges {
         var result=BoardEdges()
         guard width==base.width,height==base.height,let (rows,corners)=spans(perimeter) else {return result}
         let w=width,columns=w/16
@@ -63,7 +63,7 @@ extension StationaryPixels {
         // Fill the whole width, including both sides of the wooden rim.
         guard let first=rows.firstIndex(where:{!$0.isEmpty}),
               let last=rows.lastIndex(where:{!$0.isEmpty}) else {return result}
-        for i in (first-2)*w..<(last+3)*w {
+        for i in max(0,first-7)*w..<min(height,last+8)*w {
             old[i]=Int16(base[i]);now[i]=Int16(self[i])
         }
         @inline(__always) func gradient(_ v:[Int16],_ i:Int)->(Int,Int) {
@@ -95,6 +95,80 @@ extension StationaryPixels {
                 }
             }
         }
+        // A projected rim is evidence only where its actual detail survives.
+        // Require a continuous quiet strip on the wood for the full width
+        // of this tile in both images. Never borrow from around a corner.
+        func separatedByRim(_ k:Int)->Bool {
+            let x=k%columns*16,y=k/columns*16
+            for edge in 0..<4 {
+                let (u,v)=corners[edge],(r,s)=corners[(edge+1)%4]
+                let dx=r-u,dy=s-v,horizontal=abs(dx)>=abs(dy)
+                let axis=horizontal ? x:y,across=horizontal ? y:x
+                let span=horizontal ? dx:dy,origin=horizontal ? u:v
+                let sign=horizontal ? (dx>0 ? -1:1):(dy>0 ? 1:-1)
+                let stride=horizontal ? w:1,limit=horizontal ? height:w
+                let nearest=sign>0 ? across:across+15
+                let far=nearest+sign*15
+                var ok=true
+                for a in axis..<axis+16 {
+                    let t=(Double(a)-origin)/span
+                    let center=horizontal ? v+t*dy:u+t*dx
+                    guard (0...1).contains(t),center>=16,center<Double(limit-16),
+                          Double(sign)*(Double(nearest)-center) >= -12,
+                          Double(sign)*(Double(far)-center) >= 4 else {ok=false;break}
+                    let n=Int(center.rounded()),i=horizontal ? n*w+a:a*w+n
+                    var sum=0,matched=false
+                    for offset in -12...4 {
+                        let j=i+sign*stride*offset
+                        let delta=channelChange(j,from:base)
+                        if delta>36 {ok=false;break}
+                        sum+=delta
+                        let before=gradient(old,j),after=gradient(now,j)
+                        if abs(before.0)+abs(before.1)>=140 {
+                            guard matches(before,after) || nearby(before,now,j) else {ok=false;break}
+                            matched=true
+                        }
+                        if abs(after.0)+abs(after.1)>=140 && !matches(after,before) && !nearby(after,old,j) {
+                            ok=false;break
+                        }
+                    }
+                    if !ok || !matched || sum>18*17 {ok=false;break}
+                }
+                if ok {return true}
+            }
+            return false
+        }
+        guard remote.count<=256,remote.allSatisfy({perimeter.exterior($0) && separatedByRim($0)}) else {
+            result.reason="rim";return result
+        }
+        result.exteriorCandidates=remote.count
+        // Check for a displaced contour away from the color candidates
+        // before relying on an appearance explanation. Count runs, not
+        // isolated noisy pixels at a high-contrast stone edge.
+        func displacedContour()->Bool {
+            for k in tiles.indices where tiles[k].missing+tiles[k].added>0 {
+                let x=k%columns*16,y=k/columns*16
+                for row in y..<min(y+16,height) {
+                    for col in rows[row].clamped(to:x..<x+16) {
+                        let i=row*w+col
+                        if channelChange(i,from:base)<=64 {continue}
+                        for (step,dy) in [(1,0),(0,1),(1,1),(-1,1)] {
+                            var run=1
+                            for side in [-1,1] {
+                                for n in 1...5 {
+                                    let r=row+side*n*dy,c=col+side*n*step
+                                    guard rows.indices.contains(r),rows[r].contains(c),
+                                          channelChange(r*w+c,from:base)>64 else {break}
+                                    run+=1
+                                }
+                            }
+                            if run>=6 {return true}
+                        }
+                    }
+                }
+            }
+            return false
+        }
         if checkColor {
             var disputed=Set<Int>()
             for k in review {
@@ -107,16 +181,26 @@ extension StationaryPixels {
                 // Preserve the original edge search, polarity, spatial
                 // coverage and every subsequent whole-board check. Do not
                 // borrow detail from another tile or across the wood rim.
-                guard disputed.allSatisfy({ k in
+                guard disputed.count<=16 else {result.reason="color";return result}
+                let local=disputed.filter { k in
+                    let t=tiles[k]
+                    let retained=t.old>=40 && t.new>=40 && t.missing*10<=t.old && t.added*10<=t.new
+                    let complete=t.old>=16 && t.new>=16 && t.missing==0 && t.added==0
+                    if (retained || complete) &&
+                       sharedBrightness(k,from:base,rows:rows) {result.variationTiles+=1;return false}
+                    if separatedByRim(k) {result.exteriorCandidates+=1;return false}
+                    return true
+                }
+                guard local.allSatisfy({ k in
                     let t=tiles[k],x=k%columns*16,y=k/columns*16
                     return t.old>=40 && t.new>=40 && t.missing*10<=t.old && t.added*10<=t.new &&
                         y>0 && y+16<height && (y-1...y+16).allSatisfy {
                             rows[$0].contains(x-1) && rows[$0].contains(x+16)
                         }
-                }),consistentEdgeShift(from:base,tiles:disputed) else {
+                }),local.isEmpty || consistentEdgeShift(from:base,tiles:local) else {
                     result.reason="color";return result
                 }
-                result.shiftedTiles=disputed.count
+                result.shiftedTiles=local.count
             }
         }
         // A highlight can supply most of a window's gradients. Recheck
@@ -297,12 +381,15 @@ extension StationaryPixels {
         else if result.reference<40 || !review.subtracting(supported).allSatisfy({ k in
             if intactRim(k) {result.rimSpans+=1;return true}
             if interiorSupport(k) {return true}
-            guard interiorSupport(k,paired:true) else {return false}
+            guard interiorSupport(k,paired:true) || separatedByRim(k) else {return false}
             result.exteriorCandidates+=1
             return true
         }) {result.reason="sparse"}
+        else if (result.variationTiles>0 || result.exteriorCandidates>0) && displacedContour() {result.reason="contour"}
+        else if result.variationTiles>0 {result.reason="variation_review"}
         else if result.exteriorCandidates>0 {result.reason="exterior_review"}
         else {result.reason="visible"}
         return result
     }
+
 }

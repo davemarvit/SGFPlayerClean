@@ -479,7 +479,7 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
         var boardPeak:Double?
         // Collect every moderate candidate before deciding. Resolving a
         // shadow in one window must never bypass a later independent veto.
-        var review=Set<Int>(),candidate:Window?
+        var review=Set<Int>(),remote=Set<Int>(),candidate:Window?
         if peak>18*64 {
             for i in sums.indices where i%columns>0 && i>=columns {
                 let small=sums[i]+sums[i-1]+sums[i-columns]+sums[i-columns-1]
@@ -498,8 +498,21 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
                     if area>18*64*16 {
                         if footprint?.touches(i,side:4) != false {
                             let window=Window(i,4,area)
-                            guard let perimeter,footprint != nil,!changed,area<=24*64*16 else {
+                            guard let perimeter,footprint != nil,!changed else {
                                 veto=window;changed=true;break
+                            }
+                            // The acquisition footprint extends past the wood. Large
+                            // changes there still require a visible rim and current
+                            // independent hand clearance. Never average a mixed
+                            // window into the table or skip a later board veto.
+                            if area>24*64*16 {
+                                guard area<=36*64*16,(0..<16).allSatisfy({ n in
+                                    perimeter.exterior(i-n/4*columns-n%4)
+                                }) else {veto=window;changed=true;break}
+                                for n in 0..<16 {remote.insert(i-n/4*columns-n%4)}
+                                if remote.count>256 {veto=window;changed=true;break}
+                                if candidate==nil {candidate=window}
+                                continue
                             }
                             var boardMax=0,allMax=0
                             for row in 0..<4 {for col in 0..<4 {
@@ -549,7 +562,7 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
             // Judge moderate color variation and structure on the
             // same guarded board. A large affected area still vetoes.
             if review.count<=256 {
-                edges=boardEdges(from:base,perimeter:perimeter,review:review,checkColor:moderate)
+                edges=boardEdges(from:base,perimeter:perimeter,review:review,checkColor:moderate,remote:remote)
             } else {edges=BoardEdges(reason:"color")}
             if edges?.clear != true {veto=candidate;changed=true}
         }
@@ -782,5 +795,62 @@ extension StationaryPixels {
         }
         result.reason="visible"
         return result
+    }
+}
+
+extension StationaryPixels {
+    func channelChange(_ i:Int,from base:StationaryPixels)->Int {
+        var delta=0
+        for c in 0..<3 {delta=max(delta,abs(Int(bytes[4*i+c])-Int(base.bytes[4*i+c])))}
+        return delta
+    }
+    // Predict the common brightness offset from a four-pixel ring, never
+    // from the disputed tile. All four sides must support the same shift.
+    // Compare raw hue, detail and clipping before crediting any reduction.
+    func sharedBrightness(_ k:Int,from base:StationaryPixels,rows:[Range<Int>])->Bool {
+        guard rows.count==height,(0..<8040).contains(k) else {return false}
+        let x=k%120*16,y=k/120*16
+        guard x>=4,y>=4,x+20<=width,y+20<=height else {return false}
+        var ring=[[Int]](repeating:[],count:4)
+        for j in y-4..<y+20 {
+            guard rows[j].contains(x-4),rows[j].contains(x+19) else {return false}
+            for i in x-4..<x+20 {
+                let side=j<y ? 0:j>=y+16 ? 1:i<x ? 2:i>=x+16 ? 3:4
+                if side==4 {continue}
+                let q=(j*width+i)*4
+                let d=(0..<3).reduce(0) {$0+Int(bytes[q+$1])-Int(base.bytes[q+$1])}
+                ring[side].append(d/3)
+            }
+        }
+        let samples=ring.flatMap{$0}.sorted()
+        let shift=samples[samples.count/2]
+        guard (8...24).contains(abs(shift)),ring.allSatisfy({ side in
+            side.filter{abs($0-shift)<=12}.count*4>=side.count*3
+        }) else {return false}
+        var total=0,residual=0,chroma=0,tails=0,extreme=0
+        var blocks=[Int](repeating:0,count:16)
+        for j in 0..<16 {for i in 0..<16 {
+            let q=((y+j)*width+x+i)*4
+            let b=Int(bytes[q])-Int(base.bytes[q]),g=Int(bytes[q+1])-Int(base.bytes[q+1])
+            let r=Int(bytes[q+2])-Int(base.bytes[q+2])
+            let raw=max(abs(b),abs(g),abs(r)),spread=max(b,g,r)-min(b,g,r)
+            let error=max(abs(b-shift),abs(g-shift),abs(r-shift))
+            // Allow at most two extreme samples per tile. Adjacent
+            // samples across tile boundaries count too. Retain the
+            // original channel spread and corrected residual limits.
+            if raw>64 {
+                extreme+=1
+                guard extreme<=2,spread<=24 else {return false}
+                for dy in -1...1 {for dx in -1...1 where dx != 0 || dy != 0 {
+                    if channelChange(q/4+dy*width+dx,from:base)>64 {return false}
+                }}
+            }
+            guard spread<=36,error<=52,
+                (0..<3).allSatisfy({bytes[q+$0]>0 && bytes[q+$0]<255}) else {return false}
+            if raw>52 {tails+=1}
+            total+=raw;residual+=error;chroma+=spread;blocks[j/4*4+i/4]+=error
+        }}
+        return total<=36*256 && tails<=8 && chroma<=16*256 && residual<=16*256 &&
+            residual*4<=3*total && blocks.allSatisfy{$0<=28*16}
     }
 }
