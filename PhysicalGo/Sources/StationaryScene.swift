@@ -14,6 +14,9 @@ struct StationaryScene {
         let reason:String
         var stable:Bool {reason=="stationary_scene"}
         var directScore:StationaryPixels.Difference?
+        // Geometry may be sound even if the appearance comparison failed.
+        // Only the direct path can supply a bounded exterior explanation.
+        var reviewAppearance:Bool {reason=="scene_change" && directScore != nil}
         var traceMetrics:[String:Double] {
             var result:[String:Double]=["peak":peak,"mean":mean,"maximumPixels":rim?.maximumPixels ?? -1,
                 "residualCells":rim?.residualCells ?? -1,"sides":Double(rim?.sides ?? 0)]

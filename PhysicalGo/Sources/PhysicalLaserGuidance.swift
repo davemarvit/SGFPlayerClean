@@ -152,7 +152,7 @@ import CoreGraphics
         control.receiveSafety(frame:frame,hand:evidence.handObstructed,
             valid:evidence.brokerCalibration != nil && !evidence.exposureFailure && !alignmentNeedsRecovery &&
                 evidence.lightingBlocked == false && !evidence.possibleBoardShift,
-            context:context,vision:evidence.visionRecovery)
+            context:context,vision:alignmentNeedsRecovery ? .unavailable:evidence.visionRecovery)
     }
 
     nonisolated func receiveSupplementalSafety(_ image:CGImage,ticket:PhysicalLaserFrameBroker.WorkerTicket,

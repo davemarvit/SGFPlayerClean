@@ -6,6 +6,7 @@ extension StationaryPixels {
     struct BoardEdges {
         var reference=0, lost=0, added=0, maxLoss=0, maxAddition=0
         var shiftedTiles=0, alignedRimWindows=0, contrastWindows=0, rimSpans=0
+        var exteriorCandidates=0
         var reason="geometry"
         var clear:Bool { reason=="visible" }
     }
@@ -226,11 +227,11 @@ extension StationaryPixels {
         // guard. Keep a pixel of separation for the gradient kernel.
         // Require a quiet path straight in to matching detail on EVERY
         // scanline. Never look along the rim or across a corner.
-        func interiorSupport(_ k:Int)->Bool {
+        func interiorSupport(_ k:Int,paired:Bool=false)->Bool {
             guard (0..<8040).contains(k) else {return false}
             let x=k%columns*16,y=k/columns*16
             let grazesGuard=(y..<y+16).contains(where:{rows[$0].overlaps(x..<x+16)})
-            if grazesGuard {
+            if grazesGuard || paired {
                 let outside=(0..<4).contains { edge in
                     let (u,v)=corners[edge],end=corners[(edge+1)%4]
                     let dx=end.0-u,dy=end.1-v
@@ -263,11 +264,22 @@ extension StationaryPixels {
                         // The first exterior gradient still samples
                         // the changed table pixel. Keep the quiet pixel
                         // check and every original strong contour.
-                        let tableNeighbor=grazesGuard && n==1
+                        let tableNeighbor=grazesGuard && n==1 && !paired
                         if abs(a.0)+abs(a.1)>=140 || (!tableNeighbor && abs(b.0)+abs(b.1)>=140) {
                             // Don't skip a displaced or obscured contour to
                             // find a more distant match behind it.
-                            if n-gap>=12,matches(a,b),matches(b,a) {
+                            // For an exterior-only dispute, require the first
+                            // strong edge on each line in BOTH views. Check each
+                            // strong gradient in the whole band, in both directions.
+                            if paired {
+                                guard n-gap>=12 else {return false}
+                                func retained(_ g:(Int,Int),_ v:[Int16])->Bool {
+                                    abs(g.0)+abs(g.1)<140 || matches(g,gradient(v,i)) ||
+                                        matches(g,gradient(v,i-direction)) || matches(g,gradient(v,i+direction))
+                                }
+                                guard retained(a,now),retained(b,old) else {return false}
+                                if matches(a,b),matches(b,a) {found=true;count+=1}
+                            } else if n-gap>=12,matches(a,b),matches(b,a) {
                                 found=true
                                 count+=1
                             } else if !found {return false}
@@ -284,8 +296,12 @@ extension StationaryPixels {
         else if addition {result.reason="new_contour"}
         else if result.reference<40 || !review.subtracting(supported).allSatisfy({ k in
             if intactRim(k) {result.rimSpans+=1;return true}
-            return interiorSupport(k)
+            if interiorSupport(k) {return true}
+            guard interiorSupport(k,paired:true) else {return false}
+            result.exteriorCandidates+=1
+            return true
         }) {result.reason="sparse"}
+        else if result.exteriorCandidates>0 {result.reason="exterior_review"}
         else {result.reason="visible"}
         return result
     }

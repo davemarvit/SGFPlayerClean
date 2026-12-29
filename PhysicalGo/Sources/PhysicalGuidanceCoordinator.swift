@@ -167,7 +167,7 @@ final class PhysicalGuidanceCoordinator {
         let priorEpoch=streamEpoch
         let sessionWasAbsent=playSession == nil
         self.input=input;effects=[];dirty=false;transitionSerial &+= 1
-        timeoutAtPoint=nil
+        timeoutAtPoint=nil;appearanceAtPoint=nil
         let previousSequence=sequence
         if streamEpoch != input.streamEpoch {
             streamEpoch=input.streamEpoch;currentFrame=nil;cameraAt=nil;cameraHand=nil;clearAt=nil;targetEmptyAt=nil
@@ -812,7 +812,8 @@ final class PhysicalGuidanceCoordinator {
     }
     // Admission lasts for exactly one reducer event. A retained timeout
     // then belongs to one point and its one dark standby revision.
-    private var timeoutAtPoint:Int?
+    private var timeoutAtPoint:Int?,appearanceAtPoint:Int?
+    private var needsAppearancePair=false
     private var visionReturn:(point:Int,standby:Int?)?
     private var visionClearIDs=Set<UInt64>()
     private var expiredLightRecovery:(point:Int,standby:Int?)?
@@ -1160,8 +1161,12 @@ final class PhysicalGuidanceCoordinator {
             requestReconcile()
             return
         }
-        let trusted=primary && valid && context==cameraContext && frame.arrivedAtUptime<=clockNow &&
+        let freshPrimary=primary && context==cameraContext && frame.arrivedAtUptime<=clockNow &&
             frame.freshPresentation(now:clockNow,wall:clockWall)
+        let trusted=freshPrimary && valid
+        if freshPrimary,!valid,vision == .appearance,hand==nil,localCueEligible,
+           !currentFrameFencedByLateHazard,interruptedPlacementRevision==sequence,
+           withheldPointRevision != sequence {appearanceAtPoint=sequence}
         let waiting=trusted && hand==nil && (vision == .timeout || vision == .buildingReference)
         if waiting,vision == .timeout,localCueEligible,!currentFrameFencedByLateHazard,
            interruptedPlacementRevision==sequence,withheldPointRevision != sequence {
@@ -1302,9 +1307,9 @@ final class PhysicalGuidanceCoordinator {
         if suppressed && reason=="stone_seen_at_target" {return}
         if transientRecovery.isPending {
             let now=transientRecovery.isRetainedCameraPending ? clockNow:now
-            // One qualified vacancy only after a timed interruption of an
-            // already indicated target. An earlier clear frame, a hand,
-            // uncertain vacancy or a replacement scope cannot take this path.
+            // Appearance disputes require two distinct post-dark Vision
+            // views plus positive vacancy on the second. The existing
+            // timed and pose-only paths require a single paired vacancy.
             if verifiedVacancy,enabled,let origin=expiredLightRecovery ?? visionReturn,
                origin.standby==sequence,origin.point==interruptedPlacementRevision,
                reason==Recovery.Cause.camera.rawValue,cueReturnNeedsVacancy,
@@ -1318,8 +1323,14 @@ final class PhysicalGuidanceCoordinator {
                (0..<CameraFrameTimestamp.safetyMaximumAge).contains(clockWall-frame.capturedAtUnix),
                (timed ? timedFrame(capturedAt,now:now,wall:clockWall,driver:d)==frame :
                   acceptsObservation(capturedAt:capturedAt,now:now,requireDarkEvidence:true)) {
+                let requirePair=visionReturn != nil && needsAppearancePair
+                let previous=clearSafetyFrames.last(where:{$0.frameID<frame.frameID})
                 let effect=transientRecovery.recoverSingleObservation(scope:recoveryScope,target:point,
-                    receipt:receipt,capturedAt:capturedAt,now:now)
+                    receipt:receipt,capturedAt:capturedAt,now:now,
+                    requirePair:requirePair,priorVision:previous.flatMap {
+                        visionClearIDs.contains($0.frameID) && $0.freshPresentation(now:now,wall:clockWall) &&
+                            $0.capturedAtUnix<frame.capturedAtUnix ? $0.capturedAtUptime:nil
+                    })
                 if case .recovered=effect {
                     finishTransientRecovery(effect)
                     targetEmptyAt=capturedAt;requestReconcile();return
@@ -1802,11 +1813,15 @@ final class PhysicalGuidanceCoordinator {
             observeThermalRejection:input.tracing ? {thermalRejection=$0}:nil)
         traceCameraRecoveryAdmission(d,wall:wall,trigger:"native",retainWarm:retainWarm,thermalRejection:thermalRejection,
                                      preconditionRejection:eligiblePose ? "standby_precondition":"invalid_held_pose")
-        let visionOnly=retainWarm && lostStationaryCue && timeoutAtPoint==sequence &&
+        let visionOnly=retainWarm && lostStationaryCue && (timeoutAtPoint==sequence || appearanceAtPoint==sequence) &&
             d.sequence==sequence && d.setupId==interruptedPlacement?.setup && cameraHand==nil
         let source=sequence
         enterTransientRecovery(cause:.camera,setup:d.setupId,now:now,retainWarm:retainWarm,visionOnly:visionOnly)
-        if visionOnly {visionReturn=(source,nil)}
+        if visionOnly {
+            visionReturn=(source,nil)
+            needsAppearancePair=appearanceAtPoint==source
+            if needsAppearancePair {recoveryTrace?.route="appearance"}
+        }
     }
     private func canRetainCameraHold(_ d:DriverStatus,wall:Double,allowKnownHand:Bool=false,
                                     observeThermalRejection:((ThermalStatus.Rejection?) -> Void)?)->Bool {

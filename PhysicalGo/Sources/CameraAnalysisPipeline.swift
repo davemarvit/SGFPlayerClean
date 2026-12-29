@@ -98,7 +98,7 @@ final class CameraAnalysisPipeline {
             }
         }
     }
-    enum VisionRecovery {case unavailable, timeout, buildingReference, clear}
+    enum VisionRecovery {case unavailable, timeout, appearance, buildingReference, clear}
     struct CameraSafety {
         let aligned:BoardCalibration?
         let handObstructed:Bool?
@@ -124,10 +124,15 @@ final class CameraAnalysisPipeline {
                 lightweightHeartbeat && heartbeatDetail=="stationary_scene"
         }
         var buildingReference=false
-        // Only a typed stationary timeout may start a fast return. Waiting
-        // for a baseline or a pose is never evidence of hand withdrawal.
+        // An unresolved appearance never clears a cue. After darkness it
+        // can request two new views if all independent checks succeeded.
+        var appearanceOnly=false
         var visionRecovery:VisionRecovery {
             if delayedOnly {return .timeout}
+            if appearanceOnly,usedDirectSamples,handObstructed==nil,detectedHands==0,
+               poseReliable==true,poseUnavailable==nil,analysisUnavailable==nil,
+               !exposureFailure,!possibleBoardShift,alignmentRejection=="unresolved_stationary_fit",
+               heartbeatDetail=="scene_change" {return .appearance}
             guard poseReliable==true,detectedHands==0,poseUnavailable==nil,analysisUnavailable==nil,
                   !exposureFailure,lightingBlocked==false,!possibleBoardShift,
                   brokerCalibration != nil,alignmentRejection==nil else {return .unavailable}
@@ -1213,6 +1218,7 @@ final class CameraAnalysisPipeline {
             return prior.recent(before:capture,now:ProcessInfo.processInfo.systemUptime,
                                 wall:PhysicalBridgeClock.now())
         }
+        var appearance:StationaryScene.Reading?
         func stableScene(_ samples:BoardPatchSource,_ aligned:BoardCalibration,
                          _ reference:GrayFrame,_ referenceCalibration:BoardCalibration)->Bool {
             if let inspection {
@@ -1228,7 +1234,7 @@ final class CameraAnalysisPipeline {
                 // diagnostics, lighting and outline work consume the join
                 // reserve. Lighting, outline and the independent deadline
                 // for publishing a clear verdict still apply.
-                if verdict.stable,supplementalDeadline != nil,let early {
+                if verdict.stable || verdict.reviewAppearance,supplementalDeadline != nil,let early {
                     completedPose=early.completed(input,aligned:aligned,scope:scope,validBefore:end)
                 }
                 heartbeatDetail=verdict.reason
@@ -1248,11 +1254,14 @@ final class CameraAnalysisPipeline {
                             uniquingKeysWith:{$1}),
                         metrics:verdict.traceMetrics)
                 }
-                guard verdict.stable else {
+                if !verdict.stable {
                     if let capture,let direct,let boundary=input.perimeter.boundary {
                         fixed.recordIncident(verdict,direct,capture:capture,boundary:boundary)
                     }
-                    return false
+                    // Keep the hand assessment independent of appearance.
+                    // A dispute cannot admit this exposure on its own.
+                    guard safetyOnly,verdict.reviewAppearance,fixed.sequence != nil else {return false}
+                    appearance=verdict
                 }
                 guard BoardDetector.stableReferenceLight(frame:samples,reference:reference,
                     calibration:aligned,referenceCalibration:referenceCalibration) else {
@@ -1538,18 +1547,34 @@ final class CameraAnalysisPipeline {
         // Publish this frame's required safety results before presentation.
         // Game recognition keeps its own Main-approved tracking snapshot.
         let expiredRecheck=recheckedPreviousClearCapture.map { !withinTextureRecheckBudget($0) } == true
-        if !expiredRecheck {history?(handTracking,movement)}
+        var unresolvedAppearance=false,appearanceOnly=false
+        if let appearance {
+            unresolvedAppearance=true
+            if heartbeat,!expiredRecheck,!possibleBoardShift,poseUnavailable==nil,
+               lightingBlocked==false,let direct,let scene=inspection?.scene,
+               let boundary=input.perimeter.boundary,let edges=appearance.directScore?.edges,
+               edges.reason=="exterior_review" || edges.reason=="sparse",
+               handOutline?.buildingReference != true,!input.handTracking.departureReview.pending,
+               handPose?.reliable==true,handPose?.hands.isEmpty==true,handOutline?.obstructed==false,
+               let entry=scene.entryEvidence(direct,boundary:boundary),entry.clear,intactStrip() {
+                unresolvedAppearance = edges.reason != "exterior_review"
+                appearanceOnly = unresolvedAppearance && supplementalDeadline==nil && edges.reference>=40
+            }
+            heartbeatDetail=unresolvedAppearance ? "scene_change":"exterior_verified"
+        }
+        if !expiredRecheck && (!unresolvedAppearance || handObstructed==true) {history?(handTracking,movement)}
         let isolated=stationaryAnchorCheck?.isolated==true
         // A reduced landmark count is geometry evidence only. A positive
         // hand still vetoes immediately and an unavailable pose stays unknown.
         let lostContinuity=isolated && (!heartbeat || !recentStrongCheck() ||
             handPose?.reliable != true || handObstructed != false || possibleBoardShift)
-        if refuseFit || expiredRecheck || lostContinuity {
+        if refuseFit || expiredRecheck || lostContinuity || unresolvedAppearance {
             if expiredRecheck {heartbeatDetail="outline_texture_recheck_expired"}
             safety?(.init(aligned:nil,handObstructed:handObstructed==true ? true:nil,
                 exposureFailure:exposureFailure,lightingBlocked:nil,alignmentRejection:"unresolved_stationary_fit",
                 possibleBoardShift:possibleBoardShift,heartbeatDetail:heartbeatDetail,
-                poseUnavailable:poseUnavailable,handReason:inspection==nil ? "Unresolved stationary landmarks":"Stationary scene withheld: "+heartbeatDetail,
+                poseUnavailable:poseUnavailable,appearanceOnly:appearanceOnly && !lostContinuity,handReason:inspection==nil ? "Unresolved stationary landmarks":"Stationary scene withheld: "+heartbeatDetail,
+                detectedHands:handPose?.hands.count,poseReliable:handPose?.reliable,
                 usedDirectSamples:direct != nil))
         } else {
             safety?(.init(aligned:aligned,handObstructed:handObstructed,
@@ -1570,15 +1595,15 @@ final class CameraAnalysisPipeline {
         timing?.mark("safetyDispatch");timing?.finish()
         // A pending safety job does no presentation work.
         if safetyOnly {
-            var output=Output(handPose:handPose,handObstructed:handObstructed,handOutline:handOutline,
-                handTracking:handTracking,frame:frame,exposureFailure:exposureFailure,
+            var output=Output(handPose:handPose,handObstructed:unresolvedAppearance && handObstructed != true ? nil:handObstructed,handOutline:handOutline,
+                handTracking:unresolvedAppearance && handObstructed != true ? input.handTracking:handTracking,frame:frame,exposureFailure:exposureFailure,
                 alignmentReport:alignmentReport,aligned:aligned,result:result,trackedObservation:trackedObservation,
                 trackingResult:trackingResult,stoneAspect:nil,applyAspect:false,geometry:nil,corrected:nil,
                 emptyLighting:emptyLighting,rawResult:rawResult,preparedReferenceBytes:reference?.preparedPatchBytes ?? 0)
             output.safetyMovementDetected=input.checkAlignment && movementHazard
             output.printedGridChecked=printedGridChecked;output.printedGridReady=printedGrid != nil
             var anchorCheck:AnchorHistory?
-            if heartbeat,!lostContinuity,!expiredRecheck,handObstructed==false,lightingBlocked==false,
+            if heartbeat,!unresolvedAppearance,!lostContinuity,!expiredRecheck,handObstructed==false,lightingBlocked==false,
                !possibleBoardShift,(input.printedGridCheck != .required || printedGrid != nil),
                let check=stationaryAnchorCheck {
                 var fixed:StationaryScene?

@@ -267,6 +267,43 @@ import Foundation
             clear.detectedHands=0;clear.poseReliable=false
             check(clear.visionRecovery == .unavailable,"An unreliable pose is insufficient")
         }
+        // A sparse appearance dispute with independent clear hand evidence
+        // still goes dark. Reacquire only on the same retained placement.
+        for mode in ["paired","generic","missingPose","lateVeto","hand","wrongSetup",
+                     "old","uncertain","duplicate","missingReceipt","invalid","reset"] {
+            let rig=try Rig(),point=rig.request!,c=rig.coordinator
+            rig.tracing=true
+            rig.exposure(90)
+            try rig.verifiedCue()
+            rig.now+=0.09
+            rig.exposure(91,hand:nil,valid:false,vision:mode=="generic" ? .unavailable:.appearance)
+            let dark=rig.wall,begin=rig.now,standby=rig.request!
+            check(standby.action=="standby" && !c.localCueEligible,"Dispute must revoke light")
+            rig.now=begin+0.41
+            func hold() throws {
+                var held=try rig.driver("holding",offSince:dark,watermark:91)
+                if mode=="missingReceipt" {held.darkEvidenceAfter=nil}
+                if mode=="wrongSetup" {held.setupId="changed"}
+                rig.status=held;rig.send(.tick)
+            }
+            try hold()
+            let first=rig.exposure(92,hand:mode=="hand",valid:mode != "invalid",
+                                   vision:mode=="missingPose" ? .unavailable:.clear)
+            rig.send(.verify(.empty,capturedAt:first,now:rig.now))
+            check(rig.request.action != "point","One exposure cannot resolve an appearance dispute")
+            rig.now+=mode=="old" ? 0.27:0.09
+            try hold()
+            if mode=="lateVeto" {c.withholdTimedRecovery(point:point.sequence,epoch:c.streamEpoch,context:rig.context)}
+            if mode=="reset" {rig.send(.resetHandEvidence)}
+            let next=mode=="duplicate" ? first:rig.exposure(93,vision:.clear)
+            rig.send(.verify(mode=="uncertain" ? .move:.empty,capturedAt:next,now:rig.now))
+            check((rig.request.action=="point")==((mode=="paired")),"Paired retained return: "+mode)
+            if mode=="paired" {
+                check(rig.request.target==point.target && rig.request.sequence>standby.sequence &&
+                      !c.localCueEligible,"Fresh optical confirmation still required")
+                print("Paired retained return eligible after",rig.now-begin,"s in virtual time")
+            }
+        }
         // C18 trace 145592–145606. Recreate the missing positive vacancy
         // explicitly. No image or vacancy is inferred from a pose result.
         for scenario in ["first","overtaken","noVision","generic","hand","lateHand","badView","rebuilding",

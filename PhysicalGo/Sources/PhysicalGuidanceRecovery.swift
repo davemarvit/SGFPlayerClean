@@ -106,11 +106,11 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
     var isPending:Bool {pending != nil}
     var isRetainedCameraPending:Bool {pending?.retainsWarmHold == true}
 
-    // The coordinator binds a host expiry or temporary Vision timeout to the interrupted
+    // The coordinator binds a host expiry, scene dispute or Vision timeout to the interrupted
     // placement. A fresh paired vacancy may finish this recovery alone.
     // All other recovery causes continue through the unchanged verifier.
     mutating func recoverSingleObservation(scope:Scope,target:Target,receipt:Receipt,
-                                     capturedAt:Double,now:Double)->Effect {
+                                     capturedAt:Double,now:Double,requirePair:Bool=false,priorVision:Double?=nil)->Effect {
         guard let p=pending,p.retainsWarmHold,p.cause == .camera,p.lastPositiveHandAt==nil,
               p.operation.target==target,p.scope==scope,p.scope.schema==2,
               receipt.retainedHold,receipt.scope==scope,receipt.setup==p.setup,
@@ -119,6 +119,13 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
               now<p.deadline,capturedAt>p.began,
               (0..<CameraFrameTimestamp.safetyMaximumAge).contains(now-capturedAt),
               p.darkFrames.contains(where:{abs($0-capturedAt)<0.000001}) else {return .none}
+        if requirePair {
+            // Both must belong to the same uninterrupted, ordinary dark
+            // streak. A timed frame or a duplicate cannot add a witness.
+            guard p.count>=2,p.last==capturedAt,p.darkFrames.count>=2,
+                  let prior=p.darkFrames.dropLast().last,prior==priorVision,prior<capturedAt,
+                  (0..<CameraFrameTimestamp.safetyMaximumAge).contains(now-prior) else {return .none}
+        }
         pending=nil
         return .recovered(at:capturedAt,cause:.camera)
     }
