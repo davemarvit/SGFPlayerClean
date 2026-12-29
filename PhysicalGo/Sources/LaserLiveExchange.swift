@@ -187,7 +187,11 @@ final class LaserLiveExchange: @unchecked Sendable {
         defer { if !owned { _ = Darwin.close(descriptor) } }
         var sendBytes = Int32(maximumPacketBytes)
         // Darwin includes the source address in the receive-buffer charge.
-        var receiveBytes = Int32(maximumPacketBytes + MemoryLayout<sockaddr_un>.size + 1)
+        // A renewal and the periodic publisher can arrive before the queue runs.
+        // Match the host's bounded burst capacity for datagrams only. The
+        // packet limit, original timestamps and latest-status drain stay fixed.
+        let packets = stream ? 1 : 8
+        var receiveBytes = Int32(packets * (maximumPacketBytes + MemoryLayout<sockaddr_un>.size + 1))
         let optionSize = socklen_t(MemoryLayout<Int32>.size)
         guard Darwin.fcntl(descriptor, F_SETFD, FD_CLOEXEC) != -1,
               Darwin.fcntl(descriptor, F_SETFL, O_NONBLOCK) != -1,

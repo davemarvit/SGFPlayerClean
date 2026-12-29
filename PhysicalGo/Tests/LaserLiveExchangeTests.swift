@@ -15,7 +15,13 @@ import Foundation
         let host = try Peer(path: hostPath, mode: 0o644)
         let foreign = try Peer(path: directory.appendingPathComponent("foreign.sock").path, mode: 0o600)
         let hints=DispatchSemaphore(value:0)
-        let live = try require(LaserLiveExchange(directory: directory,recoveryHint:{hints.signal()}), "valid endpoint path")
+        // Hold this fixture's status queue while the host renews in a burst.
+        let drain = DispatchSemaphore(value: 0)
+        defer { drain.signal() }
+        let live = try require(LaserLiveExchange(directory: directory, recoveryHint: {
+            hints.signal()
+            _ = drain.wait(timeout: .now()+2)
+        }), "valid endpoint path")
         try awaitCondition("private native socket appeared") { pathInfo(nativePath)?.st_mode == S_IFSOCK | 0o600 }
 
         let status = Data(#"{ "updatedAtUnix" : 1796460222.136810, "sequence" : 15 }"#.utf8)
@@ -48,6 +54,16 @@ import Foundation
         try check(host.send(recoveryPacket,to:nativePath),"trusted dark hint")
         try check(hints.wait(timeout:.now()+2) == .success,"Dark status reaches the wake source")
         try check(received(live.latestStatus,bytes:Data(#"{"state":"holding"}"#.utf8)),"Hint follows latest snapshot")
+        var newest = Data()
+        for sequence in 1...8 {
+            let header = Data("PG1\nstatus\n".utf8)
+            var payload = Data("{\"sequence\":\(sequence)}".utf8)
+            payload.append(Data(repeating: 0x20, count: LaserLiveExchange.maximumPacketBytes - header.count - payload.count))
+            try check(host.send(header + payload, to: nativePath), "queued full status \(sequence)")
+            newest = payload
+        }
+        drain.signal()
+        try awaitCondition("burst exposes newest exact status") { received(live.latestStatus, bytes: newest) }
         try check(host.send(statusPacket,to:nativePath),"normal status resumes")
         try awaitCondition("current status restored") { received(live.latestStatus,bytes:status) }
 
