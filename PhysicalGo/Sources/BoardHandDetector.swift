@@ -33,19 +33,19 @@ enum BoardHandDetector {
         }
     }
 
-    // Use the same explicit main stage for stream warmup and every
-    // exposure. Multiple concurrent default-stage jobs have stalled
-    // together despite immediate dispatch. Keep Vision's normal device
-    // selection on hardware without a supported GPU. Never retry a
-    // failed inference as a clear result or extend the caller's deadline.
+    // On supported Macs select the CPU main stage before issuing the
+    // single Vision request. The GPU selection can still wait on a shared
+    // Neural Engine lock. Warmup and live processing use the same route.
+    // Never race two verdicts or retry a failed or late observation.
     static func request()->VNDetectHumanHandPoseRequest {
         let value=VNDetectHumanHandPoseRequest()
         value.maximumHandCount=4
-        if let gpu=(try? value.supportedComputeStageDevices[.main])?.first(where:{
-            if case .gpu = $0 {return true}
-            return false
-        }) {
-            value.setComputeDevice(gpu,for:.main)
+        if let devices=try? value.supportedComputeStageDevices[.main] {
+            if let cpu=devices.first(where:{ if case .cpu = $0 {return true};return false }) {
+                value.setComputeDevice(cpu,for:.main)
+            } else if let gpu=devices.first(where:{ if case .gpu = $0 {return true};return false }) {
+                value.setComputeDevice(gpu,for:.main)
+            }
         }
         return value
     }

@@ -11,14 +11,19 @@ import CoreML
         func check(_ ok:Bool,_ text:String) {checks+=1;if !ok {print("FAIL: \(text)")};precondition(ok,text)}
         let vision=BoardHandDetector.request()
         check(vision.maximumHandCount==4,"Preserve Vision hand capacity")
-        if try vision.supportedComputeStageDevices[.main]?.contains(where:{
-            if case .gpu = $0 {return true}
-            return false
-        })==true {
-            guard case .gpu? = vision.computeDevice(for:.main) else {
-                preconditionFailure("Supported GPU missing on the Vision main stage")
+        let devices=try vision.supportedComputeStageDevices[.main] ?? []
+        let second=BoardHandDetector.request()
+        check(vision !== second,"Every exposure needs a fresh Vision request")
+        for request in [vision,second] {
+            if devices.contains(where:{if case .cpu = $0 {return true};return false}) {
+                guard case .cpu? = request.computeDevice(for:.main) else {
+                    preconditionFailure("Supported CPU missing on the Vision main stage")
+                }
+            } else if devices.contains(where:{if case .gpu = $0 {return true};return false}) {
+                guard case .gpu? = request.computeDevice(for:.main) else {
+                    preconditionFailure("Preserve the GPU route where CPU is unavailable")
+                }
             }
-            check(vision !== BoardHandDetector.request(),"Every exposure needs a fresh Vision request")
         }
         let root=URL(fileURLWithPath:"PhysicalGo/Tests/Fixtures/A18HandOutline")
         let meta=try JSONDecoder().decode(Meta.self,from:Data(contentsOf:root.appendingPathComponent("sample.json")))

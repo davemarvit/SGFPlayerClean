@@ -10,6 +10,17 @@ things to verify after equipment moves. The current AUSDOM camera ID is
 Desktop screenshots are not board-camera evidence and require advance notice to
 Dave because confidential information may be visible.
 
+## Vision device selection
+
+BoardHandDetector selects the CPU main stage when available. The previous GPU
+selection still made Neural Engine requests and could stall alongside unrelated
+clients. Each exposure still uses one Vision request with the same four-hand
+capacity, joint cutoff, geometry and original absolute deadline. Warmup uses
+the same selection. If a device lacks CPU support the previous GPU preference
+applies. Failed or unavailable results leave hands unknown. Compare the full
+distribution of pose times and the number of timely verdicts under ordinary
+workloads. Check hand entry and withdrawal on recorded images and live play.
+
 ## Stationary camera delivery and supervision
 
 The supervisor needs a current native safety verdict. It does not need to
