@@ -173,6 +173,16 @@ import ImageIO
             func measured(_ p:StationaryPixels)->StationaryPixels.Difference {
                 p.difference(unchanged,centers:region,footprint:footprint,perimeter:perimeter)
             }
+            // A localized replacement needs consistent changes in two
+            // channels across both axes, even across tile boundaries.
+            for (x,y,dx,dy) in [(504,474,6,12),(506,478,12,6),(514,490,6,12)] {
+                check(measured(patch(x:x,y:y,width:dx,height:dy,b:20,g:-20)).changed,
+                      "Consistent local chroma change")
+                check(!measured(patch(x:x,y:y,width:dx,height:dy,b:10,g:-10)).changed,
+                      "Small opposing shifts remain quiet")
+                check(!measured(patch(x:x,y:y,width:dx,height:dy,b:20,g:20,r:20)).changed,
+                      "Common brightness is separate from hue")
+            }
             // The bottom edge projects to y=882.5. The tile at 880
             // intersects the wood. The tile at 896 is outside the margin.
             let table=patch(x:512,y:896,width:64,height:48,b:26)

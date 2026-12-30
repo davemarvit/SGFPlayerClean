@@ -444,6 +444,44 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
         return nil
     }
 
+    // The mean of a whole tile can hide a thin strip of new material.
+    // Look for a coherent change of the SAME two channels across an
+    // entire 6 x 12 patch. A neutral brightness change cannot supply it.
+    // The long centerline must be on the board, so any
+    // side samples can extend at most two pixels beyond the rim. This test
+    // is independent of any simultaneous change beyond the board.
+    private func changedMaterial(_ base:StationaryPixels,_ k:Int,_ perimeter:Perimeter)->Bool {
+        let x=k%120*16+1,y=k/120*16+1
+        @inline(__always) func delta(_ i:Int,_ c:Int)->Int {
+            Int(bytes[i*4+c])-Int(base.bytes[i*4+c])
+        }
+        for row in stride(from:y,to:y+16,by:2) {
+            for col in stride(from:x,to:x+16,by:2) {
+                let start=row*width+col
+                let b=delta(start,0),g=delta(start,1),r=delta(start,2)
+                guard max(b,g,r)-min(b,g,r)>36 else {continue}
+                let high=b>=max(g,r) ? 0:(g>=r ? 1:2)
+                let low=b<=min(g,r) ? 0:(g<=r ? 1:2)
+                scan: for w in [3,6] {
+                    let h=18/w
+                    guard col+2*w<=width,row+2*h<=height else {continue}
+                    for j in 0..<h {for i in 0..<w {
+                        let index=start+2*(j*width+i)
+                        if delta(index,high)-delta(index,low)<=36 {continue scan}
+                    }}
+                    for end in [0,10] {
+                        let u=col+(w==3 ? 2:end),v=row+(w==3 ? end:2)
+                        let center=ImagePoint(x:Double(u)/1919,y:Double(v)/1079)
+                        guard let p=perimeter.grid.gridPoint(for:center),
+                              perimeter.boundary.contains(x:p.x,y:p.y) else {continue scan}
+                    }
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     // Read samples directly in each 16x16 tile across the whole view.
     // Check all color channels to retain changes of hue at the same brightness.
     func difference(_ base:StationaryPixels,centers:[Int],footprint:Footprint?=nil,perimeter:Perimeter?=nil)->Difference {
@@ -570,6 +608,13 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
                       perimeter.boundary.contains(x:point.x,y:point.y) else {continue}
                 if candidate==nil {candidate=Window(k,1,sums[k])}
                 review.insert(k)
+            }
+        }
+        if !changed,let perimeter,footprint != nil {
+            // Even a patch crossing a tile boundary contributes at least 19
+            // at the first sample. Do not assume it spans a full tile.
+            for k in centers where sums[k]>=19 && changedMaterial(base,k,perimeter) {
+                veto=Window(k,1,sums[k]);changed=true;break
             }
         }
         if !changed,candidate==nil,let perimeter,footprint != nil,

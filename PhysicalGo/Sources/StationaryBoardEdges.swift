@@ -382,12 +382,22 @@ extension StationaryPixels {
             }
             return false
         }
+        // A moderate color window can overlap the acquisition footprint
+        // without a single guarded board pixel in the disputed tile. Missing
+        // board texture there adds no evidence. Preserve every on-board
+        // check and require the independent current-frame exterior review.
+        // Strong changes in remote are still checked against a visible rim.
+        func backgroundOnly(_ k:Int)->Bool {
+            guard checkColor,tiles[k].old==0,tiles[k].new==0 else {return false}
+            let x=k%columns*16,y=k/columns*16
+            return (y..<y+16).allSatisfy { !rows[$0].overlaps(x..<x+16) }
+        }
         if loss {result.reason="loss"}
         else if addition {result.reason="new_contour"}
         else if result.reference<40 || !review.subtracting(supported).allSatisfy({ k in
             if intactRim(k) {result.rimSpans+=1;return true}
             if interiorSupport(k) {return true}
-            guard interiorSupport(k,paired:true) || separatedByRim(k) else {return false}
+            guard backgroundOnly(k) || interiorSupport(k,paired:true) || separatedByRim(k) else {return false}
             result.exteriorCandidates+=1
             return true
         }) {result.reason="sparse"}
