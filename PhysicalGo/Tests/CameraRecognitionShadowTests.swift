@@ -480,9 +480,25 @@ import ImageIO
         h.placement.nominate(.init(id:1,capturedAt:1.001),context:context,epoch:h.epoch)
         h.placement.drainForTesting()
         precondition(h.placement.scene(for:context,epoch:h.epoch)==nil)
-        h.placement.nominate(.init(id:1,capturedAt:1),context:context,epoch:h.epoch)
+        var attempts=0
+        let missing=StationaryScene.Request(scene:nil,pending:{attempts+=1;return nil})
+        missing.resolveForAnalysis()
+        let done=h.placement.nominate(.init(id:1,capturedAt:1),context:context,epoch:h.epoch)
+        let waiting=StationaryScene.Request(scene:nil,pending:{
+            precondition(done.wait(timeout:.now()+1) == .success)
+            attempts+=1
+            return h.placement.scene(for:context,epoch:h.epoch)
+        })
+        precondition(waiting.scene==nil && attempts==1)
+        waiting.resolveForAnalysis()
+        waiting.resolveForAnalysis()
+        missing.resolveForAnalysis()
         h.placement.drainForTesting()
         let fixed=h.placement.scene(for:context,epoch:h.epoch)!
+        precondition(waiting.scene?.frameID==fixed.frameID && missing.scene==nil && attempts==2)
+        let immutable=StationaryScene.Request(scene:fixed,pending:{preconditionFailure()})
+        immutable.resolveForAnalysis()
+        precondition(immutable.scene?.frameID==fixed.frameID)
         precondition(fixed.inspect(reference)?.stable==true && h.learned.isEmpty)
         precondition(fixed.inspect(smallShift)?.stable==true)
         for x in [-1.0,1.0] {

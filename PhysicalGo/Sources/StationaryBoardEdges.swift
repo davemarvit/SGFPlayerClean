@@ -8,7 +8,7 @@ extension StationaryPixels {
         var alignedRimWindows=0, contrastWindows=0, rimSpans=0
         var exteriorCandidates=0, variationTiles=0
         var connectedSpan=0.0,connectedPixels=0
-        var regionPixels=0, supportedBands=0
+        var regionPixels=0, supportedBands=0, marginReviews=0, unresolvedTile:Int?
         var reason="geometry"
         var clear:Bool { reason=="visible" }
     }
@@ -144,11 +144,12 @@ extension StationaryPixels {
             }
             return false
         }
-        guard remote.allSatisfy({perimeter.exterior($0) && separatedByRim($0)}) else {
-            result.reason="rim";return result
-        }
+        // An exterior change can identify where to inspect the wood. It
+        // cannot decide the result before loss and occlusion are measured.
+        guard review.union(remote).allSatisfy({ tiles.indices.contains($0) }),
+              remote.allSatisfy({ perimeter.exterior($0) }) else {return result}
+        let uncertainRim=remote.filter { !separatedByRim($0) }
         result.exteriorCandidates=remote.count
-        guard review.allSatisfy({tiles.indices.contains($0)}) else {return result}
         // A highlight can supply most of a window's gradients. Recheck
         // only the failing direction, on the same pixels. All unmatched
         // samples must fit in half a tile and at least 3/4 of the original
@@ -226,7 +227,7 @@ extension StationaryPixels {
         // Overlapping windows locate work. An addition majority is not a
         // second scene detector. All interior candidates must pass the
         // same connected-boundary and adjacent-region test below.
-        var candidates=review
+        var candidates=review.union(uncertainRim)
         var supported=Set<Int>(),loss=false,addition=false
         for k in tiles.indices {
             let t=tiles[k]
@@ -255,13 +256,6 @@ extension StationaryPixels {
                     }
                 }
             }
-        }
-        if checkContours, let change=connectedChange(from:base,grid:perimeter.grid,rows:rows,seeds:candidates) {
-            result.regionPixels=change.region
-            result.connectedSpan=change.span
-            result.connectedPixels=change.count
-            result.reason="contour"
-            return result
         }
         // A sliver of the board can contain a continuous rim but
         // fewer than 40 points in every overlapping window. Require a
@@ -362,13 +356,12 @@ extension StationaryPixels {
             let x=k%columns*16,y=k/columns*16
             return (y..<y+16).allSatisfy { !rows[$0].overlaps(x..<x+16) }
         }
-        // Judge the observable surface, not the texture density of
-        // the tile that started the search. At a side, require retained
-        // landmarks on BOTH flanks within one local grid pitch, on wood.
-        // Never cross a corner, borrow a remote match, or clear a missing
-        // line. The full independent rim fit, strip and entry still apply.
-        func retainedBand(_ k:Int)->Bool {
-            guard checkContours,tiles[k].missing==0 else {return false}
+        // A weak rim and a naturally sparse patch are coverage questions.
+        // Use the SAME fixed reference on both flanks and the inward strip
+        // of the disputed side. Do not infer visibility from a quiet tile,
+        // a different side, a single line, or global registration alone.
+        func supportedMargin(_ k:Int,exterior:Bool=false)->Bool {
+            guard checkContours, result.reference>=40 else {return false}
             let x=Double(k%columns*16)+7.5,y=Double(k/columns*16)+7.5
             for side in 0..<4 {
                 let a=corners[side],b=corners[(side+1)%4]
@@ -377,41 +370,90 @@ extension StationaryPixels {
                 let depth=(y-a.1)*u-(x-a.0)*v
                 let center=(x-a.0)*u+(y-a.1)*v
                 let pitch=min(64,Int(len/Double(perimeter.grid.size)))
-                guard abs(depth)<=12,center>=Double(pitch),center+Double(pitch)<len else {continue}
-                var left=0,right=0,total=0,loss=0
+                guard pitch>=20,depth >= -Double(pitch),depth<=12,center>=Double(pitch),
+                      center+Double(pitch)<len else {continue}
+                // Preserve the original flank proof only for a tile
+                // touching the rim with zero missing gradients. A disputed
+                // exterior or noisy tile also needs direct central support.
+                let exact = !exterior && abs(depth)<=12 && tiles[k].missing==0
+                var left=0,right=0,middle=0,total=0,lost=0,breach=0
+                var centralLines=0,obscuredLines=0
                 for t in -pitch...pitch {
-                    var retained=0
-                    for d in 3...pitch {
+                    var retained=false,broken=false,expected=false,obscured=false
+                    for d in (exact ? 3 : -2)...pitch {
                         let px=Int((a.0+(center+Double(t))*u-Double(d)*v).rounded())
                         let py=Int((a.1+(center+Double(t))*v+Double(d)*u).rounded())
-                        guard py>=2,py<height-2,rows[py].contains(px) else {continue}
-                        let i=py*w+px,g=gradient(old,i)
-                        guard abs(g.0)+abs(g.1)>=140 else {continue}
+                        guard py>=2,py<height-2,rows[py].contains(px) else {return false}
+                        let i=py*w+px,g=gradient(old,i),h=gradient(now,i)
+                        // A table tile can never seed an on-board component
+                        // by itself. Search the actual inward strip, including
+                        // its first grid line, before accepting local support.
+                        if abs(t)<=11 {candidates.insert(py/16*columns+px/16)}
+                        if !exact,abs(t)<=11,d<=12 {
+                            if abs(g.0)+abs(g.1)>=140 && !matches(g,h) && !nearby(g,now,i) {broken=true}
+                            if abs(h.0)+abs(h.1)>=140 && !matches(h,g) && !nearby(h,old,i) {broken=true}
+                            if d<=2 && newRimEdge(i,step:abs(u)>=abs(v) ? (u>0 ? -w:w):(v>0 ? 1:-1),from:base) {broken=true}
+                        }
+                        guard d>=3,abs(g.0)+abs(g.1)>=140 else {continue}
                         total+=1
-                        if matches(g,gradient(now,i)) || nearby(g,now,i) {retained+=1}
-                        else {loss+=1}
+                        expected=true
+                        if matches(g,h) || nearby(g,now,i) {retained=true}
+                        else {
+                            lost+=1
+                            let shift=Self.edgeUncertainty*(abs(g.0)>=abs(g.1) ? 1:w)
+                            if px<3 || py<3 || px>=w-3 || py>=height-3 ||
+                                !(matches(g,gradient(now,i-shift)) || matches(g,gradient(now,i+shift))) {
+                                obscured=true
+                            }
+                        }
                     }
-                    if retained>0 {
-                        if t < -8 {left+=1}
-                        if t > 8 {right+=1}
+                    // Coverage on the two flanks cannot dilute a localized
+                    // break. Count each central sightline once, regardless
+                    // of the texture density behind the missing landmark.
+                    if abs(t)<=8,expected {
+                        centralLines+=1
+                        if obscured {obscuredLines+=1}
+                    }
+                    breach=broken ? breach+1:0
+                    if breach>=12 {return false}
+                    if retained {
+                        if t < -8 {left+=1} else if t>8 {right+=1} else {middle+=1}
                     }
                 }
-                if total>=40,loss*4<=total,left>=8,right>=8 {return true}
+                guard total>=40,lost*4<=total,left>=8,right>=8 else {return false}
+                if exact {result.supportedBands+=1;return true}
+                guard middle>=8,obscuredLines*4<=centralLines else {return false}
+                result.marginReviews+=1
+                return true
             }
             return false
         }
-        if loss {result.reason="loss"}
+        if !checkContours,!uncertainRim.isEmpty {result.reason="rim"}
+        else if loss {result.reason="loss"}
         else if addition && !checkContours {result.reason="new_contour"}
+        else if !uncertainRim.allSatisfy({ k in
+            guard supportedMargin(k,exterior:true) else {result.unresolvedTile=k;return false}
+            return true
+        }) {result.reason="rim"}
         else if result.reference<40 || !review.subtracting(supported).allSatisfy({ k in
             if intactRim(k) {result.rimSpans+=1;return true}
             if interiorSupport(k) {return true}
-            if retainedBand(k) {result.supportedBands+=1;return true}
-            guard backgroundOnly(k) || interiorSupport(k,paired:true) || separatedByRim(k) else {return false}
+            if supportedMargin(k) {return true}
+            guard backgroundOnly(k) || interiorSupport(k,paired:true) || separatedByRim(k) else {
+                result.unresolvedTile=k;return false
+            }
             result.exteriorCandidates+=1
             return true
         }) {result.reason="sparse"}
         else if result.exteriorCandidates>0 {result.reason="exterior_review"}
         else {result.reason="visible"}
+        if checkContours, let change=connectedChange(from:base,grid:perimeter.grid,rows:rows,seeds:candidates) {
+            result.regionPixels=change.region
+            result.connectedSpan=change.span
+            result.connectedPixels=change.count
+            result.reason="contour"
+            return result
+        }
         return result
     }
 

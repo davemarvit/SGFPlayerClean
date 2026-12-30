@@ -40,6 +40,21 @@ struct CameraProcessingCadence {
         return next-0.006
     }
 
+    /// Advance a primary when the previous exposure already arrived late
+    /// and the normal optional slot was missed. This consumes that slot.
+    /// Admission still performs the full copy, health, Vision and scope checks.
+    mutating func advanceApproach(at now:Double,capturedAt capture:Double)->Bool {
+        guard interval==0.1,!supplementalClaimed,let last,let lastCapture,let next,
+              now.isFinite,capture.isFinite,now<next,now>=next-0.039,
+              now-last>=0.039,last-lastCapture>=0.060,
+              capture-lastCapture>=0.075,(0..<0.110).contains(now-capture) else {return false}
+        // Rephase, never queue a catch-up primary or extra work in the
+        // advanced period. This cannot buy more time for an old grant.
+        self.last=now;self.lastCapture=capture;self.next=now+interval
+        supplementalClaimed=true
+        return true
+    }
+
     mutating func submittedSupplemental() {
         supplementalClaimed=true
     }

@@ -1905,7 +1905,7 @@ enum PhysicalPlayMode: String, CaseIterable {
                     let owner=placementReference
                     configuration.latestScene = {owner.scene(for:placement,epoch:epoch)}
                     if owner.scene(for:placement,epoch:epoch)==nil {
-                        owner.nominate(nomination,context:placement,epoch:epoch)
+                        configuration.nomination=owner.nominate(nomination,context:placement,epoch:epoch)
                     }
                     let guidance=ai.laser,clock=ai.handClock,held=safetyTicket.placementScope
                     configuration.admitClear = { frame,evidence,current,accepted in

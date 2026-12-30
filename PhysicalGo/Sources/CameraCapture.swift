@@ -329,8 +329,13 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
                              scope:CameraSafetyLane.StationaryScope?=nil) {
         let now=timestamp.arrivedAt
         let presentation=timestamp.source=="cameraPresentation" ? timestamp.capturedAt:nil
-        let primary=cadence.accept(at:now,interval:CameraProcessingCadence.interval(
+        var primary=cadence.accept(at:now,interval:CameraProcessingCadence.interval(
             clock:timingClock,at:now,laserGuidance:laserGuidance),capturedAt:presentation)
+        if !primary,scope==nil,laserGuidance,!waitingForFirstFrame,let presentation,
+           now>=supplementalAfter,currentSafetyLane()?.idleApproach != nil,
+           cadence.advanceApproach(at:now,capturedAt:presentation) {
+            primary=true
+        }
         var approach:CameraSafetyLane.Approach?
         let safetyLane:CameraSafetyLane?
         let supplementalDeadline:Double?

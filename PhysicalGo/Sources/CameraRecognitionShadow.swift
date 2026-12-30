@@ -365,14 +365,17 @@ extension CameraRecognitionShadow {
         }
         // A notification of host verification can arrive before the next
         // camera verdict. Look up only its original qualified exposure.
-        func nominate(_ p:Proof,context c:Context,epoch:UUID) {
-            offer { [self] in
+        @discardableResult
+        func nominate(_ p:Proof,context c:Context,epoch:UUID)->DispatchGroup {
+            let completion=DispatchGroup()
+            offer(group:completion) { [self] in
                 guard context==c,c.sequence != nil,let latest,latest.streamEpoch==epoch,
                       (0...5).contains(latest.capturedAtUptime-p.capturedAt),
                       let exact=recent.last(where:{$0.frame.frameID==p.id &&
                         $0.frame.capturedAtUptime==p.capturedAt && $0.frame.streamEpoch==epoch}) else {return}
                 freeze(exact,context:c,nomination:p)
             }
+            return completion
         }
         // One qualified thinking-turn comparison, never an empty-board
         // calibration or a source of clearance. Consumed once on transition.
@@ -402,9 +405,9 @@ extension CameraRecognitionShadow {
              }) {
             self.now=now; self.wall=wall; self.record=record
         }
-        private func offer(_ work:@escaping ()->Void) {
+        private func offer(group:DispatchGroup?=nil,_ work:@escaping ()->Void) {
             guard slots.wait(timeout:.now()) == .success else {lost.signal();return}
-            queue.async { [self] in
+            queue.async(group:group) { [self] in
                 defer {slots.signal()}
                 if lost.wait(timeout:.now()) == .success {
                     reset();dark=nil

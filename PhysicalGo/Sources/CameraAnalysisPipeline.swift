@@ -821,6 +821,7 @@ final class CameraAnalysisPipeline {
                 traceJob(job.input,route:"pending",outcome:"already_analyzed",submitted:submitted)
                 self.rawDetectorEntry=nil;return
             }
+            job.input.inspection?.resolveForAnalysis()
             let admitted=preparingPose(job.input,scope:job.scope,supplemental:false)
             var input=continuing(admitted,scope:job.scope)
             if let previous=anchorContinuation,previous.scope==job.scope {
@@ -1253,7 +1254,7 @@ final class CameraAnalysisPipeline {
                         metrics:["reference":Double(e.reference),"lost":Double(e.lost),"added":Double(e.added),
                             "regionPixels":Double(e.regionPixels),"supportedBands":Double(e.supportedBands),
                             "variationTiles":Double(e.variationTiles),"connectedPixels":Double(e.connectedPixels),"connectedSpanCells":e.connectedSpan,"contrastWindows":Double(e.contrastWindows),"rimSpans":Double(e.rimSpans),
-                            "alignedRimWindows":Double(e.alignedRimWindows),"peakLossPercent":Double(e.maxLoss),"peakAddedPercent":Double(e.maxAddition),
+                            "marginReviews":Double(e.marginReviews),"unresolvedTile":Double(e.unresolvedTile ?? -1),"alignedRimWindows":Double(e.alignedRimWindows),"peakLossPercent":Double(e.maxLoss),"peakAddedPercent":Double(e.maxAddition),
                             "x":Double(region.x),"y":Double(region.y),"mean":region.mean])
                 }
                 if !verdict.stable || verdict.directScore?.outside != nil || verdict.directScore?.perimeter != nil || CameraStageTiming.enabled {

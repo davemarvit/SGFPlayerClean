@@ -12,6 +12,7 @@ final class CameraSafetyLane: @unchecked Sendable {
         let ticket:PhysicalLaserFrameBroker.WorkerTicket
         var supplementalSequence:Int?
         var latestScene:(()->StationaryScene?)?
+        var nomination:DispatchGroup?
         var activeScene:StationaryScene? {
             if let latestScene {return latestScene()}
             return input.inspection?.scene
@@ -48,12 +49,30 @@ final class CameraSafetyLane: @unchecked Sendable {
     private func boundInput(_ configuration:Configuration,frame:PhysicalLaserFrameBroker.Frame)->CameraAnalysisPipeline.Input {
         var value=configuration.input
         guard value.inspection != nil else {return value}
-        guard let fixed=configuration.activeScene,fixed.revision==configuration.revision,
-              fixed.epoch==frame.streamEpoch,fixed.frameID<frame.frameID,
-              fixed.captured<frame.capturedAtUptime,
-              fixed.sequence==configuration.ticket.placementScope?.sequence,
-              fixed.sequence==nil || fixed.sequence==configuration.supplementalSequence else {
-            value.inspection = .init(scene:nil)
+        func qualified()->StationaryScene? {
+            guard let fixed=configuration.activeScene,fixed.revision==configuration.revision,
+                  fixed.epoch==frame.streamEpoch,fixed.frameID<frame.frameID,
+                  fixed.captured<frame.capturedAtUptime,
+                  fixed.sequence==configuration.ticket.placementScope?.sequence,
+                  fixed.sequence==nil || fixed.sequence==configuration.supplementalSequence else {return nil}
+            return fixed
+        }
+        guard let fixed=qualified() else {
+            // The proof has arrived, but its exact image may still be on
+            // the reference queue. Never wait on Main or the camera delegate.
+            value.inspection = .init(scene:nil,pending:{
+                let due=DispatchTime.now()+0.006
+                guard let nomination=configuration.nomination,
+                      let sequence=configuration.supplementalSequence,
+                      sequence==configuration.ticket.placementScope?.sequence,
+                      configuration.ticket.placementProof != nil,
+                      frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,
+                                              wall:PhysicalBridgeClock.now()),
+                      nomination.wait(timeout:due) == .success,DispatchTime.now()<=due,
+                      frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,
+                                              wall:PhysicalBridgeClock.now()) else {return nil}
+                return qualified()
+            })
             return value
         }
         value.inspection = .init(scene:fixed)

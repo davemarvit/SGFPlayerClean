@@ -284,6 +284,30 @@ import ImageIO
                 check(rimColor(886,blue,nil)=="rim","Missing rim cannot be explained by exterior color")
                 check(rimColor(886,blue,878)=="rim","Displaced rim cannot be explained by exterior color")
             }
+            // Smooth wood right at the boundary is not an obstruction.
+            // The inward line is 19px away and intact across this tile.
+            let remoteTile=56*w+33
+            let wood=patch(rim:863)
+            func margin(_ live:StationaryPixels,_ base:StationaryPixels)->StationaryPixels.BoardEdges {
+                live.boardEdges(from:base,perimeter:perimeter,review:[],checkContours:true,remote:[remoteTile])
+            }
+            let variation=patch(x:528,y:896,width:16,height:16,b:40,rim:863)
+            let reviewed=margin(variation,wood)
+            check(reviewed.reason=="exterior_review" && reviewed.marginReviews==1,
+                  "Inward support warrants current Vision review on smooth wood")
+            check(margin(unchanged,unchanged).reason=="rim","No positive local visibility")
+            check(margin(unchanged,wood).reason != "exterior_review","Lost inward line")
+            check(margin(patch(rim:867),wood).reason != "exterior_review","Moved inward line")
+            let unsupported=patch(x:522,y:844,width:28,height:24,rim:863)
+            check(margin(unsupported,unsupported).reason=="rim","Flanks cannot replace central support")
+            for (dx,dy) in [(9,48),(32,32),(16,64)] {
+                let cover=patch(x:528,y:850,width:dx,height:dy,b:68,g:68,r:68,rim:863)
+                check(margin(cover,wood).reason != "exterior_review","Occlusion must override exterior review")
+            }
+            for k in [-1,8040,middle] {
+                check(!wood.boardEdges(from:wood,perimeter:perimeter,review:[],checkContours:true,
+                                      remote:[k]).clear,"Invalid exterior identity")
+            }
             // A narrow new patch can sit below both the 32px
             // window and single-tile mean while a remote change is
             // under review. Never let the two cancel one another.
@@ -479,6 +503,24 @@ import ImageIO
         // outstanding at a plausible intermediate callback after 342. The
         // intermediate timestamps are modeled since that run traced receipts
         // only. Preserve each full delegate entry and the original deadlines.
+        // Recorded last useful exposure and a hypothetical intermediate
+        // callback. No manufactured frame when the camera is actually late.
+        var late=CameraProcessingCadence()
+        check(late.accept(at:0.7038,interval:0.1,capturedAt:0.618633),"Establish aged primary")
+        check(!late.advanceApproach(at:0.740,capturedAt:0.720),"Optional interval still open")
+        check(!late.advanceApproach(at:0.770,capturedAt:0.618633),"No duplicate")
+        check(!late.advanceApproach(at:0.770,capturedAt:0.779),"No future")
+        check(!late.advanceApproach(at:0.770,capturedAt:.nan),"No invalid timestamp")
+        check(!late.advanceApproach(at:0.804,capturedAt:0.760),"Due primary keeps priority")
+        var claimed=late
+        claimed.submittedSupplemental()
+        check(!claimed.advanceApproach(at:0.770,capturedAt:0.720),"No second optional job")
+        check(!late.accept(at:0.770,interval:0.1,capturedAt:0.720) &&
+              late.advanceApproach(at:0.770,capturedAt:0.720),"Advance only an available fresh exposure")
+        check(late.supplementalDeadline(at:0.815,capturedAt:0.780)==nil,"Consume optional work")
+        check(!late.accept(at:0.815,interval:0.1,capturedAt:0.780),"No catch-up burst")
+        check(late.accept(at:0.871,interval:0.1,capturedAt:0.840),"Return to primary cadence")
+        check(!late.advanceApproach(at:0.940,capturedAt:0.915),"Healthy primary stays on cadence")
         var recorded=CameraProcessingCadence()
         check(recorded.accept(at:0.344,interval:0.1,capturedAt:0.310),"Establish recorded phase")
         check(recorded.accept(at:0.44659,interval:0.1,capturedAt:0.41687),"Frame 340 keeps its full slot")

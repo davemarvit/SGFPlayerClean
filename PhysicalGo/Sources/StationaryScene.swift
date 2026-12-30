@@ -3,9 +3,21 @@ import Foundation
 /// Fixed observation of an already registered board. No occupancy labels,
 /// rolling reference, permission lifetime or authority to steer a new target.
 struct StationaryScene {
-    struct Request {
-        // A requested check with missing evidence must fail closed.
-        let scene:StationaryScene?
+    final class Request {
+        // Per-exposure binding shared by analysis and publication. Never
+        // mutate an installed template. Only the serial primary worker can
+        // resolve a pending binding, once, before any pixel analysis.
+        private(set) var scene:StationaryScene?
+        private var pending:(()->StationaryScene?)?
+        init(scene:StationaryScene?,pending:(()->StationaryScene?)?=nil) {
+            self.scene=scene
+            self.pending=scene==nil ? pending:nil
+        }
+        func resolveForAnalysis() {
+            guard let pending else {return}
+            self.pending=nil
+            scene=pending()
+        }
     }
     struct Reading {
         let peak:Double

@@ -10,6 +10,29 @@ things to verify after equipment moves. The current AUSDOM camera ID is
 Desktop screenshots are not board-camera evidence and require advance notice to
 Dave because confidential information may be visible.
 
+## Scene clearance and approach timing
+
+For an established stationary cue, start in `CameraSafetyLane.boundInput`.
+A nominated reference must be the original qualified exposure for the same
+placement, revision and stream. If it is still being prepared, the primary
+analysis worker can join that nomination once for up to 6 ms. Missing, stale
+or replaced evidence cannot authorize light. Check scope again at publication.
+
+`StationaryBoardEdges.boardEdges` treats rim and sparse tiles as locations
+to investigate. For a disputed margin, inspect the wood directly inward
+and both flanks against the fixed reference. A loss in the center cannot
+be averaged away by strong detail on the sides. Positive support admits
+review only. `CameraAnalysisPipeline` still needs current Vision, outline,
+entry, strip, lighting, calibration and independent rim evidence. A missing
+view, hidden detail or a displaced contour with a replaced region can
+still withhold clearance. Never update the reference from this review.
+
+During approach, `CameraProcessingCadence.advanceApproach` can move the next
+primary forward using an available fresh exposure when a late primary missed
+its optional slot. This consumes the slot. It never extends a deadline.
+Distinguish native handoff, driver wake, camera expiry, controller OFF and
+placement reconfirmation in the evidence.
+
 ## Stationary scene check in Build 368
 
 [StationaryScene](../../Sources/StationaryScene.swift) compares a fresh camera exposure to a frozen reference without reading stone labels. [StationaryRim](../../Sources/StationaryRim.swift) measures the displacement of the outer wood edges independently of the tiled difference. Require distributed support on two adjacent sides and check all supported sides. The fixed camera, rigid 19-line board and unchanged setup are prerequisites. A missing reference, a changed scene, unavailable geometry or unresolved hand withholds clearance. A failed hold cannot realign itself.
