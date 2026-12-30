@@ -1243,6 +1243,7 @@ final class CameraAnalysisPipeline {
                         fields:input.traceFields.merging(["reason":e.reason,"anchor":String(fixed.frameID)],
                             uniquingKeysWith:{$1}),
                         metrics:["reference":Double(e.reference),"lost":Double(e.lost),"added":Double(e.added),
+                            "regionPixels":Double(e.regionPixels),"supportedBands":Double(e.supportedBands),
                             "variationTiles":Double(e.variationTiles),"connectedPixels":Double(e.connectedPixels),"connectedSpanCells":e.connectedSpan,"contrastWindows":Double(e.contrastWindows),"rimSpans":Double(e.rimSpans),
                             "alignedRimWindows":Double(e.alignedRimWindows),"peakLossPercent":Double(e.maxLoss),"peakAddedPercent":Double(e.maxAddition),
                             "x":Double(region.x),"y":Double(region.y),"mean":region.mean])
@@ -1255,7 +1256,10 @@ final class CameraAnalysisPipeline {
                         metrics:verdict.traceMetrics)
                 }
                 if !verdict.stable {
-                    if let capture,let direct,let boundary=input.perimeter.boundary {
+                    // The one-shot incident belongs to the final refusal.
+                    // A review later cleared by Vision must not consume it.
+                    if !(safetyOnly && verdict.reviewAppearance && fixed.sequence != nil),
+                       let capture,let direct,let boundary=input.perimeter.boundary {
                         fixed.recordIncident(verdict,direct,capture:capture,boundary:boundary)
                     }
                     // Keep the hand assessment independent of appearance.
@@ -1563,6 +1567,10 @@ final class CameraAnalysisPipeline {
             let verified=appearance.directScore?.edges?.reason=="variation_review"
                 ? "variation_verified":"exterior_verified"
             heartbeatDetail=unresolvedAppearance ? "scene_change":verified
+            if unresolvedAppearance,let fixed=inspection?.scene,let capture,
+               let direct,let boundary=input.perimeter.boundary {
+                fixed.recordIncident(appearance,direct,capture:capture,boundary:boundary)
+            }
         }
         if !expiredRecheck && (!unresolvedAppearance || handObstructed==true) {history?(handTracking,movement)}
         let isolated=stationaryAnchorCheck?.isolated==true

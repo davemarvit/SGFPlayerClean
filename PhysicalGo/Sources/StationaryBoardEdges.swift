@@ -8,6 +8,7 @@ extension StationaryPixels {
         var alignedRimWindows=0, contrastWindows=0, rimSpans=0
         var exteriorCandidates=0, variationTiles=0
         var connectedSpan=0.0,connectedPixels=0
+        var regionPixels=0, supportedBands=0
         var reason="geometry"
         var clear:Bool { reason=="visible" }
     }
@@ -148,12 +149,6 @@ extension StationaryPixels {
         }
         result.exteriorCandidates=remote.count
         guard review.allSatisfy({tiles.indices.contains($0)}) else {return result}
-        if checkContours, let change=connectedChange(from:base,grid:perimeter.grid,rows:rows,seeds:review) {
-            result.connectedSpan=change.span
-            result.connectedPixels=change.count
-            result.reason="contour"
-            return result
-        }
         // A highlight can supply most of a window's gradients. Recheck
         // only the failing direction, on the same pixels. All unmatched
         // samples must fit in half a tile and at least 3/4 of the original
@@ -211,6 +206,27 @@ extension StationaryPixels {
             }
             return false
         }
+        func lostVisibility(_ k:Int,_ total:Int)->Bool {
+            let x0=(k%columns-1)*16,y0=(k/columns-1)*16
+            var absent=0
+            for y in y0..<min(y0+32,height) {
+                for x in rows[y].clamped(to:x0..<x0+32) {
+                    let i=y*w+x,a=gradient(old,i)
+                    guard abs(a.0)+abs(a.1)>=140 else {continue}
+                    if matches(a,gradient(now,i)) || nearby(a,now,i) {continue}
+                    let d=Self.edgeUncertainty*(abs(a.0)>=abs(a.1) ? 1:w)
+                    guard x>=3,x<width-3,y>=3,y<height-3 else {return true}
+                    if matches(a,gradient(now,i-d)) || matches(a,gradient(now,i+d)) {continue}
+                    absent+=1
+                    if absent*2>total {return true}
+                }
+            }
+            return false
+        }
+        // Overlapping windows locate work. An addition majority is not a
+        // second scene detector. All interior candidates must pass the
+        // same connected-boundary and adjacent-region test below.
+        var candidates=review
         var supported=Set<Int>(),loss=false,addition=false
         for k in tiles.indices {
             let t=tiles[k]
@@ -222,7 +238,7 @@ extension StationaryPixels {
                 result.maxLoss=max(result.maxLoss,100*box.missing/box.old)
                 if !loss,box.missing*2>box.old {
                     if compactContrast(k,old,now,box.old) {result.contrastWindows+=1}
-                    else {loss=true}
+                    else if !checkContours || lostVisibility(k,box.old) {loss=true}
                 }
                 if !review.isEmpty {
                     for j in [k,k-1,k-columns,k-columns-1] where review.contains(j) {supported.insert(j)}
@@ -230,12 +246,22 @@ extension StationaryPixels {
             }
             if box.new>=40 {
                 result.maxAddition=max(result.maxAddition,100*box.added/box.new)
-                if !addition,box.added*2>box.new {
+                if box.added*2>box.new {
                     if alignedExteriorRim(k) {result.alignedRimWindows+=1}
                     else if compactContrast(k,now,old,box.new) {result.contrastWindows+=1}
-                    else {addition=true}
+                    else {
+                        addition=true
+                        if checkContours {candidates.formUnion([k,k-1,k-columns,k-columns-1])}
+                    }
                 }
             }
+        }
+        if checkContours, let change=connectedChange(from:base,grid:perimeter.grid,rows:rows,seeds:candidates) {
+            result.regionPixels=change.region
+            result.connectedSpan=change.span
+            result.connectedPixels=change.count
+            result.reason="contour"
+            return result
         }
         // A sliver of the board can contain a continuous rim but
         // fewer than 40 points in every overlapping window. Require a
@@ -336,11 +362,50 @@ extension StationaryPixels {
             let x=k%columns*16,y=k/columns*16
             return (y..<y+16).allSatisfy { !rows[$0].overlaps(x..<x+16) }
         }
+        // Judge the observable surface, not the texture density of
+        // the tile that started the search. At a side, require retained
+        // landmarks on BOTH flanks within one local grid pitch, on wood.
+        // Never cross a corner, borrow a remote match, or clear a missing
+        // line. The full independent rim fit, strip and entry still apply.
+        func retainedBand(_ k:Int)->Bool {
+            guard checkContours,tiles[k].missing==0 else {return false}
+            let x=Double(k%columns*16)+7.5,y=Double(k/columns*16)+7.5
+            for side in 0..<4 {
+                let a=corners[side],b=corners[(side+1)%4]
+                let dx=b.0-a.0,dy=b.1-a.1,len=hypot(dx,dy)
+                let u=dx/len,v=dy/len
+                let depth=(y-a.1)*u-(x-a.0)*v
+                let center=(x-a.0)*u+(y-a.1)*v
+                let pitch=min(64,Int(len/Double(perimeter.grid.size)))
+                guard abs(depth)<=12,center>=Double(pitch),center+Double(pitch)<len else {continue}
+                var left=0,right=0,total=0,loss=0
+                for t in -pitch...pitch {
+                    var retained=0
+                    for d in 3...pitch {
+                        let px=Int((a.0+(center+Double(t))*u-Double(d)*v).rounded())
+                        let py=Int((a.1+(center+Double(t))*v+Double(d)*u).rounded())
+                        guard py>=2,py<height-2,rows[py].contains(px) else {continue}
+                        let i=py*w+px,g=gradient(old,i)
+                        guard abs(g.0)+abs(g.1)>=140 else {continue}
+                        total+=1
+                        if matches(g,gradient(now,i)) || nearby(g,now,i) {retained+=1}
+                        else {loss+=1}
+                    }
+                    if retained>0 {
+                        if t < -8 {left+=1}
+                        if t > 8 {right+=1}
+                    }
+                }
+                if total>=40,loss*4<=total,left>=8,right>=8 {return true}
+            }
+            return false
+        }
         if loss {result.reason="loss"}
-        else if addition {result.reason="new_contour"}
+        else if addition && !checkContours {result.reason="new_contour"}
         else if result.reference<40 || !review.subtracting(supported).allSatisfy({ k in
             if intactRim(k) {result.rimSpans+=1;return true}
             if interiorSupport(k) {return true}
+            if retainedBand(k) {result.supportedBands+=1;return true}
             guard backgroundOnly(k) || interiorSupport(k,paired:true) || separatedByRim(k) else {return false}
             result.exteriorCandidates+=1
             return true

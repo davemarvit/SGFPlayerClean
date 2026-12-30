@@ -493,11 +493,16 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
     private static let minimumConnectedPixels=50
     private static let minimumSpanCells=0.30
 
+    // Local uncertainty is measured against the observed reference, never
+    // the projected rim. This is a fixed allowance for edge localization,
+    // not permission to move the board, the camera, the dot or the anchor.
+    static let edgeUncertainty=2
+
     // Compare before/after edges on the calibrated wood. Hue is useful
     // when luminance alone hides an outline. A channel delta by itself
     // cannot contribute even one pixel to a component.
     func connectedChange(from base:StationaryPixels, grid:BoardCalibration,
-                         rows:[Range<Int>], seeds:Set<Int>) -> (span:Double,count:Int)? {
+                         rows:[Range<Int>], seeds:Set<Int>) -> (span:Double,count:Int,region:Int)? {
         guard !seeds.isEmpty else {return nil}
         precondition(base.width==width && base.height==height && rows.count==height)
         // The caller clips Sobel support and its one-pixel search to a
@@ -519,6 +524,61 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
                 if abs(h.0)+abs(h.1)>=68 && dot>0 && abs(g.0*h.1-g.1*h.0)<=dot {return false}
             }}
             return true
+        }
+        // A changed gradient is only a search seed. Look for replacement
+        // on one side of this very boundary. Require material support in
+        // depth as well as along it. A delta on the opposite side discounts
+        // a shared illumination change. Never pool other islands or colors.
+        func region(_ i:Int)->Int {
+            let x=i%w,y=i/w
+            guard x>=4,y>=4,x<w-4,y<height-4 else {return 0}
+            for c in 0..<3 {
+                let a=gradient(base,i,c),b=gradient(self,i,c)
+                for before in [true,false] {
+                    let g=before ? a:b,other=before ? self:base
+                    guard missing(g,other,i,c) else {continue}
+                    let step=abs(g.0)>=abs(g.1) ? 1:w
+                    let along=step==1 ? w:1
+                    let radius=Self.edgeUncertainty
+                    let axis=step==1 ? g.0:g.1
+                    // Suppress sub-tolerance matches along the edge normal.
+                    if [-radius,radius].contains(where:{ offset in
+                        let h=gradient(other,i+offset*step,c)
+                        let dot=g.0*h.0+g.1*h.1
+                        return abs(h.0)+abs(h.1)>=68 && dot>0 && abs(g.0*h.1-g.1*h.0)<=dot
+                    }) {continue}
+                    for sign in [-1,1] {
+                        let direction=(axis>0 ? 1:-1)*sign*(before ? -1:1)
+                        var support=0
+                        var low=255,high=0,minimum=255,maximum = -255
+                        for depth in 1...radius+1 {
+                            var hits=0
+                            for t in -2...3 {
+                                let j=i+t*along+sign*depth*step
+                                let k=i+t*along-sign*depth*step
+                                guard rows[j/w].contains(j%w) else {continue}
+                                let u=4*j+c,v=4*k+c
+                                let inside=direction*(Int(bytes[u])-Int(base.bytes[u]))
+                                let outside=direction*(Int(bytes[v])-Int(base.bytes[v]))
+                                if inside>=10 && inside-outside>=10 {
+                                    hits+=1
+                                    let intensity=Int(base.bytes[u])
+                                    low=min(low,intensity);high=max(high,intensity)
+                                    minimum=min(minimum,inside);maximum=max(maximum,inside)
+                                }
+                            }
+                            if hits<4 {support=0;break}
+                            support+=hits
+                        }
+                        // An intact high-contrast pattern is positive evidence
+                        // against replacement under a common lighting offset.
+                        // A flat surface cannot supply this explanation.
+                        if high-low>=24 && maximum-minimum<=4 {continue}
+                        if support>=15 {return support}
+                    }
+                }
+            }
+            return 0
         }
         // Grow beyond tile boundaries. Inspect each pixel at most once,
         // including neighbors that fail the gradient test.
@@ -543,7 +603,8 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
                 queue.removeAll(keepingCapacity:true)
                 visit(x,y)
                 guard !queue.isEmpty else {continue}
-                var x0=x,x1=x,y0=y,y1=y,n=0
+                var x0=x,x1=x,y0=y,y1=y,n=0,checked=0
+                var firstPatch:(x:Int,y:Int,support:Int)?
                 while n<queue.count {
                     let q=queue[n],u=q%w,v=q/w
                     x0=min(x0,u);x1=max(x1,u);y0=min(y0,v);y1=max(y1,v);n+=1
@@ -552,7 +613,26 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
                     if n>=Self.minimumConnectedPixels && (n==queue.count || n%16==0),
                        let a=position(x0,y0),let b=position(x1,y1) {
                         let span=hypot(b.x-a.x,b.y-a.y)
-                        if span>=Self.minimumSpanCells {return (span,n)}
+                        if span>=Self.minimumSpanCells {
+                            while checked<n {
+                                let area=region(queue[checked])
+                                let pixel=queue[checked]
+                                checked+=1
+                                guard area>0 else {continue}
+                                let px=pixel%w,py=pixel/w
+                                // One little patch on a long edge is not a
+                                // region. Require non-overlapping evidence
+                                // distributed along this same component.
+                                guard let initial=firstPatch else {
+                                    firstPatch=(px,py,area)
+                                    continue
+                                }
+                                guard max(abs(px-initial.x),abs(py-initial.y))>=7,
+                                      let c=position(initial.x,initial.y),let d=position(px,py),
+                                      hypot(c.x-d.x,c.y-d.y)>=Self.minimumSpanCells/2 else {continue}
+                                return (span,n,area+initial.support)
+                            }
+                        }
                     }
                     for j in v-1...v+1 {for i in u-1...u+1 {visit(i,j)}}
                 }

@@ -198,11 +198,45 @@ import ImageIO
             check(connected(stone,unchanged) && connected(unchanged,stone),"Placed and removed contours")
             check(connected(hue,unchanged) && connected(unchanged,hue),"Equal-brightness boundary")
             check(!connected(patch(x:520,y:484,width:4,height:4,b:80),unchanged),"Tiny connected change")
-            // The one-pixel line spans over 0.30 cells but supplies fewer
-            // than 50 unique gradient pixels. A longer line has both.
+            // A long one-pixel line has both edge count and span but
+            // cannot cover a region beyond the localization tolerance.
             check(!connected(patch(x:520,y:484,width:1,height:15,b:80),unchanged),"Short thin edge lacks enough pixels")
-            check(connected(patch(x:520,y:484,width:1,height:36,b:80),unchanged),"Long thin contour crosses tiles")
+            let lineOnly=patch(x:520,y:484,width:1,height:36,b:80,g:80,r:80)
+            check(!connected(lineOnly,unchanged),"Long thin contour lacks a region")
+            for dx in -2...2 {
+                let edge=patch(x:520+dx,y:484,width:9,height:48,b:80,g:80,r:80)
+                let reference=patch(x:520,y:484,width:9,height:48,b:80,g:80,r:80)
+                let decision=edge.boardEdges(from:reference,perimeter:perimeter,review:[middle],checkContours:true)
+                check(!connected(edge,reference) && decision.clear,"Long displaced edge within localization error")
+            }
+            let cover=patch(x:520,y:484,width:6,height:36,b:80,g:80,r:80)
+            let support=cover.connectedChange(from:unchanged,grid:grid,rows:flatRows,seeds:[middle])
+            check((support?.region ?? 0)>=30,"Separated material support on the changed edge")
+            check(connected(unchanged,cover),"Removal must work in the other direction")
+            let isolated=patch(x:520,y:484,width:1,height:36,b:80,spots:(0..<36).map {($0/6+4)*1920+($0%6)+20})
+            check(!connected(isolated,unchanged),"Disconnected region cannot corroborate a line")
+            let longLine=patch(x:520,y:484,width:1,height:72,b:80,g:80,r:80,rim:468)
+            let only=longLine.boardEdges(from:linedReference,perimeter:perimeter,review:[middle],checkContours:true)
+            check(only.clear && only.maxAddition>50,"Window majority cannot bypass region evidence")
             check(!connected(patch(x:520,y:484,width:6,height:6,b:80),unchanged),"Compact change has insufficient span")
+            // Preserve the visible internal pattern even when a boundary
+            // appears around it. A real cover replaces the same detail.
+            func textured(_ offset:Int,covered:Bool=false)->StationaryPixels {
+                var data=unchanged.diagnosticBytes()
+                for y in 472..<550 {for x in 500..<558 {
+                    let inside=(520..<536).contains(x) && (484..<532).contains(y)
+                    let grain=(x+y)%2==0 ? 100:146
+                    let value=inside ? (covered ? 216:grain+offset):grain
+                    for c in 0..<3 {data[(y*1920+x)*4+c]=UInt8(value)}
+                }}
+                let flags=CGBitmapInfo.byteOrder32Little.union(CGBitmapInfo(rawValue:CGImageAlphaInfo.premultipliedFirst.rawValue))
+                return StationaryPixels(CGImage(width:1920,height:1080,bitsPerComponent:8,bitsPerPixel:32,bytesPerRow:7680,
+                    space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:flags,provider:CGDataProvider(data:data as CFData)!,
+                    decode:nil,shouldInterpolate:false,intent:.defaultIntent)!)!
+            }
+            let grain=textured(0)
+            check(!connected(textured(48),grain),"Changed lighting preserves internal detail")
+            check(connected(textured(0,covered:true),grain),"Cover erases the internal detail")
             let scattered=(0..<4).flatMap { y in (0..<4).map { x in y*5*1920+x*5 } }
             check(!connected(patch(spots:scattered),unchanged),"Unconnected points cannot pool support")
             check(reviewPatch(patch(x:518,y:486,width:36,height:36,b:43,g:-18,r:19,rim:468)).edges?.reason=="contour",
