@@ -217,6 +217,9 @@ final class CameraSafetyLane: @unchecked Sendable {
         guard pipeline.primaryIdle,let config=snapshot else {return nil}
         return approach(config)
     }
+    var idleStationary:StationaryScope? {
+        pipeline.primaryIdle ? stationaryScope:nil
+    }
     var canSubmitSupplemental:Bool {
         pipeline.canSubmitSupplementalSafety && supplementalConfiguration() != nil
     }
@@ -271,8 +274,18 @@ final class CameraSafetyLane: @unchecked Sendable {
     /// Also used by offline synthetic capture: this is the same production
     /// handoff as a detached, health-qualified AVCapture frame.
     @discardableResult func submit(_ image:CGImage,timestamp:CameraFrameTimestamp,prepared:CameraAnalysisPipeline.SafetyPixels?=nil,
-                                   lifetime:CheckLifetime?=nil,extra:Approach?=nil)->PhysicalLaserFrameBroker.Frame? {
+                                   lifetime:CheckLifetime?=nil,extra:Approach?=nil,
+                                   refresh:StationaryScope?=nil)->PhysicalLaserFrameBroker.Frame? {
         let snapshot=self.snapshot
+        if let refresh {
+            guard extra==nil,let snapshot,idleStationary==refresh,
+                  snapshot.revision==refresh.revision,snapshot.supplementalSequence==refresh.sequence,
+                  snapshot.ticket.placementScope==refresh.placement,
+                  snapshot.ticket.frame.streamEpoch==refresh.epoch,
+                  snapshot.activeScene?.frameID==refresh.anchor,
+                  timestamp.source=="cameraPresentation",timestamp.capturedAtUnix?.isFinite==true else {return nil}
+        }
+        let metadataOnly=extra != nil || refresh != nil
         if let extra {
             guard let snapshot,approach(snapshot)==extra,pipeline.primaryIdle,
                   timestamp.source=="cameraPresentation",timestamp.capturedAtUnix?.isFinite==true else {return nil}
@@ -309,13 +322,15 @@ final class CameraSafetyLane: @unchecked Sendable {
         input.target=image;input.trackingTime=timestamp.capturedAt;input.originalCaptureUptime=timestamp.capturedAt
         input.handTimestampSource=timestamp.source
         input.traceFields=["frameID":String(frame.frameID),"streamEpoch":frame.streamEpoch.uuidString,
-            "configurationRevision":String(snapshot.revision),"purpose":extra == nil ? "direct-capture-safety":"approach-capture-safety"]
+            "configurationRevision":String(snapshot.revision),"purpose":refresh != nil ? "stationary-full-safety":
+                (extra == nil ? "direct-capture-safety":"approach-capture-safety")]
         let broker=self.broker,publish=self.publish,observe=self.observe
         pipeline.submitPendingSafety(input,scope:"\(snapshot.revision)/\(frame.streamEpoch)",
             current:{ [weak self] in
                 if let extra {
                     guard let self,let live=self.snapshot,self.approach(live)==extra else {return false}
                 }
+                if let refresh,self?.stationaryScope != refresh {return false}
                 if snapshot.input.inspection != nil {
                     guard let live=self?.snapshot,live.revision==snapshot.revision,
                           live.supplementalSequence==snapshot.supplementalSequence,
@@ -346,7 +361,7 @@ final class CameraSafetyLane: @unchecked Sendable {
                     if let admit=snapshot.admitClear {
                         admit(frame,evidence,current) {
                             broker.offerWorker(image,ticket:ticket,evidence:evidence,
-                                inputCalibration:input.calibration,caller:"capture.directSafety")
+                                inputCalibration:input.calibration,caller:"capture.directSafety",safetyOnly:metadataOnly)
                             observe?(image,ticket,evidence)
                         }
                         return
@@ -363,7 +378,7 @@ final class CameraSafetyLane: @unchecked Sendable {
                 // for PNG encoding, disk publication or MainActor application.
                 publish(frame,evidence,ticket.context,ticket.alignmentNeedsRecovery)
                 broker.offerWorker(image,ticket:ticket,evidence:evidence,
-                    inputCalibration:input.calibration,caller:"capture.directSafety",safetyOnly:extra != nil)
+                    inputCalibration:input.calibration,caller:"capture.directSafety",safetyOnly:metadataOnly)
                 observe?(image,ticket,evidence)
             })
         // Submit safety first. This independent crop never waits for a verdict.

@@ -55,6 +55,19 @@ struct CameraProcessingCadence {
         return true
     }
 
+    // Only the established stationary lane can spend this slot. Measure
+    // spacing from original presentations, even when delivery is bursty.
+    // The ordinary image/recognition schedule keeps its phase and priority.
+    private var refreshedStationary=false
+    mutating func claimStationaryRefresh(at now:Double,capturedAt capture:Double)->Bool {
+        guard interval==0.1,!refreshedStationary,let last,let lastCapture,let next,
+              now.isFinite,capture.isFinite,now>last,now<next,lastCapture<=last,
+              capture>=lastCapture+interval/2,capture<=now,
+              now-capture<CameraFrameTimestamp.safetyMaximumAge else {return false}
+        refreshedStationary=true
+        return true
+    }
+
     mutating func submittedSupplemental() {
         supplementalClaimed=true
     }
@@ -73,7 +86,7 @@ struct CameraProcessingCadence {
         next=due+(floor(max(0,now-due)/interval)+1)*interval
         // Rounding at an exact deadline must not leave another slot due now.
         if next!<=now+1e-7 {next! += interval}
-        last=now;lastCapture=capturedAt;supplementalClaimed=false
+        last=now;lastCapture=capturedAt;supplementalClaimed=false;refreshedStationary=false
         return true
     }
 }

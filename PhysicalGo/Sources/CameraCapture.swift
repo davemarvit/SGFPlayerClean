@@ -431,6 +431,17 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
                 recordCaptureHandoff(frame,timestamp:timestamp,fields:fields)
                 return
             }
+            // Spend one existing stationary exposure on the ordinary full
+            // safety path. Never relabel a supplemental verdict. No second
+            // conversion, extra camera job, bulk image, or Main delivery.
+            if let scope,safetyLane.idleStationary==scope,
+               cadence.claimStationaryRefresh(at:now,capturedAt:timestamp.capturedAt) {
+                let frame=safetyLane.submit(image,timestamp:timestamp,prepared:prepared,
+                                            lifetime:lifetime,refresh:scope)
+                recordCaptureHandoff(frame,timestamp:timestamp,
+                    fields:fields.merging(["captureRoute":"stationary-full-safety"],uniquingKeysWith:{_,new in new}))
+                return
+            }
             // The next primary owns its capture slot. The optional worker can
             // finish independently, and never uses time from a new exposure.
             let analysisDeadline=scope == nil ? min(timestamp.capturedAt+0.160,now+0.100):supplementalDeadline

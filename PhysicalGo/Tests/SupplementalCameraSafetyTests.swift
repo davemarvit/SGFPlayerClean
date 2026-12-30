@@ -505,6 +505,19 @@ import ImageIO
         // only. Preserve each full delegate entry and the original deadlines.
         // Recorded last useful exposure and a hypothetical intermediate
         // callback. No manufactured frame when the camera is actually late.
+        // Build 447. Presentation offsets 0, 37, 56, 74, 167 ms.
+        var held=CameraProcessingCadence()
+        check(!held.claimStationaryRefresh(at:1,capturedAt:1),"No primary")
+        check(held.accept(at:1.036,interval:0.1,capturedAt:1),"30203")
+        check(!held.claimStationaryRefresh(at:1.074,capturedAt:1.037),"Too close")
+        check(!held.claimStationaryRefresh(at:1.093,capturedAt:1.10),"Future")
+        check(!held.claimStationaryRefresh(at:1.093,capturedAt:.nan),"Invalid capture")
+        check(held.claimStationaryRefresh(at:1.093,capturedAt:1.056),"30205 full safety")
+        check(!held.claimStationaryRefresh(at:1.109,capturedAt:1.074),"One refresh per period")
+        check(held.accept(at:1.214,interval:0.1,capturedAt:1.167),"30207 still primary")
+        check(!held.claimStationaryRefresh(at:1.24,capturedAt:1.224),"Due primary wins")
+        check(held.accept(at:1.24,interval:0.1,capturedAt:1.224),"No phase shift")
+        check(held.claimStationaryRefresh(at:1.31,capturedAt:1.29),"Refresh rearmed")
         var late=CameraProcessingCadence()
         check(late.accept(at:0.7038,interval:0.1,capturedAt:0.618633),"Establish aged primary")
         check(!late.advanceApproach(at:0.740,capturedAt:0.720),"Optional interval still open")
@@ -1196,6 +1209,33 @@ import ImageIO
                       primaryVerdict?.heartbeatDetail=="stationary_scene","No authenticated anchor: "+String(describing:primaryVerdict?.handTraceFields))
                 return prior!
             }
+            // Exercise the actual direct safety pipeline on an intervening
+            // exposure. Only the full safety verdict can reach the witness.
+            _=establish()
+            broker.flushForTesting()
+            let refreshScope=lane.idleStationary!
+            let other=CameraSafetyLane.StationaryScope(epoch:refreshScope.epoch,
+                revision:refreshScope.revision,sequence:refreshScope.sequence+1,
+                placement:refreshScope.placement,anchor:refreshScope.anchor)
+            check(lane.submit(photo,timestamp:timestamp(),refresh:other)==nil,"Foreign cue accepted")
+            func refresh(_ hand:Bool) throws {
+                broker.flushForTesting()
+                let bulkBefore=try optical()
+                setPoseMode(hand ? .obstructed:.clear)
+                Thread.sleep(forTimeInterval:0.050)
+                let fresh=timestamp()
+                let pixels=lane.prepare(photo,timestamp:fresh,supplemental:true)
+                let sample=lane.submit(photo,timestamp:fresh,prepared:pixels,refresh:refreshScope)
+                check(sample != nil && pending.wait(timeout:.now()+2) == .success,"No full refresh")
+                awaitIdle()
+                broker.flushForTesting()
+                let report=try safety(),bulk=try optical()
+                check(report.frame==sample && report.handObstructed==hand &&
+                      report.frame.capturedAtUptime==fresh.capturedAt,"Full refresh lost original verdict")
+                check(report.stationaryCueSequence==nil && report.renewalReference==nil &&
+                      report.visionWait==nil && bulk.frame==bulkBefore.frame,"Unexpected supplemental or bulk output")
+            }
+            try refresh(false)
             let anchor=establish()
             Thread.sleep(forTimeInterval:0.045)
             setPoseMode(.blocking)
@@ -1251,6 +1291,9 @@ import ImageIO
                   primaryVerdict?.handObstructed==nil,"Chained delay")
             setPoseMode(.clear)
             releasePose.signal();releasePose.signal()
+            // A positive hand revokes the stationary reference. Exercise it
+            // last so later tests cannot rely on that reference remaining clear.
+            try refresh(true)
         }
         lane.invalidate();broker.resetStream()
         check(supplemental(image)==nil,"Retired lane accepted another exposure")

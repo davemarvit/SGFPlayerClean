@@ -10,6 +10,29 @@ things to verify after equipment moves. The current AUSDOM camera ID is
 Desktop screenshots are not board-camera evidence and require advance notice to
 Dave because confidential information may be visible.
 
+## Stationary camera delivery and supervision
+
+The supervisor needs a current native safety verdict. It does not need to
+receive image pixels. In a stationary scope, CameraProcessingCadence can
+select one intermediate exposure after half a primary interval when the
+worker is idle. CameraSafetyLane submits that exposure once for ordinary
+analysis with its original timestamps, Vision, scene, hand and scope checks.
+The broker sends only safety metadata for this refresh. The regular image
+schedule stays in place. A delayed Vision result cannot be promoted to clear.
+
+LaserLiveExchange records the primary verdict for the independent witness.
+A stationary renewal can carry a pending Vision result or a cue-specific
+reference. The monitor must not infer an ordinary verdict from that channel.
+
+During an already confirmed elapsed hold, the attended monitor can poll
+again if an otherwise valid clear record has aged out. The wait ends at
+the earliest original light, request, status or camera wait deadline. No
+wait can issue a command, grant light or make an old exposure fresh.
+Each retry checks the guards, game and controller again. Retain witnessWait
+and witnessResumed times separately from actual light transitions. Validate
+retirement before following a supervised dark recovery. Terminal errors,
+watchdog loss and operator stops remain independent.
+
 ## Scene clearance and approach timing
 
 For an established stationary cue, start in `CameraSafetyLane.boundInput`.
