@@ -1162,7 +1162,15 @@ import ImageIO
             awaitIdle()
             setPoseMode(.clear)
             releasePose.signal()
-            check(received.wait(timeout:.now()+1) == .success && extraReceived.last==intermediate &&
+            let got=received.wait(timeout:.now()+1) == .success
+            let readNow=ProcessInfo.processInfo.systemUptime
+            if let sample=intermediate {
+                print("Delayed sample",sample.frameID,"delivered",got,"latest",extraReceived.last?.frameID as Any,
+                      "prior",anchor.frameID,"wait for",extraVerdicts.last?.visionWaitPrior?.frameID as Any,
+                      "prior ms",(readNow-anchor.capturedAtUptime)*1000,"current ms",(readNow-sample.capturedAtUptime)*1000,
+                      "both clocks fresh at read",PhysicalLaserFrameBroker.VisionWait.fresh(anchor,sample,now:readNow,wall:PhysicalBridgeClock.now()))
+            }
+            check(got && extraReceived.last==intermediate &&
                   extraVerdicts.last?.visionWaitPrior==anchor && extraVerdicts.last?.delayedOnly==true,
                   "Missed intermediate delay: "+String(describing:extraVerdicts.last?.handTraceFields))
             broker.flushForTesting()

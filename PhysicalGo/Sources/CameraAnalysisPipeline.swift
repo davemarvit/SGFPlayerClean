@@ -374,7 +374,6 @@ final class CameraAnalysisPipeline {
     private let pixelSlot = DispatchSemaphore(value:1)
     private let poseSlot = DispatchSemaphore(value:1)
     // A slow optional inference must never occupy a primary pixel or Vision slot.
-    private let supplementalPixels=DispatchQueue(label:"PhysicalGo.supplementalSafetyPixels",qos:.userInitiated)
     private let supplementalPixelSlot=DispatchSemaphore(value:1)
     private let supplementalPoseSlot=DispatchSemaphore(value:1)
     private let safetyWorkLock=NSLock()
@@ -652,7 +651,6 @@ final class CameraAnalysisPipeline {
         let supplemental=supplementalDeadline != nil
         let pixelSlot=supplemental ? supplementalPixelSlot:self.pixelSlot
         let poseSlot=supplemental ? supplementalPoseSlot:self.poseSlot
-        let pixels=supplemental ? supplementalPixels:directPixels
         func unavailable(_ cause:AnalysisUnavailable,_ reason:String)->(CameraSafety,Processed?) {
             (.init(aligned:nil,handObstructed:nil,exposureFailure:false,lightingBlocked:nil,
                    analysisUnavailable:cause,handReason:reason),nil)
@@ -703,10 +701,20 @@ final class CameraAnalysisPipeline {
                                            handPose:handPose,poseSlot:poseSlot,imagePose:imagePose,
                                            supplementalDeadline:supplementalDeadline,safety:{result.evidence=$0})
         }
-        pixels.async(execute:work)
-        let remaining=expires-ProcessInfo.processInfo.systemUptime
-        guard remaining>0,work.wait(timeout:.now()+remaining) == .success,
-              ProcessInfo.processInfo.systemUptime<expires,
+        if supplemental {
+            // Already isolated on optionalWorker, with one pending exposure at most.
+            // A second timed waiter used to race the Vision timeout on this very
+            // frame. Keep one owner through disposition. Vision itself stays on
+            // its separate bounded slot, independent of primary analysis.
+            work.perform()
+        } else {
+            directPixels.async(execute:work)
+            let remaining=expires-ProcessInfo.processInfo.systemUptime
+            guard remaining>0,work.wait(timeout:.now()+remaining) == .success else {
+                return unavailable(.timeout,"Camera analysis exceeded capture lifetime")
+            }
+        }
+        guard ProcessInfo.processInfo.systemUptime<expires,
               let evidence=result.evidence,let analysis=result.analysis else {
             return unavailable(.timeout,"Camera analysis exceeded capture lifetime")
         }
@@ -1423,9 +1431,9 @@ final class CameraAnalysisPipeline {
         if heartbeat {cacheOutcome="heartbeat"}
         let rawResult=result
         let lightingBlocked:Bool? = heartbeat ? false : rawResult?.lightingBlocked
-        // Optional jobs have only 4 ms after the pose deadline. Use the
-        // tail of a slow inference for the strip comparison. Never shorten
-        // the actual join, or read a pose outside the normal collection.
+        // Overlap independent strip work with outstanding Vision. Waiting
+        // until the final 10 ms makes strip completion depend on a timer wakeup.
+        // Join the actual pose below with the unchanged absolute deadline.
         func intactStrip()->Bool {
             guard let scene=inspection?.scene,let direct,let boundary=input.perimeter.boundary else {return false}
             return scene.intactForVisionWait(direct,boundary:boundary)
@@ -1433,7 +1441,7 @@ final class CameraAnalysisPipeline {
         var stripReady:Bool?
         if supplementalDeadline != nil,!joinedPose,input.visionAnchor != nil,
            noCrossing,heartbeatDetail=="stationary_scene",let early,
-           early.stillRunning(at:poseDeadline - .milliseconds(10)) {
+           early.stillRunning(at:.now()) {
             stripReady=intactStrip()
         }
         if concurrentPose {if !joinedPose {pose=joinPose()}}
