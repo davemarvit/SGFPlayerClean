@@ -5,8 +5,9 @@ extension StationaryPixels {
     /// reference or as evidence of a clear hand, a dot or an unchanged move.
     struct BoardEdges {
         var reference=0, lost=0, added=0, maxLoss=0, maxAddition=0
-        var shiftedTiles=0, alignedRimWindows=0, contrastWindows=0, rimSpans=0
+        var alignedRimWindows=0, contrastWindows=0, rimSpans=0
         var exteriorCandidates=0, variationTiles=0
+        var connectedSpan=0.0,connectedPixels=0
         var reason="geometry"
         var clear:Bool { reason=="visible" }
     }
@@ -53,7 +54,7 @@ extension StationaryPixels {
     /// Compare both directed Sobel maps over the whole playing surface.
     /// A 32 px window on a 16 px stride can detect loss masked by a high
     /// global match rate. Extra contours cannot replace a hidden grid line.
-    func boardEdges(from base:StationaryPixels,perimeter:Perimeter,review:Set<Int>,checkColor:Bool=false,remote:Set<Int>=[])->BoardEdges {
+    func boardEdges(from base:StationaryPixels,perimeter:Perimeter,review:Set<Int>,checkContours:Bool=false,remote:Set<Int>=[])->BoardEdges {
         var result=BoardEdges()
         guard width==base.width,height==base.height,let (rows,corners)=spans(perimeter) else {return result}
         let w=width,columns=w/16
@@ -109,7 +110,7 @@ extension StationaryPixels {
                 let stride=horizontal ? w:1,limit=horizontal ? height:w
                 let nearest=sign>0 ? across:across+15
                 let far=nearest+sign*15
-                var ok=true
+                var ok=true,run=0
                 for a in axis..<axis+16 {
                     let t=(Double(a)-origin)/span
                     let center=horizontal ? v+t*dy:u+t*dx
@@ -117,16 +118,13 @@ extension StationaryPixels {
                           Double(sign)*(Double(nearest)-center) >= -12,
                           Double(sign)*(Double(far)-center) >= 4 else {ok=false;break}
                     let n=Int(center.rounded()),i=horizontal ? n*w+a:a*w+n
-                    var sum=0,count=0,matched=false
+                    var count=0,matched=false,added=false
                     for offset in -12...4 {
                         let j=i+sign*stride*offset
-                        // Color belongs to the same guarded polygon as the
-                        // whole-board comparison. The rounded scan also
-                        // extends onto the table for gradient support only.
                         if rows[j/w].contains(j%w) {
-                            let delta=channelChange(j,from:base)
-                            if delta>36 {ok=false;break}
-                            sum+=delta
+                            // Count a newly visible boundary along the rim.
+                            // A single changed sample has no veto.
+                            if offset >= -2 && newRimEdge(j,step:sign*stride,from:base) {added=true}
                             count+=1
                         }
                         let before=gradient(old,j),after=gradient(now,j)
@@ -138,76 +136,23 @@ extension StationaryPixels {
                             ok=false;break
                         }
                     }
-                    if !ok || !matched || count<15 || sum>18*count {ok=false;break}
+                    run=added ? run+1:0
+                    if !ok || !matched || count<15 || run>=12 {ok=false;break}
                 }
                 if ok {return true}
             }
             return false
         }
-        guard remote.count<=256,remote.allSatisfy({perimeter.exterior($0) && separatedByRim($0)}) else {
+        guard remote.allSatisfy({perimeter.exterior($0) && separatedByRim($0)}) else {
             result.reason="rim";return result
         }
         result.exteriorCandidates=remote.count
-        // Check for a displaced contour away from the color candidates
-        // before relying on an appearance explanation. Count runs, not
-        // isolated noisy pixels at a high-contrast stone edge.
-        func displacedContour()->Bool {
-            for k in tiles.indices where tiles[k].missing+tiles[k].added>0 {
-                let x=k%columns*16,y=k/columns*16
-                for row in y..<min(y+16,height) {
-                    for col in rows[row].clamped(to:x..<x+16) {
-                        let i=row*w+col
-                        if channelChange(i,from:base)<=64 {continue}
-                        for (step,dy) in [(1,0),(0,1),(1,1),(-1,1)] {
-                            var run=1
-                            for side in [-1,1] {
-                                for n in 1...5 {
-                                    let r=row+side*n*dy,c=col+side*n*step
-                                    guard rows.indices.contains(r),rows[r].contains(c),
-                                          channelChange(r*w+c,from:base)>64 else {break}
-                                    run+=1
-                                }
-                            }
-                            if run>=6 {return true}
-                        }
-                    }
-                }
-            }
-            return false
-        }
-        if checkColor {
-            var disputed=Set<Int>()
-            for k in review {
-                guard tiles.indices.contains(k) else {result.reason="color";return result}
-                if !shadowColor(k,from:base,rows:rows,retained:tiles[k].old-tiles[k].missing) {
-                    disputed.insert(k)
-                }
-            }
-            if !disputed.isEmpty {
-                // Preserve the original edge search, polarity, spatial
-                // coverage and every subsequent whole-board check. Do not
-                // borrow detail from another tile or across the wood rim.
-                guard disputed.count<=16 else {result.reason="color";return result}
-                let local=disputed.filter { k in
-                    let t=tiles[k]
-                    let retained=t.old>=40 && t.new>=40 && t.missing*10<=t.old && t.added*10<=t.new
-                    let complete=t.old>=16 && t.new>=16 && t.missing==0 && t.added==0
-                    if (retained || complete) &&
-                       sharedBrightness(k,from:base,rows:rows) {result.variationTiles+=1;return false}
-                    if separatedByRim(k) {result.exteriorCandidates+=1;return false}
-                    return true
-                }
-                guard local.allSatisfy({ k in
-                    let t=tiles[k],x=k%columns*16,y=k/columns*16
-                    return t.old>=40 && t.new>=40 && t.missing*10<=t.old && t.added*10<=t.new &&
-                        y>0 && y+16<height && (y-1...y+16).allSatisfy {
-                            rows[$0].contains(x-1) && rows[$0].contains(x+16)
-                        }
-                }),local.isEmpty || consistentEdgeShift(from:base,tiles:local) else {
-                    result.reason="color";return result
-                }
-                result.shiftedTiles=local.count
-            }
+        guard review.allSatisfy({tiles.indices.contains($0)}) else {return result}
+        if checkContours, let change=connectedChange(from:base,grid:perimeter.grid,rows:rows,seeds:review) {
+            result.connectedSpan=change.span
+            result.connectedPixels=change.count
+            result.reason="contour"
+            return result
         }
         // A highlight can supply most of a window's gradients. Recheck
         // only the failing direction, on the same pixels. All unmatched
@@ -352,7 +297,7 @@ extension StationaryPixels {
                         if n-gap>=36 {break}
                         let a=gradient(old,i),b=gradient(now,i)
                         // The first exterior gradient still samples
-                        // the changed table pixel. Keep the quiet pixel
+                        // the changed table pixel. Keep the inward strip
                         // check and every original strong contour.
                         let tableNeighbor=grazesGuard && n==1 && !paired
                         if abs(a.0)+abs(a.1)>=140 || (!tableNeighbor && abs(b.0)+abs(b.1)>=140) {
@@ -374,7 +319,6 @@ extension StationaryPixels {
                                 count+=1
                             } else if !found {return false}
                         }
-                        if !found && !quietPixel(i,from:base) {return false}
                     }
                     if !found {break}
                     if line==15 && count>=40 {return true}
@@ -382,13 +326,13 @@ extension StationaryPixels {
             }
             return false
         }
-        // A moderate color window can overlap the acquisition footprint
+        // An appearance window can overlap the acquisition footprint
         // without a single guarded board pixel in the disputed tile. Missing
         // board texture there adds no evidence. Preserve every on-board
         // check and require the independent current-frame exterior review.
         // Strong changes in remote are still checked against a visible rim.
         func backgroundOnly(_ k:Int)->Bool {
-            guard checkColor,tiles[k].old==0,tiles[k].new==0 else {return false}
+            guard checkContours,tiles[k].old==0,tiles[k].new==0 else {return false}
             let x=k%columns*16,y=k/columns*16
             return (y..<y+16).allSatisfy { !rows[$0].overlaps(x..<x+16) }
         }
@@ -401,8 +345,6 @@ extension StationaryPixels {
             result.exteriorCandidates+=1
             return true
         }) {result.reason="sparse"}
-        else if (result.variationTiles>0 || result.exteriorCandidates>0) && displacedContour() {result.reason="contour"}
-        else if result.variationTiles>0 {result.reason="variation_review"}
         else if result.exteriorCandidates>0 {result.reason="exterior_review"}
         else {result.reason="visible"}
         return result

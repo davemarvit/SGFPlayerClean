@@ -29,11 +29,16 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
         let k=4*i
         return (29*Int(bytes[k])+150*Int(bytes[k+1])+77*Int(bytes[k+2])+128)>>8
     }
-    // Full-resolution maximum channel change at one guarded map pixel.
-    func quietPixel(_ i:Int,from base:StationaryPixels)->Bool {
-        let k=i*4
-        for c in 0..<3 where abs(Int(bytes[k+c])-Int(base.bytes[k+c]))>18 {return false}
-        return true
+    // Compare the color gradient along an inward normal, not absolute hue.
+    // The outer endpoint must be inside the guarded board.
+    func newRimEdge(_ i:Int,step:Int,from base:StationaryPixels)->Bool {
+        for c in 0..<3 {
+            let k=i*4+c,n=(i-step)*4+c
+            let current=Int(bytes[k])-Int(bytes[n])
+            let old=Int(base.bytes[k])-Int(base.bytes[n])
+            if abs(current)>=36 && abs(old)<18 {return true}
+        }
+        return false
     }
     // A normalized chroma ratio is unstable on dark edges. Check actual
     // intensities and detail on this exact exposure against the original
@@ -450,7 +455,7 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
     // The long centerline must be on the board, so any
     // side samples can extend at most two pixels beyond the rim. This test
     // is independent of any simultaneous change beyond the board.
-    private func changedMaterial(_ base:StationaryPixels,_ k:Int,_ perimeter:Perimeter)->Bool {
+    private func coherentPatch(_ base:StationaryPixels,_ k:Int,_ perimeter:Perimeter)->Bool {
         let x=k%120*16+1,y=k/120*16+1
         @inline(__always) func delta(_ i:Int,_ c:Int)->Int {
             Int(bytes[i*4+c])-Int(base.bytes[i*4+c])
@@ -480,6 +485,80 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
             }
         }
         return false
+    }
+
+    // Count unique pixel locations, not B/G/R hits or repeated visits.
+    // A Sobel boundary may be multiple pixels thick. Pixel support and
+    // physical extent are separate requirements.
+    private static let minimumConnectedPixels=50
+    private static let minimumSpanCells=0.30
+
+    // Compare before/after edges on the calibrated wood. Hue is useful
+    // when luminance alone hides an outline. A channel delta by itself
+    // cannot contribute even one pixel to a component.
+    func connectedChange(from base:StationaryPixels, grid:BoardCalibration,
+                         rows:[Range<Int>], seeds:Set<Int>) -> (span:Double,count:Int)? {
+        guard !seeds.isEmpty else {return nil}
+        precondition(base.width==width && base.height==height && rows.count==height)
+        // The caller clips Sobel support and its one-pixel search to a
+        // two-pixel inset. Accept a weaker edge at its old location than
+        // the strength needed to introduce a new one.
+        let w=width, stride=w*4
+        @inline(__always) func gradient(_ p:StationaryPixels,_ i:Int,_ c:Int)->(Int,Int) {
+            let b=p.bytes,k=i*4+c
+            let a=Int(b[k-stride-4]),d=Int(b[k-stride+4])
+            let e=Int(b[k+stride-4]),f=Int(b[k+stride+4])
+            return (d-a+f-e+2*(Int(b[k+4])-Int(b[k-4])),
+                    e-a+f-d+2*(Int(b[k+stride])-Int(b[k-stride])))
+        }
+        @inline(__always) func missing(_ g:(Int,Int),_ other:StationaryPixels,_ i:Int,_ c:Int)->Bool {
+            guard abs(g.0)+abs(g.1)>=96 else {return false}
+            for dy in -1...1 {for dx in -1...1 {
+                let h=gradient(other,i+w*dy+dx,c)
+                let dot=g.0*h.0+g.1*h.1
+                if abs(h.0)+abs(h.1)>=68 && dot>0 && abs(g.0*h.1-g.1*h.0)<=dot {return false}
+            }}
+            return true
+        }
+        // Grow beyond tile boundaries. Inspect each pixel at most once,
+        // including neighbors that fail the gradient test.
+        var seen=[UInt8](repeating:0,count:count)
+        var queue=[Int]()
+        func visit(_ x:Int,_ y:Int) {
+            guard y>=2,y<height-2,x>=2,x<w-2,rows[y].contains(x) else {return}
+            let i=y*w+x
+            guard seen[i]==0 else {return}
+            seen[i]=1
+            for c in 0..<3 {
+                let a=gradient(base,i,c),b=gradient(self,i,c)
+                if missing(a,self,i,c) || missing(b,base,i,c) {queue.append(i);return}
+            }
+        }
+        func position(_ x:Int,_ y:Int)->ImagePoint? {
+            grid.gridPoint(for:.init(x:Double(x)/Double(w-1),y:Double(y)/Double(height-1)))
+        }
+        for k in seeds.sorted() {
+            let sx=k%120*16,sy=k/120*16
+            for y in sy-2..<sy+18 {for x in sx-2..<sx+18 {
+                queue.removeAll(keepingCapacity:true)
+                visit(x,y)
+                guard !queue.isEmpty else {continue}
+                var x0=x,x1=x,y0=y,y1=y,n=0
+                while n<queue.count {
+                    let q=queue[n],u=q%w,v=q/w
+                    x0=min(x0,u);x1=max(x1,u);y0=min(y0,v);y1=max(y1,v);n+=1
+                    // A chain of isolated speckles cannot add up across
+                    // separate components. Use local grid units at both ends.
+                    if n>=Self.minimumConnectedPixels && (n==queue.count || n%16==0),
+                       let a=position(x0,y0),let b=position(x1,y1) {
+                        let span=hypot(b.x-a.x,b.y-a.y)
+                        if span>=Self.minimumSpanCells {return (span,n)}
+                    }
+                    for j in v-1...v+1 {for i in u-1...u+1 {visit(i,j)}}
+                }
+            }}
+        }
+        return nil
     }
 
     // Read samples directly in each 16x16 tile across the whole view.
@@ -512,75 +591,50 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
         // A per-pixel channel maximum counts chroma noise as extra motion.
         // Retain all channels for whole-view and spatial change detection.
         let wood=centers.reduce(0) {$0+luminance[$1]}
-        var changed=wood>8*64*centers.count || total>8*64*sums.count
-        var veto:Window?,outside:Window?,separated:Window?
+        let broad=wood>8*64*centers.count || total>8*64*sums.count
+        let calibrated=perimeter != nil && footprint != nil && width==1920 && height==1080
+        var changed = !calibrated && broad
+        var veto:Window?,outside:Window?,separated:Window?,candidate:Window?
         var boardPeak:Double?
-        // Collect every moderate candidate before deciding. Resolving a
-        // shadow in one window must never bypass a later independent veto.
-        var review=Set<Int>(),remote=Set<Int>(),candidate:Window?
+        var review=Set<Int>(),remote=Set<Int>()
+        // Coarse means locate work. Only the uncalibrated acquisition
+        // path lacks the perimeter needed to interpret a local change.
         if peak>18*64 {
             for i in sums.indices where i%columns>0 && i>=columns {
-                let small=sums[i]+sums[i-1]+sums[i-columns]+sums[i-columns-1]
-                if small>36*64*4 {
-                    if footprint?.touches(i,side:2) != false {
-                        veto=Window(i,2,small);changed=true;break
-                    }
-                    if outside==nil {outside=Window(i,2,small)}
-                }
-                if i%columns>=3 && i>=columns*3 {
+                for side in [2,4] where i%columns>=side-1 && i/columns>=side-1 {
                     var area=0
-                    for j in 0..<4 {
-                        let k=i-j*columns
-                        area+=sums[k]+sums[k-1]+sums[k-2]+sums[k-3]
+                    for row in 0..<side {for col in 0..<side {area+=sums[i-row*columns-col]}}
+                    guard area>(side==2 ? 36:18)*64*side*side else {continue}
+                    let window=Window(i,side,area)
+                    if footprint?.touches(i,side:side)==false {
+                        if outside==nil {outside=window}
+                        continue
                     }
-                    if area>18*64*16 {
-                        if footprint?.touches(i,side:4) != false {
-                            let window=Window(i,4,area)
-                            guard let perimeter,footprint != nil,!changed else {
-                                veto=window;changed=true;break
-                            }
-                            // The acquisition footprint extends past the wood. Large
-                            // changes there still require a visible rim and current
-                            // independent hand clearance. Never average a mixed
-                            // window into the table or skip a later board veto.
-                            if area>24*64*16 {
-                                guard area<=36*64*16,(0..<16).allSatisfy({ n in
-                                    perimeter.exterior(i-n/4*columns-n%4)
-                                }) else {veto=window;changed=true;break}
-                                for n in 0..<16 {remote.insert(i-n/4*columns-n%4)}
-                                if remote.count>256 {veto=window;changed=true;break}
-                                if candidate==nil {candidate=window}
-                                continue
-                            }
-                            var boardMax=0,allMax=0
-                            for row in 0..<4 {for col in 0..<4 {
-                                let k=i-row*columns-col
-                                allMax=max(allMax,sums[k])
-                                if perimeter.exterior(k) {continue}
-                                if sums[k]>18*64 {
-                                    if sums[k]<=52*64 && perimeter.beyondVisibleEdge(k,from:base,to:self) {continue}
-                                    review.insert(k)
-                                }
-                                boardMax=max(boardMax,sums[k])
-                            }}
-                            if allMax>52*64 {veto=window;changed=true;break}
-                            if boardMax>18*64 {
-                                if candidate==nil {candidate=window;boardPeak=Double(boardMax)/64}
-                            } else if separated==nil {
-                                separated=window
-                                if candidate==nil {boardPeak=Double(boardMax)/64}
-                            }
+                    guard calibrated,let perimeter else {changed=true;veto=window;break}
+                    var highest=0
+                    for row in 0..<side {for col in 0..<side {
+                        let k=i-row*columns-col
+                        if perimeter.exterior(k) {
+                            if area>24*64*side*side && sums[k]>18*64 {remote.insert(k)}
                             continue
                         }
-                        if outside==nil {outside=Window(i,4,area)}
-                    }
+                        if sums[k]>18*64 {
+                            if sums[k]<=52*64 && perimeter.beyondVisibleEdge(k,from:base,to:self) {continue}
+                            review.insert(k)
+                        }
+                        highest=max(highest,sums[k])
+                    }}
+                    boardPeak=max(boardPeak ?? 0,Double(highest)/64)
+                    if highest<=18*64 && separated==nil {separated=window}
+                    if candidate==nil && (highest>18*64 || !remote.isEmpty) {candidate=window}
                 }
+                if changed {break}
             }
         }
         // Concentrated contrast on the playing surface can hide a thin
         // obstruction in a quiet 64px average. Require structural evidence
         // here too. A single bright tile alone cannot identify an object.
-        let moderate = candidate != nil
+
         // A disputed background must not mask a separate, compact
         // change on the playing surface. Look only in elevated tiles.
         // Require a dense patch, not scattered high contrast pixels,
@@ -601,8 +655,8 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
             }}
             return false
         }
-        if !changed,peak>18*64,let perimeter,footprint != nil {
-            for k in centers where sums[k]>36*64 || (moderate && sums[k]>18*64 && concentrated(k)) {
+        if calibrated,peak>18*64,let perimeter {
+            for k in centers where sums[k]>36*64 || (sums[k]>18*64 && concentrated(k)) {
                 let center=ImagePoint(x:Double(k%columns*16+8)/1919,y:Double(k/columns*16+8)/1079)
                 guard let point=perimeter.grid.gridPoint(for:center),
                       perimeter.boundary.contains(x:point.x,y:point.y) else {continue}
@@ -610,26 +664,28 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
                 review.insert(k)
             }
         }
-        if !changed,let perimeter,footprint != nil {
-            // Even a patch crossing a tile boundary contributes at least 19
-            // at the first sample. Do not assume it spans a full tile.
-            for k in centers where sums[k]>=19 && changedMaterial(base,k,perimeter) {
-                veto=Window(k,1,sums[k]);changed=true;break
+        if calibrated,let perimeter {
+            for k in centers where sums[k]>=19 && coherentPatch(base,k,perimeter) {
+                review.insert(k)
+                if candidate==nil {candidate=Window(k,1,sums[k])}
+            }
+            if candidate==nil,let k=detailTrigger(base,centers,perimeter) {
+                candidate=Window(k,1,sums[k])
+                review.insert(k)
+            }
+            if broad && candidate==nil,let k=centers.first {
+                candidate=Window(k,1,sums[k])
             }
         }
-        if !changed,candidate==nil,let perimeter,footprint != nil,
-           let k=detailTrigger(base,centers,perimeter) {
-            // Local support requirements on color exceptions remain separate.
-            candidate=Window(k,1,sums[k])
-        }
         var edges:BoardEdges?
-        if !changed,let candidate,let perimeter {
-            // Judge moderate color variation and structure on the
-            // same guarded board. A large affected area still vetoes.
-            if review.count<=256 {
-                edges=boardEdges(from:base,perimeter:perimeter,review:review,checkColor:moderate,remote:remote)
-            } else {edges=BoardEdges(reason:"color")}
-            if edges?.clear != true {veto=candidate;changed=true}
+        if let candidate,let perimeter {
+            var evidence=boardEdges(from:base,perimeter:perimeter,review:review,checkContours:true,remote:remote)
+            // Any appearance dispute still requires current Vision, hand
+            // outline, entry, intact strip, lighting and independent rim checks.
+            if evidence.clear {evidence.reason="variation_review";evidence.variationTiles=review.count}
+            edges=evidence
+            changed=true
+            if evidence.reason != "variation_review" && evidence.reason != "exterior_review" {veto=candidate}
         }
         return Difference(peak:Double(peak)/64,mean:Double(total)/Double(sums.count*64),
             changed:changed,boardMean:Double(wood)/Double(centers.count*64),veto:veto,outside:outside,perimeter:separated,boardPeak:boardPeak,
@@ -685,40 +741,7 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
         return false
     }
 
-    // A mixed tile may be mostly table. Use exactly the guarded wood
-    // samples used for contour matching. Exterior tiles still need inward
-    // support. Neither a quiet color nor a shadow establishes visibility.
-    func shadowColor(_ tile:Int,from base:StationaryPixels,rows:[Range<Int>],retained:Int)->Bool {
-        guard (0..<8040).contains(tile) else {return false}
-        let x=tile%120*16,y=tile/120*16
-        var spread=0,brightness=0,clipped=0,samples=0,magnitude=0,outliers=0,washedOut=0
-        for j in y..<y+16 {for i in rows[j].clamped(to:x..<x+16) {
-            samples+=1
-            let k=(j*width+i)*4
-            let b=Int(bytes[k])-Int(base.bytes[k]),g=Int(bytes[k+1])-Int(base.bytes[k+1])
-            let r=Int(bytes[k+2])-Int(base.bytes[k+2])
-            let change=max(abs(r),abs(g),abs(b))
-            guard change<=64 else {return false}
-            magnitude+=change
-            let chroma=max(b,g,r)-min(b,g,r)
-            if change>52 || chroma>36 {outliers+=1}
-            spread+=chroma
-            brightness+=29*b+150*g+77*r
-            if min(bytes[k],bytes[k+1],bytes[k+2])==0 ||
-                max(bytes[k],bytes[k+1],bytes[k+2])==255 {
-                clipped+=1
-                if bytes[k]==bytes[k+1],bytes[k]==bytes[k+2],change>0 {washedOut+=1}
-            }
-        }}
-        // Bound both tint and overall change on the wood. A modest
-        // exposure change may clip a channel on a white or black stone.
-        // Structural evidence is still mandatory. For larger shifts keep
-        // the stricter common-light and clipping requirements.
-        // Extensive new clipping needs retained detail in this tile.
-        guard spread<=16*samples,washedOut*2<=samples || retained>=16 else {return false}
-        if magnitude<=24*samples && outliers<=(samples+64)/128 {return true}
-        return outliers==0 && clipped<=2 && spread*256<=abs(brightness)
-    }
+
 }
 
 extension StationaryPixels {

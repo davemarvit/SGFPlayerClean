@@ -173,16 +173,40 @@ import ImageIO
             func measured(_ p:StationaryPixels)->StationaryPixels.Difference {
                 p.difference(unchanged,centers:region,footprint:footprint,perimeter:perimeter)
             }
-            // A localized replacement needs consistent changes in two
-            // channels across both axes, even across tile boundaries.
+            // The calibrated path must route appearance changes to structure
+            // and current Vision, never issue a veto for color alone.
+            let linedReference=patch(rim:468)
+            func reviewPatch(_ image:StationaryPixels)->StationaryPixels.Difference {
+                image.difference(linedReference,centers:region,footprint:footprint,perimeter:perimeter)
+            }
             for (x,y,dx,dy) in [(504,474,6,12),(506,478,12,6),(514,490,6,12)] {
-                check(measured(patch(x:x,y:y,width:dx,height:dy,b:20,g:-20)).changed,
-                      "Consistent local chroma change")
+                let disagreement=reviewPatch(patch(x:x,y:y,width:dx,height:dy,b:20,g:-20,rim:468))
+                check(disagreement.veto==nil && disagreement.edges?.reason=="variation_review",
+                      "Isolated chroma cannot veto, even across tile boundaries")
                 check(!measured(patch(x:x,y:y,width:dx,height:dy,b:10,g:-10)).changed,
                       "Small opposing shifts remain quiet")
                 check(!measured(patch(x:x,y:y,width:dx,height:dy,b:20,g:20,r:20)).changed,
-                      "Common brightness is separate from hue")
+                      "Small common brightness remains quiet")
             }
+            let flatRows=Array(repeating:10..<1910,count:1080)
+            let middle=30*w+32
+            func connected(_ image:StationaryPixels,_ base:StationaryPixels)->Bool {
+                image.connectedChange(from:base,grid:grid,rows:flatRows,seeds:[middle]) != nil
+            }
+            let stone=patch(x:518,y:486,width:36,height:36,b:80,g:80,r:80)
+            let hue=patch(x:518,y:486,width:36,height:36,b:43,g:-18,r:19)
+            check(connected(stone,unchanged) && connected(unchanged,stone),"Placed and removed contours")
+            check(connected(hue,unchanged) && connected(unchanged,hue),"Equal-brightness boundary")
+            check(!connected(patch(x:520,y:484,width:4,height:4,b:80),unchanged),"Tiny connected change")
+            // The one-pixel line spans over 0.30 cells but supplies fewer
+            // than 50 unique gradient pixels. A longer line has both.
+            check(!connected(patch(x:520,y:484,width:1,height:15,b:80),unchanged),"Short thin edge lacks enough pixels")
+            check(connected(patch(x:520,y:484,width:1,height:36,b:80),unchanged),"Long thin contour crosses tiles")
+            check(!connected(patch(x:520,y:484,width:6,height:6,b:80),unchanged),"Compact change has insufficient span")
+            let scattered=(0..<4).flatMap { y in (0..<4).map { x in y*5*1920+x*5 } }
+            check(!connected(patch(spots:scattered),unchanged),"Unconnected points cannot pool support")
+            check(reviewPatch(patch(x:518,y:486,width:36,height:36,b:43,g:-18,r:19,rim:468)).edges?.reason=="contour",
+                  "Channel edges still expose low-luminance contrast objects")
             // The bottom edge projects to y=882.5. The tile at 880
             // intersects the wood. The tile at 896 is outside the margin.
             let table=patch(x:512,y:896,width:64,height:48,b:26)
@@ -210,7 +234,7 @@ import ImageIO
                 check(tableScore(shift,882,886).edges?.reason != "exterior_review","No relocated rim")
                 check(tableScore(shift,882,882,880).edges?.reason != "exterior_review","Protect mixed wood")
             }
-            check(tableScore(37,882,882).changed && tableScore(37,882,882).edges==nil,"Keep compact veto")
+            check(tableScore(37,882,882).edges?.reason=="exterior_review","Strong exterior color requires independent review")
             // y=885 is still in the 3px guard. y=886,887 are
             // gradient support only. Require a continuous measured edge
             // and hand review even for a strong exterior color change.
@@ -234,7 +258,7 @@ import ImageIO
                 for y in 0..<16 {for x in dx..<dx+8 {cover.append(y*1920+x)}}
                 let mixed=patch(x:512,y:896,width:64,height:64,b:26,rim:882,spots:cover)
                 let decision=mixed.difference(patch(rim:882),centers:wide,footprint:wideFoot,perimeter:perimeter)
-                check(decision.changed && decision.edges?.reason=="color",
+                check(decision.changed && decision.edges?.reason=="contour",
                       "Exterior variation cannot excuse a concentrated interior change")
             }
             // A flat color change must not provide its own explanation.
@@ -257,7 +281,7 @@ import ImageIO
             check(!tint.sharedBrightness(k,from:unchanged,rows:rows),"No tint substitution")
             check(!common.sharedBrightness(k,from:unchanged,rows:Array(repeating:512..<528,count:1080)),
                   "Never use the exterior as a brightness control")
-            let flat=common.boardEdges(from:unchanged,perimeter:perimeter,review:[k],checkColor:true)
+            let flat=common.boardEdges(from:unchanged,perimeter:perimeter,review:[k],checkContours:true)
             check(!flat.clear && flat.reason != "variation_review","A common offset cannot prove structure")
             // A visible boundary at 891 lies within the uncertainty
             // margin of the changed tile at 896. Only continuous stationarity
@@ -292,7 +316,7 @@ import ImageIO
             check(!supported(unchanged,candidate),"Hidden inner line")
             check(!supported(patch(rim:864,band:3),candidate),"Moved inner line")
             for y in [894,889,878] {
-                check(!supported(patch(x:523,y:y,width:1,height:1,r:19,rim:862,band:3),candidate),"Guard and surface must stay quiet")
+                check(supported(patch(x:523,y:y,width:1,height:1,r:19,rim:862,band:3),candidate),"A single color sample cannot erase an intact line")
             }
             // y=884 and 885 lie beyond the wood but within its guard.
             // All 64 edge points per full window can be new at once.
@@ -340,34 +364,38 @@ import ImageIO
                 patch(x:512,y:886,width:extent,height:8,b:60,g:60,r:60,rim:600)
             }
             let short=sliver(12),whole=sliver(16)
-            let valid=whole.boardEdges(from:whole,perimeter:perimeter,review:[rimTile],checkColor:true)
+            let valid=whole.boardEdges(from:whole,perimeter:perimeter,review:[rimTile],checkContours:true)
             check(valid.clear && valid.rimSpans==1,"Full rim on a partial tile")
             check(!short.boardEdges(from:short,perimeter:perimeter,review:[rimTile]).clear,"Short rim")
             check(!short.boardEdges(from:whole,perimeter:perimeter,review:[rimTile]).clear,"Broken rim")
             check(!whole.boardEdges(from:whole,perimeter:perimeter,review:[rimTile+3]).clear,"No borrowed rim")
-            // A one-pixel shift of a fixed stripe retains both edges.
-            // Larger shifts, missing detail and a solid tint remain vetoes.
+            // A two-pixel shift of one small stripe has no gameplay
+            // consequence. Do not infer whole-board movement from it.
             let tile=37*w+32
             func stripe(_ x:Int)->StationaryPixels {
                 patch(x:x,y:592,width:5,height:16,b:88,g:88,r:88)
             }
             let stripeBase=stripe(516)
-            let jitter=stripe(517).boardEdges(from:stripeBase,perimeter:perimeter,review:[tile],checkColor:true)
-            check(jitter.clear && jitter.shiftedTiles==1,"Shifted high-contrast edge")
-            check(!stripe(518).boardEdges(from:stripeBase,perimeter:perimeter,review:[tile],checkColor:true).clear,
-                  "Moved stripe")
-            check(!unchanged.boardEdges(from:stripeBase,perimeter:perimeter,review:[tile],checkColor:true).clear,
+            for dx in [-2,-1,0,1,2] {
+                let now=stripe(516+dx)
+                let local=now.boardEdges(from:stripeBase,perimeter:perimeter,review:[tile],checkContours:true)
+                check(local.clear && local.connectedPixels==0,"Local stripe jitter retains structure")
+                let dispute=now.difference(stripeBase,centers:region,footprint:footprint,perimeter:perimeter)
+                check(dispute.veto==nil && (!dispute.changed || dispute.edges?.reason=="variation_review"),
+                      "Small local shift alone cannot withhold the cue")
+            }
+            check(!unchanged.boardEdges(from:stripeBase,perimeter:perimeter,review:[tile],checkContours:true).clear,
                   "Missing stripe")
             check(!stripe(517).consistentEdgeShift(from:stripeBase,tiles:[]) &&
                   !stripe(517).consistentEdgeShift(from:stripeBase,tiles:[-1]),"Invalid shift region")
             // Color alone cannot establish structure. A modest tint with
-            // preserved detail passes. A large change of hue still vetoes.
+            // preserved detail passes. Hue alone must not decide.
             let tintTile=37*w+32
             func color(_ g:Int)->StationaryPixels.BoardEdges {
                 patch(x:512,y:604,width:16,height:4,b:21,g:g,r:7,rim:600)
-                    .boardEdges(from:detail,perimeter:perimeter,review:[tintTile],checkColor:true)
+                    .boardEdges(from:detail,perimeter:perimeter,review:[tintTile],checkContours:true)
             }
-            check(color(9).clear && color(-20).reason=="color","Bounded tint and stronger hue")
+            check(color(9).clear && color(-20).clear,"Both tints retain structure")
             check(!measured(patch(x:544,y:304,width:64,height:64,b:21,g:9,r:7)).edges!.clear,
                   "Quiet tint cannot prove visibility without local detail")
             check(!perimeter.exterior(-1) && !perimeter.exterior(w*h),"Bad tile index")
