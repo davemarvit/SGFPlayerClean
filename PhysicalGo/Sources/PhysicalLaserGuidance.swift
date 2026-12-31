@@ -143,8 +143,9 @@ import CoreGraphics
     nonisolated var usesAutomaticControl:Bool {control.automatic}
 
     nonisolated func admitSceneClear(frame:PhysicalLaserFrameBroker.Frame,scope:VerifiedDotMonitor.Scope,
+                         proposal:CameraAnalysisPipeline.DarkProposal?=nil,
                                     current:@escaping ()->Bool,accepted:@escaping ()->Void) {
-        control.admitSceneClear(frame:frame,scope:scope,current:current,accepted:accepted)
+        control.admitSceneClear(frame:frame,scope:scope,proposal:proposal,current:current,accepted:accepted)
     }
 
     nonisolated func receiveSafety(frame:PhysicalLaserFrameBroker.Frame,evidence:CameraAnalysisPipeline.CameraSafety,
@@ -152,7 +153,7 @@ import CoreGraphics
         control.receiveSafety(frame:frame,hand:evidence.handObstructed,
             valid:evidence.brokerCalibration != nil && !evidence.exposureFailure && !alignmentNeedsRecovery &&
                 evidence.lightingBlocked == false && !evidence.possibleBoardShift,
-            context:context,vision:alignmentNeedsRecovery ? .unavailable:evidence.visionRecovery)
+            context:context,vision:alignmentNeedsRecovery ? .unavailable:evidence.visionRecovery,proposal:evidence.darkProposal)
     }
 
     nonisolated func receiveSupplementalSafety(_ image:CGImage,ticket:PhysicalLaserFrameBroker.WorkerTicket,
@@ -470,6 +471,7 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
     // A cue can retire on this queue while the camera is working. Check
     // again here before applying a positive verdict and before publication.
     func admitSceneClear(frame:PhysicalLaserFrameBroker.Frame,scope:VerifiedDotMonitor.Scope,
+                         proposal:CameraAnalysisPipeline.DarkProposal?=nil,
                          current:@escaping ()->Bool,accepted:@escaping ()->Void) {
         guard automatic else {return}
         queue.async { [self] in
@@ -485,20 +487,20 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
                 return true
             }
             guard valid("before_control") else {return}
-            send([.cameraFrame(frame,hand:false,valid:true,now:uptime(),context:scope.context)])
+            send([.cameraFrame(frame,hand:false,valid:true,now:uptime(),context:scope.context,proposal:proposal)])
             guard valid("after_control") else {return}
             accepted()
         }
     }
 
     func receiveSafety(frame:PhysicalLaserFrameBroker.Frame,hand:Bool?,valid:Bool,context:String,
-                       vision:CameraAnalysisPipeline.VisionRecovery) {
+                       vision:CameraAnalysisPipeline.VisionRecovery,proposal:CameraAnalysisPipeline.DarkProposal?=nil) {
         guard automatic else {return}
         queue.async { [self] in
             let now=uptime()
             guard frame.streamEpoch==coordinator.streamEpoch,frame.streamEpoch==frames.streamEpoch,
                   (0..<1.5).contains(now-frame.capturedAtUptime) else {return}
-            send([.cameraFrame(frame,hand:hand,valid:valid,now:now,context:context,vision:vision)])
+            send([.cameraFrame(frame,hand:hand,valid:valid,now:now,context:context,vision:vision,proposal:proposal)])
         }
     }
 
@@ -582,7 +584,7 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
                     // A late veto cannot be hidden behind a missing positive report.
                     guard coordinator.comparisonProof != nil else {return}
                     send([.cameraFrame(frame,hand:evidence.handObstructed,valid:valid,now:uptime(),
-                        context:ticket.context,primary:false)])
+                        context:ticket.context,primary:false,proposal:evidence.darkProposal)])
                     frames.offerStationarySafety(image,ticket:ticket,evidence:evidence,
                         calibration:calibration,producer:producer,sequence:sequence,dot:nil)
                     outcome="renewal_veto"
@@ -608,7 +610,7 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
                 return
             }
             send([.cameraFrame(frame,hand:evidence.handObstructed,valid:valid,now:now,
-                context:ticket.context,primary:false)])
+                context:ticket.context,primary:false,proposal:evidence.darkProposal)])
             // Preserve even a veto which just changed the request revision.
             // Advancing a clear lease requires the original stationary scope.
             if valid,evidence.handObstructed==false,!current() {
@@ -623,7 +625,7 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
                 return
             }
             outcome=checkedRenewal ? "renewal_applied":"verdict_applied"
-            let receipt=dotMonitor.receipt(frame:frame,context:ticket.context,now:uptime())
+            let receipt=dotMonitor.receipt(frame:frame,context:ticket.context,now:uptime(),pose:evidence.stationaryHandPose)
             frames.offerStationarySafety(image,ticket:ticket,evidence:evidence,
                 calibration:calibration,producer:producer,sequence:sequence,dot:receipt)
         }
@@ -817,17 +819,17 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
                     }
                 }
                 var event=next
-                if automatic,case let .cameraFrame(frame,hand,valid,_,context,_,primary,_)=next,hand==true,valid {
+                if automatic,case let .cameraFrame(frame,hand,valid,_,context,_,primary,_,proposal)=next,hand==true,valid {
                     if let renewal=coordinator.stationaryRenewal(in:state) {
                         dotMonitor.configure(coordinator.dotScope,proof:renewal)
                     }
                     // Keep one driver snapshot. Charge the comparison and
                     // status read to the original capture's freshness budget.
                     state=snapshot(readStatus:false)
-                    let receipt=dotMonitor.receipt(frame:frame,context:context,now:state.now)
-                    event = .cameraFrame(frame,hand:true,valid:true,now:state.now,context:context,stationaryDot:receipt,primary:primary)
+                    let receipt=dotMonitor.receipt(frame:frame,context:context,now:state.now,pose:proposal?.pose)
+                    event = .cameraFrame(frame,hand:true,valid:true,now:state.now,context:context,stationaryDot:receipt,primary:primary,proposal:proposal)
                 }
-                if case let .cameraFrame(frame,_,_,_,_,_,primary,_)=event,!primary,
+                if case let .cameraFrame(frame,_,_,_,_,_,primary,_,_)=event,!primary,
                    !frame.freshPresentation(now:uptime(),wall:wallTime()) {continue}
                 let transition=coordinator.reduce(event,input:state,wakeStage:wakeStage)
                 if automatic {

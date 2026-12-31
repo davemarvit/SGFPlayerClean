@@ -104,6 +104,18 @@ final class CameraAnalysisPipeline {
         }
     }
     enum VisionRecovery {case unavailable, timeout, appearance, buildingReference, clear}
+    struct DarkProposal {
+        let sequence:Int
+        let frame:PhysicalLaserFrameBroker.Frame
+        let cause:String
+        // Typed counterevidence belongs to exactly this capture. Reaching
+        // over the board never yields a clear frame.
+        enum Finding:String {
+            case noStructuralChange, measuredReachRequired, unresolved
+        }
+        let finding:Finding
+        var pose:HandMotionPose?=nil
+    }
     struct CameraSafety {
         let aligned:BoardCalibration?
         let handObstructed:Bool?
@@ -159,6 +171,7 @@ final class CameraAnalysisPipeline {
         // Same-exposure projection only. Never substitute a tracked or predicted pose.
         var stationaryHandPose:HandMotionPose?
         var usedDirectSamples=false
+        var darkProposal:DarkProposal?
 
         var handTraceFields:[String:String] {
             var fields:[String:String]=["directBGRA":String(usedDirectSamples),"lightweightHeartbeat":String(lightweightHeartbeat),
@@ -1618,6 +1631,7 @@ final class CameraAnalysisPipeline {
         // Game recognition keeps its own Main-approved tracking snapshot.
         let expiredRecheck=recheckedPreviousClearCapture.map { !withinTextureRecheckBudget($0) } == true
         var unresolvedAppearance=false,appearanceOnly=false
+        var darkProposal:DarkProposal?
         if let appearance {
             unresolvedAppearance=true
             if heartbeat,!expiredRecheck,!possibleBoardShift,poseUnavailable==nil,
@@ -1642,7 +1656,45 @@ final class CameraAnalysisPipeline {
                     appearanceOnly = unresolvedAppearance && supplementalDeadline==nil && edges.reference>=40
                 }
             }
-            let verified=appearance.directScore?.edges?.reason=="exterior_review"
+            if let edges=appearance.directScore?.edges,
+               edges.reason=="contour" || handObstructed==true,
+               input.stationaryPlacement || supplementalDeadline != nil,
+               let scene=inspection?.scene,let sequence=scene.sequence,let capture,
+               capture.streamEpoch==scene.epoch,capture.frameID>scene.frameID,
+               capture.capturedAtUptime>scene.captured {
+                var finding=unresolvedAppearance ? "independent_check_failed":"no_structural_change"
+                var reach:HandMotionPose?
+                if heartbeat,!expiredRecheck,!refuseFit,!exposureFailure,!possibleBoardShift,
+                   edges.reason=="contour",poseUnavailable==nil,lightingBlocked==false,handObstructed==false,
+                   handOutline?.obstructed==false,handOutline?.buildingReference != true,
+                   !input.handTracking.departureReview.pending,let pose=handPose,pose.reliable,
+                   let boundary=input.perimeter.boundary,let direct,
+                   pose.hands.isEmpty || pose.obstructed(size:calibration.size,boundary:boundary)==false {
+                    finding=scene.contourEvidence(appearance,direct,boundary:boundary)
+                    unresolvedAppearance = finding != "no_structural_change"
+                }
+                // A located hand can account for an occlusion well away
+                // from the dot. Preserve obstruction and the raw alarm.
+                // The command reviewer still needs a same-exposure dot
+                // measurement and a bound on the entire projected hand.
+                if heartbeat,!expiredRecheck,!refuseFit,!exposureFailure,!possibleBoardShift,
+                   poseUnavailable==nil,lightingBlocked==false,handObstructed==true,
+                   handOutline?.buildingReference != true,let pose=handPose,
+                   let boundary=input.perimeter.boundary,pose.hands.count==1,
+                   pose.obstructed(size:calibration.size,boundary:boundary)==true,
+                   appearance.directScore?.woodSamples != nil,edges.reference>=40,
+                   (edges.contourSearch?.prior ?? edges.reason) != "rim" {
+                    reach=pose
+                    finding="measured_reach_required"
+                    unresolvedAppearance=false
+                }
+                darkProposal = .init(sequence:sequence,frame:capture,cause:edges.reason,
+                    finding:reach != nil ? .measuredReachRequired:
+                        (unresolvedAppearance ? .unresolved:.noStructuralChange),pose:reach)
+                PhysicalLatencyTrace.shared?.record("stationary_dark_proposal",fields:input.traceFields.merging(
+                    ["finding":finding,"sequence":String(sequence)],uniquingKeysWith:{$1}),metrics:[:])
+            }
+            let verified=darkProposal?.pose != nil ? "obstructed_reach":appearance.directScore?.edges?.reason=="exterior_review"
                 ? "exterior_verified":"variation_verified"
             heartbeatDetail=unresolvedAppearance ? "scene_change":verified
             if unresolvedAppearance,let fixed=inspection?.scene,let capture,
@@ -1663,7 +1715,7 @@ final class CameraAnalysisPipeline {
                 possibleBoardShift:possibleBoardShift,heartbeatDetail:heartbeatDetail,
                 poseUnavailable:poseUnavailable,appearanceOnly:appearanceOnly && !lostContinuity,handReason:inspection==nil ? "Unresolved stationary landmarks":"Stationary scene withheld: "+heartbeatDetail,
                 detectedHands:handPose?.hands.count,poseReliable:handPose?.reliable,
-                usedDirectSamples:direct != nil))
+                usedDirectSamples:direct != nil,darkProposal:darkProposal))
         } else {
             safety?(.init(aligned:aligned,handObstructed:handObstructed,
                           exposureFailure:exposureFailure,lightingBlocked:lightingBlocked,
@@ -1678,7 +1730,7 @@ final class CameraAnalysisPipeline {
                           handEdge:handOutline?.edge,handDepth:handOutline?.depth,
                           detectedHands:handPose?.hands.count,poseReliable:handPose?.reliable,
                           stationaryHandPose:handObstructed==true && poseUnavailable==nil ? handPose:nil,
-                          usedDirectSamples:direct != nil))
+                          usedDirectSamples:direct != nil,darkProposal:darkProposal))
         }
         timing?.mark("safetyDispatch");timing?.finish()
         // A pending safety job does no presentation work.

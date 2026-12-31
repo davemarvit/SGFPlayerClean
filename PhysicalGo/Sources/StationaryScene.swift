@@ -195,6 +195,31 @@ struct StationaryScene {
         return "no_crossing"
     }
 
+    // The raw contour still proposes darkness. Check it against the
+    // original geometry, including tiles no longer selected after removing
+    // common brightness. Never replace the actual capture or fit a new pose.
+    func contourEvidence(_ verdict:Reading,_ current:StationaryPixels,boundary:HandBoardBoundary)->String {
+        guard sequence != nil,let (base,_)=direct,verdict.reviewAppearance,
+              let score=verdict.directScore,score.woodSamples != nil,
+              let raw=score.edges,raw.reason=="contour",raw.reference>=40,
+              let search=raw.contourSearch,!search.seeds.isEmpty,
+              ["visible","exterior_review","sparse"].contains(search.prior),
+              let rim=verdict.rim,rim.maximumPixels<=Self.holdLimitPixels,rim.residualCells<=0.025,
+              entryEvidence(current,boundary:boundary)?.clear==true,
+              intactForVisionWait(current,boundary:boundary) else {return "unverified_structure"}
+        let p=StationaryPixels.Perimeter(grid:grid,boundary:boundary)
+        guard let comparison=current.lightComparison(from:base,perimeter:p),
+              let rows=current.spans(p)?.rows else {return "missing_comparison"}
+        guard comparison.connectedChange(from:base,grid:grid,rows:rows,seeds:search.seeds)==nil
+              else {return "persistent_contour"}
+        let residual=comparison.difference(base,centers:centers,footprint:footprint,perimeter:p,registered:true)
+        guard residual.woodSamples != nil,!residual.changed ||
+              ["variation_review","sparse","exterior_review"].contains(residual.edges?.reason ?? ""),
+              entryEvidence(comparison,boundary:boundary)?.clear==true,
+              intactForVisionWait(comparison,boundary:boundary) else {return "residual_change"}
+        return "no_structural_change"
+    }
+
     func inspect(_ current:StationaryPixels,boundary:HandBoardBoundary?=nil,heldCapture:Double?=nil)->Reading? {
         guard let (base,profile)=direct else {return nil}
         let perimeter=sequence == nil ? nil:boundary.map {StationaryPixels.Perimeter(grid:grid,boundary:$0)}

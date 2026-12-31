@@ -134,6 +134,58 @@ import Foundation
         var checks=0
         let encoder=JSONEncoder()
         func check(_ ok:Bool,_ message:String) {precondition(ok,message);checks+=1}
+        // Alarm and counterevidence travel on one frame. Assert the actual
+        // published action and command identity, not just a classifier label.
+        for mode in ["primary","supplemental","hand","invalid","persistent","reach","near","differentFrame","missing","displaced","expired","manual","fault"] {
+            let rig=try Rig(),point=rig.request!,c=rig.coordinator
+            rig.tracing=true
+            try rig.verifiedCue { d in
+                d.capabilities?.append("lightExpiryV1")
+                d.lightWindow = .init(publishedAtUptime:rig.now,expiresAtUptime:rig.now+0.240,
+                                      expiresAtUnix:rig.wall+0.240)
+            }
+            let proof=c.dotProof
+            rig.now+=mode=="expired" ? 0.241:0.020
+            let f=PhysicalLaserFrameBroker.Frame(streamEpoch:c.streamEpoch,frameID:1001,
+                capturedAtUptime:rig.now,arrivedAtUptime:rig.now,capturedAtUnix:rig.wall,
+                timestampSource:"cameraPresentation",presentationSeconds:rig.now)
+            let reach=["reach","near","differentFrame","missing","displaced"].contains(mode)
+            var dot:C.StationaryDot?
+            if reach,let proof {
+                dot = .init(sequence:point.sequence,referenceFrame:proof.id,referenceUptime:proof.capturedAt)
+                if mode != "missing" {
+                    dot?.measurement = .init(frameID:mode=="differentFrame" ? 999:f.frameID,
+                        capturedAtUptime:f.capturedAtUptime,offsetCells:0.03,
+                        shiftCells:mode=="displaced" ? 0.04:0.01,clearanceCells:mode=="near" ? 1.9:3)
+                }
+            }
+            let proposal=CameraAnalysisPipeline.DarkProposal(sequence:point.sequence,frame:f,
+                cause:"contour",
+                finding:reach ? .measuredReachRequired:mode=="persistent" ? .unresolved:.noStructuralChange)
+            if mode=="manual" {rig.send(.enabled(false))}
+            else {
+                if mode=="fault" {rig.status=try rig.driver("fault",reason:"controller_fault")}
+                rig.send(.cameraFrame(f,hand:reach || mode=="hand",valid:mode != "invalid",now:rig.now,
+                    context:rig.context,stationaryDot:dot,primary:mode != "supplemental",proposal:proposal))
+            }
+            let decisions=rig.effects.compactMap { effect -> [String:String]? in
+                if case let .trace(name,fields,_)=effect,name=="dark_command_review" {return fields}
+                return nil
+            }
+            check(decisions.count==1,"Require exactly one decision for "+mode)
+            if mode=="primary" || mode=="supplemental" || mode=="reach" {
+                check(decisions.first?["decision"]=="rejected_unsupported" &&
+                      decisions.first?["requested"]=="standby","Trace veto "+mode)
+                check(c.localCueEligible && rig.request.action=="point" && rig.request.target==point.target &&
+                      rig.request.sequence==point.sequence && c.dotProof==proof,"Preserve only the current point "+mode)
+                let off=C.DarkReview(proposed:.waitingForOFF("scene_change"),authorized:.aiming(rig.target),proposal:proposal)
+                check(off.resolve{true}.phase.action=="point" && off.resolve{false}.phase.action=="off","Review full OFF")
+            } else {
+                check(!c.localCueEligible && rig.request.action != "point" && rig.request.sequence>point.sequence,
+                      "Independent stop required "+mode)
+                check(decisions.first?["decision"] != "rejected_unsupported","Never veto "+mode)
+            }
+        }
         do {
             let rig=try Rig()
             try rig.verifiedCue { d in

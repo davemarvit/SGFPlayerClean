@@ -61,7 +61,7 @@ final class PhysicalGuidanceCoordinator {
         case target(Target?,allowTargetlessStandby:Bool=false)
         case prepareAlignment(session:UUID,moveNumber:Int,size:Int),clearAlignment
         case camera(hand:Bool?,valid:Bool,capturedAt:Double,now:Double,context:String)
-        case cameraFrame(PhysicalLaserFrameBroker.Frame,hand:Bool?,valid:Bool,now:Double,context:String,stationaryDot:StationaryDot?=nil,primary:Bool=true,vision:CameraAnalysisPipeline.VisionRecovery = .unavailable)
+        case cameraFrame(PhysicalLaserFrameBroker.Frame,hand:Bool?,valid:Bool,now:Double,context:String,stationaryDot:StationaryDot?=nil,primary:Bool=true,vision:CameraAnalysisPipeline.VisionRecovery = .unavailable,proposal:CameraAnalysisPipeline.DarkProposal?=nil)
         case dotChanged(VerifiedDotMonitor.Change)
         case verify(Verification,capturedAt:Double,now:Double)
         case resetHandEvidence,resetSetup,invalidateCamera(String),streamChanged,frame(PhysicalLaserFrameBroker.Frame?)
@@ -181,13 +181,14 @@ final class PhysicalGuidanceCoordinator {
         // Read once before any event changes the request revision.
         // The adapter has already compared this capture with the same
         // renewed source. Never relabel a receipt from the previous source.
-        if case let .cameraFrame(frame,hand,valid,_,context,comparison,_,_)=event,
+        if case let .cameraFrame(frame,hand,valid,_,context,comparison,_,_,_)=event,
            hand==true,valid,context==cameraContext,frame.streamEpoch==streamEpoch,
            let comparison,let renewal=stationaryRenewal(in:input),
            comparison.sequence==sequence,comparison.referenceFrame==renewal.id,
            comparison.referenceUptime==renewal.capturedAt {
             dotProof=renewal
         }
+        var darkProposal:CameraAnalysisPipeline.DarkProposal?
         let previousDriver=driver
         driver=input.driver
         traceTransitionWake=input.tracing && wakeStage=="transition"
@@ -209,7 +210,12 @@ final class PhysicalGuidanceCoordinator {
         case let .prepareAlignment(session,move,size):prepareAlignment(session:session,moveNumber:move,size:size)
         case .clearAlignment:clearAlignmentPreparation()
         case let .camera(hand,valid,capturedAt,now,context):observeCamera(hand:hand,valid:valid,capturedAt:capturedAt,now:now,context:context)
-        case let .cameraFrame(frame,hand,valid,now,context,comparison,primary,vision):
+        case let .cameraFrame(frame,hand,valid,now,context,comparison,primary,vision,proposal):
+            if let proposal,proposal.frame==frame,proposal.sequence==sequence,
+               frame.streamEpoch==streamEpoch,context==cameraContext,
+               frame.frameID>(currentFrame?.frameID ?? 0),frame.capturedAtUptime>(currentFrame?.capturedAtUptime ?? 0) {
+                darkProposal=proposal
+            }
             observeCameraFrame(frame,hand:hand,valid:valid,now:now,context:context,comparison:comparison,primary:primary,vision:vision)
         case let .dotChanged(change):
             if change.scope==dotScope,change.proof==comparisonProof,change.frame.streamEpoch==streamEpoch,
@@ -300,7 +306,7 @@ final class PhysicalGuidanceCoordinator {
         // A queued cancellation can invalidate an intent before its first IO
         // effect runs. Even without possible light or an active timer, its newer
         // OFF must be emitted; otherwise the adapter only drops the old request.
-        if dirty {reconcile(previousDriver:previousDriver,force:hasPendingPublication && sequence != previousSequence)}
+        if dirty {reconcile(previousDriver:previousDriver,force:hasPendingPublication && sequence != previousSequence,proposal:darkProposal)}
         if let trial=n11 {
             if let end=n11StopReason(trial,event:event) {
                 // Drop any point/standby queued by this reduction before the
@@ -376,7 +382,7 @@ final class PhysicalGuidanceCoordinator {
         case .showAgain,.streamChanged,.invalidateCamera,.resetSetup,.enabled,.standby,
              .acceptedPoint,.capturePlacementConfirmed,.prepareAlignment,.playSession,.target:
             return "Guidance changed"
-        case let .cameraFrame(_,hand,valid,_,context,_,_,_),let .camera(hand,valid,_,_,context):
+        case let .cameraFrame(_,hand,valid,_,context,_,_,_,_),let .camera(hand,valid,_,_,context):
             if !valid || hand != false || context != trial.context {return "Camera clearance interrupted"}
         default:break
         }
@@ -2019,7 +2025,26 @@ final class PhysicalGuidanceCoordinator {
         }
         return nil
     }
-    private func reconcile(previousDriver:DriverStatus?,force:Bool=false) {
+    // Last reversible point. Never filter a committed revision, transport
+    // write, manual cancellation, motion blanking or controller interlock.
+    // A proposal cannot itself create a point, even if the scene is intact.
+    struct DarkReview {
+        let proposed:Phase
+        let authorized:Phase
+        let proposal:CameraAnalysisPipeline.DarkProposal?
+        func resolve(continuationCurrent:()->Bool)->(phase:Phase,decision:String) {
+            guard proposed.action != "point" else {return (proposed,"unchanged")}
+            guard authorized.action=="point",let proposal else {return (proposed,"required_transition")}
+            guard proposal.finding != .unresolved else {
+                return (proposed,"unresolved_evidence")
+            }
+            guard continuationCurrent() else {return (proposed,"no_current_authority")}
+            return (authorized,"rejected_unsupported")
+        }
+    }
+
+    private func reconcile(previousDriver:DriverStatus?,force:Bool=false,
+                           proposal:CameraAnalysisPipeline.DarkProposal?=nil) {
         updateIdleImageOFF(driver:driver,wall:clockWall)
         guard force || enabled || mayHaveIlluminated || mayHaveMotorSession || awaitingFaultResume || timerActive else {
             // An already-published dark operation needs no further IO. Its UI
@@ -2311,6 +2336,7 @@ final class PhysicalGuidanceCoordinator {
                 clearAt=nil;clearSafetyFrames.removeAll(keepingCapacity:true)
             }
         }
+        let indicatingBeforeRequest=localCueEligible
         // This is the single action-selection transition. No caller or effect
         // handler can independently insert standby, restart a target or revise it.
         if transientRecovery.isRetainedCameraPending,let target {phase = .cameraRecovery(target)}
@@ -2339,6 +2365,41 @@ final class PhysicalGuidanceCoordinator {
             phase = .standby(retainOnly:cameraHand != false)
         } else if !enabled {phase = .disabled}
         else {phase = .waitingForEvidence(reason)}
+        // Treat an appearance alarm as an actual dark request, even when
+        // the independent camera checks leave the point admissible.
+        if lastAction=="point" {
+            let proposed:Phase = proposal != nil && phase.action=="point"
+                ? (wireSchema==2 ? .standby(retainOnly:true):.waitingForOFF("scene_change")):phase
+            if proposed.action != "point" {
+                let review=DarkReview(proposed:proposed,authorized:phase,proposal:proposal)
+                let result=review.resolve {
+                    guard indicatingBeforeRequest,let proposal,proposal.sequence==sequence,
+                          proposal.frame==currentFrame,proposal.frame.freshPresentation(now:now,wall:wall),
+                          !currentFrameFencedByLateHazard,
+                          !input.liveStatusInvalidated,let target=ordinaryAIPlacement,let driver,
+                          driver.sequence==sequence,matchedStandby(driver),driver.mode=="hardware",
+                          driver.state=="adequate",driver.laserOn,driver.illuminationConfirmed==true,
+                          driver.requiresNewRevision != true,driver.lightWindowCurrent(now:now,wall:wall)
+                          else {return false}
+                    if proposal.finding == .measuredReachRequired {
+                        guard stationary,cameraHand==true,let m=heldComparison?.measurement,
+                              m.frameID==proposal.frame.frameID,m.capturedAtUptime==proposal.frame.capturedAtUptime,
+                              m.clearanceCells.isFinite,m.clearanceCells>=2,(0...0.30).contains(m.offsetCells),
+                              (0..<0.025).contains(m.shiftCells) else {return false}
+                    } else if cameraHand != false || clearAt != proposal.frame.capturedAtUptime {return false}
+                    return handComparisonUntil != nil || driver.opticalEvidence?.current(now:now,wall:wall,producer:producer,sequence:sequence,
+                        target:target,context:cameraContext,epoch:streamEpoch,thermal:driver.thermal,schema:wireSchema)==true
+                }
+                phase=result.phase
+                if input.tracing {
+                    effects.append(.trace("dark_command_review",fields:[
+                        "sequence":String(sequence),"requested":proposed.action,"selected":phase.action,
+                        "decision":result.decision,"reason":admissionBlocker?.code ?? reason,
+                        "cause":proposal?.cause ?? "control","finding":proposal?.finding.rawValue ?? "none",
+                        "frameID":proposal.map {String($0.frame.frameID)} ?? "none"],metrics:[:]))
+                }
+            }
+        }
         let action=phase.action
         let warmOrigin=driver.flatMap { d -> DriverStatus? in
             guard action=="point",d.sequence==sequence,confirmsExistingDarkStandby(d,wall:wall) else {return nil}

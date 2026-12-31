@@ -1913,7 +1913,7 @@ enum PhysicalPlayMode: String, CaseIterable {
                     let guidance=ai.laser,clock=ai.handClock,held=safetyTicket.placementScope
                     configuration.admitClear = { frame,evidence,current,accepted in
                         guard let held else {return}
-                        guidance.admitSceneClear(frame:frame,scope:held,current:current) {
+                        guidance.admitSceneClear(frame:frame,scope:held,proposal:evidence.darkProposal,current:current) {
                             clock.observe(evidence,frame:frame,context:held.context,recovering:false)
                             accepted()
                         }

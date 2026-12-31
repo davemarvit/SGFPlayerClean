@@ -9,6 +9,9 @@ extension StationaryPixels {
         var exteriorCandidates=0, variationTiles=0
         var connectedSpan=0.0,connectedPixels=0
         var regionPixels=0, supportedBands=0, marginReviews=0, unresolvedTile:Int?
+        // Keep the other verdict and all original search tiles. A contour
+        // must never hide independent evidence of lost edges or a broken rim.
+        var contourSearch:(prior:String,seeds:Set<Int>)?
         var reason="geometry"
         var clear:Bool { reason=="visible" }
     }
@@ -451,6 +454,7 @@ extension StationaryPixels {
             result.regionPixels=change.region
             result.connectedSpan=change.span
             result.connectedPixels=change.count
+            result.contourSearch=(result.reason,candidates)
             result.reason="contour"
             return result
         }
