@@ -346,6 +346,58 @@ import Foundation
         var mismatch=frame()
         mismatch.boundary=HandBoardBoundary(size:19,vertices:[.init(x:-1,y:-1),.init(x:19,y:-1),.init(x:19,y:19),.init(x:-1,y:19)])
         check(missed.observe(mismatch,pose:clear,at:0.4,source:"missed").obstructed==nil,"Wrong board-size perimeter is unknown")
+        // A lifted shadow can still match the learned color. Independent
+        // clear wood and a complete printed border must agree twice.
+        for size in [9,13,19] {
+            let end=Double(size-1),n=(size+3)*10+1
+            let boundary=HandBoardBoundary(size:size,vertices:[.init(x:-0.7,y:-0.7),
+                .init(x:end+0.7,y:-0.7),.init(x:end+0.7,y:end+0.7),.init(x:-0.7,y:end+0.7)])!
+            func scene(_ old:Bool)->HandOutlineFrame {
+                var pixels=[HandOutlineFrame.Pixel]()
+                for i in 0..<(n*n) {
+                    let x=i%n-20,y=i/n-20
+                    let ink=(0...(size-1)*10).contains(x) && (0...(size-1)*10).contains(y) &&
+                        (x%10==0 || y%10==0)
+                    let level=(ink ? 100:175)+i%7-(old ? 50:0)
+                    pixels.append(.init(red:old ? -0.04:0.04,green:0,light:Float(level)/255))
+                }
+                return .init(width:n,cells:size,pixels:pixels,boundary:boundary)
+            }
+            let bright=scene(false),dark=scene(true)
+            let ref=HandOutlineTracker.EmptyReference(id:UUID()){x,y in
+                bright.index(x:x,y:y).map{bright.pixels[$0]}
+            }
+            for edge in 0..<4 {
+                var tracker=HandOutlineTracker(checkpoint:.init(background:dark,active:true,edge:edge,
+                    center:[end/2,end/2],direction:[1,0,-1],appearance:[0.04,0]))
+                for t in [1.0,1.1,1.2] {
+                    let r=tracker.observe(bright,pose:clear,at:t,source:"cameraPresentation",emptyReference:ref)
+                    check(r.obstructed==true && r.estimate==nil,"Premature lighting exit")
+                }
+                var copy=tracker
+                let second=copy.observe(bright,pose:clear,at:1.3,source:"cameraPresentation",emptyReference:ref)
+                check(second.obstructed==false && second.estimate==nil,"Exposed perimeter failed confirmation")
+                for kind in ["skin","dark","ink","missing","interior"] {
+                    var pixels=bright.pixels
+                    for i in pixels.indices {
+                        let (x,y)=bright.grid(i)
+                        let d=[y,end-x,end-y,x][edge]
+                        let u=edge%2==0 ? x:y
+                        guard abs(u-3.5)<0.45 else {continue}
+                        if kind=="ink" && abs(d)<0.2 {pixels[i].light=0.69}
+                        if kind=="interior" && abs(d-3.5)<0.4 {pixels[i].light=0.2}
+                        if d > -0.15 {continue}
+                        if kind=="skin" {pixels[i].red=0.12}
+                        if kind=="dark" {pixels[i].light=0.1}
+                        if kind=="missing" {pixels[i] = .invalid}
+                    }
+                    let changed=HandOutlineFrame(width:n,cells:size,pixels:pixels,boundary:boundary)
+                    copy=tracker
+                    let blocked=copy.observe(changed,pose:clear,at:1.3,source:"cameraPresentation",emptyReference:ref)
+                    check(blocked.obstructed != false,"Hidden obstruction in restored lighting")
+                }
+            }
+        }
         print("PASS: \(checks) explicit wood-boundary checks; camera detector recall is not simulated")
     }
 }

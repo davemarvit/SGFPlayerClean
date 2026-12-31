@@ -538,6 +538,20 @@ struct HandOutlineTracker {
             lighting=proof
             return .init(obstructed:true,edge:edge,poseLost:true,reason:"Confirming board texture after lighting change")
         }
+        // A hand can cast a shadow before the frozen view is selected.
+        // Its removal may resemble the learned color, even with no occlusion.
+        // Check the whole rim, including edges away from the old track. This path never initiates a track or dates a press.
+        if hand==false,pose?.reliable==true,pose?.hands.isEmpty==true,
+           clearPoseSamples>=2,source=="cameraPresentation",let reference=emptyReference,
+           let proof=exposedPerimeter(frame,background:background,reference:reference,time:time) {
+            clearTimes=[];timing.reset()
+            if let priorLighting,proof.agrees(with:priorLighting) {
+                active=false;baseline=frame;references=[]
+                return .init(obstructed:false,edge:edge,poseLost:true,reason:"Exposed wood and printed border verified")
+            }
+            lighting=proof
+            return .init(obstructed:true,edge:edge,poseLost:true,reason:"Confirming exposed wood and printed border")
+        }
         // A fast withdrawal can leave the learned color/location before the
         // pose detector reacquires it. Require independent boundary clearance
         // before allowing that lost track to disappear.
@@ -670,8 +684,9 @@ struct HandOutlineTracker {
         let reference:UUID
         let time:Double
         let levels:[Float]
+        var perimeter:Bool?=nil
         func agrees(with prior:Self)->Bool {
-            guard reference==prior.reference,time>prior.time,time-prior.time<=0.65,
+            guard perimeter==prior.perimeter,reference==prior.reference,time>prior.time,time-prior.time<=0.65,
                   !levels.isEmpty,levels.count==prior.levels.count else {return false}
             var total:Float=0
             for (a,b) in zip(levels,prior.levels) {
@@ -681,6 +696,107 @@ struct HandOutlineTracker {
             }
             return total<=3*Float(levels.count)
         }
+    }
+
+    // Require a continuous band of bare wood and the actual outer printed
+    // line on all four sides. Only a broad return to the independently
+    // calibrated surface qualifies. Edge stones or weak detail defer to
+    // ordinary tracking. Never treat a visible line alone as a clear margin.
+    private func exposedPerimeter(_ frame:HandOutlineFrame,background:HandOutlineFrame,
+                                  reference:EmptyReference,time:Double)->LightingWitness? {
+        guard let boundary=frame.boundary,frame.boundary==background.boundary,
+              frame.width==background.width,frame.cells==background.cells else {return nil}
+        let last=Double(frame.cells-1),end=(frame.cells-1)*10
+        var brighter=0
+        for i in stride(from:0,to:frame.pixels.count,by:4) {
+            let a=background.pixels[i],b=frame.pixels[i]
+            guard a.valid,b.valid,(b.light-a.light)*255>=24 else {continue}
+            let (x,y)=frame.grid(i)
+            if boundary.contains(x:x,y:y) {brighter+=1}
+        }
+        guard brighter>=200,!darkRimCrossing(frame,background:background) else {return nil}
+        var levels=[Float](),restored=0
+        for side in 0..<4 {
+            func location(_ u:Int,_ v:Int)->(Double,Double) {
+                let a=Double(u)/10,b=Double(v)/10
+                switch side {
+                case 0:return (a,b)
+                case 1:return (last-b,a)
+                case 2:return (a,last-b)
+                default:return (b,a)
+                }
+            }
+            var hits=0,history=0
+            var previousPair:Float?,flat=0
+            for u in -3...end+3 {
+                let (x,y)=location(u,-3)
+                guard boundary.contains(x:x,y:y),let wood=reference.sample(x,y),wood.valid,
+                      (0.35...0.90).contains(wood.light) else {return nil}
+                var outside:Float=1,high:Float=0
+                for v in stride(from:-2,through:-19,by:-1) {
+                    let (a,b)=location(u,v)
+                    let depth=boundary.minimumDepth(x:a,y:b)
+                    if depth<0 {break}
+                    guard let i=frame.index(x:a,y:b) else {return nil}
+                    let p=frame.pixels[i],old=background.pixels[i]
+                    // The last partial sample can straddle the silhouette.
+                    // A new dark or strongly colored intrusion still vetoes it.
+                    let r=p.red-wood.red,g=p.green-wood.green
+                    let color=r*r+g*g+(r+g)*(r+g)
+                    if v < -3 && depth<0.1 {
+                        if !p.valid {
+                            if old.valid {return nil}
+                        } else if abs(p.light-wood.light)*255>40 || color>0.05*0.05 {return nil}
+                        continue
+                    }
+                    guard p.valid,abs(p.light-wood.light)*255 <= (v < -3 ? 34:20),
+                          color<=0.035*0.035 else {return nil}
+                    if v >= -3 {
+                        if old.valid && (p.light-old.light)*255>=24 {restored+=1}
+                        outside=min(outside,p.light);high=max(high,p.light)
+                        levels.append(p.light*255)
+                    }
+                }
+                // An exactly flat strip cannot establish exposed wood.
+                if high-outside<0.05/255 {
+                    flat = previousPair.map {abs($0-outside)<0.05/255} == true ? flat+1:1
+                    previousPair=outside
+                    if flat>=4 {return nil}
+                } else {flat=0;previousPair=nil}
+                guard u>=0,u<=end else {continue}
+                var ink:Float=1,inside:Float=0
+                for v in -1...3 {
+                    let (a,b)=location(u,v)
+                    guard let i=frame.index(x:a,y:b),frame.pixels[i].valid else {return nil}
+                    let level=frame.pixels[i].light
+                    if v<=1 {ink=min(ink,level)} else {inside=max(inside,level)}
+                }
+                // In each overlapping half spacing, require multiple narrow
+                // dark strokes with exposed surface on both sides.
+                let hit=(min(inside,outside)-ink)*255>=12
+                hits += (hit ? 1:0) - ((history>>4)&1)
+                history=((history<<1)&31) | (hit ? 1:0)
+                if u>=4 && hits<2 {return nil}
+            }
+        }
+        guard restored>=50 else {return nil}
+        // A second obstruction must not hide inside an intact border.
+        // Check wood between intersections, leaving stone centers to the
+        // independent move recognizer. Crowded or occluded gaps may abstain.
+        for row in 0..<(frame.cells-1) {for col in 0..<(frame.cells-1) {
+            let x=Double(col)+0.5,y=Double(row)+0.5
+            guard let wood=reference.sample(x,y),wood.valid,
+                  let i=frame.index(x:x,y:y) else {return nil}
+            var matches=0
+            for dy in -2...2 {for dx in -2...2 {
+                let p=frame.pixels[i+dy*frame.width+dx]
+                let r=p.red-wood.red,g=p.green-wood.green
+                if p.valid && abs(p.light-wood.light)*255<=22 &&
+                    r*r+g*g+(r+g)*(r+g)<=0.04*0.04 {matches+=1}
+            }}
+            if matches<6 {return nil}
+        }}
+        return .init(reference:reference.id,time:time,levels:levels,perimeter:true)
     }
 
     // A broad shadow lifting can leave a solid difference connected to the
