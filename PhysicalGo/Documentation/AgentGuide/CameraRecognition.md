@@ -2,6 +2,22 @@
 
 [Start here](README.md) · [Current status](../IntegrationChecklist.md)
 
+## Stationary board alignment and stone layout
+
+Board alignment locates the physical grid relative to the camera and pointer.
+Stone layout records occupancy. A pending stationary cue uses a fixed original
+scene. StationaryAlignmentWindow checks full rim coverage at five-second
+intervals and expires after 30 seconds from the last verified capture. The
+current two-axis displacement check remains independent. A lost redundant
+side can defer full confirmation. A lost axis cannot establish a usable view.
+
+A missed Vision reading with independently intact outline, surface and dot
+can produce a supplemental surfaceHold comparison. The driver rechecks the
+original optical proof and the current primary. This can support an existing
+stationary light only. The hand remains unknown. Neither a move nor a hand
+withdrawal can be inferred. The witness requires primary evidence. Hardware
+expiry, motor authority and thermal checks are unchanged.
+
 ## Stationary Vision scheduling
 
 A verified stationary placement can supply the camera worker with the driver’s

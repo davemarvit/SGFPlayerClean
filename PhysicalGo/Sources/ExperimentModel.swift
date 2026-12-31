@@ -614,7 +614,7 @@ enum PhysicalPlayMode: String, CaseIterable {
                 guidance.receiveSafety(frame:frame,evidence:evidence,context:context,alignmentNeedsRecovery:recovery)
                 handClock.observe(evidence,frame:frame,context:context,recovering:recovery)
             },publishSupplemental:{image,ticket,evidence,calibration,sequence,done in
-                if evidence.visionWaitPrior != nil {
+                if evidence.visionWaitPrior != nil || evidence.surfaceHoldOnly {
                     handClock.observe(evidence,frame:ticket.frame,context:ticket.context,recovering:ticket.alignmentNeedsRecovery)
                 }
                 guidance.receiveSupplementalSafety(image,ticket:ticket,evidence:evidence,
@@ -624,6 +624,9 @@ enum PhysicalPlayMode: String, CaseIterable {
                     cameraContext:ticket.context,evidence:evidence,alignmentNeedsRecovery:ticket.alignmentNeedsRecovery))
             },dotCapture:{image,ticket,calibration in
                 guidance.observeDot(image,ticket:ticket,calibration:calibration)
+            },alignmentLost:{
+                guidance.invalidateWorkerCamera()
+                DispatchQueue.main.async { NSSound(named:"Basso")?.play() }
             },revoked:{guidance.invalidateWorkerCamera()})
     }()
     private struct WaitingLaserAnalysis {

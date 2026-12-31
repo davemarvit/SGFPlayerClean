@@ -678,6 +678,15 @@ final class PhysicalGuidanceCoordinator {
               else {return nil}
         return .init(id:next.frameID,capturedAt:next.capturedAtUptime)
     }
+    func acceptsSurfaceHold(_ frame:PhysicalLaserFrameBroker.Frame,dot:StationaryDot,now:Double,wall:Double)->Bool {
+        guard let prior=currentFrame,cameraHand==false,clearAt==prior.capturedAtUptime,
+              prior.capturedAtUptime>=cameraScopeBeganAt,!currentFrameFencedByLateHazard,
+              frame.streamEpoch==prior.streamEpoch,frame.frameID>prior.frameID,
+              frame.capturedAtUptime>prior.capturedAtUptime,frame.capturedAtUnix>prior.capturedAtUnix,
+              prior.freshPresentation(now:now,wall:wall),frame.freshPresentation(now:now,wall:wall),
+              matchesStationaryCue(dot,now:now),driver?.lightWindowCurrent(now:now,wall:wall)==true else {return false}
+        return true
+    }
     private var consumedVisionAnchor:PhysicalLaserFrameBroker.Frame?
     // No new camera receipt, clear time, lease, movement or return from dark.
     func admitVisionWait(_ prior:PhysicalLaserFrameBroker.Frame,frame:PhysicalLaserFrameBroker.Frame,

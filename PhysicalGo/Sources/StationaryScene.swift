@@ -1,5 +1,37 @@
 import Foundation
 
+/// Scoped to one immutable lit scene. Never carries over to a new camera,
+/// target or reference. A late sample spends its own age before publication.
+final class StationaryAlignmentWindow: @unchecked Sendable {
+    enum Outcome:Equatable {case unchanged, pending, shifted, expired, rejected}
+    private let lock=NSLock()
+    private var confirmed:Double
+    private var next:Double
+    private var newest:Double
+    private var stopped:Outcome?
+    init(reference:Double) {
+        confirmed=reference
+        newest=reference
+        next=reference+5
+    }
+    // Always process affirmative displacement, including out-of-order results.
+    // A missed check keeps its old expiry. Never revive a retired scene.
+    func observe(capture:Double,now:Double,aligned:Bool?)->Outcome {
+        lock.lock();defer {lock.unlock()}
+        if let stopped {return stopped}
+        guard capture.isFinite,now.isFinite,capture<=now else {return .rejected}
+        if aligned==false {stopped = .shifted;return .shifted}
+        if now>=confirmed+30 {stopped = .expired;return .expired}
+        guard capture>newest else {return aligned==true ? .unchanged:.pending}
+        newest=capture
+        if capture>=next {
+            next=capture+5
+            if aligned==true {confirmed=capture}
+        }
+        return aligned==nil ? .pending:.unchanged
+    }
+}
+
 /// Fixed observation of an already registered board. No occupancy labels,
 /// rolling reference, permission lifetime or authority to steer a new target.
 struct StationaryScene {
@@ -61,6 +93,8 @@ struct StationaryScene {
         return !b.broken(since:a)
     }
     var supportsDirect:Bool {direct != nil}
+    private let referenceSides:Int
+    private let alignmentWindow:StationaryAlignmentWindow
     private let rim:StationaryRim
     private let centers:[Int]
     private let footprint:StationaryPixels.Footprint?
@@ -97,7 +131,9 @@ struct StationaryScene {
            let profile=StationaryRim(reference:pixels,grid:grid),
            let check=profile.measure(pixels),check.maximumPixels<=0.5,check.residualCells<=0.025 {
             direct=(pixels,profile)
-        } else {direct=nil}
+            referenceSides=check.sides
+        } else {direct=nil;referenceSides=check.sides}
+        alignmentWindow=StationaryAlignmentWindow(reference:captured)
         self.grid=grid;self.epoch=epoch;self.frameID=frameID;self.captured=captured
         self.revision=revision;self.sequence=sequence;self.image=image;self.rim=rim
     }
@@ -130,11 +166,36 @@ struct StationaryScene {
         return current.outlineDetail(from:base,centers:centers,inside:inside)
     }
 
-    func inspect(_ current:StationaryPixels,boundary:HandBoardBoundary?=nil)->Reading? {
+    func inspect(_ current:StationaryPixels,boundary:HandBoardBoundary?=nil,heldCapture:Double?=nil)->Reading? {
         guard let (base,profile)=direct else {return nil}
         let perimeter=sequence == nil ? nil:boundary.map {StationaryPixels.Perimeter(grid:grid,boundary:$0)}
         let score=current.difference(base,centers:centers,footprint:footprint,perimeter:perimeter)
-        var value=reading(peak:score.peak,mean:score.mean,changed:score.changed,edge:profile.measure(current))
+        // A current displacement veto runs on every frame. Only scheduled
+        // comparisons refresh the alignment window. A missing rim alone
+        // cannot explain any independent change in the wooden surface.
+        let edge=profile.measure(current)
+        var value=reading(peak:score.peak,mean:score.mean,changed:score.changed,edge:edge)
+        if let stamp=heldCapture,sequence != nil,stamp>captured {
+            let measured=edge.map { $0.maximumPixels<=Self.holdLimitPixels && $0.residualCells<=0.025 }
+            // A full confirmation requires the original extent of rim
+            // support. The motion check still needs both axes on every view.
+            // Losing one redundant side need not invalidate either axis.
+            let full:Bool? = measured==true && (edge?.sides ?? 0)<referenceSides ? nil:measured
+            let result=alignmentWindow.observe(capture:stamp,now:ProcessInfo.processInfo.systemUptime,
+                aligned:full)
+            switch result {
+            case .shifted:
+                if measured != false {return nil}
+            case .rejected: return nil
+            case .expired:
+                value=Reading(peak:score.peak,mean:score.mean,rim:edge,reason:"alignment_expired")
+            case .pending:
+                // Keep every independent scene, hand, visibility and spot
+                // check in force. A missing axis still yields rim_missing.
+                break
+            case .unchanged: break
+            }
+        }
         value.directScore=score
         return value
     }

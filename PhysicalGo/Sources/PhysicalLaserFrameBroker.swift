@@ -101,6 +101,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         var stationaryCueSequence: Int? = nil
         var renewalReference:StationaryDot? = nil
         var visionWait:VisionWait? = nil
+        var surfaceHold:StationaryDot? = nil
     }
     /// Main-owner permission snapshot. The stream epoch is also the consumer's
     /// authority fence: an old write may finish after revocation, but cannot be
@@ -329,7 +330,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     /// The serialized control owner has already checked the exact hold scope.
     func offerStationarySafety(_ image:CGImage,ticket:WorkerTicket,evidence:CameraAnalysisPipeline.CameraSafety,
                                calibration:BoardCalibration,producer:UUID,sequence:Int,dot:StationaryDot?,
-                               renewalReference:StationaryDot?=nil,visionWait:VisionWait?=nil) {
+                               renewalReference:StationaryDot?=nil,visionWait:VisionWait?=nil,surfaceHold:StationaryDot?=nil) {
         let frame=ticket.frame
         guard !ticket.alignmentNeedsRecovery,frame.capturedAtUptime>=ticket.capturedAfterUptime,
               frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,
@@ -341,7 +342,8 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
             width:image.width,height:image.height,cameraID:ticket.cameraID,cameraContext:ticket.context,
             referenceCalibration:ticket.reference,currentCalibration:evidence.brokerCalibration,
             handObstructed:hand,alignmentValid:valid,stationaryDot:valid && hand==true ? dot:nil,
-            producer:producer,stationaryCueSequence:sequence,renewalReference:renewalReference,visionWait:visionWait)
+            producer:producer,stationaryCueSequence:sequence,renewalReference:renewalReference,visionWait:visionWait,
+            surfaceHold:valid && evidence.surfaceHoldOnly && hand==nil && visionWait==nil ? surfaceHold:nil)
         lock.lock()
         guard frame.streamEpoch==epoch,
               lastStationary.map({$0.frameID<frame.frameID && $0.capturedAtUptime<frame.capturedAtUptime}) ?? true else {

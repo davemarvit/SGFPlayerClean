@@ -36,13 +36,17 @@ final class CameraSafetyLane: @unchecked Sendable {
     private let publishSupplemental:SupplementalDelivery?
     private let observe:((CGImage,PhysicalLaserFrameBroker.WorkerTicket,CameraAnalysisPipeline.CameraSafety)->Void)?
     private let dotCapture:((CGImage,PhysicalLaserFrameBroker.WorkerTicket,BoardCalibration)->Void)?
+    private let alignmentLost:()->Void
+    private var alertedAlignment=false
     private let revoked:()->Void
     init(pipeline:CameraAnalysisPipeline,broker:PhysicalLaserFrameBroker,
          publish:@escaping (PhysicalLaserFrameBroker.Frame,CameraAnalysisPipeline.CameraSafety,String,Bool)->Void,
          publishSupplemental:SupplementalDelivery?=nil,
          observe:((CGImage,PhysicalLaserFrameBroker.WorkerTicket,CameraAnalysisPipeline.CameraSafety)->Void)?=nil,
          dotCapture:((CGImage,PhysicalLaserFrameBroker.WorkerTicket,BoardCalibration)->Void)?=nil,
+         alignmentLost:@escaping ()->Void = {},
          revoked:@escaping ()->Void = {}) {
+        self.alignmentLost=alignmentLost
         self.publishSupplemental=publishSupplemental
         self.pipeline=pipeline;self.broker=broker;self.publish=publish;self.observe=observe;self.revoked=revoked;self.dotCapture=dotCapture
     }
@@ -101,6 +105,7 @@ final class CameraSafetyLane: @unchecked Sendable {
     }
     func install(_ value:Configuration) {
         lock.lock();defer {lock.unlock()}
+        if configuration.map({Self.sameCue($0,value)}) != true {alertedAlignment=false}
         if let previous=configuration,!Self.sameCue(previous,value) {
             visionAnchor=nil;handRecheckAfter=nil;priorForScheduling=nil;retryPose=false;latestHandAssessment = -.infinity
         }
@@ -123,6 +128,13 @@ final class CameraSafetyLane: @unchecked Sendable {
     private func observedHand(_ evidence:CameraAnalysisPipeline.CameraSafety,frame:PhysicalLaserFrameBroker.Frame,
                               configuration held:Configuration,primaryScene:StationaryScene?=nil) {
         guard held.supplementalSequence != nil || approach(held) != nil else {return}
+        if evidence.heartbeatDetail=="alignment_expired" {
+            lock.lock()
+            let alert = !alertedAlignment && configuration.map {Self.sameCue($0,held)}==true
+            if alert {alertedAlignment=true}
+            lock.unlock()
+            if alert {alignmentLost()}
+        }
         lock.lock();defer {lock.unlock()}
         guard let configuration,Self.sameCue(configuration,held),
               frame.capturedAtUptime>latestHandAssessment else {return}
@@ -266,8 +278,8 @@ final class CameraSafetyLane: @unchecked Sendable {
                 guard frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,
                     wall:PhysicalBridgeClock.now()) else {done();return}
                 var checked=evidence
-                if checked.visionWaitPrior != nil,self?.stillActive(configuration,input.inspection?.scene) != true {
-                    checked.visionWaitPrior=nil
+                if checked.visionWaitPrior != nil || checked.surfaceHoldOnly,self?.stillActive(configuration,input.inspection?.scene) != true {
+                    checked.visionWaitPrior=nil;checked.quietStationarySurface=false
                 }
                 publishSupplemental(image,ticket,checked,input.calibration,sequence,done)
             })
@@ -347,7 +359,9 @@ final class CameraSafetyLane: @unchecked Sendable {
             } : nil,publish:{[weak self] evidence in
                 defer {lifetime?.finishIfTimedOut(evidence)}
                 self?.observedHand(evidence,frame:frame,configuration:snapshot,primaryScene:input.inspection?.scene)
-                if evidence.visionWaitPrior != nil,evidence.delayedOnly,
+                if (evidence.visionWaitPrior != nil && evidence.delayedOnly) ||
+                    (evidence.surfaceHoldOnly && snapshot.ticket.placementProof != nil &&
+                     snapshot.ticket.stationaryCueSequence==snapshot.supplementalSequence),
                    let sequence=snapshot.supplementalSequence,let forward=self?.publishSupplemental,
                    self?.stillActive(snapshot,input.inspection?.scene)==true,
                    !ticket.alignmentNeedsRecovery,broker.workerTicketIsCurrent(ticket) {

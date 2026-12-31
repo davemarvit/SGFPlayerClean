@@ -114,6 +114,12 @@ final class CameraAnalysisPipeline {
         var analysisUnavailable:AnalysisUnavailable?
         var heartbeatDetail:String?
         var poseUnavailable:AnalysisUnavailable?
+        // A separate, same-exposure observation. Never a clear hand reading.
+        var quietStationarySurface=false
+        var surfaceHoldOnly:Bool {
+            quietStationarySurface && delayedOnly && !buildingReference && handExit==nil &&
+                stationaryHandPose==nil
+        }
         var quietOutlineForPoseWait=false
         var visionWaitPrior:PhysicalLaserFrameBroker.Frame?=nil
         var delayedOnly:Bool {
@@ -1254,7 +1260,8 @@ final class CameraAnalysisPipeline {
                 guard let fixed=inspection.scene,trackingManualPoints.isEmpty,
                       input.printedGridCheck == .disabled else {heartbeatDetail="scene_unavailable";return false}
                 let reading:StationaryScene.Reading?
-                if let direct {reading=fixed.inspect(direct,boundary:input.perimeter.boundary)}
+                if let direct {reading=fixed.inspect(direct,boundary:input.perimeter.boundary,
+                    heldCapture:safetyOnly && (input.stationaryPlacement || supplementalDeadline != nil) ? input.stationaryHandCapture?.capturedAtUptime:nil)}
                 else {reading=frame.flatMap {fixed.inspect($0)}}
                 guard let verdict=reading else {
                     heartbeatDetail="scene_unavailable";return false
@@ -1542,6 +1549,13 @@ final class CameraAnalysisPipeline {
             heartbeatSample.map {
                 input.handTracking.quietForPoseWait($0,at:trackingTime,source:input.handTimestampSource)
             } == true
+        let quietStationarySurface = safetyOnly && (input.stationaryPlacement || supplementalDeadline != nil) && heartbeat &&
+            heartbeatDetail=="stationary_scene" &&
+            inspection?.scene?.sequence != nil && noCrossing && !possibleBoardShift &&
+            !input.handTracking.departureReview.pending && !input.handTracking.checkpoint.active &&
+            input.handTracking.checkpoint.background != nil && handPose==nil && handObstructed==nil &&
+            (poseUnavailable == .poseTimeout || poseUnavailable == .poseSlotBusy) &&
+            (stripReady ?? intactStrip())
         let waitPrior:PhysicalLaserFrameBroker.Frame? = {
             guard poseUnavailable == .poseTimeout || poseUnavailable == .poseSlotBusy,
                   handPose==nil,handObstructed==nil,noCrossing,!possibleBoardShift,
@@ -1623,7 +1637,7 @@ final class CameraAnalysisPipeline {
                           possibleBoardShift:possibleBoardShift,printedGrid:printedGrid?.calibration,
                           requiresPrintedGrid:input.printedGridCheck == .required,
                           lightweightHeartbeat:heartbeat,heartbeatDetail:heartbeatDetail,
-                          poseUnavailable:poseUnavailable,quietOutlineForPoseWait:quietOutlineForPoseWait,visionWaitPrior:waitPrior,
+                          poseUnavailable:poseUnavailable,quietStationarySurface:quietStationarySurface,quietOutlineForPoseWait:quietOutlineForPoseWait,visionWaitPrior:waitPrior,
                           buildingReference:handOutline?.buildingReference==true,
                           handExit:handOutline?.estimate,handReason:handOutline?.reason,
                           handEdge:handOutline?.edge,handDepth:handOutline?.depth,

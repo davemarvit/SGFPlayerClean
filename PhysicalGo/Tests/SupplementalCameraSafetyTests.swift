@@ -12,6 +12,23 @@ import ImageIO
             checks+=1
             if !condition() {print("FAIL \(checks): \(message)");preconditionFailure(message)}
         }
+        do {
+            let window=StationaryAlignmentWindow(reference:10)
+            check(window.observe(capture:14,now:14,aligned:true) == .unchanged,"fast check")
+            for t in [15.0,20,25,30,35] {
+                check(window.observe(capture:t,now:t,aligned:nil) == .pending,"missing alignment")
+            }
+            check(window.observe(capture:39.9,now:40,aligned:true) == .expired,"expiry wins")
+            check(window.observe(capture:41,now:41,aligned:true) == .expired,"no resurrection")
+            let second=StationaryAlignmentWindow(reference:0)
+            check(second.observe(capture:5,now:5.1,aligned:true) == .unchanged,"refresh")
+            check(second.observe(capture:6,now:6,aligned:nil) == .pending,"pending")
+            check(second.observe(capture:5.5,now:6,aligned:false) == .shifted,"late movement")
+            check(second.observe(capture:7,now:7,aligned:true) == .shifted,"motion wins")
+            let delayed=StationaryAlignmentWindow(reference:0)
+            check(delayed.observe(capture:5,now:29,aligned:true) == .unchanged,"original time")
+            check(delayed.observe(capture:34,now:35,aligned:true) == .expired,"no rebasing")
+        }
         // Park diagnostics and the detector separately. A diagnostic cannot
         // hold a safety slot. A still-running detector must hold its own.
         do {
@@ -1290,11 +1307,12 @@ import ImageIO
             print("Primary Vision wait age ms",ages.last!*1000)
             let wait=extraVerdicts.last!
             check(wait.visionWaitPrior==prior && wait.delayedOnly && wait.handExit==nil,"Wait cleared hand or lost prior")
+            check(wait.surfaceHoldOnly,"Direct stationary image missing surface comparison")
             var failed=wait
             failed.poseUnavailable = .poseFailed
-            check(!failed.delayedOnly,"Failed inference qualified")
+            check(!failed.delayedOnly && !failed.surfaceHoldOnly,"Failed inference qualified")
             failed=wait;failed.possibleBoardShift=true
-            check(!failed.delayedOnly,"Movement qualified")
+            check(!failed.delayedOnly && !failed.surfaceHoldOnly,"Movement qualified")
             func variant(_ hand:Bool?,_ blocked:Bool)->CameraAnalysisPipeline.CameraSafety {
                 .init(aligned:wait.aligned,handObstructed:hand,exposureFailure:false,lightingBlocked:blocked,
                       lightweightHeartbeat:true,heartbeatDetail:"stationary_scene",poseUnavailable:.poseTimeout,

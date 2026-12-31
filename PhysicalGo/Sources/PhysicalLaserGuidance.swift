@@ -532,7 +532,24 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
             if (!valid || evidence.handObstructed != false),frame.capturedAtUptime>=coordinator.cameraScopeBeganAt {
                 coordinator.withholdTimedRecovery(point:sequence,epoch:frame.streamEpoch,context:ticket.context)
             }
-            if let prior=evidence.visionWaitPrior,evidence.delayedOnly {
+            // An intact surface and the current spot can support only a
+            // stationary renewal. Leave the hand result unknown. No clear
+            // camera event, clock action, optical re-anchor or dark restart.
+            if evidence.surfaceHoldOnly,valid,current() {
+                if let change=dotMonitor.observe(image,frame:frame,context:ticket.context,calibration:calibration) {
+                    send([.dotChanged(change)])
+                    outcome="dot_changed"
+                    return
+                }
+                if current(),let dot=dotMonitor.receipt(frame:frame,context:ticket.context,now:uptime()),
+                   coordinator.acceptsSurfaceHold(frame,dot:dot,now:uptime(),wall:wallTime()) {
+                    frames.offerStationarySafety(image,ticket:ticket,evidence:evidence,calibration:calibration,
+                        producer:producer,sequence:sequence,dot:nil,surfaceHold:dot)
+                    outcome="surface_hold_unknown_pose"
+                    return
+                }
+            }
+            if !evidence.surfaceHoldOnly,let prior=evidence.visionWaitPrior,evidence.delayedOnly {
                 if current(),let change=dotMonitor.observe(image,frame:frame,context:ticket.context,calibration:calibration) {
                     send([.dotChanged(change)])
                     outcome="dot_changed"

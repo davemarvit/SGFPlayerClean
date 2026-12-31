@@ -156,11 +156,17 @@ import Foundation
                 c.admitVisionWait(first,frame:next,dot:ref,now:rig.now,wall:rig.wall)
             }
             check(!wait(.init(sequence:seq,referenceFrame:0,referenceUptime:proof.capturedAt)),"Foreign dot")
+            check(c.acceptsSurfaceHold(next,dot:dot,now:rig.now,wall:rig.wall),"Lost surface and dot")
+            check(!c.acceptsSurfaceHold(first,dot:dot,now:rig.now,wall:rig.wall),"Duplicate frame")
+            check(!c.acceptsSurfaceHold(next,dot:dot,now:rig.now+0.3,wall:rig.wall+0.3),"Expired grant")
+            check(!c.acceptsSurfaceHold(next,dot:.init(sequence:seq+1,referenceFrame:proof.id,
+                  referenceUptime:proof.capturedAt),now:rig.now,wall:rig.wall),"Wrong sequence")
             check(wait(dot),"Established hold could not await fresh Vision")
             check(!wait(dot) && c.sequence==seq && c.dotProof==proof,"Repeated wait or changed optical authority")
             rig.now+=0.020
             rig.exposure(1003,hand:nil)
             check(!c.localCueEligible && !wait(dot),"Repeated unknown must stop")
+            check(!c.acceptsSurfaceHold(sample(1004),dot:dot,now:rig.now,wall:rig.wall),"Dark renewal")
         }
         // 430c crossed the positive-report cutoff during the camera event.
         // Exercise both that crossing and later arrivals after a status tick.
