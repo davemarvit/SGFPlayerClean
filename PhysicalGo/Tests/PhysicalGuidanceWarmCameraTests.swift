@@ -604,6 +604,25 @@ import Foundation
             check(!rig.coordinator.acceptsObservation(capturedAt:missing,now:rig.now),
                   "An unavailable view cannot authorize recognition")
         }
+        // D16. The ordinary game can wait through repeated renewals without
+        // publishing a point, granting vacancy or timing out the placement.
+        do {
+            let rig=try Rig()
+            _=try rig.interrupt("native")
+            let standby=rig.request!,dark=rig.wall,watermark=rig.frameID
+            for i in 0..<180 {
+                rig.now+=0.2
+                try rig.deliver("holding",offSince:dark,watermark:watermark)
+                _=rig.exposure(UInt64(2500+i),age:0.09,hand:true,valid:true)
+                check(rig.request.sequence==standby.sequence && rig.request.action=="standby" &&
+                      rig.request.reason=="placement_hand_wait" && rig.request.cameraRecovery==true,
+                      "A verified dark hold and fresh hand must identify a placement wait")
+            }
+            rig.now+=2.22
+            try rig.deliver("holding",offSince:dark,watermark:watermark)
+            check(rig.request.action=="off" && rig.coordinator.target==rig.target,
+                  "An orderly motor release keeps the pending target")
+        }
         // O14. Fresh positive hand samples keep the beam dark through a
         // placement reach. Unknown or duplicate frames cannot renew that hold.
         for proof in ["positive","unknown","duplicate","expired","unconfirmed"] {

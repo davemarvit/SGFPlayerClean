@@ -103,7 +103,9 @@ import Foundation
                   "Continuously observed placement stays dark with motors ready")
         }
         check(!placement.waitingForHand(now:3600.4),"Old hand is not current")
-        check(placement.reduce(during(3602,3599.92,held)) == .requestOFF &&
+        check(placement.reduce(during(3602,3599.92,held)) == .none &&
+              placement.isRetainedCameraPending,"A short gap preserves dark standby")
+        check(placement.reduce(during(3602.2,3599.92,held)) == .requestOFF &&
               placement.isPending && !placement.isRetainedCameraPending,
               "Expired placement evidence releases hardware without abandoning the move")
         check(placement.reduce(during(3620,3619.92,held)) == .none &&

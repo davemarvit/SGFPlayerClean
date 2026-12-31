@@ -197,10 +197,10 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
                 return .none
             }
             // If independent observation of a placement has lapsed, leave
-            // one native publication lease to request full OFF before the
+            // one camera safety interval to request full OFF before the
             // motor hold expires. Keep the exact game operation pending.
             if o.ordinaryPlacement,p.retainsWarmHold,p.lastPositiveHandAt != nil,
-               o.now >= p.deadline-0.6 {
+               o.now >= p.deadline-CameraFrameTimestamp.safetyMaximumAge {
                 p.retainsWarmHold=false;p.began=o.now
                 p.lastPositiveHandAt=nil;p.resetWitnesses()
                 p.offSince=nil;p.watermark=nil;pending=p
