@@ -469,12 +469,20 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
                          current:@escaping ()->Bool,accepted:@escaping ()->Void) {
         guard automatic else {return}
         queue.async { [self] in
-            func valid()->Bool {
-                current() && coordinator.acceptsScene(frame,scope:scope,now:uptime(),wall:wallTime())
+            func valid(_ stage:String)->Bool {
+                guard current() else {
+                    frame.recordPrimaryRefusal(stage,"capture_scope")
+                    return false
+                }
+                if let reason=coordinator.sceneRefusal(frame,scope:scope,now:uptime(),wall:wallTime()) {
+                    frame.recordPrimaryRefusal(stage,reason.rawValue)
+                    return false
+                }
+                return true
             }
-            guard valid() else {return}
+            guard valid("before_control") else {return}
             send([.cameraFrame(frame,hand:false,valid:true,now:uptime(),context:scope.context)])
-            guard valid() else {return}
+            guard valid("after_control") else {return}
             accepted()
         }
     }

@@ -46,6 +46,8 @@ watchdog loss and operator stops remain independent.
 
 ## Scene clearance and approach timing
 
+When a primary clear result reaches analysis but appears to miss delivery, correlate the stream epoch and frame ID across `camera_direct_safety_ready`, `camera_safety_applied` and `laser_safety_live_handoff`. With tracing enabled, `laser_primary_refusal` reports the rejecting stage and reason. Capture checks can run again before and after control. A capture rejection and a control rejection with `capture_scope` on one exposure describe the same refusal. Broker epochs, duplicates and older offers are recorded after unlocking. Check trace loss and broker replacement before inferring anything from a missing event. None of these records can authorize light or extend a wait.
+
 For an established stationary cue, start in `CameraSafetyLane.boundInput`.
 A nominated reference must be the original qualified exposure for the same
 placement, revision and stream. If it is still being prepared, the primary

@@ -17,6 +17,14 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         let timestampSource: String
         let presentationSeconds: Double?
 
+        // Rejected paths only, after releasing any broker lock. Never use
+        // trace outcomes as evidence or retry a rejected publication.
+        func recordPrimaryRefusal(_ stage:String,_ reason:String) {
+            PhysicalLatencyTrace.shared?.record("laser_primary_refusal",fields:[
+                "streamEpoch":streamEpoch.uuidString,"frameID":String(frameID),
+                "stage":stage,"reason":reason],metrics:["captureUptime":capturedAtUptime])
+        }
+
         func freshPresentation(now:Double,wall:Double,maximumAge:Double=CameraFrameTimestamp.safetyMaximumAge)->Bool {
             clockOriginUS==PhysicalBridgeClock.origin && timestampSource=="cameraPresentation" && capturedAtUptime<=arrivedAtUptime &&
                 presentationSeconds?.isFinite==true && capturedAtUptime<=now && now<capturedAtUptime+maximumAge &&
@@ -290,7 +298,10 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     func offerWorker(_ image:CGImage,ticket:WorkerTicket,evidence:CameraAnalysisPipeline.CameraSafety,
                      inputCalibration:BoardCalibration?=nil,caller:String="offerWorker",safetyOnly:Bool=false) {
         let age=ProcessInfo.processInfo.systemUptime-ticket.frame.capturedAtUptime
-        guard age.isFinite,age>=0,age<=1.5,ticket.frame.capturedAtUptime>=ticket.capturedAfterUptime else {return}
+        guard age.isFinite,age>=0,age<=1.5,ticket.frame.capturedAtUptime>=ticket.capturedAfterUptime else {
+            ticket.frame.recordPrimaryRefusal("worker","age_or_scope")
+            return
+        }
         let direct = caller=="capture.directSafety" && !ticket.alignmentNeedsRecovery
         let pendingOnly = direct &&
             evidence.handObstructed==nil && evidence.aligned==nil && evidence.printedGrid==nil &&
@@ -436,9 +447,15 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
                               referenceCalibration:reference,currentCalibration:current,handObstructed:hand,alignmentValid:aligned,stationaryDot:comparison,
                               cameraUnavailableReason:cameraUnavailableReason)
         lock.lock()
-        guard frame.streamEpoch==epoch else {lock.unlock();return}
+        guard frame.streamEpoch==epoch else {
+            lock.unlock()
+            frame.recordPrimaryRefusal("broker","epoch")
+            return
+        }
         if let old=lastOffered,old.streamEpoch==frame.streamEpoch,old.frameID>=frame.frameID {
-            lock.unlock();return
+            lock.unlock()
+            frame.recordPrimaryRefusal("broker",old.frameID==frame.frameID ? "duplicate":"older")
+            return
         }
         lastOffered=frame
         if let qualification {qualificationLoss?.observe(image,qualification)}

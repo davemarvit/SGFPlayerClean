@@ -862,6 +862,17 @@ import Foundation
             }
             check(admitted(scope,0.249,0.249) && !admitted(other) && !admitted(scope,0.250) && !admitted(scope,0,0.250),
                 "Stationary clearance must still match the current cue and both clocks")
+            func rejection(_ held:VerifiedDotMonitor.Scope,_ delay:Double,_ skew:Double)->C.SceneRefusal? {
+                rig.coordinator.sceneRefusal(scoped,scope:held,now:scoped.capturedAtUptime+delay,wall:rig.wall+skew)
+            }
+            check(rejection(other,0,0) == .scope,"Wrong cue scope recorded")
+            for delay in [-0.001,0,0.249,0.250,0.251] {
+                for skew in [-0.001,0,0.249,0.250,0.251] {
+                    let expected=(0..<0.250).contains(delay) && (0..<0.250).contains(skew)
+                    check(rejection(scope,delay,skew) == (expected ? nil : C.SceneRefusal.presentation),
+                          "Both original clock bounds apply to scene diagnostics")
+                }
+            }
             let began=rig.now,watermark=rig.frameID
             rig.now+=0.3
             func changed(_ stamp:Double,_ proof:VerifiedDotMonitor.Proof)->C.Event {
@@ -876,6 +887,7 @@ import Foundation
             rig.tracing=true
             let stop=try require(rig.send(changed(rig.now,proof)))
             check(!admitted(scope),"A retired cue cannot accept its previous stationary result")
+            check(rejection(scope,0,0) == .cue,"Retirement precedes scene checks")
             check(stop.action=="standby" && stop.reason=="verified_dot_changed" && stop.target==nil &&
                   rig.coordinator.target==rig.target && rig.coordinator.dotScope==nil,
                   "A change requests darkness while retaining the pending move")

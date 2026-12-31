@@ -353,11 +353,25 @@ final class CameraSafetyLane: @unchecked Sendable {
                 }
                 if input.inspection != nil,Self.clear(evidence) {
                     let current:()->Bool = { [weak self] in
-                        self?.stillActive(snapshot,input.inspection?.scene)==true &&
-                            broker.workerTicketIsCurrent(ticket) &&
-                            frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,wall:PhysicalBridgeClock.now())
+                        guard self?.stillActive(snapshot,input.inspection?.scene)==true else {
+                            frame.recordPrimaryRefusal("capture","scene")
+                            return false
+                        }
+                        guard broker.workerTicketIsCurrent(ticket) else {
+                            frame.recordPrimaryRefusal("capture","ticket")
+                            return false
+                        }
+                        guard frame.freshPresentation(now:ProcessInfo.processInfo.systemUptime,wall:PhysicalBridgeClock.now()) else {
+                            frame.recordPrimaryRefusal("capture","presentation")
+                            return false
+                        }
+                        return true
                     }
-                    guard current(),!ticket.alignmentNeedsRecovery else {return}
+                    guard current() else {return}
+                    guard !ticket.alignmentNeedsRecovery else {
+                        frame.recordPrimaryRefusal("capture","alignment")
+                        return
+                    }
                     if let admit=snapshot.admitClear {
                         admit(frame,evidence,current) {
                             broker.offerWorker(image,ticket:ticket,evidence:evidence,
@@ -367,7 +381,10 @@ final class CameraSafetyLane: @unchecked Sendable {
                         return
                     }
                     // Only the disconnected timing probe uses an unlit scene.
-                    guard input.inspection?.scene?.sequence==nil else {return}
+                    guard input.inspection?.scene?.sequence==nil else {
+                        frame.recordPrimaryRefusal("capture","no_control")
+                        return
+                    }
                 }
                 if let aiming,Self.clear(evidence) {
                     guard let self,let live=self.snapshot,self.approach(live)==aiming,

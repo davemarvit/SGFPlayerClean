@@ -639,8 +639,19 @@ final class PhysicalGuidanceCoordinator {
 
     func acceptsScene(_ frame:PhysicalLaserFrameBroker.Frame,scope:VerifiedDotMonitor.Scope,
                       now:Double,wall:Double)->Bool {
-        localCueEligible && dotScope==scope && frame.streamEpoch==streamEpoch &&
-            frame.capturedAtUptime>=cameraScopeBeganAt && frame.freshPresentation(now:now,wall:wall)
+        sceneRefusal(frame,scope:scope,now:now,wall:wall)==nil
+    }
+    // Only the caller records a rejection. Do not poll or re-evaluate the
+    // optical state to reconstruct an earlier decision.
+    enum SceneRefusal:String {case cue,scope,epoch,beforeScope,presentation}
+    func sceneRefusal(_ frame:PhysicalLaserFrameBroker.Frame,scope:VerifiedDotMonitor.Scope,
+                      now:Double,wall:Double)->SceneRefusal? {
+        guard localCueEligible else {return .cue}
+        guard dotScope==scope else {return .scope}
+        guard frame.streamEpoch==streamEpoch else {return .epoch}
+        guard frame.capturedAtUptime>=cameraScopeBeganAt else {return .beforeScope}
+        guard frame.freshPresentation(now:now,wall:wall) else {return .presentation}
+        return nil
     }
     func stationaryRenewal(in snapshot:Input)->VerifiedDotMonitor.Proof? {
         guard localCueEligible,let proof=dotProof,let old=driver?.opticalEvidence,
