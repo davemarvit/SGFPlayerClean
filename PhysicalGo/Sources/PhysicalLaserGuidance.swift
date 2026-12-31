@@ -279,6 +279,10 @@ import CoreGraphics
             if coordinator.localCueEligible,context==coordinator.cameraContext {
                 ticket.placementProof=coordinator.dotProof
                 ticket.stationaryCueSequence=coordinator.sequence
+                if !alignmentNeedsRecovery,!ticket.darkStandby,
+                   ticket.placementScope?.sequence==coordinator.sequence {
+                    ticket.poseSchedulingCutoff=coordinator.poseSchedulingCutoff
+                }
             }
             return ticket
         }

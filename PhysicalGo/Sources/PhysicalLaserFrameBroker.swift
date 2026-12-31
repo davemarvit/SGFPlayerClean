@@ -116,6 +116,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         var stationaryCueSequence:Int?=nil
         var placementScope:VerifiedDotMonitor.Scope?
         var placementProof:VerifiedDotMonitor.Proof?
+        var poseSchedulingCutoff:PhysicalGuidanceContract.EvidenceCutoff?=nil
         var darkStandby=false
         var approachSequence:Int?=nil
     }

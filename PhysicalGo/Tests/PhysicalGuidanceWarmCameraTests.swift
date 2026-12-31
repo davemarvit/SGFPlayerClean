@@ -178,6 +178,8 @@ import Foundation
             let c=rig.coordinator,seq=c.sequence,epoch=c.streamEpoch
             let source=c.dotProof,original=rig.status!
             check(c.localCueEligible && source != nil,"Missing original proof")
+            check((c.poseSchedulingCutoff != nil)==(mode != "legacy" && mode != "oversized"),
+                  "Stationary scheduling needs a valid paired cutoff " + mode)
             rig.now=start+(mode=="past" ? 0.333:mode=="last" ? 0.331:0.24060670821927488)
             let capture=start+0.1860004166373983
             let frame=PhysicalLaserFrameBroker.Frame(streamEpoch:epoch,frameID:10285,

@@ -79,6 +79,10 @@ final class CameraSafetyLane: @unchecked Sendable {
         lock.lock()
         if let active=self.configuration,Self.sameCue(active,configuration) {
             value.priorForScheduling=priorForScheduling
+            if let sequence=fixed.sequence,sequence==active.ticket.stationaryCueSequence,
+               active.ticket.placementProof != nil,active.activeScene?.frameID==fixed.frameID {
+                value.poseSchedulingCutoff=active.ticket.poseSchedulingCutoff
+            }
             if let anchor=visionAnchor,anchor.scene==fixed.frameID {value.visionAnchor=anchor.frame}
             value.retryPose=retryPose
         }

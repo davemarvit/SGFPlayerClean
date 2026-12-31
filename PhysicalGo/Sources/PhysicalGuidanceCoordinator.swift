@@ -591,6 +591,16 @@ final class PhysicalGuidanceCoordinator {
         guard let original=comparisonSource,comparisonAllowed(original,at:clockNow,wall:clockWall),
               cameraHand==false,!currentFrameFencedByLateHazard else {comparisonSource=nil;return}
     }
+    // This is a camera scheduling hint. Never feed it back into the light
+    // window, command lease, hand exception or indication predicates.
+    var poseSchedulingCutoff:PhysicalGuidanceContract.EvidenceCutoff? {
+        guard localCueEligible,cameraHand==false,!currentFrameFencedByLateHazard,
+              let source=comparisonSource,let proof=dotProof,
+              source.opticalEvidence?.frameID==proof.id,
+              source.opticalEvidence?.capturedAtUptime==proof.capturedAt,
+              comparisonAllowed(source,at:clockNow,wall:clockWall) else {return nil}
+        return source.stationaryEvidenceUntil
+    }
     func acceptsRenewalSample(_ frame:PhysicalLaserFrameBroker.Frame,sequence expected:Int,
                               context:String,now:Double,wall:Double,applied:Bool)->Bool {
         guard let original=comparisonSource,let window=original.lightWindow,

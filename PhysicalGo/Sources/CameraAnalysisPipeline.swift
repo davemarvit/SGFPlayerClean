@@ -47,6 +47,7 @@ final class CameraAnalysisPipeline {
         var earlyPose:EarlyPose?=nil
         var visionAnchor:PhysicalLaserFrameBroker.Frame?=nil
         var priorForScheduling:PhysicalLaserFrameBroker.Frame?=nil
+        var poseSchedulingCutoff:PhysicalGuidanceContract.EvidenceCutoff?=nil
         var aiming=false
         var retryPose=false
         var stationaryPlacement=false
@@ -448,7 +449,8 @@ final class CameraAnalysisPipeline {
     // supplies hand or light authority. Leave 10 ms before the 240 ms
     // controller projection for delivery, on both original capture clocks.
     static func poseWindow(now:Double,wall:Double,frame:PhysicalLaserFrameBroker.Frame,
-                           prior:PhysicalLaserFrameBroker.Frame?)->Double {
+                           prior:PhysicalLaserFrameBroker.Frame?,
+                           stationary:PhysicalGuidanceContract.EvidenceCutoff?=nil)->Double {
         func remaining(_ f:PhysicalLaserFrameBroker.Frame)->Double {
             min(f.capturedAtUptime+0.230-now,f.capturedAtUnix+0.230-wall)
         }
@@ -457,7 +459,13 @@ final class CameraAnalysisPipeline {
         guard let prior,prior.streamEpoch==frame.streamEpoch,prior.frameID<frame.frameID,
               prior.capturedAtUptime<frame.capturedAtUptime,prior.capturedAtUnix<frame.capturedAtUnix,
               prior.freshPresentation(now:now,wall:wall),remaining(prior)>0 else {return budget}
-        return min(budget,remaining(prior))
+        let ordinary=min(budget,remaining(prior))
+        // A verified stationary observation may already have a later V2
+        // collection cutoff. Spend at most 10 ms more on this same job.
+        // Keep the original delivery reserve before BOTH cutoff clocks.
+        guard let stationary,stationary.uptime.isFinite,stationary.unix.isFinite else {return ordinary}
+        let limit=min(stationary.uptime-now,stationary.unix-wall)-0.010
+        return max(ordinary,min(budget,ordinary+0.010,limit))
     }
 
     // This only schedules the wait. The original camera clocks, independent
@@ -544,11 +552,22 @@ final class CameraAnalysisPipeline {
         init(image:CGImage,frame:PhysicalLaserFrameBroker.Frame,grid:BoardCalibration,
                          scope:String,slot:DispatchSemaphore,fields:[String:String],
                          prior:PhysicalLaserFrameBroker.Frame?=nil,
+                         stationary:PhysicalGuidanceContract.EvidenceCutoff?=nil,
                          detector:@escaping (CGImage,BoardCalibration)->HandMotionPose?) {
             self.image=image;self.frame=frame;self.grid=grid;self.scope=scope
             let launch=ProcessInfo.processInfo.systemUptime
-            deadline=launch+CameraAnalysisPipeline.poseWindow(now:launch,wall:PhysicalBridgeClock.now(),frame:frame,prior:prior)
-            work=PoseWork(slot:slot,fields:fields,route:"early",launch:launch,deadline:deadline) {
+            let wall=PhysicalBridgeClock.now()
+            let window=CameraAnalysisPipeline.poseWindow(now:launch,wall:wall,frame:frame,prior:prior,stationary:stationary)
+            deadline=launch+window
+            var diagnostics=fields
+            if prior != nil,PhysicalLatencyTrace.shared != nil {
+                let ordinary=CameraAnalysisPipeline.poseWindow(now:launch,wall:wall,frame:frame,prior:prior)
+                if ordinary<CameraAnalysisPipeline.fixedPoseBudget {
+                    diagnostics["stationaryPoseBudget"]=stationary==nil ? "absent":window>ordinary ? "used":"limited"
+                    diagnostics["ordinaryPoseMicroseconds"]=String(Int(ordinary*1_000_000))
+                }
+            }
+            work=PoseWork(slot:slot,fields:diagnostics,route:"early",launch:launch,deadline:deadline) {
                 detector(image,grid)
             }
         }
@@ -603,7 +622,8 @@ final class CameraAnalysisPipeline {
         }
         var job=input
         job.earlyPose=EarlyPose(image:input.target,frame:frame,grid:scene.grid,scope:scope,
-            slot:slot,fields:input.traceFields,prior:input.priorForScheduling,detector:handPose)
+            slot:slot,fields:input.traceFields,prior:input.priorForScheduling,
+            stationary:scene.sequence != nil && !input.aiming ? input.poseSchedulingCutoff:nil,detector:handPose)
         return job
     }
     // One job, one exposure and the existing direct pose slot. A timeout

@@ -2,6 +2,20 @@
 
 [Start here](README.md) · [Current status](../IntegrationChecklist.md)
 
+## Stationary Vision scheduling
+
+A verified stationary placement can supply the camera worker with the driver’s
+existing paired observation cutoff through the current ticket. When a prior
+exposure shortens the early Vision job, allow at most 10 ms of additional
+collection, ending at least 10 ms before both observation cutoffs. Keep the
+100 ms inference limit and the current frame’s own 230 ms scheduling bound.
+The ordinary path is unchanged without a qualifying cutoff. This only schedules
+the same image’s job. It supplies no hand verdict, light permission or evidence
+of controller receipt. Independent deadlines, obstruction, alignment and
+publication checks still apply. The pose trace records the shorter ordinary
+budget and whether the stationary cutoff was absent, limiting or used.
+
+
 The app owns the selected AVFoundation camera. The pointer consumes app-published
 pixels; starting another camera client can inspect the wrong feed or disturb the
 active stream. Device identity, board geometry and laser calibration are separate

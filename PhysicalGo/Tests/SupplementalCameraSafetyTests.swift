@@ -624,6 +624,25 @@ import ImageIO
             check(abs(budget(sample(2,9.82,99.85))-0.050)<1e-8,"Uptime reserve")
             check(abs(budget(nil,10.14)-0.040)<1e-8,"Own age ignored")
             check(budget(nil,10.20)==0 && budget(nil,10,100.20)==0,"Expired input received work")
+            // 458 I, direct frame 59900. The previous capture was already
+            // 202.326 ms old at launch. No result from that frame is reused.
+            let older=sample(59898,9.7976760417,99.7976744366)
+            let current=sample(59900,9.9456427923,99.94564)
+            func stationary(_ up:Double,_ unix:Double)->Double {
+                CameraAnalysisPipeline.poseWindow(now:10,wall:100,frame:current,prior:older,
+                    stationary:.init(uptime:up,unix:unix))
+            }
+            let base=CameraAnalysisPipeline.poseWindow(now:10,wall:100,frame:current,prior:older)
+            check(abs(base-0.0276744366)<1e-8 && base<0.027916542,"Reproduce shortened wait")
+            check(abs(stationary(10.129,100.129)-base-0.010)<1e-8,"Bounded stationary collection")
+            check(abs(stationary(10.043,100.129)-0.033)<1e-8 &&
+                  abs(stationary(10.129,100.043)-0.033)<1e-8,"Both stationary reserves")
+            check(stationary(10.036,100.129)==base && stationary(10.129,99)==base &&
+                  stationary(.nan,100.129)==base && stationary(10.129,.infinity)==base,"Invalid or short cutoff")
+            check(CameraAnalysisPipeline.poseWindow(now:10,wall:100,frame:f,prior:a,
+                  stationary:.init(uptime:11,unix:101))==0.100,"Inference limit")
+            check(abs(CameraAnalysisPipeline.poseWindow(now:10.14,wall:100,frame:f,prior:a,
+                  stationary:.init(uptime:11,unix:101))-0.040)<1e-8,"Own expiry")
             // Replay frame 18309 relative to the original camera epoch.
             var job=input(image,timestamp())
             let capture=641890.0971999174,launch=641890.1309364584
