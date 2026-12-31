@@ -358,7 +358,8 @@ import Foundation
                     let x=i%n-20,y=i/n-20
                     let ink=(0...(size-1)*10).contains(x) && (0...(size-1)*10).contains(y) &&
                         (x%10==0 || y%10==0)
-                    let level=(ink ? 100:175)+i%7-(old ? 50:0)
+                    let shade=((x+20)/6+(y+20)/8)%2==0 ? 30:65
+                    let level=(ink ? 100:175)+i%7-(old ? shade:0)
                     pixels.append(.init(red:old ? -0.04:0.04,green:0,light:Float(level)/255))
                 }
                 return .init(width:n,cells:size,pixels:pixels,boundary:boundary)
@@ -372,6 +373,7 @@ import Foundation
                     center:[end/2,end/2],direction:[1,0,-1],appearance:[0.04,0]))
                 for t in [1.0,1.1,1.2] {
                     let r=tracker.observe(bright,pose:clear,at:t,source:"cameraPresentation",emptyReference:ref)
+                    if t==1.2 {check(r.reason=="Confirming exposed wood and printed border","Expected independent rim proof")}
                     check(r.obstructed==true && r.estimate==nil,"Premature lighting exit")
                 }
                 var copy=tracker

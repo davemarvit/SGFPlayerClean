@@ -82,12 +82,12 @@ import ImageIO
 
         // Actual image pixels, not precomputed hand samples: exterior changes
         // must not leak through the 3x3 sampling footprints at the wood edge.
-        func photographedBoard(outside:(UInt8,UInt8,UInt8),intrusion:Bool=false)->GrayFrame {
+        func photographedBoard(outside:(UInt8,UInt8,UInt8),tip:Double?=nil)->GrayFrame {
             var pixels=[UInt8](repeating:0,count:640*480),colors=[UInt8](repeating:255,count:640*480*4)
             for y in 0..<480 {for x in 0..<640 {
                 let grid=calibration.gridPoint(for:.init(x:Double(x)/639,y:Double(y)/479))!
                 let inside=boundary.contains(x:grid.x,y:grid.y)
-                let finger=intrusion && (8...8.8).contains(grid.x) && grid.y < -0.45
+                let finger=(8...8.8).contains(grid.x) && grid.y < (tip ?? -10)
                 let rgb:(UInt8,UInt8,UInt8)=finger ? (220,100,80):inside ? (180,145,95):outside
                 let i=y*640+x
                 colors[i*4]=rgb.0;colors[i*4+1]=rgb.1;colors[i*4+2]=rgb.2
@@ -115,9 +115,18 @@ import ImageIO
             check(tracker.observe(changed,pose:.init(hands:[]),at:0.8,source:"fixture").obstructed == false,
                 "Exterior-only pixel changes stopped an otherwise clear board")
         }
-        let shallow=HandOutlineSampling.sample(photographedBoard(outside:(100,100,100),intrusion:true),calibration:calibration,boundary:boundary)
+        let shallow=HandOutlineSampling.sample(photographedBoard(outside:(100,100,100),tip:-0.45),calibration:calibration,boundary:boundary)
         var shallowTracker=preparedTracker()
-        check(shallowTracker.observe(shallow,pose:.init(hands:[]),at:0.8,source:"fixture").obstructed != false,
+        // The margin extends to -0.6. A 0.15-cell brush alone does not
+        // meet the new-entry threshold of 0.45 cells. Keep checking the
+        // same shallow pixels once a substantial reach has seeded a track.
+        check(shallowTracker.observe(shallow,pose:.init(hands:[]),at:0.8,source:"fixture").obstructed == false,
+            "A light brush with clear Vision started a new hand track")
+        let reach=HandOutlineSampling.sample(photographedBoard(outside:(100,100,100),tip:0),
+            calibration:calibration,boundary:boundary)
+        check(shallowTracker.observe(reach,pose:.init(hands:[]),at:0.9,source:"fixture").obstructed == true,
+            "A fingertip reaching the outer grid without a detected pose was missed")
+        check(shallowTracker.observe(shallow,pose:.init(hands:[]),at:1.0,source:"fixture").obstructed != false,
             "A shallow interior fingertip without a pose was treated as clear")
 
         if let measured=ProcessInfo.processInfo.environment["PHYSICAL_GO_MEASURED_PERIMETER"] {
