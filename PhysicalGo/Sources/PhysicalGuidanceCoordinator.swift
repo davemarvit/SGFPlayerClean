@@ -2252,7 +2252,7 @@ final class PhysicalGuidanceCoordinator {
         // Keep that operation until OFF, then require new dark empty evidence.
         let freshWitness=targetEmptyAt.map {(0..<0.25).contains(now-$0)} == true
         let empty=target?.purpose=="adjustment"
-            ? ((freshWitness || (lastAction=="point" && targetEmptyAt != nil)) && (0..<1.5).contains(wall-(target?.decisionReceivedAtUnix ?? 0)))
+            ? (freshWitness || (lastAction=="point" && targetEmptyAt != nil))
             : ((lastAction=="point" && targetEmptyAt != nil) || targetEmptyAt.map {(0..<1.5).contains(now-$0)} == true)
         let capability=target?.purpose=="centering" ? "stoneCenteringWiggle":target?.purpose=="capture" ? "capturedStoneIndication":target?.purpose=="adaptiveCalibration" ? "adaptiveStartupCalibrationV1":nil
         let adjusting=target?.purpose=="adjustment"

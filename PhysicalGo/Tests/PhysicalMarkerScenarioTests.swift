@@ -254,6 +254,29 @@ import Foundation
         try blink.feed(full,hand:true,centers:[first])
         check(try blink.request().action != "point","A new hand invalidates the request")
         check(blink.cues==0,"No placement click on the paired path")
+        for black in [true,false] {
+            let trial=try MarkerScenario(root:root,name:black ? "trial-black":"trial-white",
+                moves:black ? []:[nil],humanBlack:black,paired:true,size:19)
+            trial.blink=true
+            try trial.feed(trial.ai.cells,count:5)
+            trial.ai.centeringEnabled=true
+            let disk=StoneCenteringEvidence(color:black ? .black:.white,shape:.init(row:3,col:9,
+                center:.init(x:9,y:3.5),radiusCol:0.48,radiusRow:0.48,quality:0.99))
+            var isolated=trial.ai.cells
+            isolated[66]="uncertain";isolated[85]="uncertain"
+            try trial.feed(isolated,count:4,centers:[disk])
+            let offer=try trial.request()
+            check(offer.target?.purpose=="adjustment" && offer.target?.black==black &&
+                  offer.action=="point","First stone or white after black pass")
+            if let file=ProcessInfo.processInfo.environment["ADJUSTMENT_TEST_WIRE"] {
+                try JSONEncoder().encode(offer).write(to:URL(fileURLWithPath:file+(black ? ".black":".white")),options:.atomic)
+            }
+            try trial.feed(isolated,count:20,centers:[disk])
+            check(try trial.request().sequence==offer.sequence,"Fresh unchanged observations survive late flashes")
+            try trial.feed(isolated,hand:true,centers:[disk])
+            check(try trial.request().action != "point" && trial.cues==0,"Reach retires the trial without a placement click")
+            trial.ai.pause()
+        }
         blink.ai.pause()
         hint.ai.pause()
 
