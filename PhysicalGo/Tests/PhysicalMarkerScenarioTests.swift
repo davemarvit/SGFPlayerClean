@@ -9,10 +9,11 @@ import Foundation
     let clock: Clock
     let paired:Bool
     var cues=0
-    init(root:URL,name:String,moves:[Int?],humanBlack:Bool,capture:Bool=false,placedByHuman:Bool=false,paired:Bool=false) throws {
+    var blink=false
+    init(root:URL,name:String,moves:[Int?],humanBlack:Bool,capture:Bool=false,placedByHuman:Bool=false,paired:Bool=false,size:Int=9) throws {
         folder=root.appendingPathComponent(name)
         try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
-        var settings=PhysicalAISettings();settings.size=9;settings.humanBlack=humanBlack
+        var settings=PhysicalAISettings();settings.size=size;settings.humanBlack=humanBlack
         let saved=PhysicalAI.Snapshot(id:UUID(),settings:settings,
             moves:moves.map {.init(point:$0,decisionReceivedAtUnix:999)},
             pendingPlacement:capture && !placedByHuman,pendingCaptureCleanup:capture,
@@ -54,7 +55,7 @@ import Foundation
             laserOn:lit && !off,offSinceUnix:off ? clock.wall-1:nil,detail:state,
             evidenceAfter:off ? mark:nil,setupId:"marker-setup",reasonCode:fault ? "controller_fault":nil,
             requiresNewRevision:fault,illuminationConfirmed:lit && !off,
-            capabilities:["darkMotorStandbyV1","stoneCenteringWiggle","capturedStoneIndication"],
+            capabilities:["darkMotorStandbyV1","stoneCenteringWiggle","capturedStoneIndication"]+(blink ? ["stoneAdjustmentBlinkV1"]:[]),
             playSession:r.playSession,cameraContext:r.cameraContext,streamEpoch:r.streamEpoch,
             motorsHeld:!off,motorBusPowered:!off,beamOffSinceUnix:off || lit ? nil:clock.wall-1,
             darkEvidenceAfter:off || lit ? nil:mark,
@@ -87,9 +88,10 @@ import Foundation
         for _ in 0..<count {
             camera(hand:hand)
             if dark {try acknowledgeDark()}
+            let size=ai.size
             var observation=BoardObservation(readings:cells.enumerated().map {
-                .init(row:$0.offset/9,col:$0.offset%9,occupancy:Occupancy(rawValue:$0.element)!,confidence:$0.element=="uncertain" ? 0:1,delta:0)
-            },size:9)
+                .init(row:$0.offset/size,col:$0.offset%size,occupancy:Occupancy(rawValue:$0.element)!,confidence:$0.element=="uncertain" ? 0:1,delta:0)
+            },size:size)
             observation.capturedAt=clock.now;observation.handObstructed=hand
             observation.centeringEvidence=centers
             ai.consume(observation,now:clock.now)
@@ -192,21 +194,67 @@ import Foundation
             center:.init(x:3.5,y:3),radiusCol:0.5,radiusRow:0.5,quality:0.98))
         let second=StoneCenteringEvidence(color:.white,shape:.init(row:5,col:5,
             center:.init(x:5.5,y:5),radiusCol:0.5,radiusRow:0.5,quality:0.98))
+        for side in [9,13,19] {
+            for color:Occupancy in [.black,.white] {
+                let index=side*3+3
+                var cells=Array(repeating:"empty",count:side*side)
+                let disk=StoneCenteringEvidence(color:color,shape:first.shape)
+                func fit(_ points:[Int],_ candidate:StoneCenteringEvidence)->Bool {
+                    var o=BoardObservation(readings:cells.indices.map {
+                        .init(row:$0/side,col:$0%side,occupancy:points.contains($0) ? .uncertain:.empty,confidence:1,delta:0)
+                    },size:side)
+                    o.centeringEvidence=[candidate]
+                    return PhysicalAI.adjustmentDisk(o,cells:cells,color:color.rawValue,ambiguous:[]) != nil
+                }
+                check(fit([index,index+1],disk),"One new disk with two plausible empty crossings")
+                check(!fit([index],disk),"One uncertain point cannot trigger")
+                let offset=StoneCenteringEvidence(color:color,shape:.init(row:3,col:3,
+                    center:.init(x:3.32,y:3),radiusCol:0.5,radiusRow:0.5,quality:0.98))
+                check(!fit([index,index+1],offset),"Do not blink at clear off-center stones")
+                cells[index]=color.rawValue
+                check(!fit([index,index+1],disk),"Existing stones cannot become new adjustment targets")
+            }
+        }
         try hint.feed(uncertain,count:5,centers:[first,second])
-        check(hint.ai.centeringStone==first.shape.center && hint.laser.target?.black==true,"Two disks select one measured center deterministically")
+        check(hint.ai.centeringStone==nil && hint.laser.target==nil,"Never choose among two disks")
         try hint.feed(uncertain,count:4,centers:[second,first])
-        check(hint.laser.target?.stoneCenter==first.shape.center,"Reordered detections do not bounce the marker between disks")
-        check(hint.ai.snapshot!.moves.count==originalMoves && hint.ai.timing.anchor==originalAnchor,"Ambiguous disks neither invent a move nor reset the clock")
-        try hint.acknowledgeDark();try hint.receipt(lit:true)
-        check(hint.cues==0,"Centering illumination never announces an AI move")
-        try hint.feed(uncertain,hand:true,centers:[first,second])
-        check(try hint.request().action=="standby" && hint.request().retainOnly==true,"Hand over ambiguous disk retains darkness only")
-        var oneRemaining=hint.ai.cells;oneRemaining[50]="uncertain";oneRemaining[51]="uncertain"
-        try hint.feed(oneRemaining,count:5,centers:[second])
-        check(hint.laser.target?.stoneCenter==second.shape.center && hint.laser.target?.black==false,"Removing first disk transfers guidance to measured white disk")
-        try hint.feed(hint.ai.cells,hand:true);try hint.feed(hint.ai.cells,count:5)
-        check(hint.ai.centeringStone==nil && hint.laser.target==nil,"Removing ambiguous disks clears hints without a ghost target")
-        check(hint.ai.snapshot!.moves.count==originalMoves && hint.cues==0,"Centering/removal never changes history or announces a move")
+        check(hint.laser.target==nil,"Ordering cannot turn a veto into a cue")
+        var one=hint.ai.cells;one[30]="uncertain";one[31]="uncertain"
+        try hint.feed(one,count:4,centers:[second])
+        check(hint.laser.target==nil,"Wrong color and unrelated disk")
+        try hint.feed(one,count:2,centers:[first])
+        check(hint.laser.target==nil,"An early fit is not stable evidence")
+        try hint.feed(one,count:4,centers:[first,first])
+        check(hint.ai.centeringStone==first.shape.center && hint.laser.target?.purpose=="adjustment","Duplicate fits, one observed disk")
+        check(hint.laser.target?.stoneCenter==first.shape.center && hint.laser.target?.moveNumber==3,"Fractional center and upcoming turn")
+        check(try hint.request().action != "point","Legacy wiggle capability cannot authorize blinking")
+        check(hint.ai.snapshot!.moves.count==originalMoves && hint.ai.timing.anchor==originalAnchor,"Ambiguity preserves history and clocks")
+        try hint.feed(one,hand:true,centers:[first])
+        check(hint.laser.target==nil,"Hand entry ends the hint")
+        try hint.feed(one,count:6,centers:[first])
+        check(hint.laser.target==nil,"No repeat burst on this turn")
+        try hint.feed(hint.ai.cells,count:5)
+        check(hint.ai.centeringStone==nil && hint.laser.target==nil,"Resolution clears all hints")
+        check(hint.ai.snapshot!.moves.count==originalMoves && hint.cues==0,"Never announce a placement or commit a move")
+        let blink=try MarkerScenario(root:root,name:"blink",moves:[0,360],humanBlack:true,paired:true,size:19)
+        blink.blink=true
+        try blink.feed(blink.ai.cells,count:5)
+        blink.ai.centeringEnabled=true
+        var full=blink.ai.cells
+        full[60]="uncertain";full[61]="uncertain"
+        try blink.feed(full,count:4,centers:[first])
+        let active=try blink.request()
+        check(active.action=="point" && active.reason=="adjustment_requested" && active.schemaVersion==2 && active.target?.purpose=="adjustment" &&
+              active.target?.stoneCenter==first.shape.center,"Paired driver receives one fractional adjustment")
+        if let file=ProcessInfo.processInfo.environment["ADJUSTMENT_TEST_WIRE"] {
+            try JSONEncoder().encode(active).write(to:URL(fileURLWithPath:file),options:.atomic)
+        }
+        try blink.feed(full,count:1,centers:[first])
+        check(try blink.request().sequence==active.sequence,"Fresh observations keep the same revision")
+        try blink.feed(full,hand:true,centers:[first])
+        check(try blink.request().action != "point","A new hand invalidates the request")
+        check(blink.cues==0,"No placement click on the paired path")
+        blink.ai.pause()
         hint.ai.pause()
 
         // Export optional throwaway physical setups using the real save/SGF

@@ -1001,7 +1001,7 @@ final class PhysicalGuidanceCoordinator {
         guard let session=playSession,session.source=="ai" else {return false}
         guard let point else {return true}
         return point.source==session.source && point.session==session.session &&
-            point.size==session.size && (point.purpose==nil || point.purpose=="capture")
+            point.size==session.size && (point.purpose==nil || point.purpose=="capture" || point.purpose=="adjustment")
     }
     private var monitoredBoardPlay:Bool {
         enabled && standbyEnabled && standbyReady && hasPairedCameraEvidence &&
@@ -1089,7 +1089,7 @@ final class PhysicalGuidanceCoordinator {
         if completionChanged || lastAction != "standby" {sequence+=1}
         resetHandRecoveryEvidence()
         targetEmptyAt=nil;emptyEvidenceAfter=clockNow
-        reason=retainFault ? previousReason:value == nil ? "no_pending_move":value?.purpose=="centering" ? "centering_requested":value?.purpose=="capture" ? "capture_requested":"move_received"
+        reason=retainFault ? previousReason:value == nil ? "no_pending_move":value?.purpose=="adjustment" ? "adjustment_requested":value?.purpose=="centering" ? "centering_requested":value?.purpose=="capture" ? "capture_requested":"move_received"
         requestReconcile()
     }
     private func markAcceptedPoint(_ value:Target,allowTargetlessStandby:Bool=false) {
@@ -1289,7 +1289,7 @@ final class PhysicalGuidanceCoordinator {
     /// Centering intentionally aims at an observed stone. Its caller must
     /// supply repeated, positive outline/assignment evidence, never mere glare.
     private func verifyCenteringTarget(capturedAt:Double,now:Double) {
-        guard target?.purpose=="centering" else {return}
+        guard target?.purpose=="centering" || target?.purpose=="adjustment" else {return}
         verifyTarget(capturedAt:capturedAt,now:now)
     }
     /// Caller has a stable, positive prisoner observation from dark frames.
@@ -2250,19 +2250,25 @@ final class PhysicalGuidanceCoordinator {
         }
         // Once marking, the beam itself prevents useful empty classification.
         // Keep that operation until OFF, then require new dark empty evidence.
-        let empty=(lastAction=="point" && targetEmptyAt != nil) || targetEmptyAt.map {(0..<1.5).contains(now-$0)} == true
+        let freshWitness=targetEmptyAt.map {(0..<0.25).contains(now-$0)} == true
+        let empty=target?.purpose=="adjustment"
+            ? ((freshWitness || (lastAction=="point" && targetEmptyAt != nil)) && (0..<1.5).contains(wall-(target?.decisionReceivedAtUnix ?? 0)))
+            : ((lastAction=="point" && targetEmptyAt != nil) || targetEmptyAt.map {(0..<1.5).contains(now-$0)} == true)
         let capability=target?.purpose=="centering" ? "stoneCenteringWiggle":target?.purpose=="capture" ? "capturedStoneIndication":target?.purpose=="adaptiveCalibration" ? "adaptiveStartupCalibrationV1":nil
-        let capable=capability.map {driver?.capabilities?.contains($0)==true} ?? true
+        let adjusting=target?.purpose=="adjustment"
+        let capable=adjusting
+            ? (wireSchema==2 && monitoredBoardPlay && driver?.capabilities?.contains("stoneAdjustmentBlinkV1")==true)
+            : (capability.map {driver?.capabilities?.contains($0)==true} ?? true)
         // Only schema 1 includes the capture target while off. Schema 2
         // changes revision on entry to or exit from point, never just
         // because a targetless standby acquired a new prisoner.
         if wireSchema==1 && target?.purpose=="capture" {
             if captureWireSupported != capable {sequence+=1;captureWireSupported=capable}
         } else {captureWireSupported=nil}
-        let stationary = heldComparison.map { receipt in
+        let stationary = !adjusting && (heldComparison.map { receipt in
             cameraHand==true && cameraAt.map{(0..<0.6).contains(now-$0)}==true &&
                 matchesStationaryCue(receipt,now:now)
-        } ?? false
+        } ?? false)
         // Evaluate against the previous indicating phase, before recomputing
         // aiming/indicating. A hand can only maintain an already lit cue.
         handComparisonUntil=stationary ? driver.flatMap{measuredHandDot($0,now:now,wall:wall)}:nil
@@ -2425,7 +2431,7 @@ final class PhysicalGuidanceCoordinator {
         if action=="off",standbyLinkRecovery?.offRevision==nil {standbyLinkRecovery?.offRevision=sequence}
         let request=Request(schemaVersion:wireSchema,producer:producer,sequence:sequence,sentAtUnix:wall,expiresAtUnix:wall+0.6,
                             action:action,reason:requestReason,
-                            target:(wireSchema==2 && action=="off") || action=="standby" || target?.purpose=="capture" && !capable ? nil:target,cameraContext:cameraContext,streamEpoch:streamEpoch,
+                            target:(wireSchema==2 && action=="off") || action=="standby" || (target?.purpose=="capture" || adjusting) && !capable ? nil:target,cameraContext:cameraContext,streamEpoch:streamEpoch,
                             // Preparation is part of the immutable command. A new explanation for
                             // the same standby must never add or remove it during a heartbeat.
                             alignmentPreparation:enabled && retainOnly != true && !(wireSchema==2 && action=="off") ? alignmentPreparation:nil,

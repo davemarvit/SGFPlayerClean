@@ -354,9 +354,9 @@ struct PhysicalAICenteringControls:View {
     @ObservedObject var ai:PhysicalAI
     var body:some View {
         VStack(alignment:.leading,spacing:3) {
-            Toggle("Laser centering hints",isOn:$ai.centeringEnabled).toggleStyle(.switch).fixedSize()
+            Toggle("Blink to center a stone",isOn:$ai.centeringEnabled).toggleStyle(.switch).fixedSize()
             if ai.centeringEnabled {
-                Text("A small wiggle marks the observed stone, without choosing its intersection. Center it where you intended. Hand entry turns the light off; opponent moves take priority.")
+                Text("Three short flashes ask you to center the new stone where you intended. Requires a compatible driver. Leave off if you prefer no flashing.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

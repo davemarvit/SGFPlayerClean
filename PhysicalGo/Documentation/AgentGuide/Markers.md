@@ -24,7 +24,7 @@ permit it. Read [PhysicalAI.swift](../../Sources/PhysicalAI.swift),
 
 Ordinary move indication has the move cue. Capture and centering guidance are
 silent. The host capabilities `capturedStoneIndication` and
-`stoneCenteringWiggle` gate their respective wire purposes. An older driver must
+`stoneAdjustmentBlinkV1` gate their respective wire purposes. An older driver must
 fall back to screen guidance rather than receiving an unsupported purpose.
 
 ## Capture evidence and clocks
@@ -52,13 +52,20 @@ stale history.
 
 An off-center disk can be physically visible without its intended intersection
 being known. `observeCentering` uses the measured disk center, repeated evidence
-and eligible human/checking phases. It yields to placement/capture work. The host
-[bridge_centering.py](</Users/dave/Personal/Fab Files/DYNAMIXEL Go Pointer/Firmware/bridge_centering.py>)
-defines the bounded wiggle; motion/optical freshness and hand checks still apply.
+and eligible human/checking phases. It yields to placement and capture work.
 
-After a hand enters, darkness and fresh stable evidence are required before a
-hint can resume. Moving or removing the disk must invalidate the old hint. A
-wiggle is an attention cue, not a commitment to the nearest grid intersection.
+The optional adjustment cue defaults off. Three fresh observations over at
+least 450 ms must show a single new disk of the expected color between two
+plausible empty crossings. Clearly assigned stones receive no cue. Use the
+observed fractional center and leave the choice to the player. Offer once per
+game, turn, camera context and stream epoch. A hand or lost evidence retires
+that offer. Keep the normal dark recognition and clock rules.
+
+Only a paired schema 2 driver with `stoneAdjustmentBlinkV1` can accept
+`adjustment`. The former `stoneCenteringWiggle` capability cannot authorize
+it. The offline controller model uses three individually authorized 80 ms
+flashes about 333 ms apart at a fixed pose. The live driver withholds the
+capability pending commissioning of the optical path for raised stones.
 
 ## Illegal-move feedback: screen implementation, laser proposal
 

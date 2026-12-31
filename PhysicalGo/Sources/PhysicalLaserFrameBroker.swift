@@ -60,6 +60,8 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         let readings: [IntersectionReading]
         let footprints: [StoneFootprint]
         let placementFits: [StoneFootprint]
+        // Optional, image-bound evidence only. Never convert it to occupancy.
+        var centeringEvidence: [StoneCenteringEvidence]? = nil
     }
     struct Manifest: Codable {
         let schemaVersion: Int
@@ -545,7 +547,8 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
             try writeFile(pixels,file)
             let digest = SHA256.hash(data:pixels).map {String(format:"%02x",$0)}.joined()
             let analysis = BoardAnalysis(schemaVersion:1,frame:frame,imageSHA256:digest,readings:item.observation.readings,
-                footprints:item.observation.footprints,placementFits:item.observation.placementFits)
+                footprints:item.observation.footprints,placementFits:item.observation.placementFits,
+                centeringEvidence:item.observation.centeringEvidence.isEmpty ? nil:item.observation.centeringEvidence)
             let manifest = Manifest(schemaVersion:1,frame:frame,publishedAtUnix:boardWallNow(),
                 imageFile:name,encoding:"PNG",width:item.image.width,height:item.image.height,
                 cameraID:ticket.cameraID,cameraContext:ticket.context,referenceCalibration:ticket.reference,

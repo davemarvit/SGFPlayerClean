@@ -216,7 +216,7 @@ final class AIHandClock: @unchecked Sendable {
     private var takeBackAfterUptime = 0.0
     @Published var centeringEnabled=false {
         didSet {
-            if persistSettings {UserDefaults.standard.set(centeringEnabled,forKey:"PhysicalGo.laserCentering")}
+            if persistSettings {UserDefaults.standard.set(centeringEnabled,forKey:"PhysicalGo.laserAdjustmentBlinkV1")}
             if !centeringEnabled {clearCentering()}
             syncGuidance()
         }
@@ -227,7 +227,8 @@ final class AIHandClock: @unchecked Sendable {
     var placementGuidancePoint:Int? {captureGuidance.pending && captureGuidance.placementConfirmed ? nil:pendingPoint}
     var remainingCapturedStones:Int {captureGuidance.remainingCount}
     private var centeringTarget:PhysicalLaserGuidance.Target?
-    private var centeringWitness:(center:ImagePoint,first:Double,last:Double,count:Int)?
+    private var adjustmentOffered:String?
+    private var centeringWitness:(scope:String,center:ImagePoint,first:Double,last:Double,count:Int)?
     private let persistSettings:Bool
     let laser: PhysicalLaserGuidance
     @Published private(set) var timing=PhysicalAITiming()
@@ -545,7 +546,7 @@ final class AIHandClock: @unchecked Sendable {
             if settings.fastTestMode == true {return try await testWorker.move(game)}
             return try await Self.kataMove(game,visits:settings.strength.visits,rank:settings.humanRank)
         }
-        if persistSettings {centeringEnabled=UserDefaults.standard.bool(forKey:"PhysicalGo.laserCentering")}
+        if persistSettings {centeringEnabled=UserDefaults.standard.bool(forKey:"PhysicalGo.laserAdjustmentBlinkV1")}
         self.laser.onHardFault = { [weak self] event in self?.pauseForGuidanceFault(event) }
         self.laser.onResumeWorkInvalidated = { [weak self] in self?.cancelResumePreparation() }
         let url=self.directory.appendingPathComponent("current.json")
@@ -1393,6 +1394,7 @@ final class AIHandClock: @unchecked Sendable {
             "camera_hand_obstruction","camera_waiting_for_dark_evidence","camera_alignment_rejected"].contains(reason) {clearCheckingProgress()}
         clearIllegalMoveWarning()
         if reason != "state_reset" {centeringWitness=nil}
+        if reason != "waiting_for_dark_laser_evidence" && reason != "state_reset" {clearCentering()}
         // Illuminated/buffered frames are deliberately not new capture evidence;
         // retain the selected operation until hand/positive-removal OFF occurs.
         if reason != "waiting_for_dark_laser_evidence" {captureGuidance.invalidate(after:uptime())}
@@ -1519,50 +1521,82 @@ final class AIHandClock: @unchecked Sendable {
             humanClockPress?.crossedPause=true
         }
     }
-    private func observeCentering(_ observation:BoardObservation,ambiguous:Set<Int>,stamp:Double,now:Double) {
-        guard centeringEnabled,laser.enabled,[.human,.checking].contains(phase),pendingPoint==nil,
-              !captureCleanupPending,!captureGuidance.pending,let snapshot,!snapshot.moves.isEmpty else {clearCentering();return}
-        // Locate the disk itself, without resolving its intersection. Strong
-        // outlines can describe one stone claimed by two neighboring points.
-        var candidates=observation.centeringEvidence.filter{$0.shape.quality>=0.94}
-        candidates += (observation.footprints+observation.placementFits).compactMap {shape in
-            let p=shape.row*size+shape.col
-            guard observation.readings.indices.contains(p),ambiguous.contains(p),
-                  observation.readings[p].occupancy.stone != nil,observation.readings[p].confidence>=0.9,
-                  shape.quality>=0.9 else {return nil}
-            return StoneCenteringEvidence(color:observation.readings[p].occupancy,shape:shape)
+    // Adjustment is a cue about a newly observed disk, never an assignment.
+    // Require two plausible, unresolved neighboring crossings on accepted empty wood.
+    private func observeCentering(_ observation:BoardObservation,ambiguous:Set<Int>,
+                                  neighbors:[Int:[Int]],stamp:Double,now:Double) {
+        guard centeringEnabled,laser.enabled,active,turn==human,[.human,.checking].contains(phase),
+              pendingPoint==nil,!captureCleanupPending,!captureGuidance.pending,
+              let snapshot,!snapshot.pendingPlacement,neighbors.isEmpty,
+              observation.handObstructed==false,!observation.lightingBlocked,
+              observation.manualPoints.isEmpty,observation.capturedAt==stamp,
+              (0..<0.25).contains(now-stamp),let context=laser.cameraContext,
+              let disk=Self.adjustmentDisk(observation,cells:cells,color:human.rawValue,ambiguous:ambiguous)
+        else {clearCentering();return}
+        let scope="\(snapshot.id)/\(snapshot.moves.count)/\(context)/\(laser.frames.streamEpoch)"
+        let center=disk.shape.center
+        if let aim=centeringStone,hypot(aim.x-center.x,aim.y-center.y)>=0.08 {
+            clearCentering()
+            return
         }
-        candidates=candidates.filter {
-            let shape=$0.shape,c=shape.center
-            return c.x.isFinite && c.y.isFinite && (0...Double(size-1)).contains(c.x) && (0...Double(size-1)).contains(c.y) &&
-                (0.36...0.65).contains(shape.radiusCol) && (0.33...0.65).contains(shape.radiusRow) &&
-                max(abs(c.x-c.x.rounded()),abs(c.y-c.y.rounded()))>=0.30
-        }.sorted {a,b in
-            if let old=centeringStone {
-                let da=hypot(a.shape.center.x-old.x,a.shape.center.y-old.y),db=hypot(b.shape.center.x-old.x,b.shape.center.y-old.y)
-                if (da<0.25) != (db<0.25) {return da<0.25}
-            }
-            if abs(a.shape.center.y-b.shape.center.y)>0.18 {return a.shape.center.y<b.shape.center.y}
-            if abs(a.shape.center.x-b.shape.center.x)>0.18 {return a.shape.center.x<b.shape.center.x}
-            return a.shape.quality>b.shape.quality
+        if let old=centeringWitness,old.scope==scope,
+           hypot(old.center.x-center.x,old.center.y-center.y)<0.08,
+           stamp>old.last,stamp-old.last<=0.5 {
+            centeringWitness=(scope,old.center,old.first,stamp,old.count+1)
+        } else {
+            clearCentering()
+            centeringWitness=(scope,center,stamp,stamp,1)
         }
-        guard let candidate=candidates.first else {clearCentering();return}
-        let center=candidate.shape.center
-        if let old=centeringWitness,hypot(old.center.x-center.x,old.center.y-center.y)<0.12,
-           stamp>old.last,stamp-old.last<=0.6 {
-            centeringWitness=(old.center,old.first,stamp,old.count+1)
-        } else {centeringWitness=(center,stamp,stamp,1)}
         guard let witness=centeringWitness,witness.count>=3,stamp-witness.first>=0.45 else {return}
-        if centeringStone.map({hypot($0.x-center.x,$0.y-center.y)>0.18}) ?? true {
+        if centeringTarget==nil {
+            // A lost reply, occlusion or another frame cannot start a second burst.
+            guard adjustmentOffered != scope else {return}
+            adjustmentOffered=scope
             centeringStone=center
-            // Integer fields identify the containing calibrated cell only.
-            // stoneCenter is the actual aim; no intended intersection is chosen.
-            centeringTarget = .init(source:"ai",session:snapshot.id,moveNumber:snapshot.moves.count,size:size,
-                row:Int(floor(center.y)),col:Int(floor(center.x)),black:candidate.color == .black,
-                decisionReceivedAtUnix:wallTime(),purpose:"centering",stoneCenter:center)
+            centeringTarget = .init(source:"ai",session:snapshot.id,moveNumber:snapshot.moves.count+1,size:size,
+                row:Int(floor(center.y)),col:Int(floor(center.x)),black:disk.color == .black,
+                decisionReceivedAtUnix:wallTime(),purpose:"adjustment",stoneCenter:center)
             syncGuidance()
         }
         laser.verifyCenteringTarget(capturedAt:stamp,now:now)
+    }
+
+    static func adjustmentDisk(_ observation:BoardObservation,cells:[String],color:String,
+                               ambiguous:Set<Int>)->StoneCenteringEvidence? {
+        let size=observation.size
+        guard [9,13,19].contains(size),cells.count==size*size,
+              observation.readings.count==cells.count,
+              let disk=observation.centeringEvidence.max(by:{$0.shape.quality<$1.shape.quality}),
+              disk.color.rawValue==color,disk.color.stone != nil else {return nil}
+        let c=disk.shape.center
+        guard c.x.isFinite,c.y.isFinite,(0...Double(size-1)).contains(c.x),
+              (0...Double(size-1)).contains(c.y) else {return nil}
+        // Multiple fits may describe one disk. A second physical candidate vetoes the cue.
+        for fit in observation.centeringEvidence {
+            let f=fit.shape
+            guard fit.color==disk.color,(0.94...1).contains(f.quality),
+                  (0.36...0.65).contains(f.radiusCol),(0.33...0.65).contains(f.radiusRow),
+                  hypot(c.x-f.center.x,c.y-f.center.y)<0.08,
+                  abs(f.radiusCol-disk.shape.radiusCol)<0.08,abs(f.radiusRow-disk.shape.radiusRow)<0.08
+            else {return nil}
+        }
+        var candidates=[Int]()
+        for (i,r) in observation.readings.enumerated() {
+            guard r.row==i/size,r.col==i%size else {return nil}
+            let distance=hypot(c.x-Double(r.col),c.y-Double(r.row))
+            if cells[i] != "empty" {
+                guard distance>0.85,r.occupancy.rawValue==cells[i] else {return nil}
+            } else if distance<0.68 && (r.occupancy == .uncertain ||
+                      (ambiguous.contains(i) && r.occupancy==disk.color)) {
+                candidates.append(i)
+            } else if r.occupancy != .empty || ambiguous.contains(i) {return nil}
+        }
+        guard candidates.count==2 else {return nil}
+        let a=candidates[0],b=candidates[1]
+        guard abs(a/size-b/size)+abs(a%size-b%size)==1,
+              abs(hypot(c.x-Double(a%size),c.y-Double(a/size)) -
+                  hypot(c.x-Double(b%size),c.y-Double(b/size)))<=0.25 else {return nil}
+        return disk
     }
     private var currentIllegalMoveContext: String {
         "\(snapshot?.id.uuidString ?? "none")/\(snapshot?.moves.count ?? 0)/\(snapshot?.settings.rules ?? "none")/\(generation)/\(laser.cameraContext ?? "board-only")/\(laser.frames.streamEpoch)"
@@ -2132,7 +2166,7 @@ final class AIHandClock: @unchecked Sendable {
                 : " Remove the stone marked × and restore the stones at the blue rings.")
             return
         }
-        observeCentering(observation,ambiguous:ambiguous,stamp:stamp,now:now)
+        observeCentering(observation,ambiguous:ambiguous,neighbors:unresolvedNeighbors,stamp:stamp,now:now)
         guard active,generation==observationGeneration else {return}
         if observation.capturedAt != nil {observeHumanClockPress(transition,stamp:stamp)}
         for r in observation.readings {
