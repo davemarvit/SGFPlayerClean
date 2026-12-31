@@ -453,6 +453,16 @@ import ImageIO
         let fullPolicy = GridPolicy.optional
         precondition(fullPolicy.forStationaryProof == .disabled && fullPolicy == .optional)
         precondition(GridPolicy.required.forStationaryProof == .required)
+        for policy in [GridPolicy.required, .optional, .disabled] {
+            precondition(policy.forStationaryProof.allowsStationaryComparison)
+        }
+        var opening=evidence
+        opening.requiresPrintedGrid=true
+        precondition(opening.brokerCalibration == nil && !opening.surfaceHoldOnly)
+        opening.printedGrid=grid
+        precondition(opening.brokerCalibration != nil)
+        opening.printedGrid=nil
+        precondition(opening.brokerCalibration == nil)
         precondition(GridPolicy.disabled.forStationaryProof == .disabled)
         // Replay the observed acquisition lag with no replacement frame.
         for count in [11,12,13,16,17] {

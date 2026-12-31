@@ -11,6 +11,10 @@ final class CameraAnalysisPipeline {
         // optional grid fit could move the coordinate system under the spot.
         // Sparse boards still need a verified printed grid.
         var forStationaryProof: Self { self == .optional ? .disabled : self }
+        // Required fits and stationary inspection are independent. Use the
+        // nominated scene for surface motion and the same exposure for grid
+        // refinement. Never substitute the scene calibration for a failed fit.
+        var allowsStationaryComparison: Bool { self == .disabled || self == .required }
     }
 
     private static let heartbeatEnabled = !UserDefaults.standard.bool(forKey:"DisableLightweightCameraHeartbeat")
@@ -164,6 +168,9 @@ final class CameraAnalysisPipeline {
              "detectedHands":detectedHands.map {String($0)} ?? "unknown",
              "poseReliable":poseReliable.map {String($0)} ?? "unknown",
              "handDepth":handDepth.map {String($0)} ?? "none"]
+            fields["alignment"]=alignmentRejection ?? (aligned == nil ? "missing":"present")
+            fields["grid"]=printedGrid != nil ? "verified":requiresPrintedGrid ? "missing":"not_required"
+            fields["shift"]=String(possibleBoardShift)
             if let poseUnavailable {
                 if let prior=visionWaitPrior {fields["visionWaitPrior"]=String(prior.frameID)}
                 fields["poseUnavailableReason"]=poseUnavailable.rawValue
@@ -1143,7 +1150,7 @@ final class CameraAnalysisPipeline {
         let timing=CameraStageTiming.start("camera_analysis_stages",capturedAt:input.originalCaptureUptime,fields:input.traceFields)
         let inspection=safetyOnly ? input.inspection:nil
         let direct=inspection?.scene?.supportsDirect==true && scope != nil && reusable==nil &&
-            prepared==nil && input.printedGridCheck == .disabled ? StationaryPixels(target):nil
+            prepared==nil && input.printedGridCheck.allowsStationaryComparison ? StationaryPixels(target):nil
         let frame=direct==nil ? (reusable?.frame ?? prepared ?? GrayFrame(image:target,retainCameraSource:safetyOnly)):nil
         let samples:BoardPatchSource? = direct ?? (frame as BoardPatchSource?)
         timing?.mark(direct==nil ? "gray":"directBGRA")
@@ -1257,14 +1264,18 @@ final class CameraAnalysisPipeline {
         func stableScene(_ samples:BoardPatchSource,_ aligned:BoardCalibration,
                          _ reference:GrayFrame,_ referenceCalibration:BoardCalibration)->Bool {
             if let inspection {
-                guard let fixed=inspection.scene,trackingManualPoints.isEmpty,
-                      input.printedGridCheck == .disabled else {heartbeatDetail="scene_unavailable";return false}
+                guard let fixed=inspection.scene else {heartbeatDetail="reference_pending";return false}
+                guard trackingManualPoints.isEmpty else {heartbeatDetail="manual_points";return false}
+                guard input.printedGridCheck.allowsStationaryComparison else {
+                    heartbeatDetail="unexpected_optional_grid";return false
+                }
                 let reading:StationaryScene.Reading?
                 if let direct {reading=fixed.inspect(direct,boundary:input.perimeter.boundary,
                     heldCapture:safetyOnly && (input.stationaryPlacement || supplementalDeadline != nil) ? input.stationaryHandCapture?.capturedAtUptime:nil)}
                 else {reading=frame.flatMap {fixed.inspect($0)}}
                 guard let verdict=reading else {
-                    heartbeatDetail="scene_unavailable";return false
+                    heartbeatDetail=direct==nil ? "gray_comparison_unavailable":"direct_comparison_unavailable"
+                    return false
                 }
                 // Same image and analysis invocation only. Collect before
                 // diagnostics, lighting and outline work consume the join
@@ -1574,11 +1585,23 @@ final class CameraAnalysisPipeline {
         if input.printedGridCheck != .disabled {
             // The retained calibration and reference keep their photometric
             // correspondence. Only the broker gets a same-frame printed fit.
-            if let frame, let aligned, input.checkAlignment, input.trackingFresh,
+            if let aligned, input.checkAlignment, input.trackingFresh,
                input.originalCaptureUptime != nil, input.handTimestampSource == "cameraPresentation",
-               handObstructed == false, !exposureFailure, lightingBlocked == false, !possibleBoardShift {
+               handObstructed == false, !exposureFailure, lightingBlocked == false, !possibleBoardShift,
+               let frame=frame ?? (direct != nil ? GrayFrame(image:target,retainCameraSource:false) : nil) {
                 printedGridChecked = true
                 printedGrid = PrintedGridJunctions.refine(frame: frame, prior: aligned, expected: alignmentExpected)
+            }
+            if let inspection,let trace=PhysicalLatencyTrace.shared {
+                trace.record("stationary_grid",fields:input.traceFields.merging([
+                    "required":String(input.printedGridCheck == .required),
+                    "scene":inspection.scene.map { String($0.frameID) } ?? "absent",
+                    "cameraCheck":heartbeatDetail,
+                    "fit":printedGrid != nil ? "verified":printedGridChecked ? "failed":"withheld",
+                    "pose":poseUnavailable?.rawValue ?? "available",
+                    "hand":handObstructed.map { String($0) } ?? "unknown",
+                    "shift":String(possibleBoardShift)],uniquingKeysWith:{$1}),
+                    metrics:["matches":Double(printedGrid?.matched ?? 0)])
             }
             var printedReport: [String: Any] = ["required": input.printedGridCheck == .required]
             if let printedGrid {

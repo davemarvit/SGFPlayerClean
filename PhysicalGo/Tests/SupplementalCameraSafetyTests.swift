@@ -1245,6 +1245,17 @@ import ImageIO
                       primaryVerdict?.heartbeatDetail=="stationary_scene","No authenticated anchor: "+String(describing:primaryVerdict?.handTraceFields))
                 return prior!
             }
+            // An opening still requires the grid fit on each frame. Before
+            // this repair that requirement rejected every nominated scene.
+            var opening=config
+            opening.input.printedGridCheck = .required
+            lane.install(opening)
+            _=establish()
+            check(primaryVerdict?.requiresPrintedGrid==true && primaryVerdict?.printedGrid != nil &&
+                  primaryVerdict?.brokerCalibration != nil && primaryVerdict?.usedDirectSamples==true,
+                  "Opening failed independent same-exposure grid check: "+String(describing:primaryVerdict?.handTraceFields))
+            check(lane.idleStationary==nil,"Sparse opening must not switch to a supplemental-only fit")
+            lane.install(config)
             // Exercise the actual direct safety pipeline on an intervening
             // exposure. Only the full safety verdict can reach the witness.
             _=establish()

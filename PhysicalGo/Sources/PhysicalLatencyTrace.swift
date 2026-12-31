@@ -24,7 +24,7 @@ final class PhysicalLatencyTrace: @unchecked Sendable {
     private static func configured()->PhysicalLatencyTrace? {
         guard let path=ProcessInfo.processInfo.environment["PHYSICAL_GO_LATENCY_TRACE_DIRECTORY"],
               path.hasPrefix("/"),path.utf8.count<=4096 else {return nil}
-        let output=RotatingWriter(directory:URL(fileURLWithPath:path))
+        let output=RotatingWriter(directory:URL(fileURLWithPath:path),limit:16*1_048_576)
         return PhysicalLatencyTrace(writer:{try output.write($0)})
     }
     private let queue=DispatchQueue(label:"PhysicalGo.LatencyTrace",qos:.utility)
