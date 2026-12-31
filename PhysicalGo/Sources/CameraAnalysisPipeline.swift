@@ -1625,13 +1625,20 @@ final class CameraAnalysisPipeline {
                let boundary=input.perimeter.boundary,let edges=appearance.directScore?.edges,
                edges.reason=="exterior_review" || edges.reason=="variation_review" || edges.reason=="sparse",
                handOutline?.buildingReference != true,!input.handTracking.departureReview.pending,
-               handPose?.reliable==true,handPose?.hands.isEmpty==true,handOutline?.obstructed==false,
-               let entry=scene.entryEvidence(direct,boundary:boundary),entry.clear,intactStrip() {
-                unresolvedAppearance = edges.reason=="sparse"
-                appearanceOnly = unresolvedAppearance && supplementalDeadline==nil && edges.reference>=40
+               handPose?.reliable==true,handPose?.hands.isEmpty==true,handOutline?.obstructed==false {
+                if handObstructed==false,edges.reference>=40,appearance.directScore?.woodSamples != nil {
+                    let decision=scene.stationaryVariation(appearance,direct,boundary:boundary)
+                    PhysicalLatencyTrace.shared?.record("stationary_variation_review",fields:input.traceFields.merging(
+                        ["outcome":decision,"original":edges.reason],uniquingKeysWith:{$1}),metrics:[:])
+                    unresolvedAppearance = decision != "structure_intact" && decision != "no_crossing"
+                } else if let entry=scene.entryEvidence(direct,boundary:boundary),entry.clear,intactStrip() {
+                    // Unregistered observations retain the prior policy.
+                    unresolvedAppearance = edges.reason=="sparse"
+                    appearanceOnly = unresolvedAppearance && supplementalDeadline==nil && edges.reference>=40
+                }
             }
-            let verified=appearance.directScore?.edges?.reason=="variation_review"
-                ? "variation_verified":"exterior_verified"
+            let verified=appearance.directScore?.edges?.reason=="exterior_review"
+                ? "exterior_verified":"variation_verified"
             heartbeatDetail=unresolvedAppearance ? "scene_change":verified
             if unresolvedAppearance,let fixed=inspection?.scene,let capture,
                let direct,let boundary=input.perimeter.boundary {

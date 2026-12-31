@@ -23,6 +23,74 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
         storage=data
         bytes=UnsafeBufferPointer(start:start,count:count*4)
     }
+    // Only for comparing the same registered stationary exposure with
+    // its fixed reference. Never published as camera or dot evidence.
+    private init(_ data:CFData) {
+        width=1920;height=1080;count=1920*1080
+        storage=data
+        bytes=UnsafeBufferPointer(start:CFDataGetBytePtr(data)!,count:count*4)
+    }
+
+    // Estimate the slowly varying *common* brightness change on printed
+    // wood. A median across a 96 px square cannot follow a finger-width
+    // strip or a stone. Never fit channel gains or align individual edges.
+    func lightComparison(from base:StationaryPixels,perimeter:Perimeter)->StationaryPixels? {
+        guard let rows=spans(perimeter,padding:0)?.rows else {return nil}
+        let pitch=96,cols=20,bands=12
+        var field=[Int](repeating:0,count:cols*bands)
+        var supported=0
+        for by in 0..<bands {for bx in 0..<cols {
+            var histogram=[Int](repeating:0,count:49),n=0
+            for y in stride(from:by*pitch+3,to:min(height,(by+1)*pitch),by:6) {
+                for x in stride(from:bx*pitch+3,to:(bx+1)*pitch,by:6) where rows[y].contains(x) {
+                    let i=y*width+x,a=base[i]
+                    guard (85...225).contains(a) else {continue}
+                    histogram[max(0,min(48,24+a-self[i]))]+=1;n+=1
+                }
+            }
+            guard n>=64 else {continue}
+            var run=0
+            for k in histogram.indices {
+                run+=histogram[k]
+                if 2*run>n {
+                    field[by*cols+bx]=k-24
+                    if abs(k-24)>=6 {supported+=1}
+                    break
+                }
+            }
+        }}
+        guard supported>=4 else {return nil}
+        // A partial square at a sloping edge may have too few samples.
+        // Extend only to the adjoining margin. Do not sample the room.
+        let raw=field
+        for i in raw.indices where raw[i]==0 {
+            let y=i/cols,x=i%cols
+            guard rows[min(height-1,y*pitch+pitch/2)].contains(x*pitch+pitch/2)==false else {continue}
+            let neighbors=[i-1,i+1,i-cols,i+cols].filter { raw.indices.contains($0) && abs($0%cols-x)<=1 && raw[$0] != 0 }
+            if !neighbors.isEmpty {field[i]=neighbors.reduce(0){$0+raw[$1]}/neighbors.count}
+        }
+        let copy=CFDataCreateMutableCopy(nil,0,storage)!
+        let dst=CFDataGetMutableBytePtr(copy)!
+        for y in 5..<(height-5) {
+            let row=rows[y]
+            if row.isEmpty {continue}
+            let j=max(0,y-pitch/2),r=j/pitch*cols,v=j%pitch
+            let lo=max(0,row.lowerBound-5),hi=min(width,row.upperBound+5)
+            for x in lo..<hi {
+                let t=x-pitch/2
+                guard t>=0,t/pitch+1<cols else {return nil}
+                let k=r+t/pitch,u=t%pitch
+                let a=field[k]*(pitch-u)+field[k+1]*u
+                let b=field[k+cols]*(pitch-u)+field[k+cols+1]*u
+                let delta=(a*(pitch-v)+b*v)/(pitch*pitch)
+                if delta==0 {continue}
+                let i=4*(y*width+x)
+                for c in 0..<3 {dst[i+c]=UInt8(clamping:Int(bytes[i+c])+delta)}
+            }
+        }
+        return StationaryPixels(copy)
+    }
+
     // Sparse, integer luminance at the actual edge and hand sample coordinates.
     @inline(__always) subscript(_ i:Int)->Int {
         precondition(i>=0 && i<count)

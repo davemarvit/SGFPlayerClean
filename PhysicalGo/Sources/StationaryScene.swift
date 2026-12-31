@@ -168,6 +168,33 @@ struct StationaryScene {
         return current.outlineDetail(from:base,centers:centers,inside:inside)
     }
 
+    // Brightness is a search cue. A patch with few original edges has
+    // not by itself lost any detail. Require an independent current view
+    // of the board and keep every positive contour and loss veto.
+    func stationaryVariation(_ verdict:Reading,_ current:StationaryPixels,boundary:HandBoardBoundary)->String {
+        guard sequence != nil,let (base,_)=direct,verdict.reviewAppearance,
+              let score=verdict.directScore,score.woodSamples != nil,
+              let raw=score.edges,raw.reference>=40,
+              ["variation_review","sparse","exterior_review"].contains(raw.reason),
+              let rim=verdict.rim,rim.maximumPixels<=Self.holdLimitPixels,rim.residualCells<=0.025,
+              let entry=entryEvidence(current,boundary:boundary) else {return "ineligible"}
+        if entry.clear && intactForVisionWait(current,boundary:boundary) {return "structure_intact"}
+        // Actual lost edges are decisive. A flood that hit the pixel budget
+        // or a color run across the rim is only a candidate crossing. Look
+        // for the crossing again after removing broad common brightness.
+        guard entry.clear || entry.reason=="extent" else {return entry.reason}
+        let p=StationaryPixels.Perimeter(grid:grid,boundary:boundary)
+        guard let comparison=current.lightComparison(from:base,perimeter:p) else {return "strip"}
+        let residual=comparison.difference(base,centers:centers,footprint:footprint,perimeter:p,registered:true)
+        guard residual.woodSamples != nil,!residual.changed ||
+              ["variation_review","sparse","exterior_review"].contains(residual.edges?.reason ?? "") else {
+            return residual.edges?.reason ?? "changed"
+        }
+        guard let crossing=entryEvidence(comparison,boundary:boundary),crossing.clear else {return "entry"}
+        guard intactForVisionWait(comparison,boundary:boundary) else {return "strip"}
+        return "no_crossing"
+    }
+
     func inspect(_ current:StationaryPixels,boundary:HandBoardBoundary?=nil,heldCapture:Double?=nil)->Reading? {
         guard let (base,profile)=direct else {return nil}
         let perimeter=sequence == nil ? nil:boundary.map {StationaryPixels.Perimeter(grid:grid,boundary:$0)}
