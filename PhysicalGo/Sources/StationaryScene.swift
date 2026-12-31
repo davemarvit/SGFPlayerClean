@@ -67,6 +67,8 @@ struct StationaryScene {
             if let d=directScore {
                 result["boardMean"]=d.boardMean
                 result["perimeterBoardPeak"]=d.boardPeak
+                result["woodSamples"]=d.woodSamples.map(Double.init)
+                result["unresolvedTile"]=d.edges?.unresolvedTile.map(Double.init)
                 for (name,window) in [("localVeto",d.veto),("excluded",d.outside),("perimeter",d.perimeter)] {
                     if let w=window {
                         result[name+"X"]=Double(w.x);result[name+"Y"]=Double(w.y)
@@ -121,8 +123,8 @@ struct StationaryScene {
         }
         guard !inside.isEmpty else {return nil}
         centers=inside
-        // Preserve the original whole-camera mean, local board luminance,
-        // rim checks and all checks during acquisition or dark observation.
+        // Acquisition and dark observation keep the original full view.
+        // The coarse footprint alone cannot separate the room from the wood.
         footprint=sequence != nil && image.width==1920 && image.height==1080
             ? StationaryPixels.Footprint(centers:inside):nil
         // Anchor both ends of a direct comparison to the same luminance
@@ -169,14 +171,17 @@ struct StationaryScene {
     func inspect(_ current:StationaryPixels,boundary:HandBoardBoundary?=nil,heldCapture:Double?=nil)->Reading? {
         guard let (base,profile)=direct else {return nil}
         let perimeter=sequence == nil ? nil:boundary.map {StationaryPixels.Perimeter(grid:grid,boundary:$0)}
-        let score=current.difference(base,centers:centers,footprint:footprint,perimeter:perimeter)
         // A current displacement veto runs on every frame. Only scheduled
         // comparisons refresh the alignment window. A missing rim alone
         // cannot explain any independent change in the wooden surface.
         let edge=profile.measure(current)
+        // Only an independently registered stationary pair may exclude
+        // the room. Neither a color mask nor a quiet scene proves alignment.
+        let measured=edge.map { $0.maximumPixels<=Self.holdLimitPixels && $0.residualCells<=0.025 }
+        let score=current.difference(base,centers:centers,footprint:footprint,perimeter:perimeter,
+                                     registered:measured==true)
         var value=reading(peak:score.peak,mean:score.mean,changed:score.changed,edge:edge)
         if let stamp=heldCapture,sequence != nil,stamp>captured {
-            let measured=edge.map { $0.maximumPixels<=Self.holdLimitPixels && $0.residualCells<=0.025 }
             // A full confirmation requires the original extent of rim
             // support. The motion check still needs both axes on every view.
             // Losing one redundant side need not invalidate either axis.

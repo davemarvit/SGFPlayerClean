@@ -20,9 +20,9 @@ extension StationaryPixels {
         }
     }
 
-    // Pixel support of the projected wooden quadrilateral with a small guard
-    // band on all four sides. Don't require any particular board orientation.
-    private func spans(_ p:Perimeter)->(rows:[Range<Int>],corners:[(Double,Double)])? {
+    // Use the exact projected wood for appearance. Only structural edge
+    // measurements need the original three-pixel gradient support outside it.
+    func spans(_ p:Perimeter, padding:Double=3)->(rows:[Range<Int>],corners:[(Double,Double)])? {
         guard p.grid.size==p.boundary.size,p.boundary.vertices.count==4 else {return nil}
         let corners=p.boundary.vertices.map { v -> (Double,Double) in
             let q=p.grid.point(col:v.x,row:v.y)
@@ -36,7 +36,7 @@ extension StationaryPixels {
             let dx=b.0-x,dy=b.1-y,length=hypot(dx,dy)
             guard length>=100,dx*(c.1-y)-dy*(c.0-x)>10*length else {return nil}
             for row in 0..<height {
-                let limit=dx*(Double(row)-y)+3*length
+                let limit=dx*(Double(row)-y)+padding*length
                 if dy>0 {right[row]=min(right[row],x+limit/dy)}
                 else if dy<0 {left[row]=max(left[row],x+limit/dy)}
                 else if limit<0 {right[row] = -1}

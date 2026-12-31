@@ -268,6 +268,63 @@ import ImageIO
             check(measured(patch(x:512,y:896,width:64,height:48,r:34)).changed,"Strong exterior change")
             check(measured(patch(x:512,y:880,width:32,height:32,g:37)).changed,"Compact edge change")
             check(measured(patch(width:1920,height:1080,b:9)).changed,"Whole image independent")
+            // A registered view uses the actual wood, even in a tile split
+            // by the rim. A footprint alone is deliberately insufficient.
+            func registeredScore(_ pixels:StationaryPixels)->StationaryPixels.Difference {
+                pixels.difference(unchanged,centers:region,footprint:footprint,perimeter:perimeter,registered:true)
+            }
+            for (x,y,dx,dy) in [(0,0,454,1080),(1466,0,454,1080),(0,0,1920,143),(0,883,1920,197)] {
+                let room=patch(x:x,y:y,width:dx,height:dy,b:96,g:-45,r:64)
+                let score=registeredScore(room)
+                check(score.woodSamples==506*370 && score.peak==0 && score.mean==0 &&
+                      score.boardMean==0 && !score.changed,"Discard room color right up to each rim")
+                check(measured(room).changed,"Keep the conservative unregistered comparison")
+            }
+            // Narrow changes in a single channel have a low tile
+            // average. The detailed structural check must still see them
+            // even if the rest of the table is unchanged.
+            for (x,y,dx,dy) in [(512,830,3,92),(430,516,92,3)] {
+                let strip=registeredScore(patch(x:x,y:y,width:dx,height:dy,b:48))
+                check(strip.peak<18 && strip.edges?.reason=="contour","Thin change on wood requests contour review")
+            }
+            let crossed=registeredScore(patch(x:512,y:840,width:64,height:120,r:90))
+            let woodOnly=registeredScore(patch(x:512,y:840,width:64,height:43,r:90))
+            check(crossed.changed && woodOnly.changed && crossed.peak==woodOnly.peak &&
+                  crossed.mean==woodOnly.mean,"An entry onto wood survives a simultaneous room change")
+            check(registeredScore(patch(x:512,y:880,width:64,height:3,g:120)).peak==120,
+                  "Preserve samples on the outer wooden margin")
+            check(registeredScore(patch(width:1920,height:1080,b:9)).changed,"Broad color on wood")
+            check(outside.difference(unchanged,centers:region,registered:true).changed,
+                  "Alignment without a perimeter cannot exclude the room")
+            for size in [9,13,19] {
+                let limit=Double(size)-0.5
+                let edge=HandBoardBoundary(size:size,vertices:[.init(x:-0.5,y:-0.5),.init(x:limit,y:-0.5),
+                    .init(x:limit,y:limit),.init(x:-0.5,y:limit)])!
+                let corners=[ImagePoint(x:0.25,y:0.15),ImagePoint(x:0.74,y:0.2),
+                    ImagePoint(x:0.68,y:0.84),ImagePoint(x:0.22,y:0.8)]
+                for turn in 0..<4 {
+                    let view=BoardCalibration(size:size,corners:(0..<4).map { corners[($0+turn)%4] })!
+                    let shape=StationaryPixels.Perimeter(grid:view,boundary:edge)
+                    let rows=unchanged.spans(shape,padding:0)!.rows
+                    // Compare both sides of every scanline endpoint with
+                    // independent inverse projection, including corners.
+                    var agrees=true
+                    for y in rows.indices {
+                        let row=rows[y]
+                        for x in [row.lowerBound-1,row.lowerBound,row.upperBound-1,row.upperBound,960] where x>=0 {
+                            let point=view.gridPoint(for:.init(x:Double(x)/1919,y:Double(y)/1079))!
+                            if row.contains(x) != edge.contains(x:point.x,y:point.y) {agrees=false}
+                        }
+                    }
+                    check(agrees,"Sloping rim agrees with inverse projection for each orientation")
+                }
+                if size != grid.size {
+                    let mismatch=StationaryPixels.Perimeter(grid:grid,boundary:edge)
+                    let result=unchanged.difference(unchanged,centers:region,footprint:footprint,
+                                                    perimeter:mismatch,registered:true)
+                    check(result.changed && result.woodSamples==nil,"Invalid perimeter cannot establish stationarity")
+                }
+            }
             // A 64px window can be entirely table yet overlap the coarse
             // acquisition footprint. A continuous rim can request the
             // independent hand review. It must never grant clearance.

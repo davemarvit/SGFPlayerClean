@@ -315,6 +315,7 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
         var boardPeak:Double?=nil
         var edges:BoardEdges?=nil
         var reviewed:Window?=nil
+        var woodSamples:Int?=nil
     }
     // The 64-pixel window can straddle the rim. A change on the table
     // should not be attributed to quiet wood. Only the verified stationary
@@ -425,7 +426,7 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
     // Compare contrast counts in each 8x8 subsample, in both directions.
     // A 2px shift inside a tile can preserve support. A flat cover cannot.
     // This only requests the full resolution test and never clears a veto.
-    private func detailTrigger(_ base:StationaryPixels,_ centers:[Int],_ perimeter:Perimeter)->Int? {
+    private func detailTrigger(_ base:StationaryPixels,_ centers:[Int],_ perimeter:Perimeter,rows:[Range<Int>]?)->Int? {
         for k in centers {
             let origin=k/120*16*width+k%120*16+width+1
             var loss=0,gain=0
@@ -439,8 +440,15 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
                 for x in 0..<8 {
                     let i=start+2*x
                     let a=base[i],b=self[i]
-                    if x>0 {compare(abs(a-previous),abs(b-current))}
-                    if y>0 {compare(abs(a-base[i-2*width]),abs(b-self[i-2*width]))}
+                    // A contrast count belongs to the wood only if both
+                    // endpoints do. The independent rim profile spans both sides.
+                    let inside=rows?[i/width].contains(i%width) ?? true
+                    if x>0 && inside && (rows?[i/width].contains(i%width-2) ?? true) {
+                        compare(abs(a-previous),abs(b-current))
+                    }
+                    if y>0 && inside && (rows?[i/width-2].contains(i%width) ?? true) {
+                        compare(abs(a-base[i-2*width]),abs(b-self[i-2*width]))
+                    }
                     previous=a;current=b
                 }
             }
@@ -453,9 +461,9 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
     // Look for a coherent change of the SAME two channels across an
     // entire 6 x 12 patch. A neutral brightness change cannot supply it.
     // The long centerline must be on the board, so any
-    // side samples can extend at most two pixels beyond the rim. This test
-    // is independent of any simultaneous change beyond the board.
-    private func coherentPatch(_ base:StationaryPixels,_ k:Int,_ perimeter:Perimeter)->Bool {
+    // side samples can extend at most two pixels beyond the rim during
+    // fallback. Registered comparisons require every sample on wood.
+    private func coherentPatch(_ base:StationaryPixels,_ k:Int,_ perimeter:Perimeter,rows:[Range<Int>]?)->Bool {
         let x=k%120*16+1,y=k/120*16+1
         @inline(__always) func delta(_ i:Int,_ c:Int)->Int {
             Int(bytes[i*4+c])-Int(base.bytes[i*4+c])
@@ -471,6 +479,7 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
                     let h=18/w
                     guard col+2*w<=width,row+2*h<=height else {continue}
                     for j in 0..<h {for i in 0..<w {
+                        if let rows,!rows[row+2*j].contains(col+2*i) {continue scan}
                         let index=start+2*(j*width+i)
                         if delta(index,high)-delta(index,low)<=36 {continue scan}
                     }}
@@ -643,40 +652,105 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
 
     // Read samples directly in each 16x16 tile across the whole view.
     // Check all color channels to retain changes of hue at the same brightness.
-    func difference(_ base:StationaryPixels,centers:[Int],footprint:Footprint?=nil,perimeter:Perimeter?=nil)->Difference {
+    func difference(_ base:StationaryPixels,centers:[Int],footprint:Footprint?=nil,perimeter:Perimeter?=nil,registered:Bool=false)->Difference {
+        let calibrated=perimeter != nil && footprint != nil && width==1920 && height==1080
+        let rows = registered && calibrated ? perimeter.flatMap { spans($0,padding:0)?.rows } : nil
+        if registered && calibrated && rows==nil {
+            return Difference(peak:0,mean:0,changed:true,boardMean:0,veto:nil,outside:nil)
+        }
+        var samples=0
+        // Do not combine different channels or bright and dark sides
+        // of an existing stone. At the existing edge uncertainty, require
+        // a new value beyond the local reference range on the wood.
+        func extendedChange(_ x:Int,_ y:Int,_ rows:[Range<Int>])->Bool {
+            var horizontal:UInt64=0,vertical:UInt64=0
+            for j in stride(from:y+1,to:y+16,by:2) {
+                for i in stride(from:x+1,to:x+16,by:2) where rows[j].contains(i) {
+                    let offset=(j*width+i)*4
+                    channel: for c in 0..<3 {
+                        let value=Int(bytes[offset+c])
+                        let delta=value-Int(base.bytes[offset+c])
+                        guard abs(delta)>36 else {continue}
+                        let radius=Self.edgeUncertainty
+                        for r in j-radius...j+radius {
+                            for q in i-radius...i+radius where rows[r].contains(q) {
+                                let d=value-Int(base.bytes[(r*width+q)*4+c])
+                                if (delta>0 ? d:-d)<=24 {continue channel}
+                            }
+                        }
+                        let shift=(c+(delta>0 ? 3:0))*8
+                        horizontal |= 1<<(shift+(i-x)/2)
+                        vertical |= 1<<(shift+(j-y)/2)
+                    }
+                }
+            }
+            for shift in stride(from:0,to:48,by:8) {
+                let a=(horizontal>>shift)&255,b=(vertical>>shift)&255
+                for mask:UInt64 in [0x3f,0x7e,0xfc] {
+                    if (a & mask)==mask || (b & mask)==mask {return true}
+                }
+            }
+            return false
+        }
+        var extended=Set<Int>()
         var sums=[Int](),luminance=[Int]()
         sums.reserveCapacity(8160);luminance.reserveCapacity(8160)
         let columns=width/16
         var peak=0,total=0
         for y in stride(from:0,through:height-16,by:16) {
             for x in stride(from:0,through:width-16,by:16) {
-                var sum=0,gray=0
+                var sum=0,gray=0,n=0
+                var changedRows=0,changedColumns=0
                 for j in stride(from:y+1,to:y+16,by:2) {
-                    for i in stride(from:x+1,to:x+16,by:2) {
+                    let span=rows?[j] ?? 0..<width
+                    // Keep the sampling lattice fixed across sloping edges.
+                    let first=max(x+1,span.lowerBound|1),end=min(x+16,span.upperBound)
+                    if first>=end {continue}
+                    for i in stride(from:first,to:end,by:2) {
+                        n+=1
                         let offset=j*width+i
                         gray+=abs(self[offset]-base[offset])
                         let k=offset*4
-                        sum+=max(abs(Int(bytes[k])-Int(base.bytes[k])),
-                                 abs(Int(bytes[k+1])-Int(base.bytes[k+1])),
-                                 abs(Int(bytes[k+2])-Int(base.bytes[k+2])))
+                        let delta=max(abs(Int(bytes[k])-Int(base.bytes[k])),
+                                      abs(Int(bytes[k+1])-Int(base.bytes[k+1])),
+                                      abs(Int(bytes[k+2])-Int(base.bytes[k+2])))
+                        sum+=delta
+                        if rows != nil && delta>36 {
+                            changedRows |= 1<<((j-y)/2)
+                            changedColumns |= 1<<((i-x)/2)
+                        }
                     }
                 }
+                // A narrow crossing can disappear in a tile average. A
+                // change spanning six sampled rows or columns on wood
+                // requests the full connected contour and region checks.
+                // This includes sloping runs and never requires a change
+                // on the table. Scattered points alone cannot prove entry.
+                if let rows,max(changedRows.nonzeroBitCount,changedColumns.nonzeroBitCount)>=6,
+                   extendedChange(x,y,rows) {
+                    extended.insert(sums.count)
+                }
                 luminance.append(gray)
-                sums.append(sum);peak=max(peak,sum);total+=sum
+                total+=sum;samples+=n
+                // Window thresholds use 64 samples per tile. Normalize only
+                // partial tiles, so a crossing is not diluted by empty space.
+                let score=n==0 ? 0 : (sum*64+n/2)/n
+                sums.append(score);peak=max(peak,score)
             }
         }
         // Same spatial support as StationaryScene. Every sampled color
         // channel contributes. Single edges can fluctuate independently.
         // The board-local 8-level threshold was calibrated for brightness.
         // A per-pixel channel maximum counts chroma noise as extra motion.
-        // Retain all channels for whole-view and spatial change detection.
-        let wood=centers.reduce(0) {$0+luminance[$1]}
-        let broad=wood>8*64*centers.count || total>8*64*sums.count
-        let calibrated=perimeter != nil && footprint != nil && width==1920 && height==1080
+        // Only unregistered views use room pixels in the broad comparison.
+        let wood=rows == nil ? centers.reduce(0) {$0+luminance[$1]} : luminance.reduce(0,+)
+        let woodCount=rows == nil ? centers.count*64 : samples
+        let broad=wood>8*woodCount || total>8*samples
         var changed = !calibrated && broad
         var veto:Window?,outside:Window?,separated:Window?,candidate:Window?
         var boardPeak:Double?
-        var review=Set<Int>(),remote=Set<Int>()
+        var review=extended,remote=Set<Int>()
+        if let k=extended.min() {candidate=Window(k,1,sums[k])}
         // Coarse means locate work. Only the uncalibrated acquisition
         // path lacks the perimeter needed to interpret a local change.
         if peak>18*64 {
@@ -723,6 +797,7 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
             let origin=k/columns*16*width+k%columns*16+width+1
             var pattern:UInt64=0
             for y in 0..<8 {for x in 0..<8 {
+                if let rows,!rows[origin/width+2*y].contains(origin%width+2*x) {continue}
                 let i=(origin+2*y*width+2*x)*4
                 let b=Int(bytes[i])-Int(base.bytes[i])
                 let g=Int(bytes[i+1])-Int(base.bytes[i+1])
@@ -745,11 +820,11 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
             }
         }
         if calibrated,let perimeter {
-            for k in centers where sums[k]>=19 && coherentPatch(base,k,perimeter) {
+            for k in centers where sums[k]>=19 && coherentPatch(base,k,perimeter,rows:rows) {
                 review.insert(k)
                 if candidate==nil {candidate=Window(k,1,sums[k])}
             }
-            if candidate==nil,let k=detailTrigger(base,centers,perimeter) {
+            if candidate==nil,let k=detailTrigger(base,centers,perimeter,rows:rows) {
                 candidate=Window(k,1,sums[k])
                 review.insert(k)
             }
@@ -767,9 +842,9 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
             changed=true
             if evidence.reason != "variation_review" && evidence.reason != "exterior_review" {veto=candidate}
         }
-        return Difference(peak:Double(peak)/64,mean:Double(total)/Double(sums.count*64),
-            changed:changed,boardMean:Double(wood)/Double(centers.count*64),veto:veto,outside:outside,perimeter:separated,boardPeak:boardPeak,
-            edges:edges,reviewed:candidate)
+        return Difference(peak:Double(peak)/64,mean:Double(total)/Double(samples),
+            changed:changed,boardMean:Double(wood)/Double(woodCount),veto:veto,outside:outside,perimeter:separated,boardPeak:boardPeak,
+            edges:edges,reviewed:candidate,woodSamples:rows == nil ? nil:samples)
     }
 
     // A subpixel change in registration can move a high-contrast stone
