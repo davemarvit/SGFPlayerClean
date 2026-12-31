@@ -89,6 +89,26 @@ import Foundation
               "A fresh observation at the old cutoff leaves only monitored dark recovery pending")
         check(expired.reduce(warmObserve(2.4)) == .requestOFF && expired.isPending && !expired.isRetainedCameraPending,
               "Nonrenewable 2.5-second warm recovery deadline discards retained authority")
+        // D16. A hand arrived during the scene recheck while already dark.
+        var placement=R()
+        _=placement.reduce(.beginRetainedCamera(scope,operation,setup:"setup",at:0))
+        func during(_ t:Double,_ hand:Double?,_ proof:R.Receipt?)->R.Event {
+            .observe(.init(scope:scope,target:"E5",enabled:true,cause:.camera,receipt:proof,
+                clearAt:nil,frameAdmissible:false,now:t,positiveHandAt:hand,ordinaryPlacement:true))
+        }
+        for i in 1...3600 {
+            let t=Double(i)
+            check(placement.reduce(during(t,t-0.08,held)) == .none &&
+                  placement.waitingForHand(now:t) && placement.isRetainedCameraPending,
+                  "Continuously observed placement stays dark with motors ready")
+        }
+        check(!placement.waitingForHand(now:3600.4),"Old hand is not current")
+        check(placement.reduce(during(3602,3599.92,held)) == .requestOFF &&
+              placement.isPending && !placement.isRetainedCameraPending,
+              "Expired placement evidence releases hardware without abandoning the move")
+        check(placement.reduce(during(3620,3619.92,held)) == .none &&
+              placement.isPending && !placement.isRetainedCameraPending,
+              "No warm restart from a late hand")
         var wrongReceipt=R();_=wrongReceipt.reduce(.beginRetainedCamera(scope,operation,setup:"setup",at:0))
         let full=R.Receipt(scope:scope,setup:"setup",offSince:0.1,watermark:9)
         let noWarm=wrongReceipt.reduce(.observe(.init(scope:scope,target:"E5",enabled:true,cause:.camera,

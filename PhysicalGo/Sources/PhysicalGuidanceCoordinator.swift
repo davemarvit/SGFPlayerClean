@@ -1940,7 +1940,8 @@ final class PhysicalGuidanceCoordinator {
         let effect=transientRecovery.reduce(.observe(.init(scope:recoveryScope,target:target,enabled:enabled,
             cause:occupiedHold ? .camera:Recovery.Cause(rawValue:reason),receipt:receipt,clearAt:clearAt,
             frameAdmissible:enabled && clearAt.map {acceptsObservation(capturedAt:$0,now:now,requireDarkEvidence:true)}==true,
-            now:now,positiveHandAt:ordinaryAIPlacement != nil ? freshPositiveHandAt(now:now):nil,timedExposure:timed)))
+            now:now,positiveHandAt:ordinaryAIPlacement != nil ? freshPositiveHandAt(now:now):nil,timedExposure:timed,
+            ordinaryPlacement:ordinaryAIPlacement != nil)))
         if input.tracing,receipt?.retainedHold==true,transientRecovery.isRetainedCameraPending,
            recoveryTrace != nil {
             if recoveryTrace?.dark==false {
@@ -2426,6 +2427,11 @@ final class PhysicalGuidanceCoordinator {
         }
         let requestReason:String
         if action=="standby",acceptedCompletion != nil {requestReason="point_accepted"}
+        else if action=="standby",recoveryTarget != nil,ordinaryAIPlacement != nil,
+                transientRecovery.waitingForHand(now:now),freshPositiveHandAt(now:now) != nil,
+                let current=driver,retainedCameraReceipt(current,wall:wall) != nil {
+            requestReason="placement_hand_wait"
+        }
         else if action=="standby",reason=="verified_dot_changed" {requestReason=reason}
         else {requestReason = !clear && !stationary && enabled ? "camera_unverified":enabled && target==nil && alignmentPreparation != nil ? "ai_thinking":reason}
         if action=="off",standbyLinkRecovery?.offRevision==nil {standbyLinkRecovery?.offRevision=sequence}

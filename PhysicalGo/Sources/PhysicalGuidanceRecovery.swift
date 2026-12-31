@@ -50,6 +50,7 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
         let now:Double
         var positiveHandAt:Double?=nil
         var timedExposure=false
+        var ordinaryPlacement=false
     }
     struct Verification {
         let enabled:Bool
@@ -103,6 +104,12 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
         var ready:Bool {count>=3 && first != nil && last != nil && last!-first!>=0.45}
     }
     private var pending:Pending?
+    // A placement belongs to the game. The renewable dark receipt is
+    // optional and never permits travel, illumination or stone acceptance.
+    func waitingForHand(now:Double)->Bool {
+        guard let p=pending,p.retainsWarmHold,let hand=p.lastPositiveHandAt else {return false}
+        return now>=hand && now<hand+CameraFrameTimestamp.safetyMaximumAge
+    }
     var isPending:Bool {pending != nil}
     var isRetainedCameraPending:Bool {pending?.retainsWarmHold == true}
 
@@ -184,6 +191,20 @@ struct PhysicalGuidanceRecovery<Session:Equatable,Target:Equatable,Watermark:Equ
                let hand=o.positiveHandAt,o.now>=hand,o.now<hand+CameraFrameTimestamp.safetyMaximumAge,
                hand>(p.lastPositiveHandAt ?? p.began) {
                 p.lastPositiveHandAt=hand
+                // A hand interrupts every vacancy streak, including timed return.
+                p.resetWitnesses()
+                pending=p
+                return .none
+            }
+            // If independent observation of a placement has lapsed, leave
+            // one native publication lease to request full OFF before the
+            // motor hold expires. Keep the exact game operation pending.
+            if o.ordinaryPlacement,p.retainsWarmHold,p.lastPositiveHandAt != nil,
+               o.now >= p.deadline-0.6 {
+                p.retainsWarmHold=false;p.began=o.now
+                p.lastPositiveHandAt=nil;p.resetWitnesses()
+                p.offSince=nil;p.watermark=nil;pending=p
+                return .requestOFF
             }
             guard let receipt=o.receipt,receipt.setup==p.setup,
                   p.scope.schema==1 || receipt.scope.sameCameraSession(as:p.scope),
