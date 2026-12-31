@@ -1625,11 +1625,16 @@ final class CameraAnalysisPipeline {
                let boundary=input.perimeter.boundary,let edges=appearance.directScore?.edges,
                edges.reason=="exterior_review" || edges.reason=="variation_review" || edges.reason=="sparse",
                handOutline?.buildingReference != true,!input.handTracking.departureReview.pending,
-               handPose?.reliable==true,handPose?.hands.isEmpty==true,handOutline?.obstructed==false {
+               // A hand at the bowl is visible to Vision. For an already
+               // registered cue, use the same physical wood boundary as the
+               // outline tracker. A missing or incomplete pose cannot pass.
+               let pose=handPose,pose.reliable,handOutline?.obstructed==false,
+               pose.hands.isEmpty || (appearance.directScore?.woodSamples != nil && edges.reference>=40 &&
+                  pose.obstructed(size:calibration.size,boundary:boundary)==false) {
                 if handObstructed==false,edges.reference>=40,appearance.directScore?.woodSamples != nil {
                     let decision=scene.stationaryVariation(appearance,direct,boundary:boundary)
                     PhysicalLatencyTrace.shared?.record("stationary_variation_review",fields:input.traceFields.merging(
-                        ["outcome":decision,"original":edges.reason],uniquingKeysWith:{$1}),metrics:[:])
+                        ["outcome":decision,"original":edges.reason,"handsOutsideWood":String(pose.hands.count)],uniquingKeysWith:{$1}),metrics:[:])
                     unresolvedAppearance = decision != "structure_intact" && decision != "no_crossing"
                 } else if let entry=scene.entryEvidence(direct,boundary:boundary),entry.clear,intactStrip() {
                     // Unregistered observations retain the prior policy.
