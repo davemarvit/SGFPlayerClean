@@ -748,13 +748,28 @@ import ImageIO
             check(finish()==nil,"Ordinary task used aiming budget")
             job.aiming=true
             check(abs(finish()!-launch-0.100)<1e-8 && finish()!>641890.19544925,"Lost on-time approach")
-            check(abs(finish(100.100)!-launch-0.037)<1e-8,"Ignored previous wall margin")
+            check(abs(finish(100.100)!-launch-0.042)<1e-8,"Ignored previous wall margin")
             job.priorForScheduling=sample(18308,launch-0.20,99.95)
-            check(abs(finish()!-launch-0.030)<1e-8,"Ignored previous uptime margin")
+            check(abs(finish()!-launch-0.035)<1e-8,"Ignored previous uptime margin")
             job.priorForScheduling=nil
             check(finish(100.251)==launch && finish(99.9)==launch,"Invalid clock extended deadline")
             job.originalCaptureUptime=capture+1
             check(finish()==nil,"Changed capture received aiming budget")
+            // 478 frame 190. Reconstruct the limiting wall age from
+            // the recorded worker budget. Use only this image's result.
+            let start190=970080.1176139168,done190=970080.1714032501
+            job.originalCaptureUptime=970080.0520665421
+            job.stationaryHandCapture=sample(190,970080.0520665421,99.93445)
+            let prior190=sample(188,970079.9400664177,100-0.230+0.052451133728)
+            job.priorForScheduling=prior190
+            let before190=CameraAnalysisPipeline.poseWindow(now:start190,wall:100,
+                frame:job.stationaryHandCapture!,prior:prior190)
+            let end190=CameraAnalysisPipeline.aimingDeadline(job,launch:start190,wall:100)!
+            check(start190+before190<done190 && done190<end190 &&
+                  abs(end190-start190-before190-0.005)<1e-8,"Lost slightly delayed direct image")
+            job.priorForScheduling=nil
+            check(abs(CameraAnalysisPipeline.aimingDeadline(job,launch:start190,wall:100.14)!
+                  - start190 - 0.02445)<1e-8,"Aiming spent current frame reserve")
             var work=LatestSafetyWork<Int>()
             let first=work.offer(1,capturedAt:1)!
             var started=[Int]()

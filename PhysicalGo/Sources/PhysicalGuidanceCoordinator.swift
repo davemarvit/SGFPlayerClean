@@ -183,7 +183,7 @@ final class PhysicalGuidanceCoordinator {
         // Read once before any event changes the request revision.
         // The adapter has already compared this capture with the same
         // renewed source. Never relabel a receipt from the previous source.
-        if case let .cameraFrame(frame,hand,valid,_,context,comparison,_,_,_)=event,
+        if case let .cameraFrame(frame,_,valid,_,context,comparison,_,_,_)=event,
            valid,context==cameraContext,frame.streamEpoch==streamEpoch,
            let comparison,let renewal=stationaryRenewal(in:input),
            comparison.sequence==sequence,comparison.referenceFrame==renewal.id,
@@ -1778,6 +1778,9 @@ final class PhysicalGuidanceCoordinator {
         // a new receipt/witness streak, without creating a play session/target.
         guard playSession != nil || target != nil || awaitingFaultResume else {return}
         if cause == .camera {
+            if cameraReviewSequence==nil {
+                requireDark(d.reasonCode ?? "host_camera_alarm",action:retainWarm ? "standby":"off")
+            }
             traceCameraRecoveryAdmission(d,wall:wall,trigger:"host",retainWarm:retainWarm,thermalRejection:thermalRejection,
                                          preconditionRejection:eligiblePose ? "standby_precondition":"no_retained_host_handoff")
         }
@@ -2036,6 +2039,9 @@ final class PhysicalGuidanceCoordinator {
     // only a continuation of the indicated point. A mandatory stop or a
     // retired revision is never reversible here or in the transport.
     private var cameraReviewSequence:Int?
+    // During approach there is no verified stationary point to retain.
+    // A newer clear camera frame cannot acknowledge a controller OFF.
+    private var cameraCancellation:Int?
     private func logReview(_ requested:String,_ selected:String,_ decision:String,
                            cause:String,finding:String,frame:PhysicalLaserFrameBroker.Frame?) {
         guard lastAction=="point" else {return}
@@ -2447,6 +2453,21 @@ final class PhysicalGuidanceCoordinator {
             phase = .standby(retainOnly:cameraHand != false)
         } else if !enabled {phase = .disabled}
         else {phase = .waitingForEvidence(reason)}
+        if let pending=cameraCancellation {
+            if pending != sequence || lastAction != "off" || !enabled || wireSchema != 2 ||
+                ordinaryAIPlacement==nil || closingStandby {
+                cameraCancellation=nil
+            } else if let d=driver,fullOff(d,wall:wall),matchedStandby(d),
+                      d.illuminationConfirmed==false,d.requiresNewRevision != true,
+                      d.reasonCode==nil || d.reasonCode=="camera_frame_stale" {
+                cameraCancellation=nil
+            } else if phase.action != "off" {
+                phase = .waitingForOFF("camera_unverified")
+            }
+        }
+        let cancellingCamera=lastAction=="point" && phase.action=="off" &&
+            wireSchema==2 && ordinaryAIPlacement != nil && admissionBlocker == .cameraStale &&
+            !transientRecovery.isPending && !closingStandby && enabled
         // Non-camera transitions (including shutdown) are binding.
         if lastAction=="point",phase.action != "point",cameraReviewSequence==nil {
             requireDark(admissionBlocker?.code ?? reason,action:phase.action)
@@ -2475,6 +2496,7 @@ final class PhysicalGuidanceCoordinator {
             if action != "point" {targetEmptyAt=nil;emptyEvidenceAfter=now}
             sequence+=1;lastAction=action
         }
+        if cancellingCamera {cameraCancellation=sequence}
         // The action and retainOnly transitions both allocate revisions.
         // Bind exactly once, after both, to the revision sent on the wire.
         if let origin=visionReturn,origin.standby==nil {
@@ -2538,7 +2560,8 @@ final class PhysicalGuidanceCoordinator {
             effects.append(.indicated(target))
         }
         let requestReason:String
-        if action=="standby",acceptedCompletion != nil {requestReason="point_accepted"}
+        if action=="off",cameraCancellation==sequence {requestReason="camera_unverified"}
+        else if action=="standby",acceptedCompletion != nil {requestReason="point_accepted"}
         else if action=="standby",recoveryTarget != nil,ordinaryAIPlacement != nil,
                 transientRecovery.waitingForHand(now:now),freshPositiveHandAt(now:now) != nil,
                 let current=driver,retainedCameraReceipt(current,wall:wall) != nil {

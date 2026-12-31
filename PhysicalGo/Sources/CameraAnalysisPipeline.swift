@@ -480,7 +480,8 @@ final class CameraAnalysisPipeline {
     // controller projection for delivery, on both original capture clocks.
     static func poseWindow(now:Double,wall:Double,frame:PhysicalLaserFrameBroker.Frame,
                            prior:PhysicalLaserFrameBroker.Frame?,
-                           stationary:PhysicalGuidanceContract.EvidenceCutoff?=nil)->Double {
+                           stationary:PhysicalGuidanceContract.EvidenceCutoff?=nil,
+                           aimingImage:Bool=false)->Double {
         func remaining(_ f:PhysicalLaserFrameBroker.Frame)->Double {
             min(f.capturedAtUptime+0.230-now,f.capturedAtUnix+0.230-wall)
         }
@@ -490,6 +491,11 @@ final class CameraAnalysisPipeline {
               prior.capturedAtUptime<frame.capturedAtUptime,prior.capturedAtUnix<frame.capturedAtUnix,
               prior.freshPresentation(now:now,wall:wall),remaining(prior)>0 else {return budget}
         let ordinary=min(budget,remaining(prior))
+        // During direct aiming the prior image can be much older than
+        // the one in Vision. Keep 5 ms of its 10 ms delivery reserve on
+        // both clocks. Never spend the current frame's reserve or extend
+        // the inference ceiling. The prior image grants no authority.
+        if aimingImage {return min(budget,ordinary+0.005)}
         // A verified stationary observation may already have a later V2
         // collection cutoff. Spend at most 10 ms more on this same job.
         // Keep the original delivery reserve before BOTH cutoff clocks.
@@ -503,7 +509,7 @@ final class CameraAnalysisPipeline {
     static func aimingDeadline(_ input:Input,launch:Double,wall:Double)->Double? {
         guard input.aiming,let frame=input.stationaryHandCapture,
               frame.capturedAtUptime==input.originalCaptureUptime else {return nil}
-        return launch+poseWindow(now:launch,wall:wall,frame:frame,prior:input.priorForScheduling)
+        return launch+poseWindow(now:launch,wall:wall,frame:frame,prior:input.priorForScheduling,aimingImage:true)
     }
 
     // One in-flight job per existing slot. Do not serialize primary,

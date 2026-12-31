@@ -62,15 +62,15 @@ import Foundation
         }
 
         func driver(_ state:String,reason:String?=nil,offSince:Double?=nil,
-                    watermark:UInt64=1,setup:String?=nil,sequence:Int?=nil,statusAge:Double=0) throws -> C.DriverStatus {
+                    watermark:UInt64=1,setup:String?=nil,sequence:Int?=nil,statusAge:Double=0,litApproach:Bool=false) throws -> C.DriverStatus {
             let held=state=="holding",off=state=="off",lit=state=="adequate",transitioning=state=="transitioning"
             let mark=C.EvidenceAfter(streamEpoch:coordinator.streamEpoch,frameID:watermark,timestampSource:"cameraPresentation")
             let updatedAt=wall-statusAge
             let value=C.DriverStatus(schemaVersion:request.schemaVersion,producer:coordinator.producer,
                 sequence:sequence ?? request.sequence,updatedAtUnix:updatedAt,mode:"hardware",state:state,
-                laserOn:lit || transitioning,offSinceUnix:off ? wall-1:nil,detail:"Offline host status",
+                laserOn:lit || litApproach || transitioning,offSinceUnix:off ? wall-1:nil,detail:"Offline host status",
                 evidenceAfter:off ? mark:nil,setupId:setup ?? self.setup,reasonCode:reason,requiresNewRevision:false,
-                illuminationConfirmed:lit,capabilities:["darkMotorStandbyV1","stoneCenteringWiggle","capturedStoneIndication"],
+                illuminationConfirmed:lit || litApproach,capabilities:["darkMotorStandbyV1","stoneCenteringWiggle","capturedStoneIndication"],
                 playSession:request.playSession,cameraContext:request.cameraContext,streamEpoch:request.streamEpoch,
                 motorsHeld:held ? true:off ? false:nil,motorBusPowered:!off,
                 beamOffSinceUnix:held ? offSince ?? wall-1:nil,darkEvidenceAfter:held ? mark:nil,
@@ -134,6 +134,29 @@ import Foundation
         var checks=0
         let encoder=JSONEncoder()
         func check(_ ok:Bool,_ message:String) {precondition(ok,message);checks+=1}
+        // A late classification during lit approach is followed quickly by
+        // a clear camera frame. Only the matched controller can finish OFF.
+        do {
+            let rig=try Rig()
+            let moving=try rig.driver("approaching",litApproach:true)
+            rig.status=moving
+            rig.send(.tick)
+            rig.now+=0.054
+            rig.exposure(190,hand:nil)
+            let cancellation=rig.request!
+            check(cancellation.action=="off" && cancellation.reason=="camera_unverified","Aiming camera cancellation")
+            rig.now+=0.076
+            rig.status=try rig.driver("transitioning",reason:"camera_frame_stale")
+            rig.exposure(191)
+            check(rig.request.action=="off" && rig.request.sequence==cancellation.sequence &&
+                  rig.request.reason==cancellation.reason,"Pending OFF cannot be replaced by clear view")
+            rig.now+=0.020
+            try rig.deliver("off")
+            rig.exposure(192)
+            rig.verify(rig.now)
+            check(rig.request.action=="standby" && rig.request.sequence>cancellation.sequence,
+                  "New standby only after matched OFF and vacancy")
+        }
         // Alarm and counterevidence travel on one frame. Assert the actual
         // published action and command identity, not just a classifier label.
         for mode in ["primary","supplemental","hand","invalid","persistent","reach","near","differentFrame","missing","displaced","expired","manual","fault","loss","remote","remoteLate","remoteMissing","remoteForeign","remoteWrong","remoteHand","remoteInvalid"] {
