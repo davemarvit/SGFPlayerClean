@@ -214,6 +214,16 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
         self.boardNow=boardNow
         self.boardWallNow=boardWallNow
     }
+    // The control owner can request an earlier sample before Main delivers
+    // a new worker template. This hint conveys no publication authority.
+    private var approachHint:VerifiedDotMonitor.Scope?
+    func scheduleApproach(_ scope:VerifiedDotMonitor.Scope?) {
+        lock.lock();defer {lock.unlock()}
+        approachHint=scope?.epoch==epoch ? scope:nil
+    }
+    var scheduledApproach:VerifiedDotMonitor.Scope? {
+        lock.lock();defer {lock.unlock()};return approachHint
+    }
     var streamEpoch: UUID {lock.lock();defer {lock.unlock()};return epoch}
     var hasRevocableFrames:Bool {lock.lock();defer {lock.unlock()};return workerAuthorityIssued || nextID>0}
 
@@ -253,6 +263,7 @@ final class PhysicalLaserFrameBroker: @unchecked Sendable {
     private func resetStream(onlyIfWorkerAuthority:Bool,newEpoch:UUID=UUID())->Bool {
         lock.lock()
         if onlyIfWorkerAuthority && !workerAuthorityIssued && nextID==0 {lock.unlock();return false}
+        approachHint=nil
         epoch=newEpoch;nextID=0;pending=nil;pendingPreparation=nil;pendingBoard=nil;latestImage=nil;imagePending=nil;latestBoardID=0
         workerAuthorityIssued=false;safetyPending=nil;mirrorPending=nil;lastOffered=nil
         stationaryPending=nil;lastStationary=nil;lock.unlock()

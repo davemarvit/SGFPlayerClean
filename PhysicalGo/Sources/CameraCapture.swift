@@ -331,16 +331,40 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         let presentation=timestamp.source=="cameraPresentation" ? timestamp.capturedAt:nil
         var primary=cadence.accept(at:now,interval:CameraProcessingCadence.interval(
             clock:timingClock,at:now,laserGuidance:laserGuidance),capturedAt:presentation)
-        if !primary,scope==nil,laserGuidance,!waitingForFirstFrame,let presentation,
-           now>=supplementalAfter,currentSafetyLane()?.idleApproach != nil,
-           cadence.advanceApproach(at:now,capturedAt:presentation) {
-            primary=true
-        }
         var approach:CameraSafetyLane.Approach?
+        var earlySequence:Int?
+        if !primary,scope==nil,laserGuidance,!waitingForFirstFrame,let presentation,
+           now>=supplementalAfter,let lane=currentSafetyLane() {
+            let height=CVPixelBufferGetHeight(buffer)
+            if height>0,CVPixelBufferGetWidth(buffer)<=2_073_600/height,
+               cadence.approachRefresh(at:now,capturedAt:presentation),
+               let hint=lane.requestedApproach,
+               Self.freshStationary(timestamp,now:now,wall:PhysicalBridgeClock.now()) {
+                earlySequence=hint.sequence
+                if let ready=lane.idleApproach,ready.scope==hint {
+                    approach=ready
+                } else {
+                    // Scope change before Main has installed a matching ticket.
+                    // Refresh through the ordinary route, without relabeling a
+                    // previous ticket or granting supplemental privileges.
+                    primary=true
+                    cadence.submittedSupplemental()
+                }
+            } else if lane.idleApproach != nil,
+                      cadence.advanceApproach(at:now,capturedAt:presentation) {
+                primary=true
+            }
+        }
         let safetyLane:CameraSafetyLane?
         let supplementalDeadline:Double?
         if primary {
             safetyLane=laserGuidance ? currentSafetyLane():nil;supplementalDeadline=nil
+        } else if approach != nil {
+            // Use the ordinary safety-only approach path. The normal
+            // primary keeps its phase and owns the next full delivery.
+            guard let lane=currentSafetyLane() else {return}
+            safetyLane=lane
+            supplementalDeadline=min(timestamp.capturedAt+0.160,now+0.100)
         } else if scope != nil {
             // While holding an established cue, completion replaces the timer
             // and one-extra-per-period limit. The full route keeps its clock.
@@ -361,7 +385,8 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
                   let deadline=cadence.supplementalDeadline(at:now,capturedAt:presentation,recheck:recheck) else {return}
             safetyLane=lane;supplementalDeadline=deadline
         }
-        let fields=["cameraStream":String(stream),"captureRoute":primary ? "full":"supplemental"]
+        var fields=["cameraStream":String(stream),"captureRoute":primary ? "full":"supplemental"]
+        if let earlySequence {fields["earlyApproachSequence"]=String(earlySequence)}
         let timing=CameraStageTiming.start("camera_capture_stages",capturedAt:timestamp.capturedAt,fields:fields)
         defer {
             if let supplementalDeadline {
@@ -407,6 +432,12 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         timing?.mark("feedHealthObserve")
         if let reason=assessment.reconnectReason {recover(reason:reason,force:true);return}
         guard assessment.usable else {timing?.mark("feedUnusable");return}
+        if let earlySequence {
+            guard assessment.distinct,delivery.generation==deliveryGeneration,
+                  safetyLane?.requestedApproach?.sequence==earlySequence,
+                  Self.freshStationary(timestamp,now:ProcessInfo.processInfo.systemUptime,wall:PhysicalBridgeClock.now())
+                  else {return}
+        }
         if let scope {
             guard scope==safetyLane?.stationaryScope,deliveryGeneration==delivery.generation,
                   Self.freshStationary(timestamp,now:ProcessInfo.processInfo.systemUptime,wall:PhysicalBridgeClock.now())

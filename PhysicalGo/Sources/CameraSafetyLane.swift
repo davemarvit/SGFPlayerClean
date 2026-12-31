@@ -53,6 +53,11 @@ final class CameraSafetyLane: @unchecked Sendable {
     private func boundInput(_ configuration:Configuration,frame:PhysicalLaserFrameBroker.Frame)->CameraAnalysisPipeline.Input {
         var value=configuration.input
         guard value.inspection != nil else {return value}
+        if let scope=configuration.ticket.placementScope,
+           scope.sequence==configuration.supplementalSequence,scope.epoch==frame.streamEpoch,
+           configuration.ticket.placementProof != nil {
+            value.stationaryTarget=scope.target
+        }
         func qualified()->StationaryScene? {
             guard let fixed=configuration.activeScene,fixed.revision==configuration.revision,
                   fixed.epoch==frame.streamEpoch,fixed.frameID<frame.frameID,
@@ -228,6 +233,16 @@ final class CameraSafetyLane: @unchecked Sendable {
               config.input.trackingFresh,config.ticket.frame.streamEpoch==broker.streamEpoch else {return nil}
         return Approach(scope:scope,revision:config.revision,epoch:config.ticket.frame.streamEpoch,
                         context:config.ticket.context)
+    }
+    // The hint can schedule a normal capture while Main is still carrying
+    // the previous template. Only a matching ticket can use the extra route.
+    var requestedApproach:VerifiedDotMonitor.Scope? {
+        guard let hint=broker.scheduledApproach,let config=snapshot,
+              config.ticket.frame.streamEpoch==hint.epoch,config.ticket.context==hint.context,
+              config.supplementalSequence==nil,config.input.inspection==nil,
+              !config.ticket.alignmentNeedsRecovery,config.input.checkHands,
+              config.input.checkAlignment,config.input.trackingFresh,pipeline.primaryIdle else {return nil}
+        return hint
     }
     var idleApproach:Approach? {
         guard pipeline.primaryIdle,let config=snapshot else {return nil}

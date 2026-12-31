@@ -55,6 +55,7 @@ final class CameraAnalysisPipeline {
         var aiming=false
         var retryPose=false
         var stationaryPlacement=false
+        var stationaryTarget:PhysicalGuidanceContract.Target?
         var inspection:StationaryScene.Request?
         var stationaryHandCapture:PhysicalLaserFrameBroker.Frame?
         let calibration: BoardCalibration
@@ -111,10 +112,11 @@ final class CameraAnalysisPipeline {
         // Typed counterevidence belongs to exactly this capture. Reaching
         // over the board never yields a clear frame.
         enum Finding:String {
-            case noStructuralChange, measuredReachRequired, unresolved
+            case noStructuralChange, remoteStructureIntact, measuredReachRequired, unresolved
         }
         let finding:Finding
         var pose:HandMotionPose?=nil
+        var target:PhysicalGuidanceContract.Target?=nil
     }
     struct CameraSafety {
         let aligned:BoardCalibration?
@@ -151,6 +153,8 @@ final class CameraAnalysisPipeline {
         // can request two new views if all independent checks succeeded.
         var appearanceOnly=false
         var visionRecovery:VisionRecovery {
+            // A remote dispute can only maintain the existing indication.
+            if darkProposal?.finding == .remoteStructureIntact {return .unavailable}
             if delayedOnly {return .timeout}
             if appearanceOnly,usedDirectSamples,handObstructed==nil,detectedHands==0,
                poseReliable==true,poseUnavailable==nil,analysisUnavailable==nil,
@@ -1657,7 +1661,7 @@ final class CameraAnalysisPipeline {
                 }
             }
             if let edges=appearance.directScore?.edges,
-               edges.reason=="contour" || handObstructed==true,
+               unresolvedAppearance || handObstructed==true,
                input.stationaryPlacement || supplementalDeadline != nil,
                let scene=inspection?.scene,let sequence=scene.sequence,let capture,
                capture.streamEpoch==scene.epoch,capture.frameID>scene.frameID,
@@ -1665,13 +1669,19 @@ final class CameraAnalysisPipeline {
                 var finding=unresolvedAppearance ? "independent_check_failed":"no_structural_change"
                 var reach:HandMotionPose?
                 if heartbeat,!expiredRecheck,!refuseFit,!exposureFailure,!possibleBoardShift,
-                   edges.reason=="contour",poseUnavailable==nil,lightingBlocked==false,handObstructed==false,
+                   (edges.reason=="contour" || edges.reason=="loss"),poseUnavailable==nil,lightingBlocked==false,handObstructed==false,
                    handOutline?.obstructed==false,handOutline?.buildingReference != true,
                    !input.handTracking.departureReview.pending,let pose=handPose,pose.reliable,
                    let boundary=input.perimeter.boundary,let direct,
                    pose.hands.isEmpty || pose.obstructed(size:calibration.size,boundary:boundary)==false {
-                    finding=scene.contourEvidence(appearance,direct,boundary:boundary)
-                    unresolvedAppearance = finding != "no_structural_change"
+                    if edges.reason=="contour" {
+                        finding=scene.contourEvidence(appearance,direct,boundary:boundary)
+                    }
+                    if finding != "no_structural_change",let target=input.stationaryTarget,
+                       target.source=="ai",target.purpose==nil,target.size==calibration.size {
+                        finding=scene.remoteEdgeEvidence(appearance,direct,boundary:boundary,target:target)
+                    }
+                    unresolvedAppearance = finding != "no_structural_change" && finding != "remote_structure_intact"
                 }
                 // A located hand can account for an occlusion well away
                 // from the dot. Preserve obstruction and the raw alarm.
@@ -1690,14 +1700,16 @@ final class CameraAnalysisPipeline {
                 }
                 darkProposal = .init(sequence:sequence,frame:capture,cause:edges.reason,
                     finding:reach != nil ? .measuredReachRequired:
-                        (unresolvedAppearance ? .unresolved:.noStructuralChange),pose:reach)
+                        (unresolvedAppearance ? .unresolved:finding=="remote_structure_intact" ? .remoteStructureIntact:.noStructuralChange),
+                    pose:reach,target:input.stationaryTarget)
                 PhysicalLatencyTrace.shared?.record("stationary_dark_proposal",fields:input.traceFields.merging(
                     ["finding":finding,"sequence":String(sequence)],uniquingKeysWith:{$1}),metrics:[:])
             }
             let verified=darkProposal?.pose != nil ? "obstructed_reach":appearance.directScore?.edges?.reason=="exterior_review"
                 ? "exterior_verified":"variation_verified"
             heartbeatDetail=unresolvedAppearance ? "scene_change":verified
-            if unresolvedAppearance,let fixed=inspection?.scene,let capture,
+            if unresolvedAppearance || darkProposal?.finding == .remoteStructureIntact,
+               let fixed=inspection?.scene,let capture,
                let direct,let boundary=input.perimeter.boundary {
                 fixed.recordIncident(appearance,direct,capture:capture,boundary:boundary)
             }
@@ -1710,6 +1722,10 @@ final class CameraAnalysisPipeline {
             handPose?.reliable != true || handObstructed != false || possibleBoardShift)
         if refuseFit || expiredRecheck || lostContinuity || unresolvedAppearance {
             if expiredRecheck {heartbeatDetail="outline_texture_recheck_expired"}
+            if let capture,let sequence=inspection?.scene?.sequence {
+                darkProposal = .init(sequence:sequence,frame:capture,
+                    cause:darkProposal?.cause ?? heartbeatDetail,finding:.unresolved,target:input.stationaryTarget)
+            }
             safety?(.init(aligned:nil,handObstructed:handObstructed==true ? true:nil,
                 exposureFailure:exposureFailure,lightingBlocked:nil,alignmentRejection:"unresolved_stationary_fit",
                 possibleBoardShift:possibleBoardShift,heartbeatDetail:heartbeatDetail,

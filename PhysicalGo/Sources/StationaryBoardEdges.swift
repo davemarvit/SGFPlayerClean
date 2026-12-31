@@ -12,6 +12,9 @@ extension StationaryPixels {
         // Keep the other verdict and all original search tiles. A contour
         // must never hide independent evidence of lost edges or a broken rim.
         var contourSearch:(prior:String,seeds:Set<Int>)?
+        // Preserve every confirmed loss for the optional second opinion.
+        // Overflow is an unconditional veto, never a truncated sample.
+        var lossSites=Set<Int>(),unresolvedLoss=false
         var reason="geometry"
         var clear:Bool { reason=="visible" }
     }
@@ -212,20 +215,22 @@ extension StationaryPixels {
         }
         func lostVisibility(_ k:Int,_ total:Int)->Bool {
             let x0=(k%columns-1)*16,y0=(k/columns-1)*16
-            var absent=0
+            var absent=[Int]()
             for y in y0..<min(y0+32,height) {
                 for x in rows[y].clamped(to:x0..<x0+32) {
                     let i=y*w+x,a=gradient(old,i)
                     guard abs(a.0)+abs(a.1)>=140 else {continue}
                     if matches(a,gradient(now,i)) || nearby(a,now,i) {continue}
                     let d=Self.edgeUncertainty*(abs(a.0)>=abs(a.1) ? 1:w)
-                    guard x>=3,x<width-3,y>=3,y<height-3 else {return true}
+                    guard x>=3,x<width-3,y>=3,y<height-3 else {result.unresolvedLoss=true;return true}
                     if matches(a,gradient(now,i-d)) || matches(a,gradient(now,i+d)) {continue}
-                    absent+=1
-                    if absent*2>total {return true}
+                    absent.append(i)
                 }
             }
-            return false
+            guard absent.count*2>total else {return false}
+            result.lossSites.formUnion(absent)
+            if result.lossSites.count>512 || !uncertainRim.isEmpty {result.unresolvedLoss=true}
+            return true
         }
         // Overlapping windows locate work. An addition majority is not a
         // second scene detector. All interior candidates must pass the
@@ -240,7 +245,7 @@ extension StationaryPixels {
             box.merge(tiles[k-1]);box.merge(tiles[k-columns]);box.merge(tiles[k-columns-1])
             if box.old>=40 {
                 result.maxLoss=max(result.maxLoss,100*box.missing/box.old)
-                if !loss,box.missing*2>box.old {
+                if !loss || (checkContours && !result.unresolvedLoss),box.missing*2>box.old {
                     if compactContrast(k,old,now,box.old) {result.contrastWindows+=1}
                     else if !checkContours || lostVisibility(k,box.old) {loss=true}
                 }

@@ -220,6 +220,91 @@ struct StationaryScene {
         return "no_structural_change"
     }
 
+    // A changing reflection inside an unmoved dark stone can create or
+    // erase a complete contour. Require localization of ALL the evidence,
+    // plus independent agreement of the stone silhouette in every octant.
+    // Never infer occupancy or grant illumination from this measurement.
+    func remoteEdgeEvidence(_ verdict:Reading,_ current:StationaryPixels,boundary:HandBoardBoundary,
+                            target:PhysicalGuidanceContract.Target)->String {
+        guard let sequence,let (base,_)=direct,verdict.reviewAppearance,
+              target.source=="ai",target.purpose==nil,target.size==grid.size,
+              (0..<grid.size).contains(target.col),(0..<grid.size).contains(target.row),
+              let score=verdict.directScore,score.woodSamples != nil,
+              let raw=score.edges,raw.reference>=40,!raw.unresolvedLoss,
+              raw.reason=="loss" || raw.reason=="contour",
+              let rim=verdict.rim,rim.maximumPixels<=Self.holdLimitPixels,rim.residualCells<=0.025,
+              entryEvidence(current,boundary:boundary)?.clear==true,
+              intactForVisionWait(current,boundary:boundary),
+              let rows=current.spans(.init(grid:grid,boundary:boundary))?.rows else {return "unverified_structure"}
+        let prior=raw.contourSearch?.prior ?? raw.reason
+        guard ["visible","sparse","exterior_review","loss"].contains(prior),
+              prior != "loss" || !raw.lossSites.isEmpty else {return "unresolved_edges"}
+        let w=current.width,h=current.height
+        var sites=raw.lossSites,rays=0,peak=0.0,distance=0.0
+        var finding="unlocalized_change"
+        defer {
+            PhysicalLatencyTrace.shared?.record("stationary_edge_review",
+                fields:["sequence":String(sequence),"anchor":String(frameID),"cause":raw.reason,"finding":finding],
+                metrics:["lossSites":Double(raw.lossSites.count),"sites":Double(sites.count),
+                         "distanceCells":distance,"matchedRays":Double(rays),"peakMatchedPixels":peak])
+        }
+        if raw.reason=="contour" {
+            guard let search=raw.contourSearch,!search.seeds.isEmpty,
+                  current.connectedChange(from:base,grid:grid,rows:rows,seeds:search.seeds,
+                    acceptInterior:{ component in
+                        sites.formUnion(component)
+                        return sites.count<=512
+                    })==nil else {return finding}
+        }
+        func position(_ i:Int)->ImagePoint? {
+            grid.gridPoint(for:.init(x:Double(i%w)/Double(w-1),y:Double(i/w)/Double(h-1)))
+        }
+        guard let first=sites.min(),let q=position(first) else {return finding}
+        let x=q.x.rounded(),y=q.y.rounded()
+        distance=hypot(x-Double(target.col),y-Double(target.row))
+        guard x>=0,y>=0,x<Double(grid.size),y<Double(grid.size),distance>=2 else {return finding}
+        // A changed site must lie inside one dark object in both images.
+        // Do not excuse another region, the outer edge, or a bright cover.
+        for i in sites {
+            guard let p=position(i),hypot(p.x-x,p.y-y)<=0.43,
+                  max(base[i],current[i])<=128 else {return finding}
+        }
+        finding="silhouette_changed"
+        // Project in grid space so the ring follows perspective. Look for
+        // the outward step to wood after a dark band. A printed grid line
+        // may obscure one or two rays, but never an entire sector.
+        for octant in 0..<8 {
+            let before=rays
+            for ray in 0..<8 {
+                let angle=(Double(8*octant+ray)+0.5)*Double.pi/32
+                let u=cos(angle),v=sin(angle)
+                var a:Int?,b:Int?,darkA=0,darkB=0
+                for k in 22...75 {
+                    let r=Double(k)/100
+                    let p=grid.point(col:x+u*r,row:y+v*r)
+                    guard (0...1).contains(p.x),(0...1).contains(p.y) else {return finding}
+                    let px=Int((p.x*Double(w-1)).rounded()),py=Int((p.y*Double(h-1)).rounded())
+                    guard rows[py].contains(px) else {return finding}
+                    let i=py*w+px
+                    if base[i]<=56 {darkA=k}
+                    if current[i]<=56 {darkB=k}
+                    if k>=30 {
+                        if a==nil,k-darkA<=8,base[i]>=96 {a=i}
+                        if b==nil,k-darkB<=8,current[i]>=96 {b=i}
+                    }
+                    if a != nil && b != nil {break}
+                }
+                guard let a,let b else {continue}
+                let delta=hypot(Double(a%w-b%w),Double(a/w-b/w))
+                if delta<=2.25 {rays+=1;peak=max(peak,delta)}
+            }
+            guard rays-before>=6 else {return finding}
+        }
+        guard rays>=58 else {return finding}
+        finding="remote_structure_intact"
+        return finding
+    }
+
     func inspect(_ current:StationaryPixels,boundary:HandBoardBoundary?=nil,heldCapture:Double?=nil)->Reading? {
         guard let (base,profile)=direct else {return nil}
         let perimeter=sequence == nil ? nil:boundary.map {StationaryPixels.Perimeter(grid:grid,boundary:$0)}
@@ -258,9 +343,15 @@ struct StationaryScene {
     }
 
     // Opt in only for an attended diagnostic run. Consume the slot once
-    // per process, including on write failure. Never encode or wait here.
+    // per sequence, twice per process, including on write failure. Never encode or wait here.
     private static let saveIncident=ProcessInfo.processInfo.environment["PHYSICAL_GO_SCENE_INCIDENT"]=="1"
-    private static let incidentSlot=DispatchSemaphore(value:1)
+    private static let incidentLock=NSLock()
+    private static var incidents=Set<Int>()
+    private static func claimIncident(_ sequence:Int)->Bool {
+        guard incidentLock.try() else {return false}
+        defer {incidentLock.unlock()}
+        return incidents.count<2 && incidents.insert(sequence).inserted
+    }
     struct Incident:Codable {
         let format:String
         let referenceID:UInt64,referenceTime:Double,sequence:Int
@@ -273,7 +364,7 @@ struct StationaryScene {
                         capture:PhysicalLaserFrameBroker.Frame,boundary:HandBoardBoundary) {
         guard Self.saveIncident,!reading.stable,let sequence,let (base,_)=direct,
               capture.streamEpoch==epoch,capture.frameID>frameID,
-              Self.incidentSlot.wait(timeout:.now()) == .success else {return}
+              Self.claimIncident(sequence) else {return}
         DispatchQueue.global(qos:.utility).async {
             let file="ScenePair-\(epoch.uuidString)-\(sequence)-\(frameID)-\(capture.frameID).plist"
             let directory=CaptureFolders.root.appendingPathComponent("Calibration",isDirectory:true)

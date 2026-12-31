@@ -40,6 +40,17 @@ struct CameraProcessingCadence {
         return next-0.006
     }
 
+    // A new AI point needs fresh safety observations before the driver
+    // reports first light. Spend at most one spare slot per primary period.
+    // An exposure arriving after the old copy cutoff can still be useful.
+    // Keep the regular schedule and never extend a capture's lifetime.
+    func approachRefresh(at now:Double,capturedAt capture:Double)->Bool {
+        guard interval==0.1,!supplementalClaimed,let last,let lastCapture,let next,
+              now.isFinite,capture.isFinite,lastCapture<=last,now>last,now<next,
+              (0..<0.110).contains(now-capture) else {return false}
+        return capture>=lastCapture+0.050
+    }
+
     /// Advance a primary when the previous exposure already arrived late
     /// and the normal optional slot was missed. This consumes that slot.
     /// Admission still performs the full copy, health, Vision and scope checks.

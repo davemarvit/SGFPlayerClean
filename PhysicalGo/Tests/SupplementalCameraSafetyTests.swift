@@ -608,6 +608,25 @@ import ImageIO
         check(!late.accept(at:0.815,interval:0.1,capturedAt:0.780),"No catch-up burst")
         check(late.accept(at:0.871,interval:0.1,capturedAt:0.840),"Return to primary cadence")
         check(!late.advanceApproach(at:0.940,capturedAt:0.915),"Healthy primary stays on cadence")
+        // 477 frames 548 and 549 were 111 ms apart. A 119 ms handoff
+        // delay on the latter missed renewal. Model intermediate exposures
+        // without synthesizing a new presentation timestamp or a grant.
+        for spacing in [0.050,0.0667,0.080] {
+            var early=CameraProcessingCadence()
+            let first=969065.81256658,capture=first+spacing,arrival=capture+0.046
+            check(early.accept(at:first+0.046,interval:0.1,capturedAt:first),"548 phase")
+            check(!early.accept(at:arrival,interval:0.1,capturedAt:capture),"Regular primary unchanged")
+            check(early.approachRefresh(at:arrival,capturedAt:capture),"Spare slot before 549")
+            check(!early.approachRefresh(at:arrival,capturedAt:first+0.049) &&
+                  !early.approachRefresh(at:arrival,capturedAt:arrival+0.001) &&
+                  !early.approachRefresh(at:first+0.150,capturedAt:capture),
+                  "Too close, future and due primary stay excluded")
+            early.submittedSupplemental()
+            check(!early.approachRefresh(at:arrival+0.001,capturedAt:capture+0.001),
+                  "At most one approach refresh per primary")
+            check(early.accept(at:first+0.165,interval:0.1,capturedAt:first+0.111),
+                  "Frame 549 keeps its regular primary")
+        }
         var recorded=CameraProcessingCadence()
         check(recorded.accept(at:0.344,interval:0.1,capturedAt:0.310),"Establish recorded phase")
         check(recorded.accept(at:0.44659,interval:0.1,capturedAt:0.41687),"Frame 340 keeps its full slot")
@@ -1078,7 +1097,17 @@ import ImageIO
             }
             configure()
             check(lane.idleApproach==nil,"Approach without point identity")
-            candidate.placementScope = .init(target:target,sequence:9,epoch:broker.streamEpoch,context:"reference")
+            let hint=VerifiedDotMonitor.Scope(target:target,sequence:9,epoch:broker.streamEpoch,context:"reference")
+            broker.scheduleApproach(.init(target:target,sequence:9,epoch:oldEpoch,context:"reference"))
+            check(lane.requestedApproach==nil,"Old epoch scheduled another approach")
+            broker.scheduleApproach(.init(target:target,sequence:9,epoch:broker.streamEpoch,context:"foreign"))
+            check(lane.requestedApproach==nil,"Foreign context scheduled another approach")
+            broker.scheduleApproach(hint)
+            check(lane.requestedApproach==hint && lane.idleApproach==nil,
+                  "Scheduling before ticket refresh cannot qualify extra publication")
+            broker.scheduleApproach(nil)
+            check(lane.requestedApproach==nil,"Retired scheduling hint")
+            candidate.placementScope=hint
             configure()
             guard let extra=lane.idleApproach else {fatalError("No spare slot during ordinary aiming")}
             configure(3)

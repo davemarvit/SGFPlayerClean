@@ -579,7 +579,8 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
     // when luminance alone hides an outline. A channel delta by itself
     // cannot contribute even one pixel to a component.
     func connectedChange(from base:StationaryPixels, grid:BoardCalibration,
-                         rows:[Range<Int>], seeds:Set<Int>) -> (span:Double,count:Int,region:Int)? {
+                         rows:[Range<Int>], seeds:Set<Int>,
+                         acceptInterior:(([Int])->Bool)?=nil) -> (span:Double,count:Int,region:Int)? {
         guard !seeds.isEmpty else {return nil}
         precondition(base.width==width && base.height==height && rows.count==height)
         // The caller clips Sobel support and its one-pixel search to a
@@ -681,13 +682,14 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
                 visit(x,y)
                 guard !queue.isEmpty else {continue}
                 var x0=x,x1=x,y0=y,y1=y,n=0,checked=0
+                var alarm:(Double,Int,Int)?
                 var firstPatch:(x:Int,y:Int,support:Int)?
                 while n<queue.count {
                     let q=queue[n],u=q%w,v=q/w
                     x0=min(x0,u);x1=max(x1,u);y0=min(y0,v);y1=max(y1,v);n+=1
                     // A chain of isolated speckles cannot add up across
                     // separate components. Use local grid units at both ends.
-                    if n>=Self.minimumConnectedPixels && (n==queue.count || n%16==0),
+                    if alarm==nil,n>=Self.minimumConnectedPixels && (n==queue.count || n%16==0),
                        let a=position(x0,y0),let b=position(x1,y1) {
                         let span=hypot(b.x-a.x,b.y-a.y)
                         if span>=Self.minimumSpanCells {
@@ -707,12 +709,18 @@ final class StationaryPixels: BoardPatchSource, RimPixels {
                                 guard max(abs(px-initial.x),abs(py-initial.y))>=7,
                                       let c=position(initial.x,initial.y),let d=position(px,py),
                                       hypot(c.x-d.x,c.y-d.y)>=Self.minimumSpanCells/2 else {continue}
-                                return (span,n,area+initial.support)
+                                guard acceptInterior != nil else {return (span,n,area+initial.support)}
+                                // Finish the whole component. A prefix inside
+                                // a stone must never excuse a continuing edge.
+                                alarm=(span,n,area+initial.support)
+                                break
                             }
                         }
                     }
+                    if let alarm,n>512 {return alarm}
                     for j in v-1...v+1 {for i in u-1...u+1 {visit(i,j)}}
                 }
+                if let alarm,acceptInterior?(queue) != true {return alarm}
             }}
         }
         return nil

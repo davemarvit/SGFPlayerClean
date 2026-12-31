@@ -611,6 +611,9 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
             }
             send([.cameraFrame(frame,hand:evidence.handObstructed,valid:valid,now:now,
                 context:ticket.context,primary:false,proposal:evidence.darkProposal)])
+            // A disputed view belongs only to the indicated point. A refused
+            // proposal cannot be sent as a clear renewal after retirement.
+            if evidence.darkProposal?.finding == .remoteStructureIntact,!current() {return}
             // Preserve even a veto which just changed the request revision.
             // Advancing a clear lease requires the original stationary scope.
             if valid,evidence.handObstructed==false,!current() {
@@ -819,7 +822,8 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
                     }
                 }
                 var event=next
-                if automatic,case let .cameraFrame(frame,hand,valid,_,context,_,primary,_,proposal)=next,hand==true,valid {
+                if automatic,case let .cameraFrame(frame,hand,valid,_,context,_,primary,vision,proposal)=next,
+                   valid,hand==true || proposal?.finding == .remoteStructureIntact {
                     if let renewal=coordinator.stationaryRenewal(in:state) {
                         dotMonitor.configure(coordinator.dotScope,proof:renewal)
                     }
@@ -827,7 +831,8 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
                     // status read to the original capture's freshness budget.
                     state=snapshot(readStatus:false)
                     let receipt=dotMonitor.receipt(frame:frame,context:context,now:state.now,pose:proposal?.pose)
-                    event = .cameraFrame(frame,hand:true,valid:true,now:state.now,context:context,stationaryDot:receipt,primary:primary,proposal:proposal)
+                    event = .cameraFrame(frame,hand:hand,valid:valid,now:state.now,context:context,
+                        stationaryDot:receipt,primary:primary,vision:vision,proposal:proposal)
                 }
                 if case let .cameraFrame(frame,_,_,_,_,_,primary,_,_)=event,!primary,
                    !frame.freshPresentation(now:uptime(),wall:wallTime()) {continue}
@@ -840,6 +845,12 @@ private final class PhysicalGuidanceControl: @unchecked Sendable {
                 for effect in transition.effects {
                     if case let .resetFrames(epoch)=effect {frames.resetStream(to:epoch)}
                     else {effects.append(.init(sequence:transition.sequence,epoch:coordinator.streamEpoch,effect:effect))}
+                }
+                // Publish scheduling intent on the reducer queue, including
+                // a fresh point after camera recovery. No wait for a driver
+                // report or a trip through Main to refresh the template.
+                if automatic {
+                    frames.scheduleApproach(coordinator.approachSequence == nil ? nil:coordinator.dotScope)
                 }
                 if previousSequence != coordinator.sequence || previousEpoch != coordinator.streamEpoch {
                     fileExchangeStorage?.discardPendingWrite()
